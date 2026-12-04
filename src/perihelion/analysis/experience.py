@@ -26,13 +26,13 @@ ROOT_KINDS = (
     EK.PUSH_OFF,
 )
 # A turn with none of these is dead time: nobody was hurt, nothing in the station
-# changed, nobody saw anyone new and the objective did not move.
-LIVE_KINDS = frozenset(set(COMBO_KINDS) - {EK.LISTENED, EK.TETHERED}) | {
+# changed and the objective did not move. Sightings and blind shots alone do not
+# count: they happen nearly every turn (first guess revised after the first quick
+# round, where they made every turn look live).
+LIVE_KINDS = frozenset(set(COMBO_KINDS) - {EK.LISTENED, EK.TETHERED, EK.TAGGED}) | {
     EK.WOUNDED,
     EK.KILLED,
-    EK.SPOTTED,
     EK.OBJECTIVE,
-    EK.SHOT,
 }
 
 

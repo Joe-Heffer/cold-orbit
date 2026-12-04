@@ -282,7 +282,9 @@ def check_planning(cells: list[Cell], th: dict) -> list[Finding]:
                     _worst(floor[0], lambda g: int(g["crew_win"])),
                 )
             )
-        ladder = sorted((c for c in group if not c.style and c.family in th["difficulty"]), key=lambda c: list(th["difficulty"]).index(c.family))
+        # `lookahead` searches fewer plans than `greedy` to stay affordable, so it is a
+        # different style rather than a higher rung.
+        ladder = sorted((c for c in group if not c.style and c.family in th["difficulty"] and c.family != "lookahead"), key=lambda c: list(th["difficulty"]).index(c.family))
         for a, b in zip(ladder, ladder[1:], strict=False):
             if b.family in ("lookahead", "beam", "greedy") and a.win_rate - b.win_rate > 0.1:
                 out.append(

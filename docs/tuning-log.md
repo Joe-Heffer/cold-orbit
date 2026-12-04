@@ -59,3 +59,11 @@ Observations to investigate (not yet changed):
   The bot still finds and shoots the pipe wherever it is, and the crew win rate falls by roughly 15 to 25 points (200 games, so each rate is about ±7 points) when the pipe is no longer in sight of the spawn.
 * The ice-dust canister observation was checked the same way and holds: 179 of 182 releases are stray guard shots.
 * Decision: keep the pipe at (6, 6). Breaking it on turn 1 is a strong, cheap opening (fog and ice cover the extraction route), which is the kind of environment play the game wants, but it is automatic for the bot. Whether a pipe in sight of the spawn makes the opening too obvious for human players is now an open question for playtests.
+
+## 2026-12-04: playtest panel set up; guard friendly fire fixed; new maps adjusted
+
+* Change: guard AI (`ai/guards.py`, `_hold_fire`) drops a planned shot when an ally’s planned square for that beat lies on the shot line. Not a rule change: guards could always see their own side.
+* Why: on the new Relay map the walk-to-the-goal player (`advance`) won 20 of 20 games. Replays showed guards shooting each other: four guards fired along one row at a scout and hit two of their own. On Cold Storage the same player also won 20 of 20, because guard shots ignited the ice-dust canister next to the dock door and wounded the guards.
+* Map fixes (my maps, before any tuning): Cold Storage canister (7, 7) → (3, 3), Relay canister (17, 7) → (19, 10), out of the main lanes.
+* Result, 20 games per cell, `advance` / `greedy` crew win: Repossession 0% / 85% (greedy was 70% in the 1,000-game baseline; guards now waste fewer shots on each other but also fire less), Cold Storage 0% / 60%, Relay 0% / 55%, Salvage (held out) 0% / 35%.
+* Decision: keep. All later rounds use the fixed guards, so the old baseline numbers are not comparable with round numbers.

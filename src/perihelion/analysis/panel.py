@@ -184,6 +184,54 @@ def _ladder_table(cells: list[Cell]) -> list[str]:
     return L
 
 
+def panel_measures(cells: list[Cell]) -> list[str]:
+    """Pooled numbers over the planning players on the tuning maps."""
+    from .checks import CREW_CHOICES
+
+    pool = [c for c in cells if not c.heldout and c.family in ("novice", "greedy", "lookahead", "beam")]
+    games = [g for c in pool for g in c.games]
+    if not games:
+        return []
+
+    def tot(k):
+        return sum(int(float(g.get(k) or 0)) for g in games)
+
+    L = ["## Panel-wide measures", "", f"Pooled over {len(games)} games by planning players on the tuning maps.", ""]
+    tried, mattered = tot("timing_tried"), tot("timing_mattered")
+    if tried:
+        L.append(f"* Timing: moving an action to another free beat changed the result for {mattered / tried:.0%} of {tried} probed actions.")
+    harm = tot("crew_harm")
+    if harm:
+        L.append(
+            f"* Crew harm ({harm} wounds and deaths): foreseen {tot('harm_foreseen') / harm:.0%}, blindsided "
+            f"{tot('harm_blindsided') / harm:.0%}, self-inflicted {tot('harm_self') / harm:.0%}, other {tot('harm_other') / harm:.0%}."
+        )
+    hit = [g for g in games if int(g.get("early_setback") or 0)]
+    if hit:
+        wr_hit = mean(int(g["crew_win"]) for g in hit)
+        wr_all = mean(int(g["crew_win"]) for g in games)
+        L.append(f"* Early setbacks in {len(hit)} games ({len(hit) / len(games):.0%}); win rate after one {wr_hit:.0%} against {wr_all:.0%} overall.")
+    conf = {k.removeprefix("confusion_").replace("_", " "): tot(k) / len(games) for k in games[0] if k.startswith("confusion_") and k != "confusion_total"}
+    L.append("* Confusing no-op outcomes a game: " + ", ".join(f"{k} {v:.2f}" for k, v in sorted(conf.items(), key=lambda kv: -kv[1])) + ".")
+    uses: dict[str, float] = {}
+    contrib: dict[str, float] = {}
+    for c in pool:
+        for u in c.usage:
+            if u["actor_side"] == "crew":
+                uses[u["kind"]] = uses.get(u["kind"], 0) + int(u["uses"])
+                contrib[u["kind"]] = contrib.get(u["kind"], 0) + int(u["contributed_crew"])
+    uses["crew_treated"] = tot("crew_treated")
+    L.append("")
+    L.append("| Crew choice | Uses a game | Share of uses that helped a crew outcome |")
+    L.append("|---|---|---|")
+    for k, label in CREW_CHOICES.items():
+        u = uses.get(k, 0)
+        share = f"{contrib.get(k, 0) / u:.0%}" if u and k in contrib else ""
+        L.append(f"| {label} | {u / len(games):.2f} | {share} |")
+    L.append("")
+    return L
+
+
 def write_round(out: Path, cells: list[Cell], findings: list[Finding], title: str = "") -> Path:
     th = load_thresholds()
     L = [f"# Playtest round: {title or out.name}", ""]
@@ -208,6 +256,7 @@ def write_round(out: Path, cells: list[Cell], findings: list[Finding], title: st
     if len(findings) > 12:
         L.append(f"{len(findings) - 12} smaller findings are in `findings.json`.")
         L.append("")
+    L += panel_measures(cells)
     L.append("## Headline numbers per cell")
     L.append("")
     keys = ["win_rate", "turns", "crew_dead", "dead_share", "swings", "after_decided", "blindsided", "self_harm", "timeouts", "confusion"]
