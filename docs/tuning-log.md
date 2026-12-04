@@ -67,3 +67,17 @@ Observations to investigate (not yet changed):
 * Map fixes (my maps, before any tuning): Cold Storage canister (7, 7) → (3, 3), Relay canister (17, 7) → (19, 10), out of the main lanes.
 * Result, 20 games per cell, `advance` / `greedy` crew win: Repossession 0% / 85% (greedy was 70% in the 1,000-game baseline; guards now waste fewer shots on each other but also fire less), Cold Storage 0% / 60%, Relay 0% / 55%, Salvage (held out) 0% / 35%.
 * Decision: keep. All later rounds use the fixed guards, so the old baseline numbers are not comparable with round numbers.
+
+## 2026-12-04: Overwatch action (rules W1 to W5)
+
+* Change: new action `Overwatch(aim)` and config switch `rules.overwatch = true`; rules W1 to W5 in `docs/resolution-rules.md`. Crew bots offer overwatch lanes (`ai/options.py`) only when no guard in sight can be shot directly. Guard AI does not use it.
+* Why: the first human playtest of the browser build. The player could not hit patrolling guards (S2: movers dodge) and could not see why. Overwatch fires mid-move at an enemy that walks into the covered line; units standing still do not trigger it.
+* Runs compared: `runs/round-00-baseline` vs `runs/round-01-overwatch` (naive bot candidates) vs `runs/round-02-overwatch-bots`, full panel, seeds from 1000, paired. Report: `docs/rounds/round-01-overwatch.md`.
+* Result: round 01 crew win rate 42.4% → 34.6% (Relay cells −20 to −25, significant) because bots fired on only 8 to 12% of planned overwatch (plain shots hit 68 to 78%): the evaluator's sampled guards have no memory and patrol into lanes. Round 02 (bot candidate fix only): 42.0%, held-out 24.3% → 25.7%, timeouts 13.8% → 12.4%; only significant change `repossession-novice` −15. No dominant-trick finding for overwatch.
+* Decision: keep. Watch novice on Repossession, and whether guards should get overwatch (symmetry) once humans have played with it.
+
+## 2026-12-04: browser client rebuilt (no rule change)
+
+* Change: isometric canvas client (`web/js/`), animated playback, shot and blast previews, planner warnings for friendly fire and crew bumps (M2, M3, M6), first-game tips. `web_api` gains `preview_shot` (with the crew's planned positions), `preview_throw`, `reach` and full event data per beat. Events gain non-rule data: `path` on `moved`, `end` on shots. Event streams for 12 test games matched the previous engine.
+* Why: the playtester found the flat glyph grid unreadable and could not tell what happened each turn. In the first scripted test of the new client, a planned shot at the dock pipe wounded the scout, who had walked into the line on the same beat; the old preview ignored planned positions. Ally bumps are the most common no-op in round 00 (7 to 11 a game for bots).
+* Decision: keep; judge with human playtests (`docs/playtest-template.md`).
