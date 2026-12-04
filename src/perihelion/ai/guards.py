@@ -15,7 +15,7 @@ import random
 
 from ..config import Config
 from ..engine.actions import Interact, Move, Plan, Shoot
-from ..engine.grid import Pos, cheb
+from ..engine.grid import Pos, cheb, line
 from ..engine.state import CREW, GameState
 from ..engine.view import SideView
 from ..engine.vision import can_see
@@ -26,10 +26,15 @@ from .paths import distance_field, find_path, goal_squares, path_to
 class GuardAI:
     name = "ai"
 
-    def __init__(self, seed: int, cfg: Config):
+    def __init__(self, seed: int, cfg: Config, alert: bool = False):
         self.rng = random.Random(seed)
         self.cfg = cfg
         self.patrol_index: dict[str, int] = {}
+        # Alert guards remember clues for longer and take their follow-up shot a beat
+        # earlier. A second opponent, so difficulty checks do not rest on one script.
+        self.alert = alert
+        if alert:
+            self.name = "ai:alert"
 
     def plan(self, view: SideView) -> Plan:
         s = view.state
@@ -68,7 +73,7 @@ class GuardAI:
                 slots[0] = Shoot(t.pos)
                 if ap > 1:
                     nxt = _predict(s, t.pos)
-                    slots[2] = Shoot(nxt if nxt != g.pos else t.pos)
+                    slots[1 if self.alert else 2] = Shoot(nxt if nxt != g.pos else t.pos)
             elif crew:
                 t = min(crew, key=lambda c: (cheb(g.pos, c.pos), c.id))
                 path = find_path(s, g.pos, t.pos, near=True)[: r.move_range]
@@ -79,7 +84,7 @@ class GuardAI:
                 if ap > 1 and cheb(path[-1] if path else g.pos, t.pos) <= r.shot_range:
                     slots[1] = Shoot(t.pos)
             else:
-                clue = _clue(view, g.pos)
+                clue = _clue(view, g.pos, 6 if self.alert else 3)
                 if clue is not None:
                     path = find_path(s, g.pos, clue, near=True)
                     p1 = _avoid(path[: r.move_range], claimed)
@@ -96,7 +101,7 @@ class GuardAI:
                     if step:
                         slots[0] = Move(tuple(step))
             out[g.id] = tuple(slots)
-        return out
+        return _hold_fire(s, out, beats)
 
     def _patrol(self, s: GameState, g) -> list[Pos]:
         if not g.patrol:
@@ -107,6 +112,33 @@ class GuardAI:
             self.patrol_index[g.id] = i
         path = find_path(s, g.pos, g.patrol[i])
         return path[: max(1, self.cfg.rules.run_threshold - 1)]
+
+
+def _where(start: Pos, slots, beat: int) -> Pos:
+    at = start
+    for a in slots[: beat + 1]:
+        if isinstance(a, Move) and a.path:
+            at = a.path[-1]
+    return at
+
+
+def _hold_fire(s: GameState, plan: Plan, beats: int) -> Plan:
+    """Drop shots whose line passes an ally's planned square on that beat. Guards
+    know where their own side will be, as any player would."""
+    out = dict(plan)
+    for gid, slots in plan.items():
+        g = s.entities[gid]
+        new = list(slots)
+        for b, a in enumerate(slots):
+            if not isinstance(a, Shoot):
+                continue
+            me = _where(g.pos, slots, b)
+            allies = {_where(s.entities[o].pos, os, b) for o, os in plan.items() if o != gid}
+            pts = line(me, a.aim)[1:]
+            if any(p in allies for p in pts):
+                new[b] = None
+        out[gid] = tuple(new)
+    return out
 
 
 def _predict(s: GameState, p: Pos) -> Pos:
@@ -131,12 +163,12 @@ def _avoid(path: list[Pos], claimed: set[Pos]) -> list[Pos]:
     return path
 
 
-def _clue(view: SideView, at: Pos) -> Pos | None:
+def _clue(view: SideView, at: Pos, memory: int = 3) -> Pos | None:
     k = view.knowledge
     if k.markers:
         m = max(k.markers, key=lambda m: (m.turn, m.beat, -cheb(at, m.centre())))
         return m.centre()
-    recent = [(t, b, pos) for eid, (pos, t, b) in k.last_known.items() if view.turn - t <= 3]
+    recent = [(t, b, pos) for eid, (pos, t, b) in k.last_known.items() if view.turn - t <= memory]
     if recent:
         return max(recent)[2]
     return None

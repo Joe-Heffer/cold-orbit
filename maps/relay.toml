@@ -1,0 +1,69 @@
+# Relay: a comms relay strung along one long corridor. Tuning map 3.
+# Built for power and sound: the corridor, barracks and drill room are on one circuit,
+# and the long sight lines in the lit corridor punish walking in plain view.
+#
+# Layout key as in repossession.toml. Coordinates are [x, y], [0, 0] top left.
+
+name = "Relay"
+description = "Long lit corridor, power panel at the far end. Four crew against six guards."
+width = 22
+height = 12
+extraction_room = "dock"
+crew_spawns = [[1, 1], [2, 2], [4, 1], [2, 3]]
+
+layout = """
+######################
+#.....#......#.......#
+#.....#..o...#...C...#
+#.....+......+.......W
+#..o..#......#.......#
+#.....###+#####+######
+W.....#..............#
+#.....+..............#
+#.....####+####+###~##
+#.K...#.....V#......P#
+#.....#..o...#.....*.#
+######################
+"""
+
+[rooms]
+dock = [2, 6]
+barracks = [9, 2]
+drill = [17, 3]
+corridor = [12, 6]
+workshop = [9, 9]
+relay = [16, 9]
+
+[circuits.main]
+rooms = ["corridor", "barracks", "drill"]
+console = [20, 9]
+
+[[guards]]
+id = "g1"
+pos = [9, 1]
+patrol = [[9, 1], [11, 4], [7, 3]]
+
+[[guards]]
+id = "g2"
+pos = [17, 1]
+patrol = [[17, 1], [20, 4], [14, 4]]
+
+[[guards]]
+id = "g3"
+pos = [19, 4]
+patrol = [[19, 4], [15, 2]]
+
+[[guards]]
+id = "g4"
+pos = [14, 6]
+patrol = [[14, 6], [8, 7], [20, 6]]
+
+[[guards]]
+id = "g5"
+pos = [17, 10]
+patrol = [[17, 10], [14, 9], [20, 10]]
+
+[[guards]]
+id = "g6"
+pos = [8, 10]
+patrol = [[8, 10], [11, 9]]

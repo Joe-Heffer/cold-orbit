@@ -1,0 +1,71 @@
+# Salvage: a gutted survey station. HELD-OUT map.
+# Used only to check that a change kept on the tuning maps does not make other
+# missions worse. Do not use its results to choose what to change.
+#
+# Layout key as in repossession.toml. Coordinates are [x, y], [0, 0] top left.
+
+name = "Salvage"
+description = "Survey station with a central hall. Four crew against six guards."
+width = 18
+height = 14
+extraction_room = "dock"
+crew_spawns = [[2, 10], [3, 12], [5, 10], [6, 12]]
+
+layout = """
+##################
+#....#.....#.....#
+#....#..C..#.....W
+#....+.....+..*..#
+#.o..#.....#.....#
+##+###~#+####+####
+#................#
+#.......V........W
+#.....o..........#
+####+#####+###~###
+#.......#........#
+#.K.....#.....o..#
+#.......#......P.#
+##################
+"""
+
+[rooms]
+lockers = [2, 2]
+drill = [8, 3]
+office = [14, 2]
+hall = [10, 6]
+dock = [3, 11]
+store = [12, 11]
+
+[circuits.main]
+rooms = ["hall", "drill", "office"]
+console = [15, 12]
+
+[[guards]]
+id = "g1"
+pos = [8, 1]
+patrol = [[8, 1], [10, 4], [6, 4]]
+
+[[guards]]
+id = "g2"
+pos = [7, 4]
+patrol = [[7, 4], [9, 1]]
+
+[[guards]]
+id = "g3"
+pos = [14, 1]
+patrol = [[14, 1], [16, 4], [12, 4]]
+
+[[guards]]
+id = "g4"
+pos = [10, 7]
+patrol = [[10, 7], [2, 6], [15, 8]]
+
+[[guards]]
+id = "g5"
+pos = [3, 7]
+patrol = [[3, 7], [7, 8]]
+
+[[guards]]
+id = "g6"
+pos = [12, 11]
+patrol = [[12, 11], [16, 10], [10, 12]]

@@ -21,7 +21,7 @@ from ..engine.resolve import resolve_turn
 from ..engine.state import GameState
 from ..engine.view import SideView, make_view
 from .belief import determinise
-from .evaluate import score
+from .evaluate import W, score
 from .guards import GuardAI
 from .options import reachable, unit_options
 from .paths import distance_field, goal_squares, path_to
@@ -66,21 +66,55 @@ def advance_plan(view: SideView) -> Plan:
 
 
 class _Evaluator:
-    def __init__(self, view: SideView, rng: random.Random, worlds: int, cfg: Config):
+    """Scores a crew plan by simulating it in sampled worlds against the guard script.
+
+    With `lookahead`, each world plays one further turn (the crew advance, the guards
+    re-plan) and that turn's score is added with weight `discount`, so payoffs that
+    land a turn later (gravity, power, slow grenades) become visible."""
+
+    def __init__(
+        self,
+        view: SideView,
+        rng: random.Random,
+        worlds: int,
+        cfg: Config,
+        weights: dict | None = None,
+        trick: str | None = None,
+        lookahead: int = 0,
+        discount: float = 0.6,
+    ):
         self.cfg = cfg
-        self.worlds: list[tuple[GameState, Plan]] = []
+        self.w = weights or W
+        self.trick = trick
+        self.lookahead = lookahead
+        self.discount = discount
+        self.worlds: list[tuple[GameState, Plan, int]] = []
         for _ in range(worlds):
             w = determinise(view, rng)
-            gp = GuardAI(rng.randrange(1 << 30), cfg).plan(make_view(w, "guard", cfg))
-            self.worlds.append((w, gp))
+            gseed = rng.randrange(1 << 30)
+            gp = GuardAI(gseed, cfg).plan(make_view(w, "guard", cfg))
+            self.worlds.append((w, gp, gseed))
         self.calls = 0
 
     def __call__(self, plan: Plan) -> float:
         total = 0.0
-        for w, gp in self.worlds:
-            after, _ = resolve_turn(w, {"crew": plan, "guard": gp}, self.cfg)
-            total += score(w, after, self.cfg.rules)
+        for w, gp, gseed in self.worlds:
+            after, events = resolve_turn(w, {"crew": plan, "guard": gp}, self.cfg)
+            v = score(w, after, self.cfg.rules, self.w, events, self.trick)
             self.calls += 1
+            state = after
+            factor = 1.0
+            for _ in range(self.lookahead):
+                if state.outcome:
+                    break
+                factor *= self.discount
+                cp = advance_plan(make_view(state, "crew", self.cfg))
+                gp2 = GuardAI(gseed + state.turn, self.cfg).plan(make_view(state, "guard", self.cfg))
+                nxt, ev2 = resolve_turn(state, {"crew": cp, "guard": gp2}, self.cfg)
+                v += factor * score(state, nxt, self.cfg.rules, self.w, ev2, self.trick)
+                self.calls += 1
+                state = nxt
+            total += v
         return total / max(1, len(self.worlds))
 
 
@@ -138,20 +172,34 @@ def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: 
 class GreedyCrew:
     name = "greedy"
 
-    def __init__(self, seed: int, cfg: Config, candidates: int = 10, worlds: int = 1, passes: int = 1, name: str = "greedy"):
+    def __init__(
+        self,
+        seed: int,
+        cfg: Config,
+        candidates: int = 10,
+        worlds: int = 1,
+        passes: int = 1,
+        name: str = "greedy",
+        weights: dict | None = None,
+        trick: str | None = None,
+        lookahead: int = 0,
+    ):
         self.rng = random.Random(seed)
         self.cfg = cfg
         self.k = candidates
         self.worlds = worlds
         self.passes = passes
         self.name = name
+        self.weights = weights
+        self.trick = trick
+        self.lookahead = lookahead
         self.sims = 0
 
     def plan(self, view: SideView) -> Plan:
         plan = advance_plan(view)
         if self.k <= 0:
             return plan
-        ev = _Evaluator(view, self.rng, self.worlds, self.cfg)
+        ev = _Evaluator(view, self.rng, self.worlds, self.cfg, self.weights, self.trick, self.lookahead)
         best = ev(plan)
         units = sorted(u.id for u in view.state.units(view.side))
         for _ in range(self.passes):

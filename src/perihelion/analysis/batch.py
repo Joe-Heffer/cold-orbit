@@ -25,28 +25,31 @@ from ..ai.policy import make_policy
 from ..config import Config, config_from_dict
 from ..engine.maploader import parse_map
 from ..game import play_game
+from .experience import experience, feature_rows
 from .metrics import chain_rows, game_metrics, turn_rows, usage_rows
 
 
 def _run_one(args: tuple) -> dict[str, Any]:
-    cfg_data, map_text, crew_name, guard_name, seed, replay_dir, measure = args
+    cfg_data, map_text, crew_name, guard_name, seed, replay_dir, measure, probe_every = args
     cfg = config_from_dict(cfg_data)
     smap = _map_cache(map_text)
     crew_ids = {m.id for m in cfg.crew}
     crew = make_policy(crew_name, "crew", seed, cfg)
     guard = make_policy(guard_name, "guard", seed + 7919, cfg)
     t0 = time.perf_counter()
-    _state, rec = play_game(smap, cfg, crew, guard, seed=seed, measure=measure)
+    _state, rec = play_game(smap, cfg, crew, guard, seed=seed, measure=measure, probe_every=probe_every)
     secs = time.perf_counter() - t0
     if replay_dir:
         replay.save(rec, Path(replay_dir) / f"game-{seed:06d}.json.gz")
     g = game_metrics(rec, crew_ids)
+    g.update(experience(rec, crew_ids))
     g["seconds"] = round(secs, 3)
     return {
         "game": g,
         "usage": usage_rows(rec, crew_ids),
         "chains": chain_rows(rec, crew_ids, cfg.designed_combos),
         "turns": turn_rows(rec),
+        "features": feature_rows(rec),
     }
 
 
@@ -88,6 +91,7 @@ def run_batch(
     save_replays: bool = True,
     measure: bool = True,
     parquet: bool = False,
+    probe_every: int = 0,
     config_path: str | None = None,
     map_path: str | None = None,
     progress=None,
@@ -98,7 +102,7 @@ def run_batch(
     if rdir:
         rdir.mkdir(exist_ok=True)
     cfg_data = cfg.model_dump(mode="json")
-    tasks = [(cfg_data, map_text, crew, guard, seed + i, str(rdir) if rdir else None, measure) for i in range(games)]
+    tasks = [(cfg_data, map_text, crew, guard, seed + i, str(rdir) if rdir else None, measure, probe_every) for i in range(games)]
     t0 = time.perf_counter()
     results: list[dict[str, Any]] = []
     if jobs <= 1:
@@ -117,10 +121,12 @@ def run_batch(
     usage = [u for r in results for u in r["usage"]]
     chains = [c for r in results for c in r["chains"]]
     turns = [t for r in results for t in r["turns"]]
+    features = [t for r in results for t in r["features"]]
     _write_csv(out / "games.csv", games_rows)
     _write_csv(out / "usage.csv", usage)
     _write_csv(out / "chains.csv", chains)
     _write_csv(out / "turns.csv", turns)
+    _write_csv(out / "features.csv", features)
     if parquet:
         _write_parquet(out, {"games": games_rows, "usage": usage, "chains": chains, "turns": turns})
     meta = {
@@ -135,6 +141,7 @@ def run_batch(
         "games": games,
         "first_seed": seed,
         "jobs": jobs,
+        "probe_every": probe_every,
         "seconds": round(elapsed, 1),
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
     }

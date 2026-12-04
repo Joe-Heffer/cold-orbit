@@ -65,6 +65,66 @@ def measure_turn(state: GameState, crew_view: SideView) -> dict[str, Any]:
     }
 
 
+def crew_knowledge(state: GameState, crew_view: SideView) -> dict[str, Any]:
+    """What the crew knew when planning, plus true guard squares (for analysis only;
+    no policy ever sees this record)."""
+    k = crew_view.knowledge
+    return {
+        "known_visible": sorted(k.visible),
+        "known_tags": sorted(t for t, until in k.tags.items() if until >= state.turn),
+        "known_lkp": [[p[0], p[1], t] for _eid, (p, t, _b) in sorted(k.last_known.items())],
+        "known_markers": [list(m.area) for m in k.markers],
+        "guard_pos": {g.id: list(g.pos) for g in state.units(GUARD)},
+    }
+
+
+def state_features(state: GameState) -> dict[str, Any]:
+    """A few numbers describing the position after a turn, for tension traces."""
+    from .ai.paths import distance_field, goal_squares
+
+    crew = state.units(CREW)
+    field = distance_field(state, goal_squares(state))
+    ds = [field.get(u.pos, 40) for u in crew]
+    return {
+        "crew_alive": len(crew),
+        "crew_wounded": sum(1 for u in crew if u.status == "wounded"),
+        "guards_alive": len(state.units(GUARD)),
+        "objective": int(state.objective_done),
+        "goal_dist": (max(ds) if state.objective_done else min(ds)) if ds else None,
+    }
+
+
+def timing_probe(state: GameState, plans: dict[str, Plan], cfg: Config) -> dict[str, int]:
+    """Move each crew action to every other free beat of its unit, re-resolve the
+    turn against the same guard plan and count the actions whose beat changed the
+    result. Answers: does timing matter, or would any beat do?"""
+    from .ai.evaluate import score
+
+    base_after, _ = resolve_turn(state, plans, cfg)
+    base = score(state, base_after, cfg.rules)
+    tried = mattered = 0
+    crew_plan = plans[CREW]
+    for uid, slots in sorted(crew_plan.items()):
+        for b, act in enumerate(slots):
+            if act is None:
+                continue
+            deltas = []
+            for nb in range(len(slots)):
+                if slots[nb] is not None:
+                    continue
+                alt = list(slots)
+                alt[nb], alt[b] = act, None
+                trial = {**crew_plan, uid: tuple(alt)}
+                if validate_plan(state, CREW, trial, cfg):
+                    continue
+                after, _ = resolve_turn(state, {CREW: trial, GUARD: plans[GUARD]}, cfg)
+                deltas.append(abs(score(state, after, cfg.rules) - base))
+            if deltas:
+                tried += 1
+                mattered += int(max(deltas) >= 1.0)
+    return {"timing_tried": tried, "timing_mattered": mattered}
+
+
 def play_game(
     smap: StaticMap,
     cfg: Config,
@@ -73,6 +133,7 @@ def play_game(
     seed: int = 0,
     measure: bool = True,
     on_turn=None,
+    probe_every: int = 0,
 ) -> tuple[GameState, GameRecord]:
     state, setup = new_game(smap, cfg)
     rec = GameRecord(smap.name, smap.source, cfg, {CREW: crew.name, GUARD: guard.name}, seed, setup)
@@ -95,8 +156,12 @@ def play_game(
                         plan[uid] = (None,) * cfg.rules.beats
         if measure:
             meta.update(measure_turn(state, cv))
+        meta.update(crew_knowledge(state, cv))
+        if probe_every and state.turn % probe_every == 1 % probe_every:
+            meta.update(timing_probe(state, {CREW: cp, GUARD: gp}, cfg))
         turn = state.turn
         state, events = resolve_turn(state, {CREW: cp, GUARD: gp}, cfg)
+        meta.update(state_features(state))
         rec.turns.append(TurnRecord(turn, {CREW: cp, GUARD: gp}, events, meta))
         if on_turn:
             on_turn(state, rec.turns[-1])

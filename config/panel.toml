@@ -1,0 +1,55 @@
+# The playtest panel: which players play which maps, and how many games each.
+# Every cell uses the same seeds in every round, so two versions of the rules are
+# compared game by game (paired). Sizes are first guesses set to keep one round
+# under about 15 minutes on 4 cores.
+
+first_seed = 1000          # away from the 0 to 999 seeds used in the old baseline
+probe_every = 4            # timing probe on turns 1, 5, 9, ... (greedy-family cells only)
+
+# Maps used to diagnose problems. Changes are judged on these ...
+tuning_maps = ["maps/repossession.toml", "maps/cold-storage.toml", "maps/relay.toml"]
+# ... and must not make this one worse. Never read when choosing what to change.
+heldout_maps = ["maps/salvage.toml"]
+
+[[players]]
+crew = "advance"
+games = 60
+
+[[players]]
+crew = "novice"
+games = 60
+
+[[players]]
+crew = "greedy"
+games = 60
+probe = true
+
+[[players]]
+crew = "greedy:cautious"
+games = 40
+
+[[players]]
+crew = "greedy:aggressive"
+games = 40
+
+[[players]]
+crew = "greedy:saboteur"
+games = 40
+
+[[players]]
+crew = "greedy:rusher"
+games = 40
+
+[[players]]
+crew = "lookahead"
+games = 40
+
+[[players]]
+crew = "greedy"
+guard = "ai:alert"
+games = 40
+
+[[players]]
+crew = "beam"
+games = 16
+maps = ["maps/repossession.toml"]   # slow; one map is enough to check the top of the ladder

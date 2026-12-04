@@ -14,7 +14,18 @@ from .crew_greedy import _Evaluator, advance_plan, unit_candidates
 class BeamCrew:
     name = "beam"
 
-    def __init__(self, seed: int, cfg: Config, width: int = 4, candidates: int = 14, worlds: int = 2):
+    def __init__(
+        self,
+        seed: int,
+        cfg: Config,
+        width: int = 4,
+        candidates: int = 14,
+        worlds: int = 2,
+        weights: dict | None = None,
+        name: str = "beam",
+    ):
+        self.weights = weights
+        self.name = name
         self.rng = random.Random(seed)
         self.cfg = cfg
         self.width = width
@@ -24,7 +35,7 @@ class BeamCrew:
 
     def plan(self, view: SideView) -> Plan:
         base = advance_plan(view)
-        ev = _Evaluator(view, self.rng, self.worlds, self.cfg)
+        ev = _Evaluator(view, self.rng, self.worlds, self.cfg, self.weights)
         beam: list[tuple[float, Plan]] = [(ev(base), base)]
         units = sorted(u.id for u in view.state.units(view.side))
         for uid in units:
