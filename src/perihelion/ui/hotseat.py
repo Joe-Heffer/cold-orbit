@@ -62,8 +62,26 @@ class Quit(Exception):
 
 
 def parse_pos(tok: str) -> Pos:
-    a, b = tok.replace("(", "").replace(")", "").split(",")
-    return (int(a), int(b))
+    try:
+        a, b = tok.replace("(", "").replace(")", "").split(",")
+        return (int(a), int(b))
+    except ValueError:
+        raise ValueError(f"{tok!r} is not a square; write squares as x,y, for example 3,8") from None
+
+
+# What each action needs, shown when arguments are missing.
+USAGE = {
+    "move": "move x,y  or  move n e se",
+    "shoot": "shoot x,y",
+    "bank": "bank wx,wy x,y  (wall square to bounce off, then the target)",
+    "throw": "throw x,y [slow]",
+    "set": "set <thing> <value>, for example set D1 closed, set gravity off, set drill start",
+    "shove": "shove <direction> (n ne e se s sw w nw)",
+    "tag": "tag <enemy id>",
+    "decoy": "decoy x,y",
+    "command": "command <ally> <from beat> <to beat> <condition> [room]",
+}
+MIN_ARGS = {"move": 1, "shoot": 1, "bank": 2, "throw": 1, "set": 2, "shove": 1, "tag": 1, "decoy": 1, "command": 4}
 
 
 class HotSeat:
@@ -223,8 +241,11 @@ class HotSeat:
             if head == "plan":
                 self.out(self.plan_text(view, plan))
                 continue
-            if head == "info" and len(cmd) == 2:
-                self.out(self.info(view, parse_pos(cmd[1])))
+            if head == "info":
+                try:
+                    self.out(self.info(view, parse_pos(cmd[1] if len(cmd) > 1 else "")))
+                except ValueError as e:
+                    self.out(f"{e}. Usage: info x,y")
                 continue
             if head == "auto":
                 bot = make_policy("greedy", view.side, self.seed + view.turn, self.cfg)
@@ -257,6 +278,9 @@ class HotSeat:
             slots[beat - 1] = action
             plan[uid] = tuple(slots)
             self.header(view, plan)
+            new_errs = [e for e in validate_plan(s, view.side, plan, self.cfg) if e.startswith(f"{uid} beat {beat}")]
+            if new_errs:
+                self.out("Warning, fix before done (it may depend on another beat): " + "; ".join(new_errs))
 
     def unit_id(self, view: SideView, tok: str) -> str | None:
         units = view.state.units(view.side)
@@ -280,11 +304,19 @@ class HotSeat:
         uid = self.unit_id(view, cmd[0])
         if uid is None:
             raise ValueError("unknown unit")
+        if len(cmd) < 3:
+            raise ValueError("write <unit> <beat> <action>, for example eng 1 move 3,8")
+        beats = self.cfg.rules.beats
+        if not cmd[1].isdigit() or not 1 <= int(cmd[1]) <= beats:
+            raise ValueError(f"the beat comes second and must be 1 to {beats}, for example {cmd[0]} 1 {cmd[2]}")
         beat = int(cmd[1])
-        if not 1 <= beat <= self.cfg.rules.beats:
-            raise ValueError("beat must be 1 to 3")
         verb = cmd[2].lower()
         args = cmd[3:]
+        if len(args) < MIN_ARGS.get(verb, 0):
+            raise ValueError(f"{verb} needs more: {USAGE[verb]}")
+        for d in args if verb in ("move", "shove") and not (args and "," in args[0]) else ():
+            if d.lower() not in DIRECTIONS:
+                raise ValueError(f"{d!r} is not a direction; use n ne e se s sw w nw, or a square x,y")
         at = self.at_start_of(view, plan, uid, beat)
         match verb:
             case "move":
@@ -294,6 +326,10 @@ class HotSeat:
                     path = find_path(s, at, goal, frozenset(blockers))
                     if not path:
                         raise ValueError(f"no path from {at} to {goal}")
+                    reach = self.cfg.rules.move_range
+                    if len(path) > reach:
+                        self.out(f"{goal} is {len(path)} squares away; {uid} moves {reach} towards it and stops at {path[reach - 1]}.")
+                        path = path[:reach]
                     return uid, beat, Move(tuple(path))
                 path, p = [], at
                 for d in args:
@@ -327,7 +363,7 @@ class HotSeat:
                 if ally is None:
                     raise ValueError("unknown ally")
                 return uid, beat, Command(ally, int(args[1]), int(args[2]), args[3], args[4] if len(args) > 4 else None)
-        raise ValueError(f"unknown action {verb!r}")
+        raise ValueError(f"unknown action {verb!r}; actions are " + ", ".join(sorted(set(USAGE) | {"listen", "item", "wait", "clear"})))
 
     def info(self, view: SideView, p: Pos) -> str:
         s = view.state
