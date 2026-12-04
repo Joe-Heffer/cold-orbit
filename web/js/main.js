@@ -137,6 +137,44 @@ function preview(kind, uid, at, aim, bounce = null, idx = S.beat) {
   req.then((r) => { S.previews.set(k, r); if (!S.pb) drawTimeline(); }).catch(() => {});
   return null;
 }
+// M2, M3, M6 among the crew's own planned moves on beat `idx`: who will be blocked by whom.
+// Guards can block too, but their plans are secret; this only checks what the player controls.
+function crewBumps(idx) {
+  const pos = {}, path = {};
+  for (const uid of Object.keys(S.plan)) {
+    pos[uid] = atFor(uid, idx);
+    const a = S.plan[uid][idx];
+    path[uid] = a && a.type === "Move" && S.view.env.gravity ? a.path.slice(0, S.info.rules.move_range) : [];
+  }
+  const stopped = {};
+  for (let k = 0; k < S.info.rules.move_range; k++) {
+    const want = {};
+    for (const u of Object.keys(pos)) if (!stopped[u] && path[u][k]) want[u] = path[u][k];
+    let blocked = {};
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const u of Object.keys(want)) {
+        if (blocked[u]) continue;
+        const w = want[u];
+        for (const v of Object.keys(pos)) {
+          if (v === u) continue;
+          const vMoving = want[v] && !blocked[v];
+          const clash = (want[v] && same(want[v], w))                              // M2
+            || (vMoving && same(want[v], pos[u]) && same(pos[v], w))               // M3
+            || (same(pos[v], w) && !vMoving);                                       // M6
+          if (clash) { blocked[u] = v; changed = true; break; }
+        }
+      }
+    }
+    for (const u of Object.keys(want)) {
+      if (blocked[u]) { stopped[u] = blocked[u]; continue; }
+      pos[u] = want[u];
+    }
+  }
+  return stopped;   // uid -> ally it bumps into
+}
+
 // A planned shot that would hit one of our own, given the plan: the ally's id, or null.
 function friendlyFire(uid, i) {
   const a = S.plan[uid][i];
@@ -461,6 +499,7 @@ function drawTimeline() {
   const n = S.info.rules.beats;
   const curBeat = S.pb ? S.pb.i : S.beat;
   const { cells, general } = problemsByCell();
+  const bumps = [...Array(n)].map((_, i) => (S.pb ? {} : crewBumps(i)));
   let h = `<table><tr><th class="who"></th>${[...Array(n)].map((_, i) => `<th class="${i === curBeat ? "cur" : ""}">Beat ${i + 1}${S.pb && i === curBeat ? " ▶" : ""}</th>`).join("")}</tr>`;
   for (const u of S.view.units) {
     if (!S.plan[u.id]) continue;
@@ -473,10 +512,13 @@ function drawTimeline() {
       if (!S.pb && S.sel === u.id && S.beat === i) cls.push("cur");
       if (!a && left <= 0) cls.push("noap");
       const ff = friendlyFire(u.id, i);
-      const bad = cells.get(`${u.id}:${i}`) || (ff ? `This shot would hit your ${ROLE_NAME[unitById(ff).role]}, who will be in the line of fire on this beat.` : null);
+      const bump = a && a.type === "Move" ? bumps[i][u.id] : null;
+      const bad = cells.get(`${u.id}:${i}`)
+        || (ff ? `This shot would hit your ${ROLE_NAME[unitById(ff).role]}, who will be in the line of fire on this beat.` : null)
+        || (bump ? `${ROLE_NAME[u.role]} will bump into ${ROLE_NAME[unitById(bump).role]} and stop short. Everyone moves at once: plan paths that don’t cross or share a square.` : null);
       if (bad) cls.push("bad");
       const inf = a ? ACTION_INFO[a.type] : null;
-      const body = a ? `${ff ? "⚠ " : inf.ic} ${esc(describe(a))}` : left <= 0 && !S.pb ? "no actions left" : "—";
+      const body = a ? `${ff || bump ? "⚠ " : inf.ic} ${esc(describe(a))}` : left <= 0 && !S.pb ? "no actions left" : "—";
       h += `<td class="${cls.join(" ")}" data-u="${u.id}" data-b="${i}" title="${esc(bad || describe(a) || "Empty: click to plan this beat")}">${body}${a && !S.pb ? '<span class="x" data-x="1">✕</span>' : ""}</td>`;
     });
     h += "</tr>";
@@ -617,6 +659,7 @@ function planningScene() {
   if (S.view.outcome) return sc;
 
   // planned actions of every crew member
+  const bumps = [...Array(S.info.rules.beats)].map((_, i) => crewBumps(i));
   for (const [uid, slots] of Object.entries(S.plan)) {
     const u = unitById(uid);
     const col = ROLE_COLOUR[u.role];
@@ -628,6 +671,7 @@ function planningScene() {
       if (a.type === "Move") {
         sc.paths.push({ pts: [at, ...a.path], colour: c, width: 4, arrow: true });
         sc.badges.push({ pos: a.path[a.path.length - 1], text: `${i + 1}`, colour: col, z: 4 });
+        if (bumps[i][uid]) sc.badges.push({ pos: a.path[a.path.length - 1], text: `⚠ bumps ${ROLE_NAME[unitById(bumps[i][uid]).role]}`, colour: "#ffb74d", ink: "#1a1000", z: 26 });
       } else if (a.type === "Shoot" || a.type === "Bank" || a.type === "Overwatch") {
         const pv = preview("shot", uid, at, a.aim, a.bounce || null, i);
         const end = pv ? pv.end : a.aim;
