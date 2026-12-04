@@ -1,0 +1,34 @@
+"""Which events a side gets to see during playback."""
+
+from __future__ import annotations
+
+from ..engine.events import EK, Event, describe
+from ..engine.state import GameState
+
+GLOBAL = {EK.GRAVITY_CHANGED, EK.POWER_CHANGED, EK.MISSION_END, EK.OBJECTIVE, EK.JOB_OFFERED}
+HIDDEN = {EK.NOISE}
+
+
+def visible_to(ev: Event, side: str | None, state: GameState, tiles: frozenset) -> bool:
+    if side is None:
+        return ev.kind not in HIDDEN
+    if ev.kind in HIDDEN:
+        return False
+    if ev.kind in (EK.HEARD, EK.SPOTTED, EK.LOST_SIGHT):
+        return ev.data.get("side") == side
+    if ev.kind in GLOBAL:
+        return True
+    own = {u.id for u in state.units(side, alive=False)}
+    if ev.actor in own or ev.target in own:
+        return True
+    if ev.actor and any(ev.actor.startswith(p) and ev.actor.split(".")[1] in own for p in ("grenade.", "decoy.")):
+        return True
+    return ev.pos is not None and ev.pos in tiles
+
+
+def side_text(ev: Event, side: str | None) -> str:
+    if ev.kind == EK.HEARD and side is not None:
+        x0, y0, x1, y1 = ev.data["area"]
+        where = f"({x0},{y0})" if (x0, y0) == (x1, y1) else f"({x0},{y0})–({x1},{y1})"
+        return f"heard {ev.data.get('noise')} near {where}"
+    return describe(ev)

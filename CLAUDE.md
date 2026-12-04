@@ -1,0 +1,47 @@
+# Working notes for Claude Code
+
+Perihelion mechanics sandbox: a deterministic rules engine, bots and analysis for tuning a simultaneous-turn tactics game. See README.md for purpose and commands, `docs/design-brief.md` for rules, `docs/resolution-rules.md` for resolution order.
+
+## Conventions
+
+* British English in all prose: docs, comments, commit messages, CLI text.
+* Every rule number lives in `config/default.toml` and `src/perihelion/config.py` (`Rules`). Never hard-code a rule value in the engine.
+* The engine is pure: `resolve_turn` clones the state and never mutates its input. Tests check this. Engine state uses plain mutable dataclasses internally for speed, and only a clone is ever modified.
+* No randomness in rules. Bots take a seed and use their own `random.Random`.
+* Crew, guards and loose objects share one `Entity` type, and physics never branches on side. If a rule needs to differ by side, question it first (crew/guard/object symmetry is tested in `tests/test_properties.py`).
+* Every effect emits an `Event` (`engine/events.py`) with `caused_by` links to the events that caused it. Metrics, chains, replays and UI read only events. New mechanics need new event kinds; add them to `COMBO_KINDS` if they are environment changes or abilities.
+* Policies see only a `SideView` (`engine/view.py`). Never pass the full state to a bot.
+* Rule changes: update `docs/resolution-rules.md`, add a scenario test, and log the reason and numbers in `docs/tuning-log.md`. Do not quietly change a rule that looks unfun or exploitable; log the evidence first.
+* Commit small, with clear messages.
+
+## Commands
+
+```bash
+uv sync                                   # install
+uv run pytest                             # all tests (about 10 s)
+uv run ruff check src tests               # lint
+uv run perihelion play                    # hot-seat game against guard AI
+uv run perihelion simulate --games 1000   # batch (about 9 min on 4 cores with the greedy bot)
+uv run perihelion simulate --games 200 --crew advance --no-measure   # fast smoke batch
+uv run perihelion compare runs/A runs/B
+uv run perihelion replay view FILE --side crew
+```
+
+## Layout
+
+* `engine/`: `state.py` (data), `actions.py` (actions, plans, validation), `resolve.py` (phase pipeline), one module per system (`movement`, `combat`, `physics`, `environment`, `vision`, `sound`, `mission`), `maploader.py`, `view.py`.
+* `ai/`: `guards.py`, `crew_random.py`, `crew_greedy.py`, `crew_beam.py`, `belief.py`, `options.py`, `evaluate.py`, `paths.py`.
+* `analysis/`: `batch.py`, `metrics.py`, `chains.py`, `report.py`.
+* `tests/helpers.py` builds scenarios from inline ASCII: `E G S L` are crew (ids `e g s l`), digits are guards (`g1`…).
+
+## Open questions
+
+* Leader command: implemented as a plan-time conditional trigger (rules L1 to L4). Is it fun, or too fiddly to plan?
+* Moving dodges shots (S2). Does standing still feel too punishing? An overwatch form of Wait may be needed.
+* Breach seal before a break does nothing (V5). Too harsh?
+* Vacuum harm wounds every beat (V3). Probably too lethal; watch vacuum in the usage table.
+* Noise cells are 3 × 3. The predictability lift in reports says how readable clues are.
+* Torches (brief: combine with power cuts) are not implemented.
+* The transmitter job is a stub event (`job_offered`) with no effect.
+* Chains count causes within one turn only; an environment change made on an earlier turn is not part of the chain.
+* Doors are open or closed; any unit next to a door can work it, and the engineer can work any door from the door control (K).

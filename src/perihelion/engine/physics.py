@@ -1,0 +1,264 @@
+"""Shoves, drift, venting pull, collisions and ejection (rules P1 to P8, V2)."""
+
+from __future__ import annotations
+
+from collections import defaultdict, deque
+
+from .actions import Shove
+from .combat import kill_ejected
+from .context import Ctx
+from .events import EK
+from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, clamp_dir, sub
+from .movement import resolve_steps
+
+
+def _movable(e) -> bool:
+    return e.present and e.status != "dead" and e.tether <= 0
+
+
+def phase_shove(ctx: Ctx) -> None:
+    s = ctx.s
+    push: dict[str, list] = defaultdict(lambda: [0, 0, []])
+    for uid, act in ctx.acting(Shove):
+        e = s.entities[uid]
+        tp = add(e.pos, act.dir)
+        cands = [x for x in s.entities_at(tp) if x.id != uid]
+        cands.sort(key=lambda x: (not x.solid, x.id))
+        name = DIR_NAMES.get(act.dir, str(act.dir))
+        if not cands:
+            ctx.emit(EK.SHOVED, actor=uid, pos=tp, caused_by=ctx.act_causes(uid), dir=name, missed=True)
+            continue
+        t = cands[0]
+        ev = ctx.emit(EK.SHOVED, actor=uid, target=t.id, pos=tp, caused_by=ctx.act_causes(uid), dir=name)
+        p = push[t.id]
+        p[0] += act.dir[0]
+        p[1] += act.dir[1]
+        p[2].append(ev)
+    intents: dict[str, Pos] = {}
+    causes: dict[str, list[int]] = {}
+    for tid in sorted(push):
+        vx, vy, evs = push[tid]
+        t = s.entities[tid]
+        d = clamp_dir((vx, vy))
+        if d == (0, 0) or not _movable(t):
+            continue
+        causes[tid] = evs
+        if s.gravity:
+            intents[tid] = add(t.pos, d)
+        else:
+            t.vel = d
+            t.motion_cause = evs[0]
+    if intents:
+        moved, _ = resolve_steps(s, intents, breach_ok=set(intents))
+        for tid in sorted(moved):
+            t = s.entities[tid]
+            t.pos = intents[tid]
+            t.motion_cause = causes[tid][0]
+        _eject(ctx, sorted(moved), {t: (causes[t][0],) for t in moved})
+
+
+def _eject(ctx: Ctx, ids, cause_of: dict[str, tuple]) -> None:
+    s = ctx.s
+    for eid in ids:
+        e = s.entities[eid]
+        if e.present and s.is_breach(e.pos):
+            wid = s.map.window_at[e.pos]
+            ev = ctx.emit(
+                EK.EJECTED,
+                target=eid,
+                pos=e.pos,
+                caused_by=tuple(cause_of.get(eid, ())) + (ctx.env_cause(f"window:{wid}"),),
+            )
+            kill_ejected(ctx, e, ev)
+
+
+def throw_path(s, origin: Pos, aim: Pos, max_len: int = 40) -> list[Pos]:
+    """Squares a thrown object passes, ending where it lands (G1)."""
+    from .grid import extend_line, line
+
+    if origin == aim:
+        return [origin]
+    pts = list(line(origin, aim)[1:])
+    if not s.gravity:
+        pts = list(extend_line(origin, aim, max_len))
+    out = [origin]
+    for p in pts:
+        prev = out[-1]
+        if not s.can_step(prev, p):
+            break
+        if s.solid_at(p) is not None:
+            break
+        out.append(p)
+    return out
+
+
+def phase_physics(ctx: Ctx) -> None:
+    s, r = ctx.s, ctx.r
+    # Thrown objects land.
+    for e in sorted(s.entities.values(), key=lambda x: x.id):
+        if e.flight is None or not e.present:
+            continue
+        path = throw_path(s, e.pos, e.flight)
+        e.pos = path[-1]
+        e.flight = None
+        cause = (e.motion_cause,) + ((ctx.env_cause("gravity"),) if not s.gravity else ())
+        ev = ctx.emit(EK.LANDED, actor=e.id, pos=e.pos, caused_by=cause)
+        if not s.gravity:
+            e.motion_cause = ev
+
+    # Venting.
+    vent_field: dict[str, dict[Pos, int]] = {}
+    vent_cause: dict[str, int | None] = {}
+    for zone, breaches in s.air_zones():
+        if not breaches:
+            continue
+        if not any(s.pressure.get(p, 0) > 0 for p in zone):
+            continue
+        targets = [s.map.windows[w] for w in breaches]
+        dist = _distance_field(s, zone, targets)
+        wcause = max((ctx.env_cause(f"window:{w}") or 0) for w in breaches) or None
+        for e in s.entities.values():
+            if e.pos in zone and _movable(e) and r.vent_pull > 0 and dist.get(e.pos, 999) <= r.vent_reach:
+                vent_field[e.id] = dist
+                vent_cause[e.id] = wcause
+    drift: set[str] = set()
+    if not s.gravity:
+        for e in s.entities.values():
+            if e.vel != (0, 0) and _movable(e) and e.id not in vent_field:
+                drift.add(e.id)
+    if not vent_field and not drift:
+        return
+    steps_left = {eid: r.vent_pull for eid in vent_field}
+    steps_left.update({eid: r.drift_speed for eid in drift})
+    origin = {eid: s.entities[eid].pos for eid in steps_left}
+    last_dir: dict[str, Pos] = {}
+    collided: set[str] = set()
+    for _ in range(max(steps_left.values(), default=0)):
+        intents: dict[str, Pos] = {}
+        for eid in sorted(steps_left):
+            if steps_left[eid] <= 0:
+                continue
+            e = s.entities[eid]
+            if not e.present:
+                continue
+            if eid in vent_field:
+                nxt = _downhill(s, e.pos, vent_field[eid])
+                if nxt is None:
+                    steps_left[eid] = 0
+                    continue
+                intents[eid] = nxt
+            else:
+                intents[eid] = add(e.pos, e.vel)
+        if not intents:
+            break
+        moved, blocked = resolve_steps(s, intents, breach_ok=set(intents))
+        for eid in sorted(moved):
+            e = s.entities[eid]
+            last_dir[eid] = sub(intents[eid], e.pos)
+            e.pos = intents[eid]
+            steps_left[eid] -= 1
+        for eid, (_reason, who) in sorted(blocked.items()):
+            steps_left[eid] = 0
+            if eid in drift:
+                _collide(ctx, eid, who, intents[eid])
+                collided.add(eid)
+        # Ejection happens the moment something reaches a breach.
+        for eid in sorted(moved):
+            e = s.entities[eid]
+            if s.is_breach(e.pos):
+                steps_left[eid] = 0
+                ev = _motion_event(ctx, eid, origin[eid], vent_field, vent_cause, drift)
+                origin.pop(eid, None)
+                wid = s.map.window_at[e.pos]
+                eev = ctx.emit(
+                    EK.EJECTED, target=eid, pos=e.pos, caused_by=(ev, ctx.env_cause(f"window:{wid}"))
+                )
+                kill_ejected(ctx, e, eev)
+    for eid in sorted(origin):
+        e = s.entities[eid]
+        if not e.present:
+            continue
+        if e.pos != origin[eid]:
+            ev = _motion_event(ctx, eid, origin[eid], vent_field, vent_cause, drift)
+            e.motion_cause = ev
+            if eid in vent_field and not s.gravity and eid in last_dir and e.tether <= 0:
+                e.vel = last_dir[eid]
+    if s.gravity:
+        for eid in vent_field:
+            s.entities[eid].vel = (0, 0)
+
+
+def _motion_event(ctx: Ctx, eid, start, vent_field, vent_cause, drift) -> int:
+    e = ctx.s.entities[eid]
+    if eid in vent_field:
+        return ctx.emit(
+            EK.VENT_PULLED,
+            actor=eid,
+            pos=e.pos,
+            caused_by=(vent_cause.get(eid), e.motion_cause),
+            **{"from": start},
+        )
+    return ctx.emit(
+        EK.DRIFTED,
+        actor=eid,
+        pos=e.pos,
+        caused_by=(e.motion_cause, ctx.env_cause("gravity")),
+        **{"from": start},
+    )
+
+
+def _collide(ctx: Ctx, eid: str, who: str | None, into: Pos) -> None:
+    s, r = ctx.s, ctx.r
+    e = s.entities[eid]
+    vel = e.vel
+    e.vel = (0, 0)
+    ev = ctx.emit(
+        EK.COLLIDED,
+        actor=eid,
+        target=who,
+        pos=e.pos,
+        caused_by=(e.motion_cause, ctx.env_cause("gravity")),
+        **({"with": "wall"} if who is None else {}),
+    )
+    e.motion_cause = ev
+    if who is not None:
+        o = s.entities[who]
+        if not s.gravity and _movable(o):
+            o.vel = vel  # P4: Newton's cradle
+            o.motion_cause = ev
+    if r.drift_speed >= r.impact_threshold:
+        if e.kind == "unit" and e.alive:
+            ctx.hit(eid, (ev,), e.pos)
+        if who is not None and s.entities[who].alive:
+            ctx.hit(who, (ev,), s.entities[who].pos)
+
+
+def _distance_field(s, zone: frozenset[Pos], targets: list[Pos]) -> dict[Pos, int]:
+    dist = {t: 0 for t in targets}
+    q = deque(targets)
+    while q:
+        c = q.popleft()
+        for d in DIRS4:
+            n = add(c, d)
+            if n in dist or n not in zone:
+                continue
+            dist[n] = dist[c] + 1
+            q.append(n)
+    return dist
+
+
+def _downhill(s, p: Pos, dist: dict[Pos, int]) -> Pos | None:
+    here = dist.get(p)
+    if here is None or here == 0:
+        return None
+    best = None
+    for d in DIRS8:
+        n = add(p, d)
+        dn = dist.get(n)
+        if dn is None or dn >= here:
+            continue
+        if not s.can_step(p, n, allow_breach=True):
+            continue
+        if best is None or dn < best[0]:
+            best = (dn, n)
+    return best[1] if best else None

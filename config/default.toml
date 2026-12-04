@@ -1,0 +1,103 @@
+# Perihelion sandbox rules, version 0.1. Every value is provisional.
+# A variant can start with `extends = "default.toml"` and override only what differs.
+
+name = "default"
+guard_role = "guard"
+transmitter_job = "sco"   # crew member who offers the transmitter job (stub, no effect yet)
+
+# Combinations we designed on purpose. Chains seen in play whose signature is not
+# listed here are reported as candidate unplanned combinations.
+designed_combos = [
+  ["gravity_changed", "drifted"],
+  ["window_broken", "vent_pulled"],
+  ["window_broken", "vent_pulled", "ejected"],
+  ["gravity_changed", "thrown", "detonated"],
+  ["power_changed", "decoy_placed"],
+  ["pipe_broken", "ice_slid"],
+  ["dust_released", "ignited"],
+  ["shoved", "ejected"],
+]
+
+[rules]
+beats = 3
+ap = 2
+wounded_ap = 1
+move_range = 3
+run_threshold = 3
+shot_range = 10
+throw_range = 5
+sight_range = 8
+dark_sight_range = 2
+blast_radius = 1
+drift_speed = 2
+impact_threshold = 2
+vent_pull = 2
+vent_reach = 5
+vent_rate = 12.0   # air squares lost per beat per breach; big zones drain slowly
+vacuum_harm = true
+fog_radius = 2
+fog_beats = 6
+ice_radius = 2
+dust_radius = 2
+dust_beats = 9
+smoke_radius = 1
+smoke_beats = 3
+tether_beats = 6
+noise_cell = 3
+listen_noise_cell = 1
+listen_multiplier = 2.0
+decoy_beats = 4
+decoy_range = 5
+tag_turns = 2
+max_turns = 20
+
+[rules.noise]   # hearing radius in path squares through air
+run = 5
+shot = 10
+door = 5
+drill = 8
+bump = 3
+blast = 12
+decoy = 6
+ignition = 12
+window = 10
+jam = 5
+
+[roles.engineer]
+abilities = ["control"]
+
+[roles.gunner]
+abilities = ["bank_shot", "slow_grenade", "grenade"]
+grenades = 1
+slow_grenades = 2
+
+[roles.scout]
+abilities = ["listen", "tag", "decoy"]
+decoys = 2
+
+[roles.leader]
+abilities = ["command"]
+
+[roles.guard]
+abilities = []
+grenades = 0
+
+[[crew]]
+id = "eng"
+role = "engineer"
+item = "breach_seal"
+
+[[crew]]
+id = "gun"
+role = "gunner"
+item = "tether"
+
+[[crew]]
+id = "sco"
+role = "scout"
+item = "smoke"
+
+[[crew]]
+id = "lea"
+role = "leader"
+item = "medical_foam"

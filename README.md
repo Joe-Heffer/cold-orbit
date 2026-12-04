@@ -1,1 +1,85 @@
-# perihelion
+# Perihelion mechanics sandbox
+
+A sandbox for designing, testing and tuning the core loop of Perihelion, a simultaneous-turn tactics game set in a colonised Solar System. It is not the game: there is no art, campaign or final engine. It exists to find out whether the core loop is fun, and to find broken strategies before players do.
+
+* Rules: [`docs/design-brief.md`](docs/design-brief.md)
+* How simultaneous actions resolve: [`docs/resolution-rules.md`](docs/resolution-rules.md) (provisional)
+* Every tuning change and why: [`docs/tuning-log.md`](docs/tuning-log.md)
+* Human playtests: [`docs/playtest-template.md`](docs/playtest-template.md)
+
+## What the sketch has to prove
+
+Each analysis tool serves at least one of these.
+
+| Claim | How the sandbox tests it |
+|---|---|
+| Players invent combinations we did not plan | Causal combination chains in every batch report; chains missing from `designed_combos` in the config are listed as candidate unplanned combinations |
+| A success feels earned and a failure can be explained | Every outcome links back through the event log to the actions that caused it; replays step through it beat by beat; diversity of winning approaches; predictability of hidden guards from the clues |
+| Planning a turn takes under two minutes | Branching factor per turn in every report; human planning time is recorded in each replay |
+| Players want another go | Hot-seat play plus the playtest template; reports show mission length, near misses and win rate as proxies |
+| No single trick wins every time | Trick dominance table: share of wins and win rate with and without each environment change or ability; `search` runs the strongest bot to hunt for dominant tricks |
+
+## Quick start
+
+Needs Python 3.12 or later and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+```
+
+```bash
+uv run pytest
+```
+
+Play the test mission (Repossession) against the guard AI:
+
+```bash
+uv run perihelion play
+```
+
+Type `help` at the prompt. Each unit has two actions to place on three beats, for example `eng 1 move 3,8`, `gun 2 shoot 9,4`, `eng 3 set D2 closed`, `sco 1 listen`. `auto` asks the greedy bot for a suggestion; `done` commits. Two people can share the keyboard with `--guards human`.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `perihelion play [--guards ai\|human] [--crew human\|greedy] [--seed N]` | Hot-seat game in the terminal. Each side sees only what its units can see. Resolution plays back beat by beat. Saves a replay to `replays/`. |
+| `perihelion simulate [--games 1000] [--crew greedy] [--jobs N] [--config F] [--compare RUN]` | Headless batch. Writes a run directory under `runs/` with CSVs, `summary.json`, `report.md` and a replay per game. |
+| `perihelion search [--games 100]` | Same as `simulate`, with the beam-search crew bot, to look for strategies that win too easily. |
+| `perihelion report RUN_DIR` | Rebuild a run's report from its CSVs. |
+| `perihelion report replays/` | Build a report from replay files, for example a folder of human playtests. |
+| `perihelion compare RUN_A RUN_B` | Side-by-side metrics, config differences and trick shares. |
+| `perihelion replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. |
+| `perihelion replay verify FILE` | Re-run a replay and check every event matches. |
+| `perihelion check-map [MAP]` | Validate and draw a map. |
+
+Crew policies: `random`, `advance` (walk to the goal), `greedy` (one-turn lookahead against sampled guard positions), `beam` (beam search over the crew's joint plan). Guard policies: `ai` (scripted), `random`.
+
+## Tuning loop
+
+1. Copy a config and override what you want to test (`config/short-shots.toml` shows how: `extends = "default.toml"` and only the changed values).
+2. Run a batch and compare with the last one:
+
+```bash
+uv run perihelion simulate --config config/short-shots.toml --games 500 --compare runs/<previous run>
+```
+
+3. Record the change, the reason and the numbers in `docs/tuning-log.md`.
+
+## Maps
+
+Maps are TOML files with an ASCII layout; see `maps/repossession.toml`. Key: `#` wall, `.` floor, `+` sealable door, `W` window, `~` coolant pipe, `V` gravity switch, `P` power panel, `K` door control, `C` drill console, `o` crate, `*` ice-dust canister. Rooms are flood-filled from one seed square each. `perihelion check-map` validates a map and draws it.
+
+## How it fits together
+
+* `src/perihelion/engine/`: the rules. `resolve_turn(state, plans, config) -> (new_state, events)` is pure and deterministic. Every beat runs the phases in `docs/resolution-rules.md` and emits typed events with causal links (`caused_by`).
+* `src/perihelion/ai/`: guard AI, crew bots, the belief model for hidden guards, path finding.
+* `src/perihelion/analysis/`: batch runs, per-game metrics, combination chains, reports and comparisons.
+* `src/perihelion/ui/`: plain-text renderer, hot-seat play and the replay viewer. No dependencies beyond the standard library.
+* `src/perihelion/game.py` and `replay.py`: running a game and saving or re-running it.
+
+Dependencies are kept light: `pydantic` for validating config and maps, standard library for everything else; `pyarrow` is optional (`uv sync --extra parquet`, then `--parquet`).
+
+## Out of scope for now
+
+Art, sound and polish; the strategic layer; story and the traitor mechanic (the transmitter job is a stub event); bond abilities (the registry in `engine/abilities.py` has an extension point); multiple decks and destructible stations.

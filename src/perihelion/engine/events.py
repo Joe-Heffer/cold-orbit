@@ -1,0 +1,255 @@
+"""The typed event log. Metrics, replays and the UI read only from events."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+
+from .grid import Pos
+
+
+class EK(StrEnum):
+    """Event kinds."""
+
+    # movement and physics
+    MOVED = "moved"
+    BLOCKED = "blocked"
+    ICE_SLID = "ice_slid"
+    PUSH_OFF = "push_off"
+    DRIFTED = "drifted"
+    COLLIDED = "collided"
+    SHOVED = "shoved"
+    VENT_PULLED = "vent_pulled"
+    EJECTED = "ejected"
+    # combat and harm
+    SHOT = "shot"
+    BANK_SHOT = "bank_shot"
+    THROWN = "thrown"
+    LANDED = "landed"
+    DETONATED = "detonated"
+    HIT = "hit"
+    WOUNDED = "wounded"
+    KILLED = "killed"
+    TREATED = "treated"
+    # environment
+    DOOR_CHANGED = "door_changed"
+    DOOR_JAMMED = "door_jammed"
+    GRAVITY_CHANGED = "gravity_changed"
+    POWER_CHANGED = "power_changed"
+    CONTESTED = "contested"
+    INTERACT_FAILED = "interact_failed"
+    WINDOW_BROKEN = "window_broken"
+    WINDOW_SEALED = "window_sealed"
+    PIPE_BROKEN = "pipe_broken"
+    DUST_RELEASED = "dust_released"
+    IGNITED = "ignited"
+    SMOKE = "smoke"
+    VACUUM = "vacuum"
+    TETHERED = "tethered"
+    # information
+    NOISE = "noise"
+    HEARD = "heard"
+    SPOTTED = "spotted"
+    LOST_SIGHT = "lost_sight"
+    LISTENED = "listened"
+    TAGGED = "tagged"
+    DECOY_PLACED = "decoy_placed"
+    # leader
+    COMMAND_SET = "command_set"
+    COMMAND_FIRED = "command_fired"
+    # mission
+    OBJECTIVE = "objective"
+    JOB_OFFERED = "job_offered"
+    MISSION_END = "mission_end"
+
+
+# Event kinds that count as environment changes or abilities for usage and chain metrics.
+COMBO_KINDS: frozenset[EK] = frozenset(
+    {
+        EK.ICE_SLID,
+        EK.PUSH_OFF,
+        EK.DRIFTED,
+        EK.COLLIDED,
+        EK.SHOVED,
+        EK.VENT_PULLED,
+        EK.EJECTED,
+        EK.BANK_SHOT,
+        EK.THROWN,
+        EK.DETONATED,
+        EK.DOOR_CHANGED,
+        EK.DOOR_JAMMED,
+        EK.GRAVITY_CHANGED,
+        EK.POWER_CHANGED,
+        EK.WINDOW_BROKEN,
+        EK.WINDOW_SEALED,
+        EK.PIPE_BROKEN,
+        EK.DUST_RELEASED,
+        EK.IGNITED,
+        EK.SMOKE,
+        EK.VACUUM,
+        EK.TETHERED,
+        EK.LISTENED,
+        EK.TAGGED,
+        EK.DECOY_PLACED,
+        EK.COMMAND_FIRED,
+    }
+)
+
+# Events that count as an outcome: something that changes who wins.
+OUTCOME_KINDS: frozenset[EK] = frozenset({EK.WOUNDED, EK.KILLED, EK.EJECTED, EK.OBJECTIVE})
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    id: int
+    turn: int
+    beat: int
+    phase: str
+    kind: EK
+    actor: str | None = None
+    target: str | None = None
+    pos: Pos | None = None
+    caused_by: tuple[int, ...] = ()
+    data: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {
+            "id": self.id,
+            "turn": self.turn,
+            "beat": self.beat,
+            "phase": self.phase,
+            "kind": self.kind.value,
+        }
+        if self.actor is not None:
+            d["actor"] = self.actor
+        if self.target is not None:
+            d["target"] = self.target
+        if self.pos is not None:
+            d["pos"] = list(self.pos)
+        if self.caused_by:
+            d["caused_by"] = list(self.caused_by)
+        if self.data:
+            d["data"] = _jsonable(self.data)
+        return d
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> Event:
+        return Event(
+            id=d["id"],
+            turn=d["turn"],
+            beat=d["beat"],
+            phase=d["phase"],
+            kind=EK(d["kind"]),
+            actor=d.get("actor"),
+            target=d.get("target"),
+            pos=tuple(d["pos"]) if "pos" in d else None,
+            caused_by=tuple(d.get("caused_by", ())),
+            data=d.get("data", {}),
+        )
+
+
+def _jsonable(v: Any) -> Any:
+    if isinstance(v, dict):
+        return {str(k): _jsonable(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set, frozenset)):
+        items = [_jsonable(x) for x in v]
+        return sorted(items, key=repr) if isinstance(v, (set, frozenset)) else items
+    return v
+
+
+def describe(e: Event) -> str:
+    """One-line human-readable description of an event."""
+    k = e.kind
+    a, t, p, d = e.actor, e.target, e.pos, e.data
+    match k:
+        case EK.MOVED:
+            return f"{a} moves {d.get('from')} → {p}"
+        case EK.BLOCKED:
+            return f"{a} is blocked at {p} ({d.get('reason')})"
+        case EK.ICE_SLID:
+            return f"{a} slides on ice to {p}"
+        case EK.PUSH_OFF:
+            return f"{a} pushes off heading {d.get('dir')}"
+        case EK.DRIFTED:
+            return f"{a} drifts {d.get('from')} → {p}"
+        case EK.COLLIDED:
+            return f"{a} collides with {t or d.get('with')} at {p}"
+        case EK.SHOVED:
+            return f"{a} shoves {t} {d.get('dir')}"
+        case EK.VENT_PULLED:
+            return f"{a} is pulled towards the breach, {d.get('from')} → {p}"
+        case EK.EJECTED:
+            return f"{t} is blown out into space at {p}"
+        case EK.SHOT:
+            return f"{a} fires at {d.get('aim')}"
+        case EK.BANK_SHOT:
+            return f"{a} banks a shot off {d.get('bounce')} at {d.get('aim')}"
+        case EK.THROWN:
+            slow = "slow " if d.get("slow") else ""
+            return f"{a} throws a {slow}grenade at {d.get('aim')}"
+        case EK.LANDED:
+            return f"{a} lands at {p}"
+        case EK.DETONATED:
+            return f"{a} detonates at {p}"
+        case EK.HIT:
+            return f"{t} is hit at {p}"
+        case EK.WOUNDED:
+            return f"{t} is wounded"
+        case EK.KILLED:
+            return f"{t} is killed"
+        case EK.TREATED:
+            return f"{a} treats {t}"
+        case EK.DOOR_CHANGED:
+            return f"door {t} is now {d.get('state')}"
+        case EK.DOOR_JAMMED:
+            return f"door {t} jams on {d.get('by')}"
+        case EK.GRAVITY_CHANGED:
+            return f"gravity switched {'on' if d.get('on') else 'off'}"
+        case EK.POWER_CHANGED:
+            return f"power {t} switched {'on' if d.get('on') else 'off'}"
+        case EK.CONTESTED:
+            return f"{t} is contested; nothing changes"
+        case EK.INTERACT_FAILED:
+            return f"{a} cannot use {t} ({d.get('reason')})"
+        case EK.WINDOW_BROKEN:
+            return f"window {t} breaks"
+        case EK.WINDOW_SEALED:
+            return f"{a} seals window {t}"
+        case EK.PIPE_BROKEN:
+            return f"coolant pipe {t} bursts"
+        case EK.DUST_RELEASED:
+            return f"ice dust bursts from {t} at {p}"
+        case EK.IGNITED:
+            return f"ice dust ignites around {p}"
+        case EK.SMOKE:
+            return f"{a} pops smoke at {p}"
+        case EK.VACUUM:
+            return f"{t} is exposed to vacuum"
+        case EK.TETHERED:
+            return f"{a} clips on a tether"
+        case EK.NOISE:
+            return f"noise ({d.get('noise')}) near {p}"
+        case EK.HEARD:
+            return f"{d.get('side')} hears {d.get('noise')} in {d.get('area')}"
+        case EK.SPOTTED:
+            return f"{d.get('side')} spots {t} at {p}"
+        case EK.LOST_SIGHT:
+            return f"{d.get('side')} loses sight of {t} (last seen {p})"
+        case EK.LISTENED:
+            return f"{a} listens"
+        case EK.TAGGED:
+            return f"{a} tags {t}"
+        case EK.DECOY_PLACED:
+            return f"{a} plants a decoy at {p}"
+        case EK.COMMAND_SET:
+            return f"{a} orders {t}: {d.get('condition')}, beat {d.get('from_beat')} → {d.get('to_beat')}"
+        case EK.COMMAND_FIRED:
+            return f"command fires: {t}'s action moves to beat {d.get('to_beat')}"
+        case EK.OBJECTIVE:
+            return f"{a} starts the drill: objective complete"
+        case EK.JOB_OFFERED:
+            return f"{a} offers the transmitter job (stub)"
+        case EK.MISSION_END:
+            return f"mission over: {d.get('outcome')} ({d.get('reason')})"
+    return f"{k.value} {a or ''} {t or ''} {p or ''}"

@@ -1,0 +1,120 @@
+# Resolution rules (provisional, v0.1)
+
+All rules are provisional. The guiding principle: a player looking at the plan screen should be able to predict the outcome of every conflict without knowing hidden enemy plans, given where enemies turn out to be.
+
+## Turn structure
+
+* T1. A turn has 3 beats. Each unit has 2 AP (1 if wounded). Every action costs 1 AP and occupies one beat. A unit has at most one action per beat.
+* T2. Both sides submit plans secretly. Plans are validated against the submitting side’s view only.
+* T3. Wounds and AP changes take effect from the next turn. The current plan stands, except that dead units do nothing.
+
+## Phase order within a beat
+
+Every beat runs these phases in order. Within a phase, everything happens simultaneously against the state at the start of that phase.
+
+1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, leader commands, grenade throws (launch).
+2. **Movement**: walkers advance one square per sub-step, up to 3 sub-steps; ice slides happen here.
+3. **Shots**: all shots and banked shots, traced from post-movement positions.
+4. **Shoves**.
+5. **Physics**: drift, venting pull and thrown objects in flight, in sub-steps.
+6. **Detonations and ignition**: grenades due this beat, ice dust ignition.
+7. **Environment update**: air zones and pressure, fog spread, darkness.
+8. **Senses**: vision, noise markers, last known positions.
+9. **Mission check**: objectives, deaths, win or loss.
+
+Harm is applied at the end of the phase in which it is dealt. A unit killed in a phase does nothing in later phases of that beat or later beats, but its action in the same phase still happens (two gunners can kill each other).
+
+## Movement
+
+* M1. Paths are fixed at plan time. A mover stops at the last square it reached if the next square is blocked.
+* M2. Two or more units entering the same empty square on the same sub-step are all blocked and stay where they were. Each emits a bump noise.
+* M3. Two units swapping squares on the same sub-step are both blocked.
+* M4. A unit may enter a square that another unit leaves on the same sub-step. Resolved to a fixed point: if the leader is blocked, the follower is too.
+* M5. Rotations of three or more units, each moving into the next one’s square, all succeed.
+* M6. Moving into a square occupied by a unit that is not leaving blocks the mover (including enemies the mover could not see). Bump noise.
+* M7. A door sealed in phase 1 blocks movement in phase 2 of the same beat. A door opened in phase 1 can be passed in phase 2.
+* M8. A walker that steps onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6.
+
+## Doors, switches and power
+
+* D1. Interactions set a state (`seal`, `open`, `gravity off`), they do not toggle. Two interactions setting different states on the same feature in the same beat cancel: nothing changes, a `Contested` event is emitted. Identical settings apply once.
+* D2. A door cannot seal while a unit or object stands in its square: it jams, stays open, and emits noise.
+* D3. Power cuts take effect in phase 1, so the same beat’s shots and senses use dark sight ranges.
+
+## Shooting
+
+* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, object, closed door, window or pipe on the line is hit. Friendly fire applies.
+* S2. A target that moves away in phase 2 is not hit. A unit is only hit where it stands after movement, never mid-path.
+* S3. Shots between shooters on the same beat all resolve, so mutual kills are possible.
+* S4. A door sealed in phase 1 blocks a shot in phase 3.
+* S5. Fog and darkness block sight, not shots. You can fire blind into fog.
+* S6. A banked shot names a wall square to bounce off; the line reflects once off that wall face and continues with S1. Only the gunner may bank.
+* S7. Hitting a window breaks it. Hitting a pipe breaks it. Hitting an ice-dust canister releases it.
+* S8. Every shot creates loud noise at the shooter’s square.
+
+## Harm
+
+* H1. The first hit wounds (−1 AP from the next turn). A hit on a wounded unit kills.
+* H2. A unit hit twice in the same phase is killed.
+* H3. A collision at speed at or above `impact_threshold` counts as a hit, for every entity involved that can be harmed.
+* H4. Medical foam removes a wound in phase 1.
+
+## Shoves and physics
+
+* P1. A shove pushes an adjacent entity one square (gravity on) or gives it velocity in that direction (gravity off). It resolves in phase 4 against post-movement positions. If the target is no longer adjacent in the named direction, the shove misses.
+* P2. Several shoves on one target add their direction vectors. A zero sum means no movement.
+* P3. Mutual shoves (A shoves B while B shoves A) push both apart.
+* P4. A shoved entity that would enter an occupied or solid square stays put. With gravity off it transfers its velocity to the entity it hits and stops (Newton’s cradle). Impact harm follows H3.
+* P5. With gravity off, a move action is a push-off: the unit needs a wall, closed door or anchored object adjacent, and gains velocity along the first step of its path. Drift advances `drift_speed` squares per beat in phase 5 until it hits something.
+* P6. Two drifting entities entering the same square both stop in their previous squares. Velocities do not merge.
+* P7. Switching gravity on clears all velocities at the start of phase 5. Switching it off leaves everything at rest until pushed, shoved, thrown or pulled.
+* P8. Tethered entities ignore drift and venting pull, and cannot push off.
+
+## Grenades
+
+* G1. A throw targets a square within range. Gravity on: the grenade lands at the first obstacle or the target square in phase 5. Gravity off: it keeps moving in the throw direction until it hits something.
+* G2. Normal grenades detonate in phase 6 of the beat thrown; slow grenades in phase 6 of the next beat (carrying over into the next turn if thrown on beat 3).
+* G3. Blasts hit every entity within `blast_radius` with line of effect from the grenade, using positions at detonation. Blasts break windows, pipes and canisters in range and ignite ice dust if air is present.
+* G4. Grenades are objects: they can be shoved, pulled by venting and blown out of a breach before detonating.
+
+## Air and venting
+
+* V1. An air zone is the set of squares connected through open doors. Zones are recomputed in phase 1 after door changes and again in phase 7.
+* V2. A broken window in a zone with air vents it. In phase 5 every untethered entity in the zone within `vent_reach` path squares of a breach moves `vent_pull` squares along the shortest path towards the nearest breach, gravity or not. Entities reaching a breach square are ejected (units killed, objects removed).
+* V3. Pressure falls each beat by `vent_rate` × breaches ÷ squares in the zone, so a sealed-off small room empties fast and a whole open station slowly. At zero the zone is a vacuum: the pull stops, sound does not carry, nothing ignites, and units inside without a seal are wounded each beat (`vacuum_harm`, provisional).
+* V4. Sealing a door splits the zone immediately; the side without a breach keeps its air.
+* V5. A breach seal used in phase 1 on an unbroken window does nothing. A window broken later in that beat stays broken. (Harsh; flagged for playtest.)
+
+## Coolant and ice dust
+
+* C1. A broken pipe fills squares within `fog_radius` with fog (blocks sight) and makes floor squares within `ice_radius` icy (see M8). Fog spreads in phase 7 and decays after `fog_beats`.
+* C2. Released ice dust fills an area that blocks sight like fog and suppresses movement noise inside it. Any spark (shot passing through, blast, power switched on in that room) in a zone with air ignites it: every entity in the cloud is hit once and the cloud is removed.
+
+## Senses and information
+
+* I1. Line of sight is symmetric: if A can see B’s square, B can see A’s. Walls, closed doors, fog and dust block it. Sight range is `sight_range` in lit rooms and `dark_sight_range` in unlit rooms.
+* I2. Views update in phase 8 of each beat and are recorded for the replay. Planning uses the view at the end of the previous turn.
+* I3. Noise creates a marker covering the coarse `noise_cell` block (for example 3 × 3, aligned to a fixed grid) containing the source. Deterministic, never the exact square. A side receives the marker if any of its units is within `hearing_radius` path distance through air. Vacuum carries no sound.
+* I4. Listen doubles the scout’s hearing radius for that beat and halves the noise cell size for markers it hears.
+* I5. A decoy is an object that emits a running-strength noise each beat for `decoy_beats` beats. Markers from decoys look identical to real ones.
+* I6. Tag marks a visible enemy; its exact square is shown to the tagging side for `tag_turns` turns.
+* I7. When an enemy leaves sight, its last known position is the last square seen, stamped with the turn and beat.
+
+## Leader command (conditional trigger)
+
+* L1. The leader spends 1 AP on beat b to attach a trigger to one ally’s action planned on a later beat y. The trigger names a condition and a destination beat z (z must be after b and free for that ally).
+* L2. Conditions in v0.1: an enemy becomes visible to the crew; a noise marker appears in a named area; an ally is wounded.
+* L3. The condition is checked in phase 8 of each beat from b up to the beat before the earlier of y and z. If it fires, the action moves from y to z. If it never fires, the action stays on y.
+* L4. A leader killed before the condition fires cancels the trigger. Wounding does not.
+
+## Mission
+
+* O1. Interacting with the drill console in drill control completes the objective. A unit killed in the same beat it interacts still completes it (phase 1 precedes harm), which is deliberate.
+* O2. The crew win when the objective is complete and every surviving crew member stands on a dock square at the end of a turn. They lose if all crew are dead or the turn limit (`max_turns`) passes.
+
+## Open questions for playtest
+
+* Whether S2 (moving dodges shots) makes standing still too punishing; an overwatch form of Wait may be needed.
+* Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
+* V5 harshness.
+* Whether coarse noise cells give too much or too little information; the predictability metric should tell.

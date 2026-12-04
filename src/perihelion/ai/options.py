@@ -1,0 +1,188 @@
+"""Candidate actions for one unit, from that side's view. Used by the bots and
+for the branching-factor metric."""
+
+from __future__ import annotations
+
+import random
+from math import comb
+
+from ..engine.abilities import has_ability
+from ..engine.actions import (
+    Bank,
+    Interact,
+    Listen,
+    Move,
+    PlantDecoy,
+    Shoot,
+    Shove,
+    Tag,
+    Throw,
+    UseItem,
+    interact_requirement,
+    unit_ap,
+)
+from ..engine.combat import bank_segments
+from ..engine.grid import DIRS8, Pos, add, cheb, line
+from ..engine.state import CANISTER, UNIT, other
+from ..engine.view import SideView
+from .paths import bfs, distance_field, goal_squares, path_to
+
+
+def enemy_targets(view: SideView) -> list[Pos]:
+    """Squares where enemies are, or recently were."""
+    s = view.state
+    k = view.knowledge
+    pts = [e.pos for e in s.units(other(view.side))]
+    for eid, (pos, turn, _b) in sorted(k.last_known.items()):
+        if eid not in k.visible and view.turn - turn <= 1:
+            pts.append(pos)
+    return list(dict.fromkeys(pts))
+
+
+def reachable(view: SideView, at: Pos) -> dict[Pos, Pos | None]:
+    s = view.state
+    blockers = {e.pos for e in s.entities.values() if e.solid and e.pos != at}
+    return bfs(s, at, frozenset(blockers), limit=view.cfg.rules.move_range)
+
+
+def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_moves: int = 6) -> list:
+    s = view.state
+    cfg = view.cfg
+    r = cfg.rules
+    e = s.entities[uid]
+    opts: list = []
+
+    # Moves: goal-ward, towards and away from enemies, a sidestep, and a few random ones.
+    parent = reachable(view, at)
+    dests = [p for p in parent if p != at]
+    if dests:
+        chosen: list[Pos] = []
+        goal = distance_field(s, goal_squares(s))
+        dests_sorted = sorted(dests, key=lambda p: (goal.get(p, 999), p))
+        chosen.append(dests_sorted[0])
+        targets = enemy_targets(view)
+        if targets:
+            t = min(targets, key=lambda p: cheb(p, at))
+            chosen.append(min(dests, key=lambda p: (cheb(p, t), p)))
+            chosen.append(max(dests, key=lambda p: (cheb(p, t), p)))
+        near = [p for p in dests if cheb(p, at) == 1]
+        if near:
+            chosen.append(rng.choice(sorted(near)))
+        rest = sorted(dests)
+        rng.shuffle(rest)
+        chosen.extend(rest[: max(0, max_moves - len(chosen))])
+        for d in dict.fromkeys(chosen):
+            opts.append(Move(tuple(path_to(parent, d))))
+
+    # Shots at enemies and at environment features in range.
+    targets = enemy_targets(view)
+    for t in targets:
+        if cheb(at, t) <= r.shot_range:
+            opts.append(Shoot(t))
+    for p in list(s.map.windows.values()) + list(s.map.pipes.values()):
+        if cheb(at, p) <= r.shot_range and _line_clear(s, at, p):
+            if (p in s.map.window_at and s.window_state_at(p) == "intact") or (
+                p in s.map.pipe_at and not s.pipes[s.map.pipe_at[p]]
+            ):
+                opts.append(Shoot(p))
+    for c in s.entities.values():
+        if c.kind == CANISTER and c.present and cheb(at, c.pos) <= r.shot_range and _line_clear(s, at, c.pos):
+            opts.append(Shoot(c.pos))
+
+    if has_ability(e, "bank_shot", cfg):
+        opts.extend(_bank_options(view, at, targets[:2]))
+    if e.grenades and has_ability(e, "grenade", cfg):
+        opts.extend(Throw(t) for t in targets if cheb(at, t) <= r.throw_range)
+    if e.slow_grenades and has_ability(e, "slow_grenade", cfg):
+        opts.extend(Throw(t, slow=True) for t in targets if cheb(at, t) <= r.throw_range)
+
+    # Interactions.
+    for did in s.map.doors:
+        want = "closed" if s.doors[did] else "open"
+        if interact_requirement(s, e, did, want, at, cfg) is None:
+            opts.append(Interact(did, want))
+    if interact_requirement(s, e, "gravity", "on", at, cfg) is None:
+        opts.append(Interact("gravity", "on" if not s.gravity else "off"))
+    for cid in s.map.consoles:
+        if cid.startswith("power:"):
+            circ = cid.split(":", 1)[1]
+            want = "off" if s.power.get(circ, True) else "on"
+            if interact_requirement(s, e, cid, want, at, cfg) is None:
+                opts.append(Interact(cid, want))
+    if not s.objective_done and interact_requirement(s, e, "drill", "start", at, cfg) is None:
+        opts.append(Interact("drill", "start"))
+
+    for d in DIRS8:
+        n = add(at, d)
+        o = s.solid_at(n)
+        if o is not None and o.id != uid and (o.kind != UNIT or o.side != e.side):
+            opts.append(Shove(d))
+
+    if has_ability(e, "listen", cfg):
+        opts.append(Listen())
+    if has_ability(e, "tag", cfg):
+        opts.extend(Tag(t) for t in sorted(view.knowledge.visible))
+    if e.decoys and has_ability(e, "decoy", cfg):
+        floor = [p for p in s.map.floor_positions() if 2 <= cheb(at, p) <= r.decoy_range]
+        if floor:
+            opts.append(PlantDecoy(rng.choice(floor)))
+
+    if e.item == "medical_foam" and e.status == "wounded":
+        opts.append(UseItem(None))
+    elif e.item == "tether" and (not s.gravity or any(st == "broken" for st in s.windows.values())):
+        opts.append(UseItem(None))
+    elif e.item == "smoke" and targets:
+        opts.append(UseItem(at))
+    elif e.item == "breach_seal":
+        for wp in s.map.windows.values():
+            if cheb(at, wp) <= 1 and s.window_state_at(wp) == "broken":
+                opts.append(UseItem(wp))
+    return opts
+
+
+def _line_clear(s, a: Pos, b: Pos) -> bool:
+    return all(not s.blocks_effect(p) for p in line(a, b)[1:-1])
+
+
+def _bank_options(view: SideView, at: Pos, targets: list[Pos]) -> list:
+    s = view.state
+    r = view.cfg.rules
+    out = []
+    for t in targets:
+        if _line_clear(s, at, t):
+            continue  # a direct shot will do
+        best = None
+        for y in range(at[1] - 6, at[1] + 7):
+            for x in range(at[0] - 6, at[0] + 7):
+                w = (x, y)
+                if not s.map.in_bounds(w) or not s.blocks_effect(w):
+                    continue
+                if cheb(at, w) + cheb(w, t) > r.shot_range:
+                    continue
+                segs = bank_segments(s, at, w, t)
+                if segs and _line_clear(s, segs[1][0], t) and segs[1][0] != at:
+                    score = cheb(at, w) + cheb(w, t)
+                    if best is None or score < best[0]:
+                        best = (score, w)
+        if best:
+            out.append(Bank(best[1], t))
+    return out
+
+
+def count_unit_plans(view: SideView, uid: str) -> int:
+    """Rough count of distinct legal plans for one unit this turn (branching factor).
+    Moves count once per destination; shots once per visible square in range."""
+    s = view.state
+    cfg = view.cfg
+    r = cfg.rules
+    e = s.entities[uid]
+    at = e.pos
+    n = len([p for p in reachable(view, at) if p != at])
+    n += sum(1 for p in view.visible if cheb(at, p) <= r.shot_range and p != at)
+    n += 8  # shoves
+    n += len(unit_options(view, uid, at, random.Random(0), max_moves=0)) - sum(
+        1 for o in unit_options(view, uid, at, random.Random(0), max_moves=0) if isinstance(o, (Shoot, Shove))
+    )
+    ap = unit_ap(e, cfg)
+    beats = r.beats
+    return sum(comb(beats, k) * n**k for k in range(0, min(ap, beats) + 1))

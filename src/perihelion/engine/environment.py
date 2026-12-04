@@ -1,0 +1,250 @@
+"""Phase 1 (interact and kit) and phase 7 (environment update)."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+from .abilities import has_ability
+from .actions import (
+    Command,
+    Interact,
+    Listen,
+    PlantDecoy,
+    Tag,
+    Throw,
+    UseItem,
+    interact_requirement,
+)
+from .combat import _spread, apply_hits
+from .context import Ctx
+from .events import EK
+from .grid import cheb
+from .physics import throw_path
+from .state import DECOY, GRENADE, Entity
+
+
+def phase_interact(ctx: Ctx) -> None:
+    s, r, cfg = ctx.s, ctx.r, ctx.cfg
+    settings: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for uid, act in ctx.acting(Interact, Listen, Tag, PlantDecoy, Throw, UseItem, Command):
+        e = s.entities[uid]
+        causes = ctx.act_causes(uid)
+        match act:
+            case Interact(feature=f, value=v):
+                err = interact_requirement(s, e, f, v, e.pos, cfg)
+                if err:
+                    ctx.emit(EK.INTERACT_FAILED, actor=uid, target=f, pos=e.pos, caused_by=causes, reason=err)
+                else:
+                    settings[f].append((v, uid))
+            case Listen():
+                if has_ability(e, "listen", cfg):
+                    ctx.listening.add(uid)
+                    ctx.emit(EK.LISTENED, actor=uid, pos=e.pos, caused_by=causes)
+            case Tag(target=t):
+                k = s.knowledge[e.side]
+                if has_ability(e, "tag", cfg) and t in k.visible:
+                    k.tags[t] = ctx.turn + r.tag_turns
+                    ctx.emit(EK.TAGGED, actor=uid, target=t, pos=s.entities[t].pos, caused_by=causes)
+            case PlantDecoy(aim=aim):
+                if has_ability(e, "decoy", cfg) and e.decoys > 0 and cheb(e.pos, aim) <= r.decoy_range:
+                    e.decoys -= 1
+                    land = throw_path(s, e.pos, aim)[-1]
+                    did = f"decoy.{uid}.{e.decoys}"
+                    ev = ctx.emit(EK.DECOY_PLACED, actor=uid, pos=land, caused_by=causes)
+                    s.entities[did] = Entity(
+                        did, DECOY, land, owner=uid, side=None, emit=r.decoy_beats, motion_cause=ev
+                    )
+                    s.causes[f"decoy:{did}"] = ev
+            case Throw(aim=aim, slow=slow):
+                ok = (e.slow_grenades > 0 and has_ability(e, "slow_grenade", cfg)) if slow else (
+                    e.grenades > 0 and has_ability(e, "grenade", cfg)
+                )
+                if not ok:
+                    ctx.emit(EK.INTERACT_FAILED, actor=uid, target="grenade", pos=e.pos, reason="none left")
+                    continue
+                if slow:
+                    e.slow_grenades -= 1
+                else:
+                    e.grenades -= 1
+                gid = f"grenade.{uid}.t{ctx.turn}b{ctx.beat}"
+                ev = ctx.emit(EK.THROWN, actor=uid, pos=e.pos, caused_by=causes, aim=aim, slow=slow, grenade=gid)
+                fuse = ctx.abs_beat + (1 if slow else 0)
+                s.entities[gid] = Entity(gid, GRENADE, e.pos, owner=uid, fuse=fuse, flight=aim, motion_cause=ev)
+                s.causes[f"grenade:{gid}"] = ev
+            case UseItem(aim=aim):
+                _use_item(ctx, e, aim, causes)
+            case Command():
+                _set_command(ctx, e, act, causes)
+    for feature in sorted(settings):
+        lst = settings[feature]
+        values = {v for v, _ in lst}
+        actor = sorted(u for _, u in lst)[0]
+        if len(values) > 1:
+            ctx.emit(EK.CONTESTED, actor=actor, target=feature, values=sorted(values))
+            continue
+        _apply_setting(ctx, feature, values.pop(), actor)
+
+
+def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
+    s = ctx.s
+    e = s.entities[actor]
+    causes = ctx.act_causes(actor)
+    if feature in s.map.doors:
+        want_open = value == "open"
+        if s.doors[feature] == want_open:
+            return
+        pos = s.map.doors[feature]
+        if not want_open:
+            blockers = [x.id for x in s.entities_at(pos)]
+            if blockers:
+                ev = ctx.emit(EK.DOOR_JAMMED, actor=actor, target=feature, pos=pos, caused_by=causes, by=blockers[0])
+                ctx.noise(pos, "jam", None, ev)
+                return
+        s.doors[feature] = want_open
+        ev = ctx.emit(
+            EK.DOOR_CHANGED, actor=actor, target=feature, pos=pos, caused_by=causes, state="open" if want_open else "closed"
+        )
+        s.causes[f"door:{feature}"] = ev
+        ctx.noise(pos, "door", e.side, ev)
+    elif feature == "gravity":
+        on = value == "on"
+        if s.gravity == on:
+            return
+        s.gravity = on
+        ev = ctx.emit(EK.GRAVITY_CHANGED, actor=actor, pos=s.map.consoles["gravity"].pos, caused_by=causes, on=on)
+        s.causes["gravity"] = ev
+        if on:
+            for x in s.entities.values():
+                x.vel = (0, 0)
+    elif feature.startswith("power:"):
+        circ = feature.split(":", 1)[1]
+        on = value == "on"
+        if s.power.get(circ, True) == on:
+            return
+        s.power[circ] = on
+        ev = ctx.emit(EK.POWER_CHANGED, actor=actor, target=circ, pos=s.map.consoles[feature].pos, caused_by=causes, on=on)
+        s.causes[feature] = ev
+        if on:
+            tiles = set()
+            for room in s.map.circuits.get(circ, ()):
+                tiles |= set(s.map.rooms[room]) & set(s.dust)
+            if tiles:
+                ctx.sparks.append((frozenset(tiles), ev))
+    elif feature == "drill":
+        if s.objective_done:
+            return
+        s.objective_done = True
+        pos = s.map.consoles["drill"].pos
+        ev = ctx.emit(EK.OBJECTIVE, actor=actor, pos=pos, caused_by=causes)
+        ctx.noise(pos, "drill", e.side, ev)
+
+
+def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
+    s, r = ctx.s, ctx.r
+    item = e.item
+    if item is None:
+        return
+    if item == "breach_seal":
+        wid = s.map.window_at.get(aim) if aim else None
+        if wid is None or cheb(e.pos, aim) > 1 or s.windows[wid] != "broken":
+            ctx.emit(EK.INTERACT_FAILED, actor=e.id, target=wid or "window", pos=e.pos, reason="no broken window to seal")
+            return  # V5: nothing happens; the seal is kept
+        s.windows[wid] = "sealed"
+        ev = ctx.emit(EK.WINDOW_SEALED, actor=e.id, target=wid, pos=aim, caused_by=causes)
+        s.causes[f"window:{wid}"] = ev
+    elif item == "tether":
+        e.tether = r.tether_beats
+        e.vel = (0, 0)
+        ctx.emit(EK.TETHERED, actor=e.id, pos=e.pos, caused_by=causes)
+    elif item == "smoke":
+        if aim is None:
+            return
+        land = throw_path(s, e.pos, aim)[-1]
+        ev = ctx.emit(EK.SMOKE, actor=e.id, pos=land, caused_by=causes)
+        for p in _spread(s, land, r.smoke_radius, s.air_tile):
+            s.fog[p] = max(s.fog.get(p, 0), r.smoke_beats)
+            s.causes[f"fog:{p[0]},{p[1]}"] = ev
+    elif item == "medical_foam":
+        target = e
+        if aim is not None and aim != e.pos:
+            cands = [u for u in s.units(e.side) if u.pos == aim]
+            if not cands or cheb(e.pos, aim) > 1:
+                ctx.emit(EK.INTERACT_FAILED, actor=e.id, target="medical_foam", pos=e.pos, reason="no ally there")
+                return
+            target = cands[0]
+        if target.status != "wounded":
+            ctx.emit(EK.INTERACT_FAILED, actor=e.id, target="medical_foam", pos=e.pos, reason="not wounded")
+            return
+        target.status = "ok"
+        ctx.emit(EK.TREATED, actor=e.id, target=target.id, pos=target.pos, caused_by=causes)
+    e.item = None
+
+
+def _set_command(ctx: Ctx, e: Entity, act: Command, causes) -> None:
+    if not has_ability(e, "command", ctx.cfg):
+        return
+    ev = ctx.emit(
+        EK.COMMAND_SET,
+        actor=e.id,
+        target=act.ally,
+        pos=e.pos,
+        caused_by=causes,
+        condition=act.condition,
+        area=act.area,
+        from_beat=act.from_beat,
+        to_beat=act.to_beat,
+    )
+    ctx.triggers.append(
+        {
+            "leader": e.id,
+            "side": e.side,
+            "ally": act.ally,
+            "from": act.from_beat,
+            "to": act.to_beat,
+            "condition": act.condition,
+            "area": act.area,
+            "set_beat": ctx.beat,
+            "event": ev,
+        }
+    )
+
+
+def phase_environment(ctx: Ctx) -> None:
+    s, r = ctx.s, ctx.r
+    # V1 to V3: pressure equalises within zones and drains through breaches.
+    vacuum_cause: dict = {}
+    for zone, breaches in s.air_zones():
+        vals = [s.pressure.get(p, 0.0) for p in zone]
+        mean = sum(vals) / len(vals) if vals else 0.0
+        if breaches:
+            mean = max(0.0, mean - r.vent_rate * len(breaches) / len(zone))
+        mean = round(mean, 6)
+        for p in zone:
+            s.pressure[p] = mean
+        if mean <= 0:
+            c = [ctx.env_cause(f"window:{w}") for w in breaches] or [None]
+            for p in zone:
+                vacuum_cause[p] = c
+    if r.vacuum_harm:
+        for u in sorted(s.units(), key=lambda x: x.id):
+            if s.pressure.get(u.pos, 1.0) <= 0:
+                c = vacuum_cause.get(u.pos, [None])
+                ev = ctx.emit(EK.VACUUM, target=u.id, pos=u.pos, caused_by=tuple(c))
+                ctx.hit(u.id, (ev,), u.pos)
+    for d in (s.fog, s.dust):
+        for p in list(d):
+            d[p] -= 1
+            if d[p] <= 0:
+                del d[p]
+    for e in sorted(s.entities.values(), key=lambda x: x.id):
+        if e.tether > 0:
+            e.tether -= 1
+        if e.kind == DECOY and e.present:
+            if e.emit > 0:
+                owner = s.entities.get(e.owner or "")
+                side = owner.side if owner else None
+                ctx.noise(e.pos, "decoy", side, ctx.env_cause(f"decoy:{e.id}"))
+                e.emit -= 1
+            if e.emit <= 0:
+                e.status = "gone"
+    apply_hits(ctx)

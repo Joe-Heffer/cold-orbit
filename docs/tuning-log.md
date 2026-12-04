@@ -1,0 +1,42 @@
+# Tuning log
+
+Each entry records a config or rule change, why it was made, and what the numbers did. Rules that look unfun or exploitable are logged here with evidence before anything is changed.
+
+Template:
+
+```
+## YYYY-MM-DD: short title
+
+* Change: file and parameter, old → new (or “observation only”)
+* Why:
+* Runs compared: runs/<before> vs runs/<after> (games, crew policy, guard policy, seed)
+* Result: win rate, mean turns, usage and chain shifts
+* Decision:
+```
+
+## 2026-12-04: whole-station decompression made every broken window lethal
+
+* Change: venting rules V2 and V3 in `docs/resolution-rules.md`; config `air_drain = 0.5` (flat pressure loss per beat for any breached zone) replaced by `vent_rate = 12.0` (air squares lost per beat per breach, so pressure falls by `vent_rate / zone size`) and new `vent_reach = 5` (venting only pulls entities within 5 path squares of a breach). Guard AI now seals the doors of a venting room and leaves it.
+* Why: every door on Repossession starts open, so the whole station (about 180 air squares) was one zone. With the flat drain, one broken window emptied the entire station in two beats and the vacuum then wounded every unit each beat. The pull also dragged units across the whole station.
+* Runs compared: 40 games each, random crew against guard AI, seeds 0 to 39, map `repossession`, before and after (ad hoc script before the `simulate` command existed).
+* Result before: a window was broken in 30 of 40 games. Of 349 deaths, the largest share traced back to venting or vacuum; both sides were wiped out by decompression, and the crew never won.
+* Result after (volume-based drain and pull reach only): guards still died mostly from vacuum (131 of 300 guard deaths), because nobody closed doors and the station slowly emptied.
+* Result after adding guard containment: random crew 0 of 40 wins, 3.6 guards killed a game; greedy crew 7 of 10 wins, deaths now spread across shots, grenades, ejection and ignition.
+* Decision: keep volume-based venting and guard containment. Watch `window_broken` usage and its win-rate share in batches; venting should be strong when set up, not automatic.
+
+## 2026-12-04: baseline, 1,000 games, greedy crew against guard AI
+
+* Change: observation only. Run `runs/baseline-greedy` (config `default`, hash `531ff23c7252`, seeds 0 to 999, 9 minutes on 4 cores). Runs are not committed; rerun with `uv run perihelion simulate --games 1000 --out runs/baseline-greedy`.
+* Result: crew win 70.0% (95% CI 67.1 to 72.8%); mean 13.3 turns (median 12); objective reached in 89.7%; 2.5 crew and 4.9 guards killed per game. Losses: 162 crew eliminated, 138 out of time (197 losses came after the objective).
+* No dominant trick. Grenades help in 55% of wins but win 70.7% when used against 69.2% without, so they are common rather than decisive. Venting (window broken, pulled, ejected) appears in 15% of wins and wins less often when it is involved (55% against 74%): bots break windows that hurt themselves.
+* 23 distinct chains, 18 not in the designed list. Most frequent unplanned: `ice_slid > vacuum` (51), `window_broken > vacuum` (27), `ice_slid > thrown > detonated` (11), `ice_slid > bank_shot` (5), `dust_released > window_broken > vent_pulled > ignited` (3).
+* Winning approaches: 51 distinct, entropy 3.46 bits (normalised 0.61). The top two are grenades (219 wins) and plain shooting (148).
+* Branching: mean 10^12.2 plans per crew turn, max 10^20.6. Predictability lift of the belief model 3.25× over a uniform guess; true square in the top five 22.7% of the time.
+
+Observations to investigate (not yet changed):
+
+* Coolant pipe `pipe1` at (6, 6) sits beside the dock door and is broken in 99% of games by stray shots (1,221 breaks), leaving the dock exit icy. Crew slide 5.6 times a game. This shapes every mission; move the pipe or make pipes harder to hit by accident if that is not wanted.
+* The ice-dust canister is released by stray fire in 91% of games.
+* Gravity (0 uses) and power (6 uses in 1,000 games) are almost never touched. That is a bot limitation (the engineer rarely reaches a console and one-turn lookahead cannot see the payoff), not evidence that the mechanics are weak. Needs human playtests or a deeper search.
+* Vacuum harm: 624 vacuum hits; the tricks table shows a 6.5% win rate in games where vacuum helped the crew, which suggests vacuum usually catches the crew as well.
+* Out-of-time losses (13.8%) with a 20-turn limit; mean length of wins is 12.2 turns, near the upper end of the 10 to 15 minute target if a human turn takes about a minute.

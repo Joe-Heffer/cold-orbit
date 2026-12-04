@@ -1,0 +1,339 @@
+"""Actions, plans, serialisation and plan validation.
+
+A plan maps each unit id to a tuple with one slot per beat. A slot holds an
+action or None. Beats are numbered from 1 in commands, events and docs.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, fields
+from typing import Any
+
+from ..config import CONDITIONS, Config
+from .abilities import ability_for, has_ability
+from .grid import DIRS8, Pos, cheb
+from .state import CONSOLES, UNIT, GameState
+
+
+@dataclass(frozen=True)
+class Move:
+    path: tuple[Pos, ...]
+
+
+@dataclass(frozen=True)
+class Shoot:
+    aim: Pos
+
+
+@dataclass(frozen=True)
+class Bank:
+    bounce: Pos
+    aim: Pos
+
+
+@dataclass(frozen=True)
+class Throw:
+    aim: Pos
+    slow: bool = False
+
+
+@dataclass(frozen=True)
+class Interact:
+    feature: str  # door id, "gravity", "power:<circuit>", "drill"
+    value: str  # open | closed | on | off | start
+
+
+@dataclass(frozen=True)
+class Shove:
+    dir: Pos
+
+
+@dataclass(frozen=True)
+class Listen:
+    pass
+
+
+@dataclass(frozen=True)
+class Tag:
+    target: str
+
+
+@dataclass(frozen=True)
+class PlantDecoy:
+    aim: Pos
+
+
+@dataclass(frozen=True)
+class UseItem:
+    aim: Pos | None = None
+
+
+@dataclass(frozen=True)
+class Command:
+    ally: str
+    from_beat: int
+    to_beat: int
+    condition: str
+    area: str | None = None
+
+
+@dataclass(frozen=True)
+class Wait:
+    pass
+
+
+Action = Move | Shoot | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | UseItem | Command | Wait
+ACTION_TYPES: dict[str, type] = {
+    c.__name__: c
+    for c in (Move, Shoot, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, UseItem, Command, Wait)
+}
+Plan = dict[str, tuple[Any, ...]]
+
+
+def costs_ap(a: Any) -> bool:
+    return a is not None and not isinstance(a, Wait)
+
+
+# ----- serialisation ----------------------------------------------------
+def _enc(v: Any) -> Any:
+    if isinstance(v, tuple):
+        return [_enc(x) for x in v]
+    return v
+
+
+def action_to_dict(a: Any) -> dict[str, Any] | None:
+    if a is None:
+        return None
+    d = {k: _enc(v) for k, v in asdict(a).items()}
+    d["type"] = type(a).__name__
+    return d
+
+
+def _pos(v: Any) -> Pos | None:
+    return None if v is None else (int(v[0]), int(v[1]))
+
+
+def action_from_dict(d: dict[str, Any] | None) -> Any:
+    if d is None:
+        return None
+    d = dict(d)
+    cls = ACTION_TYPES[d.pop("type")]
+    kw: dict[str, Any] = {}
+    for f in fields(cls):
+        if f.name not in d:
+            continue
+        v = d[f.name]
+        if f.name == "path":
+            v = tuple(_pos(p) for p in v)
+        elif f.name in ("aim", "bounce", "dir"):
+            v = _pos(v)
+        kw[f.name] = v
+    return cls(**kw)
+
+
+def plan_to_dict(plan: Plan) -> dict[str, list]:
+    return {u: [action_to_dict(a) for a in slots] for u, slots in sorted(plan.items())}
+
+
+def plan_from_dict(d: dict[str, list]) -> Plan:
+    return {u: tuple(action_from_dict(a) for a in slots) for u, slots in d.items()}
+
+
+# ----- validation -------------------------------------------------------
+def unit_ap(e: Any, cfg: Config) -> int:
+    return cfg.rules.wounded_ap if e.status == "wounded" else cfg.rules.ap
+
+
+def interact_requirement(state: GameState, e: Any, feature: str, value: str, at: Pos, cfg: Config) -> str | None:
+    """Return an error message if unit `e` standing at `at` cannot set `feature` to `value`."""
+    m = state.map
+    if feature in m.doors:
+        if value not in ("open", "closed"):
+            return "doors take open or closed"
+        if cheb(at, m.doors[feature]) <= 1:
+            return None
+        k = m.consoles.get("doors")
+        if k and has_ability(e, "control", cfg) and cheb(at, k.pos) <= 1:
+            return None
+        return f"must stand next to {feature} (or, as engineer, next to the door control)"
+    if feature == "gravity":
+        if value not in ("on", "off"):
+            return "gravity takes on or off"
+        g = m.consoles.get("gravity")
+        if g is None:
+            return "no gravity switch on this map"
+        if not has_ability(e, "control", cfg):
+            return "only the engineer can work the gravity switch"
+        return None if cheb(at, g.pos) <= 1 else "must stand next to the gravity switch"
+    if feature.startswith("power:"):
+        if value not in ("on", "off"):
+            return "power takes on or off"
+        c = m.consoles.get(feature)
+        if c is None:
+            return f"no console {feature}"
+        if not has_ability(e, "control", cfg):
+            return "only the engineer can work the power panel"
+        return None if cheb(at, c.pos) <= 1 else "must stand next to the power panel"
+    if feature == "drill":
+        if value != "start":
+            return "drill takes start"
+        if e.side != "crew":
+            return "only the crew can start the drill"
+        c = m.consoles.get("drill")
+        if c is None:
+            return "no drill on this map"
+        return None if cheb(at, c.pos) <= 1 else "must stand next to the drill console"
+    return f"unknown feature {feature!r}"
+
+
+def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[str]:
+    """Check a plan against what `side` can see. `state` should be that side's
+    view (see `view.make_view`); hidden enemies are never consulted."""
+    r = cfg.rules
+    errs: list[str] = []
+    know = state.knowledge.get(side)
+    for uid, slots in plan.items():
+        e = state.entities.get(uid)
+        if e is None or e.kind != UNIT or e.side != side:
+            errs.append(f"{uid}: not one of your units")
+            continue
+        if not e.alive:
+            if any(costs_ap(a) for a in slots):
+                errs.append(f"{uid}: is dead")
+            continue
+        if len(slots) != r.beats:
+            errs.append(f"{uid}: plan needs exactly {r.beats} beat slots")
+            continue
+        used = sum(1 for a in slots if costs_ap(a))
+        if used > unit_ap(e, cfg):
+            errs.append(f"{uid}: {used} actions but only {unit_ap(e, cfg)} AP")
+        at = e.pos
+        grenades, slow, decoys, items = e.grenades, e.slow_grenades, e.decoys, 0
+        for i, a in enumerate(slots):
+            beat = i + 1
+            if a is None or isinstance(a, Wait):
+                continue
+            tag = f"{uid} beat {beat}"
+            need = ability_for(a)
+            if need and not has_ability(e, need, cfg):
+                errs.append(f"{tag}: {type(a).__name__} needs the {need} ability")
+                continue
+            match a:
+                case Move(path=path):
+                    if not path:
+                        errs.append(f"{tag}: empty path")
+                        continue
+                    if len(path) > r.move_range:
+                        errs.append(f"{tag}: path longer than {r.move_range}")
+                    prev = at
+                    ok = True
+                    for p in path:
+                        if cheb(prev, p) != 1:
+                            errs.append(f"{tag}: path step {prev}→{p} is not adjacent")
+                            ok = False
+                            break
+                        if state.gravity or e.tether > 0:
+                            if not state.can_step(prev, p):
+                                errs.append(f"{tag}: path step into {p} is blocked")
+                                ok = False
+                                break
+                        prev = p
+                    if ok and (state.gravity or e.tether > 0):
+                        at = path[-1]
+                case Shoot(aim=aim):
+                    if aim == at:
+                        errs.append(f"{tag}: cannot aim at your own square")
+                    elif cheb(at, aim) > r.shot_range:
+                        errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
+                case Bank(bounce=b, aim=aim):
+                    if not state.blocks_effect(b):
+                        errs.append(f"{tag}: bounce square {b} is not a wall")
+                    elif cheb(at, b) + cheb(b, aim) > r.shot_range:
+                        errs.append(f"{tag}: banked shot longer than {r.shot_range}")
+                case Throw(aim=aim, slow=is_slow):
+                    if is_slow:
+                        slow -= 1
+                        if slow < 0:
+                            errs.append(f"{tag}: no slow grenades left")
+                    else:
+                        grenades -= 1
+                        if grenades < 0:
+                            errs.append(f"{tag}: no grenades left")
+                    if cheb(at, aim) > r.throw_range:
+                        errs.append(f"{tag}: {aim} is beyond throw range {r.throw_range}")
+                case Interact(feature=f, value=v):
+                    err = interact_requirement(state, e, f, v, at, cfg)
+                    if err:
+                        errs.append(f"{tag}: {err}")
+                case Shove(dir=d):
+                    if d not in DIRS8:
+                        errs.append(f"{tag}: shove needs one of the eight directions")
+                case Listen():
+                    pass
+                case Tag(target=t):
+                    if know is None or t not in know.visible:
+                        errs.append(f"{tag}: {t} is not in sight")
+                case PlantDecoy(aim=aim):
+                    decoys -= 1
+                    if decoys < 0:
+                        errs.append(f"{tag}: no decoys left")
+                    if cheb(at, aim) > r.decoy_range:
+                        errs.append(f"{tag}: {aim} is beyond decoy range {r.decoy_range}")
+                case UseItem(aim=aim):
+                    items += 1
+                    if e.item is None or items > 1:
+                        errs.append(f"{tag}: no escape item left")
+                        continue
+                    errs.extend(f"{tag}: {m}" for m in _item_errors(state, e, aim, at, cfg))
+                case Command():
+                    errs.extend(f"{tag}: {m}" for m in _command_errors(state, side, plan, a, beat, cfg))
+                case _:
+                    errs.append(f"{tag}: unknown action {a!r}")
+    return errs
+
+
+def _item_errors(state: GameState, e: Any, aim: Pos | None, at: Pos, cfg: Config) -> list[str]:
+    item = e.item
+    if item == "breach_seal":
+        if aim is None or aim not in state.map.window_at or cheb(at, aim) > 1:
+            return ["breach seal needs an adjacent window as its target"]
+    elif item == "smoke":
+        if aim is None or cheb(at, aim) > cfg.rules.throw_range:
+            return ["smoke needs a target square within throw range"]
+    elif item == "medical_foam":
+        if aim is not None and cheb(at, aim) > 1:
+            return ["medical foam reaches only yourself or an adjacent ally"]
+    return []
+
+
+def _command_errors(state: GameState, side: str, plan: Plan, a: Command, beat: int, cfg: Config) -> list[str]:
+    errs = []
+    beats = cfg.rules.beats
+    ally = state.entities.get(a.ally)
+    if ally is None or ally.side != side or ally.kind != UNIT:
+        return [f"{a.ally} is not an ally"]
+    if a.condition not in CONDITIONS:
+        errs.append(f"condition must be one of {CONDITIONS}")
+    if a.condition == "noise_in_area" and a.area is not None and a.area not in state.map.rooms:
+        errs.append(f"unknown room {a.area!r}")
+    if not (1 <= a.from_beat <= beats and 1 <= a.to_beat <= beats):
+        errs.append("beats out of range")
+        return errs
+    if a.from_beat == a.to_beat:
+        errs.append("from and to beats must differ")
+    if a.from_beat <= beat or a.to_beat <= beat:
+        errs.append("a command can only move actions on later beats")
+    slots = plan.get(a.ally)
+    if not slots or not costs_ap(slots[a.from_beat - 1]):
+        errs.append(f"{a.ally} has no action on beat {a.from_beat}")
+    elif slots[a.to_beat - 1] is not None:
+        errs.append(f"{a.ally} already has an action on beat {a.to_beat}")
+    return errs
+
+
+def empty_plan(state: GameState, side: str, cfg: Config) -> Plan:
+    return {u.id: (None,) * cfg.rules.beats for u in state.units(side)}
+
+
+def console_kinds() -> dict[str, str]:
+    return dict(CONSOLES)
