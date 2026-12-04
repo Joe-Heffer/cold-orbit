@@ -35,8 +35,27 @@ Template:
 
 Observations to investigate (not yet changed):
 
-* Coolant pipe `pipe1` at (6, 6) sits beside the dock door and is broken in 99% of games by stray shots (1,221 breaks), leaving the dock exit icy. Crew slide 5.6 times a game. This shapes every mission; move the pipe or make pipes harder to hit by accident if that is not wanted.
+* Coolant pipe `pipe1` at (6, 6) is broken in 99% of games, leaving the dock exit icy. Crew slide 5.6 times a game. The cause was misread here as stray shots; see the next entry. It is a deliberate crew opening.
 * The ice-dust canister is released by stray fire in 91% of games.
 * Gravity (0 uses) and power (6 uses in 1,000 games) are almost never touched. That is a bot limitation (the engineer rarely reaches a console and one-turn lookahead cannot see the payoff), not evidence that the mechanics are weak. Needs human playtests or a deeper search.
 * Vacuum harm: 624 vacuum hits; the tricks table shows a 6.5% win rate in games where vacuum helped the crew, which suggests vacuum usually catches the crew as well.
 * Out-of-time losses (13.8%) with a 20-turn limit; mean length of wins is 12.2 turns, near the upper end of the 10 to 15 minute target if a human turn takes about a minute.
+
+## 2026-12-04: the dock pipe is a deliberate crew opening, not stray fire
+
+* Change: observation only. The map is unchanged.
+* Why: the baseline read the 99% break rate of `pipe1` at (6, 6) as stray shots down the corridor and suggested moving the pipe. Before moving it, the replays were checked for who broke it and where they aimed.
+* Runs compared: 200 games each, greedy crew against guard AI, seeds 0 to 199, config `default`. `before` is the current map; the others move `pipe1` to another wall square (map variants were not committed). Breakers were classified from the `pipe_broken` event’s `caused_by` shot: its actor and whether its aim was the pipe’s square.
+* Result, current map: `pipe1` broken in 198 of 200 games. 188 breaks were crew shots aimed at the pipe and 10 were stray crew shots; guards never broke it. The engineer fires 164 of them, from the dock, with a median of turn 1. Crew win 71.5%, 6.5 ice slides a game.
+* Result, pipe moved:
+
+  | Pipe at | Crew win | Pipe broken | Aimed by crew | Ice slides a game |
+  | --- | --- | --- | --- | --- |
+  | (6, 6), current | 71.5% | 99.0% | 188 | 6.5 |
+  | (7, 5) | 54.5% | 64.0% | 92 | 1.6 |
+  | (7, 8) | 46.0% | 72.0% | 141 | 1.7 |
+  | (8, 8) | 55.0% | 57.5% | 107 | 1.7 |
+
+  The bot still finds and shoots the pipe wherever it is, and the crew win rate falls by roughly 15 to 25 points (200 games, so each rate is about ±7 points) when the pipe is no longer in sight of the spawn.
+* The ice-dust canister observation was checked the same way and holds: 179 of 182 releases are stray guard shots.
+* Decision: keep the pipe at (6, 6). Breaking it on turn 1 is a strong, cheap opening (fog and ice cover the extraction route), which is the kind of environment play the game wants, but it is automatic for the bot. Whether a pipe in sight of the spawn makes the opening too obvious for human players is now an open question for playtests.

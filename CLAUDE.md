@@ -39,6 +39,7 @@ uv run perihelion replay view FILE --side crew
 * Leader command: implemented as a plan-time conditional trigger (rules L1 to L4). Is it fun, or too fiddly to plan?
 * Moving dodges shots (S2). Does standing still feel too punishing? An overwatch form of Wait may be needed.
 * Breach seal before a break does nothing (V5). Too harsh?
+* The dock pipe at (6, 6) is in sight of the crew spawn, and the greedy bot shoots it on turn 1 in nearly every game; it adds roughly 15 to 25 points of crew win rate (see `docs/tuning-log.md`). Is that opening too obvious for human players?
 * Vacuum harm wounds every beat (V3). Probably too lethal; watch vacuum in the usage table.
 * Noise cells are 3 × 3. The predictability lift in reports says how readable clues are.
 * Torches (brief: combine with power cuts) are not implemented.
