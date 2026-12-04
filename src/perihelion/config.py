@@ -38,6 +38,7 @@ class Rules(Strict):
     move_range: int = Field(3, ge=1)
     run_threshold: int = Field(3, ge=1, description="Squares moved in one action that count as running")
     shot_range: int = Field(10, ge=1)
+    overwatch: bool = Field(True, description="W1 to W5: the Overwatch action exists")
     throw_range: int = Field(5, ge=1)
     sight_range: int = Field(8, ge=1)
     dark_sight_range: int = Field(2, ge=0)

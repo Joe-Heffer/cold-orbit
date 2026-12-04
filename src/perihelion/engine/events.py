@@ -25,6 +25,8 @@ class EK(StrEnum):
     # combat and harm
     SHOT = "shot"
     BANK_SHOT = "bank_shot"
+    OVERWATCH_SET = "overwatch_set"
+    OVERWATCH_FIRED = "overwatch_fired"
     THROWN = "thrown"
     LANDED = "landed"
     DETONATED = "detonated"
@@ -75,6 +77,7 @@ COMBO_KINDS: frozenset[EK] = frozenset(
         EK.VENT_PULLED,
         EK.EJECTED,
         EK.BANK_SHOT,
+        EK.OVERWATCH_FIRED,
         EK.THROWN,
         EK.DETONATED,
         EK.DOOR_CHANGED,
@@ -185,6 +188,10 @@ def describe(e: Event) -> str:
             return f"{a} fires at {d.get('aim')}"
         case EK.BANK_SHOT:
             return f"{a} banks a shot off {d.get('bounce')} at {d.get('aim')}"
+        case EK.OVERWATCH_SET:
+            return f"{a} covers the line to {d.get('aim')}"
+        case EK.OVERWATCH_FIRED:
+            return f"{a} fires on overwatch at {t} at {p}"
         case EK.THROWN:
             slow = "slow " if d.get("slow") else ""
             return f"{a} throws a {slow}grenade at {d.get('aim')}"

@@ -1,0 +1,275 @@
+// Turns one resolved beat (the crew's view before and after, plus the events the crew
+// saw) into an animation: units walk their paths, shots leave tracers, grenades fly and
+// burst, and short captions say what happened where.
+
+// When each phase plays, as a fraction of the beat.
+const SLOT = {
+  start: [0, 0.1], interact: [0, 0.12], move: [0.12, 0.5], shoot: [0.5, 0.64], shove: [0.64, 0.74],
+  physics: [0.66, 0.8], detonate: [0.8, 0.88], environment: [0.86, 0.94], senses: [0.9, 0.98], mission: [0.95, 1],
+};
+export const BEAT_MS = 2300;
+
+const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
+const lerp = (a, b, k) => a + (b - a) * k;
+const clamp01 = (k) => (k < 0 ? 0 : k > 1 ? 1 : k);
+
+function slotOf(ev) {
+  return SLOT[ev.phase] || [0.9, 1];
+}
+
+const NAME = { eng: "Engineer", gun: "Gunner", sco: "Scout", lea: "Leader" };
+const who = (id) => NAME[id] || (id && id.startsWith("g") ? `Guard ${id.slice(1)}` : id);
+
+// Caption for an event, or null. Colour key: bad for us red, good green, info amber/blue.
+function caption(ev, crewIds) {
+  const ours = (id) => crewIds.has(id);
+  const d = ev.data || {};
+  switch (ev.kind) {
+    case "wounded": return { text: `${who(ev.target)} WOUNDED`, bg: ours(ev.target) ? "#c62828" : "#2e7d32" };
+    case "killed": return { text: `${who(ev.target)} KILLED`, bg: ours(ev.target) ? "#8e0000" : "#1b5e20" };
+    case "overwatch_set": return { text: "Overwatch", bg: "rgba(255,140,40,.85)", ink: "#1a0d00" };
+    case "overwatch_fired": return { text: "Overwatch fires!", bg: "rgba(255,140,40,.9)", ink: "#1a0d00" };
+    case "door_changed": return { text: `${ev.target} ${d.state === "open" ? "opens" : "closes"}`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
+    case "door_jammed": return { text: `${ev.target} jams`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
+    case "window_broken": return { text: "Window breaks: air venting!", bg: "#b71c1c" };
+    case "window_sealed": return { text: "Window sealed", bg: "#455a64" };
+    case "pipe_broken": return { text: "Coolant bursts: fog and ice", bg: "#00838f" };
+    case "dust_released": return { text: "Ice dust cloud", bg: "#8d6e63" };
+    case "ignited": return { text: "Dust ignites!", bg: "#e65100" };
+    case "vacuum": return { text: `${who(ev.target)}: no air!`, bg: "#4a148c" };
+    case "ejected": return { text: `${who(ev.target)} blown into space`, bg: "#311b92" };
+    case "spotted": return d.side === "crew" ? { text: `Spotted ${who(ev.target)}`, bg: "rgba(229,72,77,.9)" } : null;
+    case "blocked": return d.reason && d.reason !== "wall" ? { text: "Bump", bg: "rgba(60,60,70,.85)" } : null;
+    case "objective": return { text: "Drill started! Get to the dock", bg: "#2e7d32" };
+    case "gravity_changed": return { text: `Gravity ${d.on ? "on" : "OFF"}`, bg: "#1565c0" };
+    case "power_changed": return { text: `Power ${d.on ? "on" : "OFF"}`, bg: "#f9a825", ink: "#201500" };
+    case "interact_failed": return { text: `Can't: ${d.reason || ""}`.slice(0, 40), bg: "rgba(90,40,40,.9)" };
+    case "contested": return { text: "Contested: nothing changes", bg: "rgba(60,60,70,.9)" };
+    case "command_fired": return { text: "Order triggered", bg: "#f9a825", ink: "#201500" };
+    case "tagged": return { text: `Tagged ${who(ev.target)}`, bg: "#ad1457" };
+    case "listened": return { text: "Listening", bg: "rgba(95,224,160,.85)", ink: "#002010" };
+    case "decoy_placed": return { text: "Decoy", bg: "rgba(201,160,255,.9)", ink: "#150a25" };
+    case "treated": return { text: "Treated", bg: "#2e7d32" };
+    case "ice_slid": return { text: "Slides on ice", bg: "rgba(0,131,143,.85)" };
+    case "collided": return { text: "Crash!", bg: "#6d4c41" };
+    case "smoke": return { text: "Smoke", bg: "rgba(120,120,120,.9)" };
+    case "tethered": return { text: "Tethered", bg: "#455a64" };
+    default: return null;
+  }
+}
+
+export class BeatAnim {
+  constructor(prev, beat, info) {
+    this.prev = prev;
+    this.next = beat.view;
+    this.events = beat.events;
+    this.info = info;
+    const crewIds = new Set(prev.units.map((u) => u.id));
+    this.crewIds = crewIds;
+    const start = new Map(prev.entities.map((e) => [e.id, e]));
+    const end = new Map(beat.view.entities.map((e) => [e.id, e]));
+    this.tracks = new Map();     // id -> [{t0, t1, pts}]
+    this.harmAt = new Map();     // id -> time of the first harm this beat
+    this.tracers = [];
+    this.blasts = [];
+    this.rings = [];
+    this.texts = [];
+    this.throws = [];
+    this.shakes = [];
+
+    const addTrack = (id, t0, t1, pts) => {
+      if (!this.tracks.has(id)) this.tracks.set(id, []);
+      this.tracks.get(id).push({ t0, t1, pts });
+    };
+    let textSlot = new Map();    // stagger captions on the same square
+    const say = (pos, t, c) => {
+      if (!c || !pos) return;
+      const k = `${pos[0]},${pos[1]}`;
+      const n = textSlot.get(k) || 0;
+      textSlot.set(k, n + 1);
+      this.texts.push({ pos, t: t + n * 0.06, ...c, lift: n });
+    };
+
+    for (const ev of this.events) {
+      const [a, b] = slotOf(ev);
+      const d = ev.data || {};
+      switch (ev.kind) {
+        case "moved": {
+          const pts = [];
+          if (crewIds.has(ev.actor) && d.from) pts.push(d.from);
+          pts.push(...(d.path || []));
+          if (pts.length === 0) break;
+          if (pts.length === 1) pts.unshift(start.get(ev.actor)?.pos || pts[0]);
+          addTrack(ev.actor, a, b, pts);
+          break;
+        }
+        case "drifted": case "vent_pulled": case "collided":
+          if (ev.actor && d.from && ev.pos) addTrack(ev.actor, a, b, [d.from, ev.pos]);
+          if (ev.kind === "vent_pulled") this.rings.push({ pos: ev.pos, t: a, colour: "rgba(180,120,255,A)" });
+          break;
+        case "shot": case "bank_shot":
+          if (ev.pos && d.end) {
+            const pts = d.bounce ? [ev.pos, d.bounce, d.end] : [ev.pos, d.end];
+            this.tracers.push({ pts, t: a + 0.02, colour: "shot" });
+            this.shakes.push(a + 0.05);
+          }
+          break;
+        case "overwatch_fired":
+          if (d.from && d.end) {
+            this.tracers.push({ pts: [d.from, d.end], t: 0.42, colour: "watch" });
+            this.shakes.push(0.44);
+          }
+          say(d.from, 0.4, caption(ev, crewIds));
+          break;
+        case "thrown":
+          if (ev.pos && d.aim) this.throws.push({ from: ev.pos, to: d.aim, t0: SLOT.physics[0], t1: SLOT.physics[1], id: ev.actor });
+          break;
+        case "landed":
+          for (const th of this.throws) if (th.to && ev.pos) th.to = ev.pos;
+          break;
+        case "detonated": {
+          const r = this.info.rules.blast_radius ?? 1;
+          const sq = [];
+          for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) sq.push([ev.pos[0] + dx, ev.pos[1] + dy]);
+          this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a });
+          this.shakes.push(a);
+          break;
+        }
+        case "ignited":
+          if (ev.pos) {
+            const sq = [];
+            for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) sq.push([ev.pos[0] + dx, ev.pos[1] + dy]);
+            this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a });
+            this.shakes.push(a);
+          }
+          say(ev.pos, a, caption(ev, crewIds));
+          break;
+        case "hit": {
+          if (ev.target && !this.harmAt.has(ev.target)) this.harmAt.set(ev.target, ev.phase === "move" ? 0.44 : a + 0.06);
+          const cause = this.events.find((c) => (ev.caused_by || []).includes(c.id) && ["shot", "bank_shot", "overwatch_fired"].includes(c.kind));
+          if (cause && crewIds.has(cause.actor) && crewIds.has(ev.target)) {
+            say(end.get(ev.target)?.pos || ev.pos, this.harmAt.get(ev.target) - 0.03, { text: `Friendly fire from ${who(cause.actor)}!`, bg: "#ff6d00", ink: "#1a0a00" });
+          } else if (!this.events.some((c) => (ev.caused_by || []).includes(c.id)) && crewIds.has(ev.target)) {
+            say(end.get(ev.target)?.pos || ev.pos, this.harmAt.get(ev.target) - 0.03, { text: "Hit from out of sight!", bg: "#6a1b9a" });
+          }
+          break;
+        }
+        case "wounded": case "killed": {
+          const t = this.harmAt.get(ev.target) ?? a;
+          const pos = end.get(ev.target)?.pos || ev.pos;
+          say(pos, t, caption(ev, crewIds));
+          if (crewIds.has(ev.target)) this.shakes.push(t);
+          if (!this.harmAt.has(ev.target)) this.harmAt.set(ev.target, t);
+          break;
+        }
+        case "heard": {
+          const ar = d.area;
+          if (ar) {
+            const c = [(ar[0] + ar[2]) / 2, (ar[1] + ar[3]) / 2];
+            this.rings.push({ pos: c, t: a, colour: "rgba(255,190,70,A)" });
+            say(c, a, { text: `Heard ${d.noise}`, bg: "rgba(255,190,70,.9)", ink: "#2a1800" });
+          }
+          break;
+        }
+        default:
+          if (ev.kind === "spotted" && ev.pos) say(ev.pos, SLOT.senses[0], caption(ev, crewIds));
+          else if (ev.pos) say(ev.pos, a, caption(ev, crewIds));
+          else if (ev.kind === "gravity_changed" || ev.kind === "power_changed" || ev.kind === "objective") {
+            const u = prev.units.find((x) => x.status !== "dead");
+            say(u ? u.pos : [0, 0], a, caption(ev, crewIds));
+          }
+      }
+    }
+    // guards that walked out of sight: fade them out where they were
+    this.leaving = [...start.values()].filter((e) => e.kind === "unit" && !end.has(e.id) && !crewIds.has(e.id));
+    this.start = start;
+    this.end = end;
+  }
+
+  inside([x, y]) {
+    return x >= 0 && y >= 0 && x < this.info.width && y < this.info.height;
+  }
+
+  // Position of an entity at time k (0..1).
+  posAt(id, k) {
+    const tr = this.tracks.get(id);
+    const s = this.start.get(id), e = this.end.get(id);
+    let p = s ? s.pos : e ? e.pos : null;
+    if (!tr) return { pos: k < 0.5 && s ? s.pos : e ? e.pos : p, moving: false };
+    let moving = false;
+    for (const seg of tr) {
+      if (k < seg.t0) { if (seg === tr[0] && !s) p = seg.pts[0]; break; }
+      const f = clamp01((k - seg.t0) / (seg.t1 - seg.t0));
+      if (f < 1) moving = true;
+      const n = seg.pts.length - 1;
+      const x = f * n;
+      const i = Math.min(n - 1, Math.floor(x));
+      const fr = n === 0 ? 0 : x - i;
+      const A = seg.pts[i], B = seg.pts[Math.min(n, i + 1)];
+      p = [lerp(A[0], B[0], fr), lerp(A[1], B[1], fr)];
+    }
+    // a unit stopped short (shot on overwatch, bumped): settle where the view says it ended
+    if (k >= tr[tr.length - 1].t1 && e) p = e.pos;
+    return { pos: p, moving };
+  }
+
+  // The scene parts that change during the beat.
+  frame(k) {
+    const view = k < SLOT.interact[1] ? this.prev : this.next;
+    const units = [];
+    const objects = [];
+    const ids = new Set([...this.start.keys(), ...this.end.keys()]);
+    for (const id of ids) {
+      const s = this.start.get(id), e = this.end.get(id);
+      const base = e || s;
+      const { pos, moving } = this.posAt(id, k);
+      if (!pos) continue;
+      let alpha = 1;
+      if (!s && e && !this.crewIds.has(id)) {
+        const tr = this.tracks.get(id);
+        const t0 = tr ? tr[0].t0 : SLOT.senses[0];
+        alpha = clamp01((k - t0) / 0.08);
+      }
+      if (s && !e) alpha = 1 - clamp01((k - 0.45) / 0.1);
+      if (alpha <= 0) continue;
+      const harm = this.harmAt.get(id);
+      const status = harm !== undefined && k < harm ? (s ? s.status : base.status) : base.status;
+      const item = { ...base, pos, alpha, moving, status };
+      (base.kind === "unit" ? units : objects).push(item);
+    }
+    for (const th of this.throws) {
+      const f = (k - th.t0) / (th.t1 - th.t0);
+      if (f <= 0 || f >= 1) continue;
+      objects.push({ kind: "grenade", pos: [lerp(th.from[0], th.to[0], f), lerp(th.from[1], th.to[1], f)], lift: 40 * Math.sin(Math.PI * f) });
+    }
+    const fx = { tracers: [], blasts: [], rings: [], texts: [] };
+    for (const tr of this.tracers) {
+      const f = (k - tr.t) / 0.1;
+      if (f < 0 || f > 2.2) continue;
+      // one tracer per leg so bank shots bend at the wall
+      for (let i = 0; i < tr.pts.length - 1; i++) {
+        const seg = clamp01(f * (tr.pts.length - 1) - i);
+        if (seg <= 0) continue;
+        fx.tracers.push({ from: tr.pts[i], to: tr.pts[i + 1], progress: ease(seg), a: f < 1 ? 1 : 1 - (f - 1) / 1.2, colour: tr.colour });
+      }
+    }
+    for (const b of this.blasts) {
+      const f = (k - b.t) / 0.12;
+      if (f < 0 || f > 1.6) continue;
+      fx.blasts.push({ ...b, k: clamp01(f), a: f < 1 ? 1 : 1 - (f - 1) / 0.6 });
+    }
+    for (const r of this.rings) {
+      const f = (k - r.t) / 0.18;
+      if (f < 0 || f > 1) continue;
+      fx.rings.push({ ...r, k: f, a: 1 - f });
+    }
+    for (const tx of this.texts) {
+      const f = (k - tx.t) / 0.5;
+      if (f < 0) continue;
+      const a = f < 0.75 ? 1 : 1 - (Math.min(f, 1.25) - 0.75) / 0.5;
+      fx.texts.push({ pos: tx.pos, text: tx.text, bg: tx.bg, ink: tx.ink, k: Math.min(f, 1) + tx.lift * 0.6, a: k >= 0.999 ? 0.85 : a });
+    }
+    const shake = this.shakes.some((t) => k >= t && k < t + 0.05) ? 6 : 0;
+    return { view, units, objects, fx, shake };
+  }
+}

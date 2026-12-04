@@ -1,0 +1,648 @@
+// Draws the station in isometric view on a 2D canvas. Pure drawing: it reads a scene
+// object built by main.js and never changes game state.
+
+import { TW, TH, WALL_H, LOW_WALL_H, diamond } from "./iso.js";
+
+export const ROLE_COLOUR = { engineer: "#f2a541", gunner: "#b18cff", scout: "#5fe0a0", leader: "#ffd84d" };
+export const ROLE_LETTER = { engineer: "E", gunner: "G", scout: "S", leader: "L" };
+const CREW_BODY = "#3fb6d6";
+const GUARD_BODY = "#e5484d";
+const ROOM_TINTS = ["#4a5566", "#4d5a58", "#55505f", "#4f5866", "#5a5550", "#4b5a66", "#565a4c", "#5b4f58"];
+
+const TALL = new Set(["#", "+", "W", "X", "=", "~"]);
+
+let stars = null;
+
+function shade(hex, f) {
+  f = Math.max(-0.95, Math.min(0.95, f));
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  if (f < 0) { r *= 1 + f; g *= 1 + f; b *= 1 + f; }
+  else { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+
+function poly(ctx, pts) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+}
+
+function background(ctx, w, h, t) {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, "#070b18");
+  g.addColorStop(1, "#111a30");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  if (!stars || stars.w !== w || stars.h !== h) {
+    stars = { w, h, list: [] };
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < (w * h) / 2600; i++) stars.list.push([rnd() * w, rnd() * h, rnd() * 1.4 + 0.2, rnd() * 6]);
+  }
+  for (const [x, y, r, ph] of stars.list) {
+    ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + ph);
+    ctx.fillStyle = "#cfe3ff";
+    ctx.fillRect(x, y, r, r);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// A raised block on square (x, y): top face at height hgt, the two faces towards the camera.
+function block(ctx, cam, x, y, hgt, top, left, right, alpha = 1) {
+  const s = cam.zoom;
+  const b = diamond(cam, x, y, 0);
+  const t = diamond(cam, x, y, hgt);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = left;
+  poly(ctx, [t[3], t[2], b[2], b[3]]);
+  ctx.fill();
+  ctx.fillStyle = right;
+  poly(ctx, [t[2], t[1], b[1], b[2]]);
+  ctx.fill();
+  ctx.fillStyle = top;
+  poly(ctx, t);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.35)";
+  ctx.lineWidth = Math.max(1, s);
+  poly(ctx, t);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  return t;
+}
+
+function wallHeight(scene, cam, x, y) {
+  // Cut-away: a wall with open floor behind it (towards the back of the screen) is drawn low,
+  // so it never hides a room. Walls at the back of rooms stay full height.
+  const { info } = scene;
+  const [rx, ry] = cam.rotate(x, y);
+  for (const [dx, dy] of [[-1, 0], [0, -1], [-1, -1]]) {
+    const [bx, by] = cam.unrotate(rx + dx, ry + dy);
+    if (bx < 0 || by < 0 || bx >= info.width || by >= info.height) continue;
+    if (info.room_grid[by][bx]) return LOW_WALL_H;
+  }
+  return WALL_H;
+}
+
+function floorColour(scene, x, y) {
+  const room = scene.info.room_grid[y][x];
+  if (!room) return "#3a4150";
+  if (room === scene.info.extraction_room) return "#2f5d63";
+  const i = scene.info.rooms.indexOf(room);
+  return ROOM_TINTS[(i < 0 ? 0 : i) % ROOM_TINTS.length];
+}
+
+function drawFloor(ctx, cam, scene, x, y) {
+  const g = scene.view.grid[y][x];
+  const seen = scene.view.visible[y][x] === "1";
+  const dark = scene.view.dark[y][x] === "1";
+  const d = diamond(cam, x, y);
+  const c = floorColour(scene, x, y);
+  const chk = (x + y) % 2 ? 0.05 : 0;
+  ctx.fillStyle = seen ? shade(c, dark ? -0.45 : chk) : shade(c, -0.5 + chk / 2);
+  poly(ctx, d);
+  ctx.fill();
+  ctx.strokeStyle = seen ? "rgba(255,255,255,.07)" : "rgba(160,180,220,.07)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  if (seen && dark) {
+    ctx.fillStyle = "rgba(20,30,90,.25)";
+    poly(ctx, d);
+    ctx.fill();
+  }
+  const room = scene.info.room_grid[y][x];
+  if (room === scene.info.extraction_room) {
+    // hazard chevrons on the dock floor
+    ctx.save();
+    poly(ctx, d);
+    ctx.clip();
+    ctx.strokeStyle = seen ? "rgba(120,230,230,.22)" : "rgba(120,230,230,.08)";
+    ctx.lineWidth = 3 * cam.zoom;
+    for (let k = -2; k <= 2; k++) {
+      ctx.beginPath();
+      ctx.moveTo(d[3][0] + k * 12 * cam.zoom, d[3][1] + 20 * cam.zoom);
+      ctx.lineTo(d[0][0] + k * 12 * cam.zoom, d[0][1] + 20 * cam.zoom);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (!seen) return;
+  if (g === ":") {               // ice
+    ctx.fillStyle = "rgba(190,240,255,.55)";
+    poly(ctx, d);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.7)";
+    ctx.beginPath();
+    ctx.moveTo(d[3][0] + 10 * cam.zoom, d[3][1]);
+    ctx.lineTo(d[0][0], d[0][1] + 8 * cam.zoom);
+    ctx.stroke();
+  }
+}
+
+function puffs(ctx, cam, x, y, colour, t, n = 4) {
+  for (let i = 0; i < n; i++) {
+    const ph = t / 1300 + i * 1.7 + x * 0.9 + y * 0.6;
+    const [cx, cy] = cam.toScreen(x + 0.25 * Math.sin(ph), y + 0.25 * Math.cos(ph * 1.3), 10 + 6 * Math.sin(ph * 0.7));
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 15 * cam.zoom, 9 * cam.zoom, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function label(ctx, x, y, text, colour, size, bg) {
+  ctx.font = `600 ${size}px system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (bg) {
+    const w = ctx.measureText(text).width + size * 0.8;
+    ctx.fillStyle = bg;
+    roundRect(ctx, x - w / 2, y - size * 0.72, w, size * 1.44, size * 0.4);
+    ctx.fill();
+  }
+  ctx.fillStyle = colour;
+  ctx.fillText(text, x, y + 0.5);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+const CONSOLE_INFO = {
+  C: { name: "DRILL", colour: "#46e08a" },
+  V: { name: "GRAVITY", colour: "#7ab8ff" },
+  P: { name: "POWER", colour: "#ffcc4d" },
+  K: { name: "DOORS", colour: "#ff9b54" },
+};
+
+function drawTile(ctx, cam, scene, x, y, t) {
+  const g = scene.view.grid[y][x];
+  const seen = scene.view.visible[y][x] === "1";
+  const dim = seen ? 0 : -0.55;
+  const s = cam.zoom;
+  if (g === "#") {
+    const h = wallHeight(scene, cam, x, y);
+    block(ctx, cam, x, y, h, shade("#8a93a6", dim), shade("#5b6274", dim), shade("#454b5b", dim));
+  } else if (g === "+" || g === "'") {
+    const h = wallHeight(scene, cam, x, y);
+    const id = scene.doorAt.get(`${x},${y}`);
+    const known = scene.view.env.doors[id];
+    const open = g === "'";
+    if (open) {
+      // door slid open: posts on the threshold
+      const d = diamond(cam, x, y);
+      ctx.strokeStyle = shade("#e0a64a", dim);
+      ctx.lineWidth = 3 * s;
+      poly(ctx, d);
+      ctx.stroke();
+      block(ctx, cam, x - 0.0, y - 0.0, 3, shade("#c48a3a", dim), shade("#8f6326", dim), shade("#7a5420", dim), 0.6);
+    } else {
+      const top = block(ctx, cam, x, y, h, shade("#e0a64a", dim), shade("#a0702c", dim), shade("#7f5822", dim));
+      if (h === WALL_H) {
+        // hazard stripe across the panel
+        const b = diamond(cam, x, y, h * 0.45);
+        ctx.strokeStyle = shade("#2b2b2b", dim);
+        ctx.lineWidth = 3 * s;
+        ctx.beginPath();
+        ctx.moveTo(b[3][0], b[3][1]);
+        ctx.lineTo(b[2][0], b[2][1]);
+        ctx.lineTo(b[1][0], b[1][1]);
+        ctx.stroke();
+      }
+      void top;
+    }
+    if (id && (scene.hoverKey === `${x},${y}` || scene.showLabels)) {
+      const [cx, cy] = cam.toScreen(x, y, (open ? 10 : h) + 12);
+      label(ctx, cx, cy, `${id}${known && known.open === null ? "?" : ""}`, "#ffe2b0", 10 * Math.max(1, s), "rgba(20,20,30,.75)");
+    }
+  } else if (g === "W" || g === "=") {
+    const h = wallHeight(scene, cam, x, y);
+    if (g === "=") block(ctx, cam, x, y, h, shade("#9aa7b4", dim), shade("#6c7884", dim), shade("#5a646e", dim));
+    else block(ctx, cam, x, y, h, shade("#9fe6ff", dim), shade("#3d9fc9", dim), shade("#2a7aa0", dim), 0.75);
+  } else if (g === "X") {
+    // broken window: a hole to space, with a red rim and stars
+    const d = diamond(cam, x, y, 2);
+    ctx.fillStyle = "#02030a";
+    poly(ctx, d);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255,70,70,${0.6 + 0.4 * Math.sin(t / 200)})`;
+    ctx.lineWidth = 2.5 * s;
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    for (let i = 0; i < 4; i++) ctx.fillRect(d[0][0] - 10 * s + i * 6 * s, d[0][1] + 6 * s + (i % 2) * 5 * s, 1.5, 1.5);
+  } else if (g === "~") {
+    const h = wallHeight(scene, cam, x, y);
+    block(ctx, cam, x, y, h, shade("#8a93a6", dim), shade("#5b6274", dim), shade("#454b5b", dim));
+    const p = scene.pipeAt.get(`${x},${y}`);
+    const broken = p && scene.view.env.pipes[p] && scene.view.env.pipes[p].broken;
+    const a = cam.toScreen(x - 0.5, y, h * 0.55);
+    const b2 = cam.toScreen(x, y + 0.5, h * 0.55);
+    const c = cam.toScreen(x + 0.5, y, h * 0.55);
+    ctx.strokeStyle = shade(broken ? "#5aa0b0" : "#5fd3e6", dim);
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b2[0], b2[1]);
+    ctx.lineTo(c[0], c[1]);
+    ctx.stroke();
+    if (broken && seen) puffs(ctx, cam, x, y, "rgba(220,245,255,.35)", t, 3);
+  } else if (CONSOLE_INFO[g]) {
+    const ci = CONSOLE_INFO[g];
+    const done = g === "C" && scene.view.env.objective_done;
+    const col = done ? "#7d8a8f" : ci.colour;
+    block(ctx, cam, x, y, 14, shade(col, dim - 0.1), shade(col, dim - 0.45), shade(col, dim - 0.6));
+    if (seen || g === "C") {
+      const [cx, cy] = cam.toScreen(x, y, 14);
+      const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, 26 * s);
+      glow.addColorStop(0, col + "aa");
+      glow.addColorStop(1, col + "00");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 26 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (g === "C" && !done) {
+      // objective beacon
+      const [cx, cy] = cam.toScreen(x, y, 14);
+      const pulse = (t / 1400) % 1;
+      ctx.strokeStyle = `rgba(70,224,138,${1 - pulse})`;
+      ctx.lineWidth = 2 * s;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 8 * s, (10 + 30 * pulse) * s, (5 + 15 * pulse) * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(70,224,138,.18)";
+      ctx.fillRect(cx - 3 * s, cy - 90 * s, 6 * s, 90 * s);
+    }
+    const [lx, ly] = cam.toScreen(x, y, 14 + (g === "C" && !done ? 100 : 22));
+    label(ctx, lx, ly, g === "C" && !done ? "OBJECTIVE: DRILL" : ci.name, "#101418", 9.5 * Math.max(1, s), col);
+  }
+}
+
+function drawObject(ctx, cam, scene, o, t) {
+  const [x, y] = o.pos;
+  const s = cam.zoom;
+  const seen = scene.view.visible[Math.round(y)][Math.round(x)] === "1";
+  const dim = seen ? 0 : -0.5;
+  ctx.globalAlpha = o.alpha ?? 1;
+  if (o.kind === "crate") {
+    blockAt(ctx, cam, x, y, 0.36, 16, shade("#c99a5b", dim), shade("#8c6634", dim), shade("#70512a", dim));
+  } else if (o.kind === "canister") {
+    const [cx, cy] = cam.toScreen(x, y, 0);
+    ctx.fillStyle = shade("#e9f4ff", dim);
+    roundRect(ctx, cx - 7 * s, cy - 22 * s, 14 * s, 22 * s, 6 * s);
+    ctx.fill();
+    ctx.fillStyle = shade("#ffb020", dim);
+    ctx.fillRect(cx - 7 * s, cy - 14 * s, 14 * s, 4 * s);
+  } else if (o.kind === "grenade") {
+    const [cx, cy] = cam.toScreen(x, y, 5 + (o.lift || 0));
+    ctx.fillStyle = "#222";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = Math.sin(t / 90) > 0 ? "#ff3b3b" : "#550000";
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4 * s, 2 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (o.kind === "decoy") {
+    const [cx, cy] = cam.toScreen(x, y, 4);
+    ctx.fillStyle = "#c9a0ff";
+    ctx.fillRect(cx - 4 * s, cy - 6 * s, 8 * s, 8 * s);
+    const p = (t / 700) % 1;
+    ctx.strokeStyle = `rgba(201,160,255,${1 - p})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 30 * p * s, 15 * p * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// A smaller block centred on (x, y), `frac` of a square wide.
+function blockAt(ctx, cam, x, y, frac, hgt, top, left, right) {
+  const s = cam.zoom;
+  const [cx, cy] = cam.toScreen(x, y, 0);
+  const hw = (TW / 2) * frac * 2 * s / 2, hh = (TH / 2) * frac * 2 * s / 2;
+  const H = hgt * s;
+  const B = [[cx, cy - hh], [cx + hw, cy], [cx, cy + hh], [cx - hw, cy]];
+  const T = B.map(([a, b]) => [a, b - H]);
+  ctx.fillStyle = left;
+  poly(ctx, [T[3], T[2], B[2], B[3]]);
+  ctx.fill();
+  ctx.fillStyle = right;
+  poly(ctx, [T[2], T[1], B[1], B[2]]);
+  ctx.fill();
+  ctx.fillStyle = top;
+  poly(ctx, T);
+  ctx.fill();
+}
+
+export function drawUnit(ctx, cam, scene, u, t) {
+  const [x, y] = u.pos;
+  const s = cam.zoom;
+  const [cx, cy] = cam.toScreen(x, y, 0);
+  const guard = u.side === "guard";
+  const dead = u.status === "dead";
+  ctx.globalAlpha = u.alpha ?? 1;
+  if (dead) {
+    ctx.fillStyle = "rgba(0,0,0,.35)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 16 * s, 7 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = guard ? "#7a3436" : "#2f6676";
+    ctx.beginPath();
+    ctx.ellipse(cx + 2 * s, cy - 2 * s, 13 * s, 5 * s, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    return;
+  }
+  const bob = u.moving ? Math.abs(Math.sin(t / 70)) * 2.5 * s : 0;
+  // selection ring
+  if (u.selected) {
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.5 * s;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 20 * s, 10 * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.35)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, (24 + 3 * Math.sin(t / 250)) * s, (12 + 1.5 * Math.sin(t / 250)) * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (u.tagged) {
+    ctx.strokeStyle = "#ff6bd6";
+    ctx.lineWidth = 2 * s;
+    ctx.setLineDash([4 * s, 3 * s]);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 20 * s, 10 * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.fillStyle = "rgba(0,0,0,.4)";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 12 * s, 6 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const body = guard ? GUARD_BODY : CREW_BODY;
+  const by = cy - bob;
+  // legs
+  ctx.fillStyle = shade(body, -0.55);
+  ctx.fillRect(cx - 6 * s, by - 12 * s, 5 * s, 12 * s);
+  ctx.fillRect(cx + 1 * s, by - 12 * s, 5 * s, 12 * s);
+  // torso
+  ctx.fillStyle = body;
+  roundRect(ctx, cx - 9 * s, by - 31 * s, 18 * s, 21 * s, 5 * s);
+  ctx.fill();
+  ctx.fillStyle = shade(body, -0.3);
+  ctx.fillRect(cx - 9 * s, by - 16 * s, 18 * s, 3 * s);
+  // head / helmet
+  ctx.fillStyle = guard ? "#3a2224" : "#e8d2b8";
+  ctx.beginPath();
+  ctx.arc(cx, by - 37 * s, 7 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = guard ? "#ff8f6b" : "rgba(160,230,255,.9)";
+  ctx.fillRect(cx - 5 * s, by - 39 * s, 10 * s, 3.5 * s);
+  if (u.status === "wounded") {
+    ctx.strokeStyle = `rgba(255,60,60,${0.55 + 0.45 * Math.sin(t / 160)})`;
+    ctx.lineWidth = 2 * s;
+    roundRect(ctx, cx - 10 * s, by - 46 * s, 20 * s, 46 * s, 7 * s);
+    ctx.stroke();
+  }
+  // badge above the head
+  const badge = guard ? u.label : ROLE_LETTER[u.role] || u.glyph;
+  const bc = guard ? "#ffb3b3" : ROLE_COLOUR[u.role] || "#fff";
+  const [lx, ly] = [cx, by - 56 * s];
+  ctx.fillStyle = "rgba(10,14,24,.85)";
+  ctx.beginPath();
+  ctx.arc(lx, ly, 8.5 * Math.max(1, s), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = bc;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  label(ctx, lx, ly, badge, bc, 10 * Math.max(1, s));
+  // health pips
+  const hp = u.status === "wounded" ? 1 : 2;
+  for (let i = 0; i < 2; i++) {
+    ctx.fillStyle = i < hp ? (hp === 2 ? "#5fe08a" : "#ff5a5a") : "rgba(255,255,255,.18)";
+    ctx.fillRect(lx - 9 * s + i * 10 * s, ly + 11 * Math.max(1, s), 8 * s, 3 * s);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawGhost(ctx, cam, g, t) {
+  const [cx, cy] = cam.toScreen(g.pos[0], g.pos[1], 0);
+  const s = cam.zoom;
+  ctx.globalAlpha = g.alpha ?? 0.45;
+  ctx.strokeStyle = g.colour;
+  ctx.lineWidth = 2 * s;
+  ctx.setLineDash([4 * s, 3 * s]);
+  roundRect(ctx, cx - 9 * s, cy - 44 * s, 18 * s, 44 * s, 7 * s);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (g.text) label(ctx, cx, cy - 22 * s, g.text, g.colour, 11 * Math.max(1, s));
+  ctx.globalAlpha = 1;
+  void t;
+}
+
+function drawLastKnown(ctx, cam, lk, turn) {
+  const [cx, cy] = cam.toScreen(lk.pos[0], lk.pos[1], 0);
+  const s = cam.zoom;
+  const age = Math.max(0, turn - lk.turn);
+  ctx.globalAlpha = Math.max(0.25, 0.7 - age * 0.15);
+  ctx.strokeStyle = "#ff7a7a";
+  ctx.lineWidth = 2 * s;
+  ctx.setLineDash([4 * s, 3 * s]);
+  roundRect(ctx, cx - 9 * s, cy - 44 * s, 18 * s, 44 * s, 7 * s);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  label(ctx, cx, cy - 24 * s, "?", "#ff9a9a", 16 * Math.max(1, s));
+  label(ctx, cx, cy - 54 * s, `${lk.id.replace(/^g/, "")} · ${age ? age + "t ago" : "now"}`, "#ffd0d0", 9 * Math.max(1, s), "rgba(30,10,10,.7)");
+  ctx.globalAlpha = 1;
+}
+
+function markSquare(ctx, cam, x, y, fill, stroke, lw = 2) {
+  const d = diamond(cam, x, y);
+  poly(ctx, d);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw * cam.zoom; ctx.stroke(); }
+}
+
+function pathLine(ctx, cam, pts, colour, width, dash, z = 2) {
+  if (pts.length < 2) return;
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = width * cam.zoom;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.setLineDash(dash ? dash.map((d) => d * cam.zoom) : []);
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    const [sx, sy] = cam.toScreen(p[0], p[1], z);
+    i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function arrowHead(ctx, cam, from, to, colour, z = 2) {
+  const [ax, ay] = cam.toScreen(from[0], from[1], z);
+  const [bx, by] = cam.toScreen(to[0], to[1], z);
+  const ang = Math.atan2(by - ay, bx - ax);
+  const L = 10 * cam.zoom;
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.moveTo(bx, by);
+  ctx.lineTo(bx - L * Math.cos(ang - 0.45), by - L * Math.sin(ang - 0.45));
+  ctx.lineTo(bx - L * Math.cos(ang + 0.45), by - L * Math.sin(ang + 0.45));
+  ctx.closePath();
+  ctx.fill();
+}
+
+export function draw(ctx, cam, scene, w, h, t) {
+  const { info, view } = scene;
+  ctx.save();
+  background(ctx, w, h, t);
+  if (cam.shake > 0) ctx.translate((Math.random() - 0.5) * cam.shake, (Math.random() - 0.5) * cam.shake);
+
+  // order squares back to front
+  const order = [];
+  for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) order.push([x, y, cam.depth(x, y)]);
+  order.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+
+  // 1. floors
+  for (const [x, y] of order) if (!TALL.has(view.grid[y][x]) || view.grid[y][x] === "X") drawFloor(ctx, cam, scene, x, y);
+
+  // 2. floor overlays: noise, marks, plan paths
+  for (const m of view.markers) {
+    const [x0, y0, x1, y1] = m.area;
+    const fresh = m.turn === view.turn - 1 || m.turn === view.turn;
+    const a = fresh ? 0.28 + 0.12 * Math.sin(t / 300) : 0.12;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (x < 0 || y < 0 || x >= info.width || y >= info.height) continue;
+      if (TALL.has(view.grid[y][x])) continue;
+      markSquare(ctx, cam, x, y, `rgba(255,176,32,${a})`, null);
+    }
+    const [cx, cy] = cam.toScreen((x0 + x1) / 2, (y0 + y1) / 2, 4);
+    label(ctx, cx, cy, `${m.noise}?`, "#2a1800", 10 * Math.max(1, cam.zoom), `rgba(255,190,70,${fresh ? 0.9 : 0.5})`);
+  }
+  for (const [k, m] of scene.marks) {
+    const [x, y] = k.split(",").map(Number);
+    markSquare(ctx, cam, x, y, m.fill, m.stroke, m.lw || 2);
+  }
+  for (const p of scene.paths) {
+    pathLine(ctx, cam, p.pts, "rgba(0,0,0,.45)", (p.width || 4) + 3, p.dash);
+    pathLine(ctx, cam, p.pts, p.colour, p.width || 4, p.dash);
+    if (p.arrow && p.pts.length > 1) arrowHead(ctx, cam, p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], p.colour);
+  }
+
+  // 3. tall things back to front
+  const items = [];
+  for (const [x, y, d] of order) {
+    const g = view.grid[y][x];
+    if (TALL.has(g) || "'CVPK".includes(g)) items.push([d, 0, () => drawTile(ctx, cam, scene, x, y, t)]);
+    if (view.visible[y][x] === "1" && (g === "%" || g === ",")) {
+      items.push([d + 0.4, 2, () => puffs(ctx, cam, x, y, g === "%" ? "rgba(230,240,255,.28)" : "rgba(210,180,130,.30)", t)]);
+    }
+  }
+  for (const o of scene.objects) items.push([cam.depth(o.pos[0], o.pos[1]) + 0.1, 1, () => drawObject(ctx, cam, scene, o, t)]);
+  for (const lk of scene.lastKnown) items.push([cam.depth(lk.pos[0], lk.pos[1]) + 0.15, 1, () => drawLastKnown(ctx, cam, lk, view.turn)]);
+  for (const g of scene.ghosts) items.push([cam.depth(g.pos[0], g.pos[1]) + 0.18, 1, () => drawGhost(ctx, cam, g, t)]);
+  for (const u of scene.units) items.push([cam.depth(u.pos[0], u.pos[1]) + 0.2, 1, () => drawUnit(ctx, cam, scene, u, t)]);
+  items.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const [, , f] of items) f();
+
+  // 4. lines in the air: shots, overwatch lanes, throws
+  for (const l of scene.lines) {
+    pathLine(ctx, cam, l.pts, "rgba(0,0,0,.4)", (l.width || 2.5) + 2, l.dash, l.z ?? 22);
+    pathLine(ctx, cam, l.pts, l.colour, l.width || 2.5, l.dash, l.z ?? 22);
+    if (l.endMark) {
+      const e = l.pts[l.pts.length - 1];
+      const [ex, ey] = cam.toScreen(e[0], e[1], l.z ?? 22);
+      ctx.strokeStyle = l.colour;
+      ctx.lineWidth = 2.5 * cam.zoom;
+      const r = 6 * cam.zoom;
+      ctx.beginPath();
+      ctx.moveTo(ex - r, ey - r); ctx.lineTo(ex + r, ey + r);
+      ctx.moveTo(ex + r, ey - r); ctx.lineTo(ex - r, ey + r);
+      ctx.stroke();
+    }
+  }
+  for (const b of scene.badges) {
+    const [bx, by] = cam.toScreen(b.pos[0], b.pos[1], b.z ?? 6);
+    label(ctx, bx, by, b.text, b.ink || "#0b0f18", 10 * Math.max(1, cam.zoom), b.colour);
+  }
+
+  // 5. playback effects
+  if (scene.fx) drawFx(ctx, cam, scene.fx);
+
+  // 6. hover
+  if (scene.hover) markSquare(ctx, cam, scene.hover[0], scene.hover[1], null, scene.hoverColour || "rgba(255,255,255,.9)", 2.5);
+  ctx.restore();
+}
+
+function drawFx(ctx, cam, fx) {
+  const s = cam.zoom;
+  for (const tr of fx.tracers) {
+    const a = tr.a;
+    if (a <= 0) continue;
+    const [x0, y0] = cam.toScreen(tr.from[0], tr.from[1], 24);
+    const [x1, y1] = cam.toScreen(tr.to[0], tr.to[1], 22);
+    const k = tr.progress;
+    const hx = x0 + (x1 - x0) * k, hy = y0 + (y1 - y0) * k;
+    ctx.strokeStyle = `rgba(255,${tr.colour === "watch" ? 140 : 235},${tr.colour === "watch" ? 40 : 120},${a})`;
+    ctx.lineWidth = 3 * s;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255,255,220,${a})`;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 4 * s, 0, Math.PI * 2);
+    ctx.fill();
+    if (k > 0.02 && k < 0.3) {   // muzzle flash
+      ctx.fillStyle = `rgba(255,220,120,${0.9 - k * 3})`;
+      ctx.beginPath();
+      ctx.arc(x0, y0, 9 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  for (const b of fx.blasts) {
+    if (b.a <= 0) continue;
+    for (const p of b.squares) {
+      const d = diamond(cam, p[0], p[1]);
+      poly(ctx, d);
+      ctx.fillStyle = `rgba(255,${120 + 100 * (1 - b.k)},40,${0.6 * b.a})`;
+      ctx.fill();
+    }
+    const [cx, cy] = cam.toScreen(b.pos[0], b.pos[1], 14);
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, (20 + 60 * b.k) * s);
+    g.addColorStop(0, `rgba(255,255,200,${b.a})`);
+    g.addColorStop(0.4, `rgba(255,150,40,${0.8 * b.a})`);
+    g.addColorStop(1, "rgba(255,80,20,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, (20 + 60 * b.k) * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const r of fx.rings) {
+    if (r.a <= 0) continue;
+    const [cx, cy] = cam.toScreen(r.pos[0], r.pos[1], 2);
+    ctx.strokeStyle = r.colour.replace("A", r.a.toFixed(2));
+    ctx.lineWidth = 2 * s;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, (8 + 40 * r.k) * s, (4 + 20 * r.k) * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (const f of fx.texts) {
+    if (f.a <= 0) continue;
+    const [cx, cy] = cam.toScreen(f.pos[0], f.pos[1], 60 + 30 * f.k);
+    ctx.globalAlpha = f.a;
+    label(ctx, cx, cy, f.text, f.ink || "#fff", 12 * Math.max(1, s), f.bg || "rgba(0,0,0,.7)");
+    ctx.globalAlpha = 1;
+  }
+}
+
+export { label, roundRect };

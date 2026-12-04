@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 
-from .actions import Bank, Shoot
+from .actions import Bank, Overwatch, Shoot
 from .context import Ctx
 from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
@@ -99,34 +99,101 @@ def release_dust(ctx: Ctx, can: Entity, cause: int | None) -> None:
 
 
 # ----- shots -------------------------------------------------------------
-def _trace(ctx: Ctx, shooter: str, origin: Pos, segments: list[tuple[Pos, Pos]], cause: int, effects: list) -> None:
-    s, r = ctx.s, ctx.r
-    travelled = 0
-    pos = origin
+def trace_line(s, shooter: str | None, segments: list[tuple[Pos, Pos]], shot_range: int) -> tuple[list[Pos], tuple | None]:
+    """S1: walk a shot along `segments` and return the squares it passes through
+    (ending on the square where it stops) and what stops it, if anything:
+    ("window", id), ("pipe", id), ("wall", pos), ("unit", id), ("canister", id).
+    Dust sparks are not reported here; see `_trace`. Pure: reads `s` only."""
+    squares: list[Pos] = []
     for a, b in segments:
-        pts = line(a, b)[1:]
-        for p in pts:
-            travelled += 1
-            if travelled > r.shot_range:
-                return
-            pos = p
+        for p in line(a, b)[1:]:
+            if len(squares) >= shot_range:
+                return squares, None
+            squares.append(p)
             if s.blocks_effect(p):
                 if p in s.map.window_at:
-                    effects.append(("window", s.map.window_at[p], cause))
-                elif p in s.map.pipe_at:
-                    effects.append(("pipe", s.map.pipe_at[p], cause))
-                return
-            if p in s.dust and s.has_air(p):
-                effects.append(("spark", p, cause))
+                    return squares, ("window", s.map.window_at[p])
+                if p in s.map.pipe_at:
+                    return squares, ("pipe", s.map.pipe_at[p])
+                return squares, ("wall", p)
             for e in sorted(s.entities_at(p), key=lambda x: x.id):
                 if e.id == shooter or not e.solid:
                     continue
                 if e.kind == UNIT:
-                    effects.append(("hit", e.id, cause, p))
-                elif e.kind == CANISTER:
-                    effects.append(("canister", e.id, cause))
-                return
-    del pos
+                    return squares, ("unit", e.id)
+                if e.kind == CANISTER:
+                    return squares, ("canister", e.id)
+                return squares, ("object", e.id)
+    return squares, None
+
+
+def _trace(ctx: Ctx, shooter: str, origin: Pos, segments: list[tuple[Pos, Pos]], cause: int, effects: list) -> Pos | None:
+    """Queue the effects of one shot; return the square where it stopped."""
+    s, r = ctx.s, ctx.r
+    squares, stop = trace_line(s, shooter, segments, r.shot_range)
+    for p in squares:
+        if p in s.dust and s.has_air(p) and not s.blocks_effect(p):
+            effects.append(("spark", p, cause))
+    if stop is not None:
+        kind, ref = stop
+        end = squares[-1]
+        if kind in ("window", "pipe", "canister"):
+            effects.append((kind, ref, cause))
+        elif kind == "unit":
+            effects.append(("hit", ref, cause, end))
+    return squares[-1] if squares else origin
+
+
+# ----- overwatch (W1 to W5) ---------------------------------------------
+def overwatch_set(ctx: Ctx) -> dict[str, tuple[Pos, int]]:
+    """Phase 1: register this beat's watchers. Returns uid -> (aim, OVERWATCH_SET event)."""
+    out: dict[str, tuple[Pos, int]] = {}
+    if not ctx.r.overwatch:
+        return out
+    for uid, act in ctx.acting(Overwatch):
+        e = ctx.s.entities[uid]
+        ev = ctx.emit(EK.OVERWATCH_SET, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), aim=act.aim)
+        out[uid] = (act.aim, ev)
+    return out
+
+
+def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list) -> set[str]:
+    """W2 to W4: after a movement sub-step, every watcher that has not fired checks its
+    line against the state now. If the first thing on the line is an enemy unit that
+    entered a square this sub-step, the watcher fires at it. All watchers check the same
+    state, so they fire simultaneously. Returns the units hit (their paths end here)."""
+    s = ctx.s
+    stopped: set[str] = set()
+    shots = []
+    for uid, (aim, set_ev) in sorted(ctx.watchers.items()):
+        if uid in fired:
+            continue
+        w = s.entities[uid]
+        if not w.alive:
+            continue
+        _, stop = trace_line(s, uid, [(w.pos, aim)], ctx.r.shot_range)
+        if stop is None or stop[0] != "unit" or stop[1] not in entered:
+            continue
+        target = s.entities[stop[1]]
+        if target.side == w.side:
+            continue
+        shots.append((uid, w, target, set_ev))
+    for uid, w, target, set_ev in shots:
+        fired.add(uid)
+        ev = ctx.reserve()
+        end = _trace(ctx, uid, w.pos, [(w.pos, ctx.watchers[uid][0])], ev, effects)
+        ctx.emit(EK.OVERWATCH_FIRED, actor=uid, target=target.id, pos=end, caused_by=(set_ev,), event_id=ev,
+                 aim=ctx.watchers[uid][0], **{"from": w.pos, "end": end})
+        ctx.noise(w.pos, "shot", w.side, ev)
+        stopped.add(target.id)
+    return stopped
+
+
+def finish_overwatch(ctx: Ctx, effects: list) -> None:
+    """W4: harm from overwatch shots lands at the end of phase 2."""
+    if effects:
+        _apply_effects(ctx, effects)
+    apply_hits(ctx)
 
 
 def bank_segments(s, origin: Pos, bounce: Pos, aim: Pos) -> list[tuple[Pos, Pos]] | None:
@@ -147,15 +214,18 @@ def phase_shoot(ctx: Ctx) -> None:
     effects: list = []
     for uid, act in ctx.acting(Shoot, Bank):
         e = s.entities[uid]
+        ev = ctx.reserve()
         if isinstance(act, Shoot):
-            ev = ctx.emit(EK.SHOT, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), aim=act.aim)
             segs = [(e.pos, act.aim)]
+            end = _trace(ctx, uid, e.pos, segs, ev, effects)
+            ctx.emit(EK.SHOT, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), event_id=ev, aim=act.aim, end=end)
         else:
-            ev = ctx.emit(
-                EK.BANK_SHOT, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), aim=act.aim, bounce=act.bounce
-            )
             segs = bank_segments(s, e.pos, act.bounce, act.aim) or [(e.pos, act.bounce)]
-        _trace(ctx, uid, e.pos, segs, ev, effects)
+            end = _trace(ctx, uid, e.pos, segs, ev, effects)
+            ctx.emit(
+                EK.BANK_SHOT, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), event_id=ev,
+                aim=act.aim, bounce=act.bounce, end=end,
+            )
         ctx.noise(e.pos, "shot", e.side, ev)
     _apply_effects(ctx, effects)
     apply_hits(ctx)

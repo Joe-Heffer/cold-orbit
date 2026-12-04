@@ -39,7 +39,7 @@ Play the test mission (Repossession) against the guard AI:
 uv run perihelion play
 ```
 
-Type `help` at the prompt. Each unit has two actions to place on three beats, for example `eng 1 move 3,8`, `gun 2 shoot 9,4`, `eng 3 set D2 closed`, `sco 1 listen`. `auto` asks the greedy bot for a suggestion; `done` commits. Two people can share the keyboard with `--guards human`.
+Type `help` at the prompt. Each unit has two actions to place on three beats, for example `eng 1 move 3,8`, `gun 2 shoot 9,4`, `gun 2 watch 9,4` (overwatch), `eng 3 set D2 closed`, `sco 1 listen`. `auto` asks the greedy bot for a suggestion; `done` commits. Two people can share the keyboard with `--guards human`.
 
 ## Commands
 
@@ -67,7 +67,9 @@ uv run python scripts/build_web.py        # copies the Python sources and data i
 python3 -m http.server -d web 8000        # then open http://localhost:8000
 ```
 
-The page loads Pyodide (0.27.7) and its pydantic package from cdn.jsdelivr.net, so it needs network access to that host. The Python side is `src/perihelion/web_api.py`. It wraps the engine and changes no rules. The held-out map (`salvage`) is left out of the map list. Generated files in `web/py`, `web/data` and `web/manifest.json` are not committed. `.github/workflows/pages.yml` publishes `web/` to GitHub Pages on every push to `main`. Enable it once under Settings, Pages, Source: GitHub Actions. A finished game can be downloaded as a replay and opened with `perihelion replay view`.
+The station is drawn in isometric view (rotate with Q and E, zoom with the wheel, pan with the right mouse button). Click a crew member, then click a lit square to move, a guard to shoot, or Shift-click to set overwatch; the action buttons on the right cover everything else. Hovering shows what an action would do: the path, where a shot stops (counting where your other crew will be on that beat), a grenade's blast, or where a guard could walk. The timeline at the bottom shows every crew member's action on each beat, and flags shots that would hit an ally and moves that will bump into one. After End turn, each beat is animated with tracers, blasts and captions, and can be replayed. A first game shows five short tips.
+
+The page loads Pyodide (0.27.7) and its pydantic package from cdn.jsdelivr.net, so it needs network access to that host. The Python side is `src/perihelion/web_api.py`. It wraps the engine and changes no rules. The front end is plain ES modules in `web/js/` with no build step: `iso.js` (projection and picking), `render.js` (canvas drawing), `anim.js` (playback), `main.js` (planning, input and panels). The held-out map (`salvage`) is left out of the map list. Generated files in `web/py`, `web/data` and `web/manifest.json` are not committed. `.github/workflows/pages.yml` publishes `web/` to GitHub Pages on every push to `main`. Enable it once under Settings, Pages, Source: GitHub Actions. A finished game can be downloaded as a replay and opened with `perihelion replay view`.
 
 ## Automated playtesting
 

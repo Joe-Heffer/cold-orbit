@@ -12,6 +12,7 @@ from ..engine.actions import (
     Interact,
     Listen,
     Move,
+    Overwatch,
     PlantDecoy,
     Shoot,
     Shove,
@@ -89,6 +90,13 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
         if c.kind == CANISTER and c.present and cheb(at, c.pos) <= r.shot_range and _line_clear(s, at, c.pos):
             opts.append(Shoot(c.pos))
 
+    # Overwatch only when no enemy in sight can be shot directly. The evaluator's sampled
+    # guards have no memory, so they patrol into covered lanes far more often than real
+    # guards that have spotted the crew (round 01: 8 to 12% of planned overwatch fired).
+    in_sight = [e.pos for e in s.units(other(view.side)) if cheb(at, e.pos) <= r.shot_range and _line_clear(s, at, e.pos)]
+    if r.overwatch and not in_sight:
+        opts.extend(_overwatch_options(view, at, targets))
+
     if has_ability(e, "bank_shot", cfg):
         opts.extend(_bank_options(view, at, targets[:2]))
     if e.grenades and has_ability(e, "grenade", cfg):
@@ -140,6 +148,48 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
     return opts
 
 
+def _overwatch_options(view: SideView, at: Pos, targets: list[Pos], limit: int = 4) -> list:
+    """Lines worth covering: through squares next to a known enemy (where it may walk)
+    and across nearby doorways, extended to full range so the lane is as long as it can be."""
+    s = view.state
+    r = view.cfg.rules
+    lanes: list[Pos] = []
+    for t in targets[:2]:
+        for d in DIRS8:
+            p = add(t, d)
+            if s.map.in_bounds(p) and not s.blocks_effect(p) and 0 < cheb(at, p) <= r.shot_range:
+                lanes.append(p)
+    for dp in s.map.doors.values():
+        if 0 < cheb(at, dp) <= r.shot_range and s.doors.get(s.map.door_at[dp], True):
+            lanes.append(dp)
+    out: list = []
+    seen: set[Pos] = set()
+    for p in sorted(lanes, key=lambda q: (cheb(at, q), q)):
+        if not _line_clear(s, at, p):
+            continue
+        aim = _extend(s, at, p, r.shot_range)
+        if aim in seen:
+            continue
+        seen.add(aim)
+        out.append(Overwatch(aim))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _extend(s, a: Pos, b: Pos, rng: int) -> Pos:
+    """The furthest in-range square on the ray from `a` through `b`."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = max(abs(dx), abs(dy))
+    best = b
+    for k in range(n, rng + 1):
+        q = (a[0] + round(dx * k / n), a[1] + round(dy * k / n))
+        if not s.map.in_bounds(q) or cheb(a, q) > rng:
+            break
+        best = q
+    return best
+
+
 def _line_clear(s, a: Pos, b: Pos) -> bool:
     return all(not s.blocks_effect(p) for p in line(a, b)[1:-1])
 
@@ -181,7 +231,7 @@ def count_unit_plans(view: SideView, uid: str) -> int:
     n += sum(1 for p in view.visible if cheb(at, p) <= r.shot_range and p != at)
     n += 8  # shoves
     n += len(unit_options(view, uid, at, random.Random(0), max_moves=0)) - sum(
-        1 for o in unit_options(view, uid, at, random.Random(0), max_moves=0) if isinstance(o, (Shoot, Shove))
+        1 for o in unit_options(view, uid, at, random.Random(0), max_moves=0) if isinstance(o, (Shoot, Overwatch, Shove))
     )
     ap = unit_ap(e, cfg)
     beats = r.beats

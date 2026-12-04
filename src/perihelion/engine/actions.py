@@ -26,6 +26,13 @@ class Shoot:
 
 
 @dataclass(frozen=True)
+class Overwatch:
+    """W1: cover the line to `aim` for one beat and fire at the first enemy that walks into it."""
+
+    aim: Pos
+
+
+@dataclass(frozen=True)
 class Bank:
     bounce: Pos
     aim: Pos
@@ -82,10 +89,10 @@ class Wait:
     pass
 
 
-Action = Move | Shoot | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | UseItem | Command | Wait
+Action = Move | Shoot | Overwatch | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | UseItem | Command | Wait
 ACTION_TYPES: dict[str, type] = {
     c.__name__: c
-    for c in (Move, Shoot, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, UseItem, Command, Wait)
+    for c in (Move, Shoot, Overwatch, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, UseItem, Command, Wait)
 }
 Plan = dict[str, tuple[Any, ...]]
 
@@ -243,6 +250,13 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                 case Shoot(aim=aim):
                     if aim == at:
                         errs.append(f"{tag}: cannot aim at your own square")
+                    elif cheb(at, aim) > r.shot_range:
+                        errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
+                case Overwatch(aim=aim):
+                    if not r.overwatch:
+                        errs.append(f"{tag}: overwatch is switched off in this config")
+                    elif aim == at:
+                        errs.append(f"{tag}: cannot cover your own square")
                     elif cheb(at, aim) > r.shot_range:
                         errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
                 case Bank(bounce=b, aim=aim):
