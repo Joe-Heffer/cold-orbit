@@ -52,8 +52,15 @@ Type `help` at the prompt. Each unit has two actions to place on three beats, fo
 | `perihelion replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. |
 | `perihelion replay verify FILE` | Re-run a replay and check every event matches. |
 | `perihelion check-map [MAP]` | Validate and draw a map. |
+| `perihelion playtest [--config F] [--quick 0.25] [--compare ROUND] [--target ID]` | One improvement round: the bot panel (`config/panel.toml`) plays every tuning map and the held-out map, the checks (`config/checks.toml`) rank problems, and `round.md` lists the evidence and replays to watch. With `--compare`, `verdict.md` judges this round against a previous one game by game. |
 
-Crew policies: `random`, `advance` (walk to the goal), `greedy` (one-turn lookahead against sampled guard positions), `beam` (beam search over the crew's joint plan). Guard policies: `ai` (scripted), `random`.
+Crew policies: `random`, `advance` (walk to the goal), `novice` (greedy with few candidates), `greedy` (one-turn lookahead against sampled guard positions), `lookahead` (greedy that also plays one follow-up turn, to see delayed payoffs), `beam` (beam search over the crew's joint plan), `hunter:<event kind>` (greedy that tries to use one trick as often as it can). Any planner takes a style after a colon: `cautious`, `aggressive`, `saboteur` (likes environment changes), `rusher` (ignores kills). Guard policies: `ai` (scripted), `ai:alert` (longer memory, faster follow-up shot), `random`. Every player sees only its side's view.
+
+## Automated playtesting
+
+`perihelion playtest` runs a panel of players on several missions and checks for symptoms that make tactics games boring or annoying: one trick that wins, missions too easy or too hard for a skill level, a small gap between planners and walkers, timing that rarely matters, unused or pointless abilities, dead turns, endings that drag, few swings in estimated win chance, harm from guards the crew had no clue about, self-inflicted harm, hopeless early setbacks and surprising no-op outcomes. Each finding has a severity, evidence and replays to watch. These are symptoms, not a measure of fun. Thresholds are first guesses and are revised in `docs/tuning-log.md` when wrong. Round reports live in `docs/rounds/`.
+
+Maps: `repossession`, `cold-storage` and `relay` are used for diagnosis; `salvage` is held out and only used to check that a kept change does not make other missions worse.
 
 ## Tuning loop
 
