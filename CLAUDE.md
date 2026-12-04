@@ -24,6 +24,8 @@ uv run perihelion play                    # hot-seat game against guard AI
 uv run perihelion simulate --games 1000   # batch (about 9 min on 4 cores with the greedy bot)
 uv run perihelion simulate --games 200 --crew advance --no-measure   # fast smoke batch
 uv run perihelion compare runs/A runs/B
+uv run perihelion playtest --out runs/round-NN-x --compare runs/round-MM-y --target <finding id>   # about 15 min
+uv run perihelion playtest --quick 0.25 --no-heldout --no-replays --out runs/scratch                   # about 3 min
 uv run perihelion replay view FILE --side crew
 ```
 
@@ -31,7 +33,8 @@ uv run perihelion replay view FILE --side crew
 
 * `engine/`: `state.py` (data), `actions.py` (actions, plans, validation), `resolve.py` (phase pipeline), one module per system (`movement`, `combat`, `physics`, `environment`, `vision`, `sound`, `mission`), `maploader.py`, `view.py`.
 * `ai/`: `guards.py`, `crew_random.py`, `crew_greedy.py`, `crew_beam.py`, `belief.py`, `options.py`, `evaluate.py`, `paths.py`.
-* `analysis/`: `batch.py`, `metrics.py`, `chains.py`, `report.py`.
+* `analysis/`: `batch.py`, `metrics.py`, `chains.py`, `report.py`, `experience.py` (dead time, foreseeable harm, setbacks, confusion), `checks.py` (findings), `panel.py` (rounds and verdicts).
+* Improvement loop: one change per round, judged with `playtest --compare` on the same seeds; round reports in `docs/rounds/`, every experiment (kept or reverted) in `docs/tuning-log.md`. Never read the held-out map (`salvage`) when choosing a change.
 * `tests/helpers.py` builds scenarios from inline ASCII: `E G S L` are crew (ids `e g s l`), digits are guards (`g1`…).
 
 ## Open questions

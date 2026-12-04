@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..engine.events import COMBO_KINDS
 from ..engine.state import CREW, GUARD, GameState
 from ..engine.vision import can_see
 from .paths import distance_field, goal_squares
@@ -19,6 +20,23 @@ W = {
     "exposed": -1.5,
     "venting_zone": -3.0,
     "vacuum": -8.0,
+    "environment": 0.0,  # per crew-caused environment change or ability (saboteur style)
+    "trick": 0.0,  # per use of one named event kind (trick hunter)
+}
+
+
+def _scaled(**factors: float) -> dict[str, float]:
+    return {k: v * factors.get(k, 1.0) for k, v in W.items()}
+
+
+# Play styles: the same search with different priorities. The point is to see
+# whether the game rewards more than one way of playing, not to find the best weights.
+PROFILES: dict[str, dict[str, float]] = {
+    "balanced": dict(W),
+    "cautious": _scaled(crew_killed=2, crew_wounded=2, exposed=2, guard_killed=0.5, guard_wounded=0.5),
+    "aggressive": _scaled(guard_killed=2, guard_wounded=2, exposed=0.3),
+    "saboteur": {**W, "environment": 3.0},
+    "rusher": _scaled(lead_distance=3, mean_distance=3, guard_killed=0, guard_wounded=0, exposed=0.5),
 }
 
 
@@ -32,42 +50,54 @@ def _harm(state: GameState, side: str) -> tuple[int, int]:
     return dead, wounded
 
 
-def progress(state: GameState) -> float:
+def progress(state: GameState, w: dict[str, float] = W) -> float:
     crew = state.units(CREW)
     if not crew:
         return 0.0
     field = distance_field(state, goal_squares(state))
     ds = [field.get(u.pos, 40) for u in crew]
     lead = min(ds) if not state.objective_done else max(ds)
-    return W["lead_distance"] * lead + W["mean_distance"] * sum(ds) / len(ds)
+    return w["lead_distance"] * lead + w["mean_distance"] * sum(ds) / len(ds)
 
 
-def score(before: GameState, after: GameState, rules) -> float:
+def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, events=None, trick: str | None = None) -> float:
     gd0, gw0 = _harm(before, GUARD)
     gd1, gw1 = _harm(after, GUARD)
     cd0, cw0 = _harm(before, CREW)
     cd1, cw1 = _harm(after, CREW)
     v = 0.0
-    v += W["guard_killed"] * (gd1 - gd0) + W["guard_wounded"] * (gw1 - gw0 + (gd1 - gd0))
-    v += W["crew_killed"] * (cd1 - cd0) + W["crew_wounded"] * (cw1 - cw0 + (cd1 - cd0))
+    v += w["guard_killed"] * (gd1 - gd0) + w["guard_wounded"] * (gw1 - gw0 + (gd1 - gd0))
+    v += w["crew_killed"] * (cd1 - cd0) + w["crew_wounded"] * (cw1 - cw0 + (cd1 - cd0))
     if after.objective_done and not before.objective_done:
-        v += W["objective"]
+        v += w["objective"]
     if after.outcome == "crew_win":
-        v += W["win"]
+        v += w["win"]
     elif after.outcome == "guard_win":
-        v += W["loss"]
-    v += progress(after)
+        v += w["loss"]
+    v += progress(after, w)
     breached = set()
     for zone, breaches in after.air_zones():
         if breaches:
             breached |= zone
     for c in after.units(CREW):
         if after.pressure.get(c.pos, 1.0) <= 0:
-            v += W["vacuum"]
+            v += w["vacuum"]
         elif c.pos in breached:
-            v += W["venting_zone"]
+            v += w["venting_zone"]
     guards = after.units(GUARD)
     for c in after.units(CREW):
         if any(can_see(after, g.pos, c.pos, rules) and abs(g.pos[0] - c.pos[0]) + abs(g.pos[1] - c.pos[1]) <= 12 for g in guards):
-            v += W["exposed"]
+            v += w["exposed"]
+    if events and (w["environment"] or (trick and w["trick"])):
+        crew_ids = {u.id for u in after.units(CREW, alive=False)}
+        for e in events:
+            actor = e.actor
+            if e.actor and (e.actor.startswith("grenade.") or e.actor.startswith("decoy.")):
+                actor = e.actor.split(".")[1]
+            if actor not in crew_ids:
+                continue
+            if e.kind in COMBO_KINDS:
+                v += w["environment"]
+            if trick and e.kind.value == trick:
+                v += w["trick"]
     return v

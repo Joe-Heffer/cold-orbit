@@ -1,0 +1,51 @@
+# Thresholds for the automated playtest checks (`perihelion playtest`).
+# Every value is a first guess. When one turns out wrong, change it here and log
+# the reason in docs/tuning-log.md. Rates are fractions (0.4 = 40%).
+
+min_games = 20             # a cell with fewer games is not judged
+
+# Win-rate bands per player skill (unstyled players only). The ladder should be
+# monotone: more planning, more wins, and walking to the goal should rarely work.
+[difficulty]
+random = [0.0, 0.05]
+advance = [0.0, 0.15]
+novice = [0.10, 0.55]
+greedy = [0.35, 0.75]
+lookahead = [0.40, 0.85]
+beam = [0.45, 0.90]
+
+[planning]
+min_skill_gap = 0.40       # best planner minus `advance`
+min_timing_mattered = 0.30 # share of actions where moving them to another beat changed the result
+timing_delta = 1.0         # score change that counts as "changed the result" (see game.timing_probe)
+
+[tricks]
+share_of_wins = 0.60       # a trick in this share of wins ...
+lift = 0.25                # ... that raises the win rate by this much is suspicious
+hunter_margin = 0.15       # a one-trick hunter beating plain greedy by this much
+
+[choices]
+min_uses_per_game = 0.10   # crew use below this in every cell: unused
+min_contribution = 0.05    # used, but on a causal path to a crew outcome less often than this
+style_margin = 0.20        # one style beating every other style by this much
+
+[pacing]
+max_dead_share = 0.35      # share of turns where nothing that matters happens
+max_after_decided = 3.0    # mean turns played after the result was settled
+min_swings = 1.0           # mean big swings in estimated win chance per game
+swing_size = 0.20          # change in estimated win chance that counts as a swing
+decided_level = 0.85       # estimated win chance that counts as settled
+max_timeouts = 0.10        # share of games lost on the turn limit
+
+[harm]
+foresee_radius = 3         # squares around a known clue where a guard counts as foreseeable
+max_blindsided = 0.25      # share of crew harm from guards the crew had no clue about
+max_self = 0.15            # share of crew harm caused by the crew's own actions
+
+[setbacks]
+setback_turn = 3           # crew death or two wounds by this turn is an early setback
+min_relative_win = 0.30    # win rate after a setback / overall win rate
+min_setbacks = 10          # fewer setbacks than this: not judged
+
+[confusion]
+max_per_game = 2.0         # failed interacts, ally bumps, jams, contested, invalid plans

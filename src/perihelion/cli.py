@@ -188,6 +188,30 @@ def cmd_check_map(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_playtest(a: argparse.Namespace) -> int:
+    from .analysis.panel import check_round, judge, run_panel
+
+    out = Path(a.out) if a.out else ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-round-{Path(a.config).stem}"
+    if not a.check_only:
+        cfg = load_config(a.config)
+        run_panel(
+            cfg,
+            out,
+            Path(a.panel),
+            jobs=a.jobs,
+            heldout=not a.no_heldout,
+            quick=a.quick,
+            progress=lambda msg: print(msg, file=sys.stderr, flush=True),
+            replays=not a.no_replays,
+        )
+    findings, path = check_round(out, a.title or "")
+    print(path.read_text(encoding="utf-8"))
+    if a.compare:
+        v = judge(Path(a.compare), out, a.target)
+        print(v.read_text(encoding="utf-8"))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="perihelion", description="Perihelion mechanics sandbox")
     sub = p.add_subparsers(dest="command", required=True)
@@ -222,6 +246,20 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--compare", help="a previous run directory to compare against")
         sp.set_defaults(func=lambda a, prefix=prefix: cmd_simulate(a, prefix))
 
+    sp = sub.add_parser("playtest", help="run the bot panel on several maps, check for problems, compare with a previous round")
+    sp.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="rules config (TOML)")
+    sp.add_argument("--panel", default=str(ROOT / "config" / "panel.toml"))
+    sp.add_argument("--out", help="round directory (default runs/<time>-round-<config>)")
+    sp.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    sp.add_argument("--quick", type=float, default=1.0, help="scale every cell's game count (0.25 for a fast look)")
+    sp.add_argument("--no-heldout", action="store_true", help="skip the held-out maps")
+    sp.add_argument("--no-replays", action="store_true")
+    sp.add_argument("--check-only", action="store_true", help="re-run the checks on an existing round directory (--out)")
+    sp.add_argument("--compare", help="a previous round directory to judge this one against")
+    sp.add_argument("--target", help="the finding this round's change is meant to fix")
+    sp.add_argument("--title")
+    sp.set_defaults(func=cmd_playtest)
+
     sp = sub.add_parser("report", help="rebuild a run's report, or report on replay files")
     sp.add_argument("paths", nargs="+", help="a run directory, or replay files or folders")
     sp.add_argument("--out", help="where to write a report built from replays")
@@ -250,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
 
     a = p.parse_args(argv)
     if getattr(a, "crew", None) not in (None, "human") and a.command in ("play", "simulate", "search"):
-        if a.crew not in CREW_POLICIES:
+        if a.crew.partition(":")[0] not in CREW_POLICIES:
             p.error(f"--crew must be one of {CREW_POLICIES + ('human',)}")
     return a.func(a)
 

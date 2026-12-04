@@ -1,0 +1,64 @@
+# Cold Storage: a small refrigerated cargo hold. Tuning map 2.
+# Built to give the gravity switch a central place: the tall hold joins every room.
+# Objective: reach the control room, start the cargo release (drill console C), then
+# get every survivor back to the dock.
+#
+# Layout key as in repossession.toml. Coordinates are [x, y], [0, 0] top left.
+
+name = "Cold Storage"
+description = "Small cargo hold, gravity switch in the middle. Four crew against five guards."
+width = 16
+height = 12
+extraction_room = "dock"
+crew_spawns = [[1, 8], [2, 10], [3, 7], [4, 9]]
+
+layout = """
+################
+#....#....#....#
+#....+....+..C.W
+#..*.#....#....#
+#.o..#.V..~....#
+##+###....###+##
+#....#....#....#
+W....+....+....#
+#....#....#....#
+#.K..#..o.#...P#
+#....#....#....#
+################
+"""
+
+[rooms]
+bay = [2, 2]
+hold = [7, 2]
+control = [12, 2]
+dock = [2, 8]
+store = [12, 8]
+
+[circuits.main]
+rooms = ["hold", "control"]
+console = [14, 9]
+
+[[guards]]
+id = "g1"
+pos = [12, 1]
+patrol = [[12, 1], [14, 3], [11, 3]]
+
+[[guards]]
+id = "g2"
+pos = [8, 2]
+patrol = [[8, 2], [8, 9]]
+
+[[guards]]
+id = "g3"
+pos = [3, 1]
+patrol = [[3, 1], [1, 4]]
+
+[[guards]]
+id = "g4"
+pos = [12, 7]
+patrol = [[12, 7], [14, 10], [11, 10]]
+
+[[guards]]
+id = "g5"
+pos = [14, 4]
+patrol = [[14, 4], [11, 1]]
