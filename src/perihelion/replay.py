@@ -74,6 +74,37 @@ def load(path: str | Path) -> dict[str, Any]:
     return data
 
 
+def record_from_dict(data: dict[str, Any]) -> GameRecord:
+    """Rebuild a GameRecord (for metrics) from replay data."""
+    from .engine.events import Event
+    from .game import TurnRecord
+
+    cfg = replay_config(data)
+    state, _ = start_state(data)
+    rec = GameRecord(
+        data["map_name"],
+        data["map_source"],
+        cfg,
+        data["policies"],
+        data["seed"],
+        [Event.from_dict(e) for e in data["setup_events"]],
+        outcome=data["outcome"],
+        outcome_reason=data["outcome_reason"],
+        engine_version=data["engine_version"],
+    )
+    rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
+    for t in data["turns"]:
+        rec.turns.append(
+            TurnRecord(
+                t["turn"],
+                {side: plan_from_dict(p) for side, p in t["plans"].items()},
+                [Event.from_dict(e) for e in t["events"]],
+                t.get("meta", {}),
+            )
+        )
+    return rec
+
+
 def replay_config(data: dict[str, Any]) -> Config:
     return config_from_dict(data["config"])
 

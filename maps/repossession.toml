@@ -2,7 +2,7 @@
 # Objective: reach drill control, start the drill, then get every survivor back to the dock.
 #
 # Layout key: # wall  . floor  + sealable door  W window  ~ coolant pipe
-#             G gravity switch  P power panel  K door control  C drill console
+#             V gravity switch  P power panel  K door control  C drill console
 #             o crate  * ice-dust canister
 # Coordinates are [x, y] with [0, 0] at the top left.
 
@@ -24,7 +24,7 @@ W.....#......#.....W
 #.....+.....o......#
 #.....#####+##~#####
 #.....#............#
-#..o..#....G.......#
+#..o..#....V.......#
 #.....#............#
 #.....#K...........#
 ####################

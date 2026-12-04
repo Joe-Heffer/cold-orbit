@@ -14,7 +14,7 @@ BG = {"yellow": "\x1b[43m", "blue": "\x1b[44m", "red": "\x1b[41m", "grey": "\x1b
 LEGEND = (
     "Legend: E G S L crew (lower case = wounded)  1-6 guards  ? last known position  x body\n"
     "        # wall  + closed door  ' open door  W window  X breach  = sealed window  ~ pipe\n"
-    "        G gravity  P power  K door control  C drill  o crate  * canister  ! grenade  d decoy\n"
+    "        V gravity  P power  K door control  C drill  o crate  * canister  ! grenade  d decoy\n"
     "        % fog  , ice dust  : ice   noise markers are highlighted, dark rooms are dim"
 )
 
@@ -104,7 +104,7 @@ def render(
                 col = "grey"
             elif ch == ":":
                 col = "cyan"
-            elif ch in "GPKC":
+            elif ch in "VPKC":
                 col = "yellow"
             elif ch in "X=":
                 col = "red"
@@ -153,10 +153,10 @@ def status_lines(s: GameState, side: str) -> list[str]:
     return out
 
 
-def env_line(s: GameState) -> str:
+def env_line(s: GameState, turn: int | None = None) -> str:
     doors = " ".join(f"{d}:{'open' if o else 'closed'}" for d, o in sorted(s.doors.items()))
     wins = " ".join(f"{w}:{st}" for w, st in sorted(s.windows.items()))
     power = " ".join(f"{c}:{'on' if on else 'off'}" for c, on in sorted(s.power.items()))
-    return f"Turn {s.turn}  gravity {'on' if s.gravity else 'OFF'}  power {power}  doors {doors}  windows {wins}" + (
+    return f"Turn {turn if turn is not None else s.turn}  gravity {'on' if s.gravity else 'OFF'}  power {power}  doors {doors}  windows {wins}" + (
         "  objective DONE" if s.objective_done else ""
     )

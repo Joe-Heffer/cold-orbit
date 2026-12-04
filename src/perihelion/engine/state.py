@@ -23,7 +23,7 @@ FLOOR = "."
 DOOR = "+"
 WINDOW = "W"
 PIPE = "~"
-CONSOLES = {"G": "gravity", "P": "power", "K": "doors", "C": "drill"}
+CONSOLES = {"V": "gravity", "P": "power", "K": "doors", "C": "drill"}
 
 UNIT = "unit"
 CRATE = "crate"

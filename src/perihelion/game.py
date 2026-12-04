@@ -40,6 +40,7 @@ class GameRecord:
     outcome: str | None = None
     outcome_reason: str | None = None
     engine_version: str = __version__
+    unit_sides: dict[str, str] = field(default_factory=dict)
 
     @property
     def events(self) -> list[Event]:
@@ -75,6 +76,7 @@ def play_game(
 ) -> tuple[GameState, GameRecord]:
     state, setup = new_game(smap, cfg)
     rec = GameRecord(smap.name, smap.source, cfg, {CREW: crew.name, GUARD: guard.name}, seed, setup)
+    rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
     while not state.outcome:
         cv = make_view(state, CREW, cfg)
         gv = make_view(state, GUARD, cfg)

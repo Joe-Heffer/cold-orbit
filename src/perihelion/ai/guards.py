@@ -68,7 +68,8 @@ class GuardAI:
                 t = min(in_sight, key=lambda c: (cheb(g.pos, c.pos), c.id))
                 slots[0] = Shoot(t.pos)
                 if ap > 1:
-                    slots[2] = Shoot(_predict(s, t.pos))
+                    nxt = _predict(s, t.pos)
+                    slots[2] = Shoot(nxt if nxt != g.pos else t.pos)
             elif crew:
                 t = min(crew, key=lambda c: (cheb(g.pos, c.pos), c.id))
                 path = find_path(s, g.pos, t.pos, near=True)[: r.move_range]
