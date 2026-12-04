@@ -157,7 +157,7 @@ def phase_physics(ctx: Ctx) -> None:
             last_dir[eid] = sub(intents[eid], e.pos)
             e.pos = intents[eid]
             steps_left[eid] -= 1
-        for eid, (reason, who) in sorted(blocked.items()):
+        for eid, (_reason, who) in sorted(blocked.items()):
             steps_left[eid] = 0
             if eid in drift:
                 _collide(ctx, eid, who, intents[eid])

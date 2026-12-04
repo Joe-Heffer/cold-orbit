@@ -97,7 +97,7 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
         opts.extend(Throw(t, slow=True) for t in targets if cheb(at, t) <= r.throw_range)
 
     # Interactions.
-    for did, dp in s.map.doors.items():
+    for did in s.map.doors:
         want = "closed" if s.doors[did] else "open"
         if interact_requirement(s, e, did, want, at, cfg) is None:
             opts.append(Interact(did, want))

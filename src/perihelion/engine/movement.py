@@ -32,7 +32,7 @@ def resolve_steps(
     for u in solid:
         if u not in blocked:
             targets[intents[u]].append(u)
-    for t, us in targets.items():
+    for us in targets.values():
         if len(us) > 1:
             for u in us:
                 others = [o for o in us if o != u]

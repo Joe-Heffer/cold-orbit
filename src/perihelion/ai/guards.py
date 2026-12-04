@@ -36,7 +36,6 @@ class GuardAI:
         r = self.cfg.rules
         beats = r.beats
         crew = sorted(s.units(CREW), key=lambda e: e.id)
-        k = view.knowledge
         out: Plan = {}
         claimed: set[Pos] = set()
         breached = breached_rooms(s)

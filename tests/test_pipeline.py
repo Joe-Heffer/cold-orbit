@@ -80,7 +80,8 @@ def test_batch_report_and_compare(tmp_path):
     text = DEFAULT_MAP.read_text()
     a = run_batch(cfg, text, tmp_path / "a", crew="advance", games=3, jobs=1, save_replays=False)
     variant = tmp_path / "v.toml"
-    variant.write_text('extends = "%s"\n[rules]\nshot_range = 6\n' % (DEFAULT_MAP.parents[1] / "config" / "default.toml").as_posix())
+    base = (DEFAULT_MAP.parents[1] / "config" / "default.toml").as_posix()
+    variant.write_text(f'extends = "{base}"\n[rules]\nshot_range = 6\n')
     b = run_batch(load_config(variant), text, tmp_path / "b", crew="advance", games=3, jobs=2, save_replays=True)
     for d in (a, b):
         for f in ("games.csv", "usage.csv", "chains.csv", "turns.csv", "summary.json", "report.md", "meta.json"):

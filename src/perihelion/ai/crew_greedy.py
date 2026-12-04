@@ -69,7 +69,7 @@ class _Evaluator:
     def __init__(self, view: SideView, rng: random.Random, worlds: int, cfg: Config):
         self.cfg = cfg
         self.worlds: list[tuple[GameState, Plan]] = []
-        for i in range(worlds):
+        for _ in range(worlds):
             w = determinise(view, rng)
             gp = GuardAI(rng.randrange(1 << 30), cfg).plan(make_view(w, "guard", cfg))
             self.worlds.append((w, gp))
