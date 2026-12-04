@@ -98,3 +98,14 @@ def test_resolve_events_carry_data_for_animation():
     for e in moved:
         if e["actor"] not in seen:  # guard moves show only squares the crew could see
             assert all(isinstance(p, list) for p in e["data"]["path"])
+
+
+def test_preview_shot_uses_planned_ally_positions():
+    s = session()
+    units = {u["id"]: u for u in s.view_dict()["units"]}
+    eng = units["eng"]
+    # Put the scout on the engineer's line of fire, as a planned move would.
+    at = eng["pos"]
+    aim = [at[0] + 4, at[1]]
+    out = s.preview_shot("eng", at, aim, None, {"sco": [at[0] + 1, at[1]]})
+    assert out["stop"] == {"kind": "unit", "ref": "sco"}

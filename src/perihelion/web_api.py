@@ -94,6 +94,8 @@ class Session:
                 "shot_range": r.shot_range,
                 "throw_range": r.throw_range,
                 "decoy_range": r.decoy_range,
+                "blast_radius": r.blast_radius,
+                "overwatch": r.overwatch,
                 "sight_range": r.sight_range,
                 "max_turns": r.max_turns,
             },
@@ -215,11 +217,26 @@ class Session:
             "dirs": {n: list(d) for n, d in DIRECTIONS.items()},
         }
 
-    def preview_shot(self, uid: str, at: list[int], aim: list[int], bounce: list[int] | None = None) -> dict[str, Any]:
+    def preview_shot(
+        self,
+        uid: str,
+        at: list[int],
+        aim: list[int],
+        bounce: list[int] | None = None,
+        positions: dict[str, list[int]] | None = None,
+    ) -> dict[str, Any]:
         """Where a shot from `at` would stop, given only what the crew know (hidden
-        guards are not on the crew's board, so a shot may still hit one)."""
+        guards are not on the crew's board, so a shot may still hit one). `positions`
+        places crew members where the plan puts them on that beat, so a shot through
+        an ally's planned square shows as hitting that ally."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
+        for cid, p in (positions or {}).items():
+            e = s.entities.get(cid)
+            if e is not None and e.side == CREW and e.alive:
+                e.pos = (int(p[0]), int(p[1]))
+        if uid in s.entities:
+            s.entities[uid].pos = tuple(at)
         here, a = tuple(at), tuple(aim)
         if bounce:
             segs = bank_segments(s, here, tuple(bounce), a) or [(here, tuple(bounce))]
@@ -348,8 +365,11 @@ def resolve(plan_json: str) -> str:
     return json.dumps(_need().resolve(json.loads(plan_json)))
 
 
-def preview_shot(uid: str, at_json: str, aim_json: str, bounce_json: str = "null") -> str:
-    return json.dumps(_need().preview_shot(uid, json.loads(at_json), json.loads(aim_json), json.loads(bounce_json)))
+def preview_shot(uid: str, at_json: str, aim_json: str, bounce_json: str = "null", positions_json: str = "null") -> str:
+    s = _need()
+    return json.dumps(
+        s.preview_shot(uid, json.loads(at_json), json.loads(aim_json), json.loads(bounce_json), json.loads(positions_json))
+    )
 
 
 def preview_throw(at_json: str, aim_json: str) -> str:
