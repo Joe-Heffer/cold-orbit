@@ -26,9 +26,11 @@ from .engine.actions import (
     unit_ap,
     validate_plan,
 )
+from .engine.combat import bank_segments, blast_squares, trace_line
 from .engine.grid import DIRECTIONS, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
+from .engine.physics import throw_path
 from .engine.resolve import iter_turn
 from .engine.state import CANISTER, CRATE, CREW, DECOY, GRENADE, GUARD, UNIT, GameState, StaticMap
 from .engine.view import SideView, make_view
@@ -73,6 +75,8 @@ class Session:
             "static": _rows(m, lambda p: m.char(p)),
             "rooms": sorted(m.rooms),
             "room_of": _rows(m, lambda p: "." if p not in m.room_of else "#"),
+            "room_grid": [[m.room_of.get((x, y)) for x in range(m.width)] for y in range(m.height)],
+            "pipes": {k: _pos(p) for k, p in m.pipes.items()},
             "extraction_room": m.extraction_room,
             "doors": {k: _pos(p) for k, p in m.doors.items()},
             "windows": {k: _pos(p) for k, p in m.windows.items()},
@@ -149,6 +153,7 @@ class Session:
             )
         doors = {d: {"pos": _pos(p), "open": s.doors[d] if p in vis else None} for d, p in m.doors.items()}
         windows = {w: {"pos": _pos(p), "state": s.windows[w] if p in vis else None} for w, p in m.windows.items()}
+        pipes = {k: {"pos": _pos(p), "broken": s.pipes[k] if p in vis else None} for k, p in m.pipes.items()}
         return {
             "turn": state.turn,
             "outcome": state.outcome,
@@ -172,6 +177,7 @@ class Session:
                 "power": dict(s.power),
                 "doors": doors,
                 "windows": windows,
+                "pipes": pipes,
                 "objective_done": s.objective_done,
             },
         }
@@ -208,6 +214,41 @@ class Session:
             "allies": allies,
             "dirs": {n: list(d) for n, d in DIRECTIONS.items()},
         }
+
+    def preview_shot(self, uid: str, at: list[int], aim: list[int], bounce: list[int] | None = None) -> dict[str, Any]:
+        """Where a shot from `at` would stop, given only what the crew know (hidden
+        guards are not on the crew's board, so a shot may still hit one)."""
+        v = make_view(self.state, CREW, self.cfg)
+        s = v.state
+        here, a = tuple(at), tuple(aim)
+        if bounce:
+            segs = bank_segments(s, here, tuple(bounce), a) or [(here, tuple(bounce))]
+        else:
+            segs = [(here, a)]
+        squares, stop = trace_line(s, uid, segs, self.cfg.rules.shot_range)
+        return {
+            "squares": [_pos(p) for p in squares],
+            "end": _pos(squares[-1]) if squares else _pos(here),
+            "stop": {"kind": stop[0], "ref": stop[1] if isinstance(stop[1], str) else _pos(stop[1])} if stop else None,
+        }
+
+    def preview_throw(self, at: list[int], aim: list[int]) -> dict[str, Any]:
+        """Where a grenade would land and which squares its blast covers."""
+        v = make_view(self.state, CREW, self.cfg)
+        s = v.state
+        path = throw_path(s, tuple(at), tuple(aim))
+        land = path[-1]
+        return {
+            "path": [_pos(p) for p in path],
+            "land": _pos(land),
+            "blast": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.blast_radius)],
+        }
+
+    def reach(self, pos: list[int]) -> list[list[int]]:
+        """Squares a unit at `pos` could walk to in one action, as far as the crew know."""
+        v = make_view(self.state, CREW, self.cfg)
+        here = tuple(pos)
+        return [_pos(p) for p in reachable(v, here) if p != here]
 
     def blank_plan(self) -> Plan:
         return empty_plan(self.state, CREW, self.cfg)
@@ -250,11 +291,15 @@ class Session:
             snap = s.clone()
             view = make_view(snap, CREW, self.cfg)
             shown = [
-                {"phase": e.phase, "kind": e.kind.value if hasattr(e.kind, "value") else str(e.kind),
-                 "text": side_text(e, CREW), "pos": _pos(e.pos) if e.pos else None}
+                {**e.to_dict(), "text": side_text(e, CREW)}
                 for e in evs
                 if visible_to(e, CREW, snap, view.visible)
             ]
+            for d in shown:
+                # A guard walking into view: animate only the squares the crew could see.
+                if d["kind"] == "moved" and "data" in d and self.rec.unit_sides.get(d.get("actor", "")) != CREW:
+                    path = [p for p in d["data"].get("path", []) if tuple(p) in view.visible]
+                    d["data"]["path"] = path
             beats.append({"beat": beat, "view": self.view_dict(snap), "events": shown})
             events_all.extend(evs)
             last = snap
@@ -301,6 +346,18 @@ def auto_plan() -> str:
 
 def resolve(plan_json: str) -> str:
     return json.dumps(_need().resolve(json.loads(plan_json)))
+
+
+def preview_shot(uid: str, at_json: str, aim_json: str, bounce_json: str = "null") -> str:
+    return json.dumps(_need().preview_shot(uid, json.loads(at_json), json.loads(aim_json), json.loads(bounce_json)))
+
+
+def preview_throw(at_json: str, aim_json: str) -> str:
+    return json.dumps(_need().preview_throw(json.loads(at_json), json.loads(aim_json)))
+
+
+def reach(pos_json: str) -> str:
+    return json.dumps(_need().reach(json.loads(pos_json)))
 
 
 def replay_json() -> str:

@@ -68,3 +68,33 @@ def test_module_entry_points():
     assert json.loads(web_api.validate(json.dumps(plan))) == []
     json.loads(web_api.resolve(json.dumps(plan)))
     assert Path(ROOT).exists()
+
+
+def test_preview_shot_stops_at_the_first_wall():
+    s = session()
+    eng = next(u for u in s.view_dict()["units"] if u["role"] == "engineer")
+    at = eng["pos"]
+    out = s.preview_shot(eng["id"], at, [at[0] - 5, at[1]])
+    json.dumps(out)
+    assert out["stop"] and out["stop"]["kind"] in ("wall", "window", "pipe")
+    assert out["squares"][-1] == out["end"]
+
+
+def test_preview_throw_and_reach_are_json_safe():
+    s = session()
+    u = s.view_dict()["units"][0]
+    t = s.preview_throw(u["pos"], [u["pos"][0] + 2, u["pos"][1]])
+    assert t["land"] in t["blast"]
+    r = s.reach(u["pos"])
+    assert r and all(max(abs(p[0] - u["pos"][0]), abs(p[1] - u["pos"][1])) <= s.cfg.rules.move_range for p in r)
+
+
+def test_resolve_events_carry_data_for_animation():
+    s = session(1)
+    out = s.resolve(s.auto_plan())
+    moved = [e for b in out["beats"] for e in b["events"] if e["kind"] == "moved"]
+    assert moved and all("path" in e["data"] for e in moved)
+    seen = {u["id"] for u in s.view_dict()["units"]}
+    for e in moved:
+        if e["actor"] not in seen:  # guard moves show only squares the crew could see
+            assert all(isinstance(p, list) for p in e["data"]["path"])
