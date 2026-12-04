@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict, deque
 
 from .actions import Move
+from .combat import finish_overwatch, overwatch_check
 from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, Pos, add, sub, unit_dir
@@ -99,6 +100,8 @@ def phase_move(ctx: Ctx) -> None:
         trail[uid] = []
     if not walkers:
         return
+    fired: set[str] = set()
+    ow_effects: list = []
     slid: dict[str, Pos] = {}
     slide_from: dict[str, Pos] = {}
     bumped: dict[str, tuple[str, str | None, Pos]] = {}
@@ -124,12 +127,15 @@ def phase_move(ctx: Ctx) -> None:
         for u, (reason, who) in sorted(blocked.items()):
             walkers[u].clear()
             bumped[u] = (reason, who, s.entities[u].pos)
+        if ctx.watchers and moved:
+            for u in overwatch_check(ctx, set(moved), fired, ow_effects):
+                walkers[u].clear()  # W2: shot where it stands, the rest of the path is lost
     for u in sorted(start):
         e = s.entities[u]
         side = e.side
         if e.pos != start[u]:
             mev = ctx.emit(
-                EK.MOVED, actor=u, pos=e.pos, caused_by=ctx.act_causes(u), **{"from": start[u], "steps": acts[u], "path": tuple(trail[u])}
+                EK.MOVED, actor=u, pos=e.pos, caused_by=ctx.act_causes(u), **{"from": start[u], "steps": acts[u], "path": tuple(trail[u])},
             )
             e.motion_cause = e.motion_cause if e.motion_cause and e.vel != (0, 0) else None
             if u in slid:
@@ -146,3 +152,5 @@ def phase_move(ctx: Ctx) -> None:
             bev = ctx.emit(EK.BLOCKED, actor=u, target=who, pos=at, reason=reason)
             if at not in s.dust:
                 ctx.noise(at, "bump", side, bev)
+    if fired:
+        finish_overwatch(ctx, ow_effects)

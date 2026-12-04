@@ -52,6 +52,16 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 * S7. Hitting a window breaks it. Hitting a pipe breaks it. Hitting an ice-dust canister releases it.
 * S8. Every shot creates loud noise at the shooter’s square.
 
+## Overwatch
+
+Added after the first browser playtest: under S2 a new player could not hit a patrolling guard and could not see why. Overwatch gives a reliable answer to a mover while S2 keeps plain shots about prediction. Switch: `overwatch` in `[rules]`.
+
+* W1. Overwatch names a square within `shot_range` and costs 1 AP on its beat. It covers the shot line from the watcher to that square for that beat only.
+* W2. After each movement sub-step in phase 2, each watcher traces its line (S1) against the state at that moment. If the first thing on the line is an enemy unit that entered a square during that sub-step, the watcher fires at it at once. The target is hit where it stands and the rest of its path is lost. This is the only exception to S2.
+* W3. Units that do not move in phase 2 never trigger overwatch, even if they stand on the line. A plain shot handles those, so the choice is: shoot the still, cover the mover.
+* W4. Each watcher fires at most once a beat. Watchers that trigger on the same sub-step fire simultaneously. The shot is a normal shot for S7, S8 and harm (H1, H2), and its harm is applied at the end of phase 2. An enemy behind a friendly unit on the line does not trigger it.
+* W5. No trigger: no shot and no noise. Drift and venting in phase 5 are not walking and do not trigger overwatch.
+
 ## Harm
 
 * H1. The first hit wounds (−1 AP from the next turn). A hit on a wounded unit kills.
@@ -114,7 +124,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 
 ## Open questions for playtest
 
-* Whether S2 (moving dodges shots) makes standing still too punishing; an overwatch form of Wait may be needed.
+* Whether overwatch (W1 to W5) makes moving through sight lines too punishing; watch its usage and share of wins.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
 * Whether coarse noise cells give too much or too little information; the predictability metric should tell.

@@ -25,6 +25,7 @@ wounded_ap = 1
 move_range = 3
 run_threshold = 3
 shot_range = 10
+overwatch = true   # W1 to W5: cover a line and fire at the first enemy that walks into it
 throw_range = 5
 sight_range = 8
 dark_sight_range = 2

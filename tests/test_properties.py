@@ -8,7 +8,7 @@ from helpers import run, scenario
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from perihelion.engine.actions import Interact, Move, Shoot, Shove
+from perihelion.engine.actions import Interact, Move, Overwatch, Shoot, Shove
 from perihelion.engine.grid import DIRS8, add
 
 ARENA = """
@@ -42,13 +42,16 @@ def plans(draw, state, side):
     for u in state.units(side):
         slots = []
         for _ in range(3):
-            kind = draw(st.sampled_from(["none", "move", "shoot", "shove", "door"]))
+            kind = draw(st.sampled_from(["none", "move", "shoot", "overwatch", "shove", "door"]))
             if kind == "move":
                 steps = draw(st.lists(st.sampled_from(DIRS8), min_size=1, max_size=3))
                 path = _walk(state, u.pos, steps)
                 slots.append(Move(path) if path else None)
             elif kind == "shoot":
                 slots.append(Shoot(draw(st.sampled_from(floor + [(3, 0), (2, 7)]))))
+            elif kind == "overwatch":
+                aim = draw(st.sampled_from(floor))
+                slots.append(Overwatch(aim) if aim != u.pos else None)
             elif kind == "shove":
                 slots.append(Shove(draw(st.sampled_from(DIRS8))))
             elif kind == "door":

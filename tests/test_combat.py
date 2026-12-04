@@ -1,6 +1,6 @@
 from helpers import kinds, run, scenario
 
-from perihelion.engine.actions import Bank, Move, Shoot, UseItem
+from perihelion.engine.actions import Bank, Move, Overwatch, Shoot, UseItem
 
 
 def test_s1_shot_hits_first_unit_on_line_and_wounds():
@@ -107,3 +107,140 @@ def test_h4_medical_foam_treats_wound():
     assert s3.entities["l"].status == "ok"
     assert "treated" in kinds(ev)
     assert s3.entities["l"].item is None
+
+
+# ----- overwatch (W1 to W5) -------------------------------------------------
+CROSSING = """
+    #########
+    #.......#
+    #G......#
+    #.......#
+    #...1...#
+    #########
+"""
+
+
+def test_w2_guard_walking_across_covered_line_is_hit_mid_path():
+    s, cfg = scenario(CROSSING)
+    # The guard walks north through (4, 2), on the gunner's covered row, towards (4, 1).
+    s2, ev = run(
+        s, cfg,
+        crew={"g": (Overwatch((7, 2)), None, None)},
+        guard={"g1": (Move(((4, 3), (4, 2), (4, 1))), None, None)},
+    )
+    g1 = s2.entities["g1"]
+    assert g1.status == "wounded"
+    assert g1.pos == (4, 2)  # path cut short where it was hit
+    k = kinds(ev)
+    assert "overwatch_set" in k and "overwatch_fired" in k
+    fired = next(e for e in ev if e.kind.value == "overwatch_fired")
+    assert fired.target == "g1" and fired.data["end"] == (4, 2)
+
+
+def test_s2_still_applies_to_a_plain_shot_on_the_same_walk():
+    s, cfg = scenario(CROSSING)
+    s2, _ = run(
+        s, cfg,
+        crew={"g": (Shoot((7, 2)), None, None)},
+        guard={"g1": (Move(((4, 3), (4, 2), (4, 1))), None, None)},
+    )
+    assert s2.entities["g1"].status == "ok"
+
+
+def test_w3_guard_already_on_line_and_still_is_not_hit():
+    s, cfg = scenario("""
+        #########
+        #G..1...#
+        #########
+    """)
+    s2, ev = run(s, cfg, crew={"g": (Overwatch((7, 1)), None, None)})
+    assert s2.entities["g1"].status == "ok"
+    assert "overwatch_fired" not in kinds(ev)
+    assert "shot" not in kinds(ev)
+
+
+def test_w2_closed_door_before_the_crossing_blocks_overwatch():
+    s, cfg = scenario("""
+        #########
+        #G.+....#
+        #.##....#
+        #.##.1..#
+        #########
+    """)
+    s.doors["D1"] = False
+    s2, ev = run(
+        s, cfg,
+        crew={"g": (Overwatch((7, 1)), None, None)},
+        guard={"g1": (Move(((5, 2), (5, 1))), None, None)},
+    )
+    assert s2.entities["g1"].status == "ok"
+    assert "overwatch_fired" not in kinds(ev)
+
+
+def test_w4_two_watchers_both_fire_on_one_crossing_and_kill():
+    s, cfg = scenario("""
+        #########
+        #G......#
+        #.......#
+        #...1...#
+        #L......#
+        #########
+    """)
+    s2, ev = run(
+        s, cfg,
+        crew={"g": (Overwatch((7, 1)), None, None), "l": (Overwatch((7, 4)), None, None)},
+        guard={"g1": (Move(((4, 2), (4, 1))), None, None)},
+    )
+    # The guard reaches (4, 2) first: on neither line. Then (4, 1): on the gunner's line only.
+    assert kinds(ev).count("overwatch_fired") == 1
+    assert s2.entities["g1"].pos == (4, 1)
+
+    s3, ev3 = run(
+        s, cfg,
+        crew={"g": (Overwatch((7, 1)), None, None), "l": (Overwatch((4, 1)), None, None)},
+        guard={"g1": (Move(((4, 2), (4, 1))), None, None)},
+    )
+    # The leader's diagonal from (1, 4) to (4, 1) also ends on (4, 1): both fire on the same sub-step.
+    assert kinds(ev3).count("overwatch_fired") == 2
+    assert s3.entities["g1"].status == "dead"
+
+
+def test_w2_enemy_behind_a_friend_does_not_trigger():
+    s, cfg = scenario("""
+        #########
+        #G.L....#
+        #.......#
+        #.....1.#
+        #########
+    """)
+    s2, ev = run(
+        s, cfg,
+        crew={"g": (Overwatch((7, 1)), None, None)},
+        guard={"g1": (Move(((6, 2), (6, 1))), None, None)},
+    )
+    assert "overwatch_fired" not in kinds(ev)
+    assert s2.entities["l"].status == "ok"
+
+
+def test_w4_one_shot_per_watcher_per_beat():
+    s, cfg = scenario("""
+        #########
+        #G......#
+        #.......#
+        #...1.2.#
+        #########
+    """)
+    s2, ev = run(
+        s, cfg,
+        crew={"g": (Overwatch((7, 1)), None, None)},
+        guard={"g1": (Move(((4, 2), (4, 1))), None, None), "g2": (Move(((6, 2), (6, 1))), None, None)},
+    )
+    assert kinds(ev).count("overwatch_fired") == 1
+
+
+def test_overwatch_switch_off_rejects_the_action():
+    from perihelion.engine.actions import validate_plan
+
+    s, cfg = scenario(CROSSING, rules={"overwatch": False})
+    errs = validate_plan(s, "crew", {"g": (Overwatch((7, 2)), None, None)}, cfg)
+    assert any("switched off" in e for e in errs)

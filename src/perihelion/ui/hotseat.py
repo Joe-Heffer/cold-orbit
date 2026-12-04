@@ -16,6 +16,7 @@ from ..engine.actions import (
     Interact,
     Listen,
     Move,
+    Overwatch,
     Plan,
     PlantDecoy,
     Shoot,
@@ -38,7 +39,8 @@ from .render import LEGEND, env_line, render, status_lines, unit_glyph
 HELP = """Commands (beats are 1 to 3; squares are x,y):
   <unit> <beat> move x,y           walk to a square up to 3 away (path found for you)
   <unit> <beat> move n e se        walk by directions (n ne e se s sw w nw)
-  <unit> <beat> shoot x,y          fire along the line to a square
+  <unit> <beat> shoot x,y          fire along the line to a square (a guard that moves dodges)
+  <unit> <beat> watch x,y          overwatch: fire at the first guard that walks into the line
   <unit> <beat> bank wx,wy x,y     gunner: ricochet off wall square wx,wy towards x,y
   <unit> <beat> throw x,y [slow]   throw a grenade (gunner: slow grenades go off a beat later)
   <unit> <beat> set <thing> <val>  D1 open|closed, gravity on|off, power:main on|off, drill start
@@ -73,6 +75,7 @@ def parse_pos(tok: str) -> Pos:
 USAGE = {
     "move": "move x,y  or  move n e se",
     "shoot": "shoot x,y",
+    "watch": "watch x,y  (overwatch the line to that square for this beat)",
     "bank": "bank wx,wy x,y  (wall square to bounce off, then the target)",
     "throw": "throw x,y [slow]",
     "set": "set <thing> <value>, for example set D1 closed, set gravity off, set drill start",
@@ -81,7 +84,7 @@ USAGE = {
     "decoy": "decoy x,y",
     "command": "command <ally> <from beat> <to beat> <condition> [room]",
 }
-MIN_ARGS = {"move": 1, "shoot": 1, "bank": 2, "throw": 1, "set": 2, "shove": 1, "tag": 1, "decoy": 1, "command": 4}
+MIN_ARGS = {"move": 1, "shoot": 1, "watch": 1, "bank": 2, "throw": 1, "set": 2, "shove": 1, "tag": 1, "decoy": 1, "command": 4}
 
 
 class HotSeat:
@@ -338,6 +341,8 @@ class HotSeat:
                 return uid, beat, Move(tuple(path))
             case "shoot":
                 return uid, beat, Shoot(parse_pos(args[0]))
+            case "watch" | "overwatch":
+                return uid, beat, Overwatch(parse_pos(args[0]))
             case "bank":
                 return uid, beat, Bank(parse_pos(args[0]), parse_pos(args[1]))
             case "throw":
@@ -431,6 +436,8 @@ def _short(a) -> str:
             return f"move→{p[-1][0]},{p[-1][1]}" if p else "move"
         case Shoot(aim=x):
             return f"shoot {x[0]},{x[1]}"
+        case Overwatch(aim=x):
+            return f"watch {x[0]},{x[1]}"
         case Bank(bounce=b, aim=x):
             return f"bank {b[0]},{b[1]}→{x[0]},{x[1]}"
         case Throw(aim=x, slow=sl):
