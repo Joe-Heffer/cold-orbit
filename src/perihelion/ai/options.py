@@ -90,7 +90,11 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
         if c.kind == CANISTER and c.present and cheb(at, c.pos) <= r.shot_range and _line_clear(s, at, c.pos):
             opts.append(Shoot(c.pos))
 
-    if r.overwatch:
+    # Overwatch only when no enemy in sight can be shot directly. The evaluator's sampled
+    # guards have no memory, so they patrol into covered lanes far more often than real
+    # guards that have spotted the crew (round 01: 8 to 12% of planned overwatch fired).
+    in_sight = [e.pos for e in s.units(other(view.side)) if cheb(at, e.pos) <= r.shot_range and _line_clear(s, at, e.pos)]
+    if r.overwatch and not in_sight:
         opts.extend(_overwatch_options(view, at, targets))
 
     if has_ability(e, "bank_shot", cfg):
