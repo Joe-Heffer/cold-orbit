@@ -65,7 +65,7 @@ uv run python scripts/build_web.py        # copies the Python sources and data i
 python3 -m http.server -d web 8000        # then open http://localhost:8000
 ```
 
-The page loads Pyodide (0.27.7) and its pydantic package from cdn.jsdelivr.net, so it needs network access to that host. The Python side is `src/perihelion/web_api.py`. It wraps the engine and changes no rules. The held-out map (`salvage`) is left out of the map list. Generated files in `web/py`, `web/data` and `web/manifest.json` are not committed. A finished game can be downloaded as a replay and opened with `perihelion replay view`.
+The page loads Pyodide (0.27.7) and its pydantic package from cdn.jsdelivr.net, so it needs network access to that host. The Python side is `src/perihelion/web_api.py`. It wraps the engine and changes no rules. The held-out map (`salvage`) is left out of the map list. Generated files in `web/py`, `web/data` and `web/manifest.json` are not committed. `.github/workflows/pages.yml` publishes `web/` to GitHub Pages on every push to `main`. Enable it once under Settings, Pages, Source: GitHub Actions. A finished game can be downloaded as a replay and opened with `perihelion replay view`.
 
 ## Automated playtesting
 
