@@ -1,0 +1,73 @@
+# Repossession: a mining station in Saturn's rings.
+# Objective: reach drill control, start the drill, then get every survivor back to the dock.
+#
+# Layout key: # wall  . floor  + sealable door  W window  ~ coolant pipe
+#             G gravity switch  P power panel  K door control  C drill console
+#             o crate  * ice-dust canister
+# Coordinates are [x, y] with [0, 0] at the top left.
+
+name = "Repossession"
+description = "Mining station in Saturn's rings. Four crew against six guards."
+width = 20
+height = 14
+extraction_room = "dock"
+crew_spawns = [[1, 10], [2, 11], [3, 9], [4, 11]]
+
+layout = """
+##########W#########
+#.....#......#.....#
+#.....#..*...#..C..#
+W.....#......#.....W
+#..o..#......#.....#
+#.....###+######+###
+#.....~...........P#
+#.....+.....o......#
+#.....#####+##~#####
+#.....#............#
+#..o..#....G.......#
+#.....#............#
+#.....#K...........#
+####################
+"""
+
+[rooms]           # one seed square per room; rooms are flood-filled from the seed
+dock = [2, 6]
+quarters = [8, 3]
+drill = [15, 3]
+corridor = [10, 6]
+airlock = [10, 10]
+
+[circuits.main]   # the power panel cuts these rooms
+rooms = ["corridor", "quarters", "drill"]
+console = [18, 6]
+
+
+[[guards]]
+id = "g1"
+pos = [8, 1]
+patrol = [[8, 1], [11, 4], [8, 4]]
+
+[[guards]]
+id = "g2"
+pos = [11, 2]
+patrol = [[11, 2], [7, 2]]
+
+[[guards]]
+id = "g3"
+pos = [14, 1]
+patrol = [[14, 1], [18, 1], [18, 4]]
+
+[[guards]]
+id = "g4"
+pos = [17, 4]
+patrol = [[17, 4], [14, 4]]
+
+[[guards]]
+id = "g5"
+pos = [14, 7]
+patrol = [[14, 7], [7, 6], [17, 7]]
+
+[[guards]]
+id = "g6"
+pos = [15, 10]
+patrol = [[15, 10], [8, 11], [17, 12]]

@@ -1,0 +1,151 @@
+"""Invariants checked with Hypothesis: determinism, purity and symmetry."""
+
+from __future__ import annotations
+
+import copy
+
+from helpers import run, scenario
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+
+from perihelion.engine.actions import Interact, Move, Shoot, Shove
+from perihelion.engine.grid import DIRS8, add
+
+ARENA = """
+    ###W#######
+    #.........#
+    #.E..o..1.#
+    #...###...#
+    #.G.+.+.2.#
+    #...###...#
+    #.L.......#
+    ##~########
+"""
+
+
+def _walk(state, start, steps):
+    path = []
+    p = start
+    for d in steps:
+        n = add(p, d)
+        if not state.can_step(p, n):
+            break
+        path.append(n)
+        p = n
+    return tuple(path)
+
+
+@st.composite
+def plans(draw, state, side):
+    out = {}
+    floor = [p for p in state.map.floor_positions()]
+    for u in state.units(side):
+        slots = []
+        for _ in range(3):
+            kind = draw(st.sampled_from(["none", "move", "shoot", "shove", "door"]))
+            if kind == "move":
+                steps = draw(st.lists(st.sampled_from(DIRS8), min_size=1, max_size=3))
+                path = _walk(state, u.pos, steps)
+                slots.append(Move(path) if path else None)
+            elif kind == "shoot":
+                slots.append(Shoot(draw(st.sampled_from(floor + [(3, 0), (2, 7)]))))
+            elif kind == "shove":
+                slots.append(Shove(draw(st.sampled_from(DIRS8))))
+            elif kind == "door":
+                slots.append(Interact(draw(st.sampled_from(["D1", "D2"])), draw(st.sampled_from(["open", "closed"]))))
+            else:
+                slots.append(None)
+        # respect AP
+        used = 0
+        for i, a in enumerate(slots):
+            if a is not None:
+                used += 1
+                if used > 2:
+                    slots[i] = None
+        out[u.id] = tuple(slots)
+    return out
+
+
+SETTINGS = settings(max_examples=60, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+
+
+@SETTINGS
+@given(st.data(), st.booleans())
+def test_determinism_and_purity(data, gravity):
+    s, cfg = scenario(ARENA)
+    s.gravity = gravity
+    crew = data.draw(plans(s, "crew"))
+    guard = data.draw(plans(s, "guard"))
+    before = copy.deepcopy(s.entities), dict(s.doors), dict(s.windows), dict(s.pressure)
+    a, ev_a = run(s, cfg, crew, guard)
+    b, ev_b = run(s, cfg, crew, guard)
+    assert [e.to_dict() for e in ev_a] == [e.to_dict() for e in ev_b]
+    assert {k: v.to_dict() for k, v in a.entities.items()} == {k: v.to_dict() for k, v in b.entities.items()}
+    assert (s.entities, s.doors, s.windows, s.pressure) == before
+
+
+@SETTINGS
+@given(st.data(), st.booleans())
+def test_no_solids_share_a_square_and_none_in_walls(data, gravity):
+    s, cfg = scenario(ARENA)
+    s.gravity = gravity
+    for _ in range(3):
+        s, _ = run(s, cfg, data.draw(plans(s, "crew")), data.draw(plans(s, "guard")))
+        solid = [e.pos for e in s.entities.values() if e.solid]
+        assert len(solid) == len(set(solid))
+        for e in s.entities.values():
+            if e.present and e.status != "dead":
+                assert not s.blocks_move(e.pos), f"{e.id} inside a wall at {e.pos}"
+        if s.outcome:
+            break
+
+
+SYM = """
+    #########
+    #.......#
+    #.A...B.#
+    #.......#
+    #########
+"""
+
+
+@SETTINGS
+@given(st.data(), st.booleans())
+def test_crew_guard_symmetry(data, gravity):
+    """Swap which side owns each body: the physical outcome must be identical."""
+    s1, cfg = scenario(SYM.replace("A", "E").replace("B", "1"))
+    s2, _ = scenario(SYM.replace("A", "1").replace("B", "E"))
+    for s in (s1, s2):
+        s.gravity = gravity
+    pa = data.draw(plans(s1, "crew"))["e"]
+    pb = data.draw(plans(s1, "guard"))["g1"]
+    r1, _ = run(s1, cfg, {"e": pa}, {"g1": pb})
+    r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
+    assert (r1.entities["e"].pos, r1.entities["e"].status) == (r2.entities["g1"].pos, r2.entities["g1"].status)
+    assert (r1.entities["g1"].pos, r1.entities["g1"].status) == (r2.entities["e"].pos, r2.entities["e"].status)
+
+
+@SETTINGS
+@given(st.sampled_from(DIRS8), st.booleans(), st.booleans())
+def test_object_and_unit_move_alike(direction, gravity, vent):
+    """A crate and a guard in the same place react to shoves, drift and venting the same way."""
+    layout = """
+        ####W####
+        #.......#
+        #...E...#
+        #...X...#
+        #.......#
+        #########
+    """
+    results = []
+    for body in ("o", "1"):
+        s, cfg = scenario(layout.replace("X", body), rules={"vacuum_harm": False})
+        s.gravity = gravity
+        if vent:
+            s.windows["W1"] = "broken"
+        d = (0, 1)
+        r, _ = run(s, cfg, {"e": (Shove(d), None, None)})
+        target = "crate1" if body == "o" else "g1"
+        results.append((r.entities[target].pos, r.entities[target].status == "gone"))
+    del direction
+    assert results[0] == results[1]

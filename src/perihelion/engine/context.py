@@ -1,0 +1,97 @@
+"""Working context for resolving one turn. Internal to the engine."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+from ..config import Config
+from .events import EK, Event
+from .grid import Pos
+from .state import GameState
+
+
+class Ctx:
+    def __init__(self, state: GameState, cfg: Config, slots: dict[str, list[Any]]):
+        self.s = state
+        self.cfg = cfg
+        self.r = cfg.rules
+        self.slots = slots
+        self.events: list[Event] = []
+        self.turn = state.turn
+        self.beat = 0
+        self.phase = "start"
+        self.retimed: dict[tuple[str, int], int] = {}  # (unit, beat) -> COMMAND_FIRED event id
+        self.hits: list[tuple[str, tuple[int, ...], Pos]] = []
+        self.noises: list[tuple[Pos, str, str | None, int | None]] = []
+        self.sparks: list[tuple[frozenset[Pos], int]] = []
+        self.listening: set[str] = set()
+        self.triggers: list[dict[str, Any]] = []
+        self.beat_start_index = 0
+
+    @property
+    def abs_beat(self) -> int:
+        return self.turn * self.r.beats + self.beat
+
+    # ----- events --------------------------------------------------------
+    def reserve(self) -> int:
+        i = self.s.next_event_id
+        self.s.next_event_id += 1
+        return i
+
+    def emit(
+        self,
+        kind: EK,
+        actor: str | None = None,
+        target: str | None = None,
+        pos: Pos | None = None,
+        caused_by: tuple[int | None, ...] | list[int | None] = (),
+        event_id: int | None = None,
+        **data: Any,
+    ) -> int:
+        eid = event_id if event_id is not None else self.reserve()
+        causes = tuple(sorted({c for c in caused_by if c is not None}))
+        self.events.append(
+            Event(eid, self.turn, self.beat, self.phase, kind, actor, target, pos, causes, data)
+        )
+        return eid
+
+    def beat_events(self) -> list[Event]:
+        return self.events[self.beat_start_index :]
+
+    def sort_events(self) -> None:
+        self.events.sort(key=lambda e: e.id)
+
+    # ----- actions -------------------------------------------------------
+    def action_of(self, uid: str) -> Any:
+        sl = self.slots.get(uid)
+        if not sl or self.beat < 1 or self.beat > len(sl):
+            return None
+        return sl[self.beat - 1]
+
+    def acting(self, *types: type) -> Iterator[tuple[str, Any]]:
+        """Living units with an action of one of `types` on this beat, in id order."""
+        for uid in sorted(self.slots):
+            e = self.s.entities.get(uid)
+            if e is None or not e.alive:
+                continue
+            act = self.action_of(uid)
+            if act is not None and isinstance(act, types):
+                yield uid, act
+
+    def act_causes(self, uid: str) -> tuple[int, ...]:
+        c = self.retimed.get((uid, self.beat))
+        return (c,) if c is not None else ()
+
+    def env_cause(self, key: str) -> int | None:
+        return self.s.causes.get(key)
+
+    # ----- deferred effects ----------------------------------------------
+    def noise(self, pos: Pos, kind: str, side: str | None, cause: int | None) -> None:
+        self.noises.append((pos, kind, side, cause))
+
+    def hit(self, target: str, causes: tuple[int | None, ...], pos: Pos) -> None:
+        e = self.s.entities[target]
+        mc = e.motion_cause
+        hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=tuple(causes) + (mc,))
+        self.hits.append((target, (hit_id,), pos))

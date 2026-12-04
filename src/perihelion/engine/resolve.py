@@ -1,0 +1,184 @@
+"""The turn pipeline: `resolve_turn(state, plans, cfg) -> (new_state, events)`.
+
+Pure: the input state is never modified. The same state and plans always give
+the same result. Phase order follows docs/resolution-rules.md.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+from ..config import Config
+from .abilities import BOND_ABILITIES
+from .actions import Plan, costs_ap, unit_ap
+from .combat import phase_detonate, phase_shoot
+from .context import Ctx
+from .environment import phase_environment, phase_interact
+from .events import EK, Event
+from .mission import check_beat_end, check_turn_end
+from .movement import phase_move
+from .physics import phase_physics, phase_shove
+from .sound import deliver_noises
+from .state import UNIT, GameState
+from .vision import refresh_knowledge
+
+PHASES = ("interact", "move", "shoot", "shove", "physics", "detonate", "environment", "senses", "mission")
+
+
+def _sanitise(state: GameState, plans: dict[str, Plan], cfg: Config) -> dict[str, list[Any]]:
+    """Merge both sides' plans; drop slots for unknown or dead units; enforce AP
+    by keeping the earliest actions. Validation proper happens before submission."""
+    beats = cfg.rules.beats
+    slots: dict[str, list[Any]] = {}
+    for side, plan in plans.items():
+        for uid, sl in plan.items():
+            e = state.entities.get(uid)
+            if e is None or e.kind != UNIT or e.side != side or not e.alive:
+                continue
+            sl = list(sl)[:beats] + [None] * max(0, beats - len(sl))
+            budget = unit_ap(e, cfg)
+            out = []
+            for a in sl:
+                if costs_ap(a):
+                    if budget <= 0:
+                        a = None
+                    else:
+                        budget -= 1
+                out.append(a)
+            slots[uid] = out
+    return slots
+
+
+def iter_turn(state: GameState, plans: dict[str, Plan], cfg: Config) -> Iterator[tuple[int, GameState, list[Event]]]:
+    """Resolve a turn beat by beat. Yields (beat, state after the beat, events of the beat).
+    The yielded state is the live working copy: clone it if you keep it."""
+    if state.outcome:
+        return
+    s = state.clone()
+    ctx = Ctx(s, cfg, _sanitise(state, plans, cfg))
+    # Start of turn: markers from the last turn have been read; tags expire;
+    # displacement causes only last while something is still moving.
+    for k in s.knowledge.values():
+        k.markers.clear()
+        for t in [t for t, until in k.tags.items() if until < s.turn]:
+            del k.tags[t]
+    for e in s.entities.values():
+        if e.vel == (0, 0):
+            e.motion_cause = None
+    for beat in range(1, cfg.rules.beats + 1):
+        ctx.beat = beat
+        ctx.beat_start_index = len(ctx.events)
+        ctx.listening.clear()
+        _resolve_beat(ctx)
+        ctx.sort_events()
+        end = check_beat_end(s)
+        last = beat == cfg.rules.beats
+        if end is None and last:
+            end = check_turn_end(s, cfg)
+        if end:
+            s.outcome, s.outcome_reason = end
+            ctx.phase = "mission"
+            ctx.emit(EK.MISSION_END, outcome=end[0], reason=end[1], turn_reached=s.turn)
+        if end or last:
+            s.turn += 1
+        yield beat, s, ctx.events[ctx.beat_start_index :]
+        if end:
+            return
+
+
+def resolve_turn(state: GameState, plans: dict[str, Plan], cfg: Config) -> tuple[GameState, list[Event]]:
+    final = state.clone() if state.outcome else None
+    events: list[Event] = []
+    for _beat, s, evs in iter_turn(state, plans, cfg):
+        final = s
+        events.extend(evs)
+    assert final is not None
+    return final, events
+
+
+def _resolve_beat(ctx: Ctx) -> None:
+    ctx.phase = "interact"
+    phase_interact(ctx)
+    for bond in BOND_ABILITIES.values():  # extension point, empty in v0.1
+        bond.apply(ctx, "", "")
+    ctx.phase = "move"
+    phase_move(ctx)
+    ctx.phase = "shoot"
+    phase_shoot(ctx)
+    ctx.phase = "shove"
+    phase_shove(ctx)
+    ctx.phase = "physics"
+    phase_physics(ctx)
+    from .combat import apply_hits
+
+    apply_hits(ctx)
+    ctx.phase = "detonate"
+    phase_detonate(ctx)
+    ctx.phase = "environment"
+    phase_environment(ctx)
+    ctx.phase = "senses"
+
+    def emit(kind, target, pos, side):
+        ctx.emit(kind, target=target, pos=pos, side=side)
+
+    refresh_knowledge(ctx.s, ctx.r, emit, ctx.beat)
+    deliver_noises(ctx)
+    _check_triggers(ctx)
+    ctx.phase = "mission"
+
+
+def _check_triggers(ctx: Ctx) -> None:
+    """L1 to L4: the leader's conditional commands."""
+    if not ctx.triggers:
+        return
+    s = ctx.s
+    evs = ctx.beat_events()
+    keep = []
+    for t in ctx.triggers:
+        leader = s.entities[t["leader"]]
+        if not leader.alive:
+            continue  # L4
+        last_check = min(t["from"], t["to"]) - 1
+        if ctx.beat > last_check:
+            continue
+        fired_by = _condition_met(ctx, t, evs)
+        if fired_by is None:
+            keep.append(t)
+            continue
+        sl = ctx.slots.get(t["ally"])
+        if not sl or sl[t["to"] - 1] is not None or sl[t["from"] - 1] is None:
+            continue
+        sl[t["to"] - 1], sl[t["from"] - 1] = sl[t["from"] - 1], None
+        ev = ctx.emit(
+            EK.COMMAND_FIRED,
+            actor=t["leader"],
+            target=t["ally"],
+            caused_by=(t["event"], fired_by),
+            from_beat=t["from"],
+            to_beat=t["to"],
+            condition=t["condition"],
+        )
+        ctx.retimed[(t["ally"], t["to"])] = ev
+    ctx.triggers = keep
+
+
+def _condition_met(ctx: Ctx, t: dict, evs: list[Event]) -> int | None:
+    s = ctx.s
+    side = t["side"]
+    cond = t["condition"]
+    for e in evs:
+        if cond == "enemy_seen" and e.kind == EK.SPOTTED and e.data.get("side") == side:
+            return e.id
+        if cond == "noise_in_area" and e.kind == EK.HEARD and e.data.get("side") == side:
+            if t["area"] is None:
+                return e.id
+            x0, y0, x1, y1 = e.data["area"]
+            room = s.map.rooms.get(t["area"], frozenset())
+            if any(x0 <= p[0] <= x1 and y0 <= p[1] <= y1 for p in room):
+                return e.id
+        if cond == "ally_wounded" and e.kind in (EK.WOUNDED, EK.KILLED):
+            u = s.entities.get(e.target or "")
+            if u is not None and u.side == side:
+                return e.id
+    return None

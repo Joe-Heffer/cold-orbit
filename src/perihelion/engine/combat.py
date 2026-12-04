@@ -1,0 +1,279 @@
+"""Shots, blasts, ignition and harm (rules S1 to S8, G1 to G4, H1 to H4, C1, C2)."""
+
+from __future__ import annotations
+
+from collections import deque
+
+from .actions import Bank, Shoot
+from .context import Ctx
+from .events import EK
+from .grid import DIRS4, DIRS8, Pos, add, cheb, line
+from .state import CANISTER, GRENADE, UNIT, Entity
+
+
+# ----- harm ------------------------------------------------------------
+def apply_hits(ctx: Ctx) -> None:
+    """H1, H2: apply the hits dealt during this phase, in order."""
+    s = ctx.s
+    for target, causes, _pos in ctx.hits:
+        e = s.entities[target]
+        if not e.alive:
+            continue
+        if e.status == "ok":
+            e.status = "wounded"
+            ctx.emit(EK.WOUNDED, target=target, pos=e.pos, caused_by=causes)
+        else:
+            e.status = "dead"
+            e.vel = (0, 0)
+            ctx.emit(EK.KILLED, target=target, pos=e.pos, caused_by=causes)
+    ctx.hits.clear()
+
+
+def kill_ejected(ctx: Ctx, e: Entity, cause: int) -> None:
+    was_alive = e.alive
+    e.status = "gone"
+    e.vel = (0, 0)
+    if e.kind == UNIT and was_alive:
+        ctx.emit(EK.KILLED, target=e.id, pos=e.pos, caused_by=(cause,))
+
+
+# ----- environment damage -------------------------------------------------
+def break_window(ctx: Ctx, wid: str, cause: int | None) -> None:
+    s = ctx.s
+    if s.windows[wid] != "intact":
+        return
+    s.windows[wid] = "broken"
+    pos = s.map.windows[wid]
+    ev = ctx.emit(EK.WINDOW_BROKEN, target=wid, pos=pos, caused_by=(cause,))
+    s.causes[f"window:{wid}"] = ev
+    ctx.noise(pos, "window", None, ev)
+
+
+def _spread(s, origin: Pos, radius: int, ok) -> list[Pos]:
+    """Squares within `radius` steps of origin through squares where ok(p)."""
+    out = []
+    seen = {origin}
+    q = deque([(origin, 0)])
+    while q:
+        c, d = q.popleft()
+        if ok(c):
+            out.append(c)
+        if d >= radius:
+            continue
+        for dd in DIRS4:
+            n = add(c, dd)
+            if n not in seen and ok(n):
+                seen.add(n)
+                q.append((n, d + 1))
+    return out
+
+
+def break_pipe(ctx: Ctx, pid: str, cause: int | None) -> None:
+    s, r = ctx.s, ctx.r
+    if s.pipes[pid]:
+        return
+    s.pipes[pid] = True
+    pos = s.map.pipes[pid]
+    ev = ctx.emit(EK.PIPE_BROKEN, target=pid, pos=pos, caused_by=(cause,))
+    s.causes[f"pipe:{pid}"] = ev
+    ctx.noise(pos, "window", None, ev)
+    starts = [add(pos, d) for d in DIRS4 if s.air_tile(add(pos, d))]
+    for st in starts:
+        for p in _spread(s, st, max(0, r.fog_radius - 1), s.air_tile):
+            s.fog[p] = max(s.fog.get(p, 0), r.fog_beats)
+            s.causes[f"fog:{p[0]},{p[1]}"] = ev
+        for p in _spread(s, st, max(0, r.ice_radius - 1), lambda q: s.map.char(q) == "."):
+            s.ice.add(p)
+            s.causes[f"ice:{p[0]},{p[1]}"] = ev
+
+
+def release_dust(ctx: Ctx, can: Entity, cause: int | None) -> None:
+    s, r = ctx.s, ctx.r
+    if not can.present:
+        return
+    can.status = "gone"
+    ev = ctx.emit(EK.DUST_RELEASED, target=can.id, pos=can.pos, caused_by=(cause,))
+    for p in _spread(s, can.pos, r.dust_radius, s.air_tile):
+        s.dust[p] = max(s.dust.get(p, 0), r.dust_beats)
+        s.causes[f"dust:{p[0]},{p[1]}"] = ev
+
+
+# ----- shots -------------------------------------------------------------
+def _trace(ctx: Ctx, shooter: str, origin: Pos, segments: list[tuple[Pos, Pos]], cause: int, effects: list) -> None:
+    s, r = ctx.s, ctx.r
+    travelled = 0
+    pos = origin
+    for a, b in segments:
+        pts = line(a, b)[1:]
+        for p in pts:
+            travelled += 1
+            if travelled > r.shot_range:
+                return
+            pos = p
+            if s.blocks_effect(p):
+                if p in s.map.window_at:
+                    effects.append(("window", s.map.window_at[p], cause))
+                elif p in s.map.pipe_at:
+                    effects.append(("pipe", s.map.pipe_at[p], cause))
+                return
+            if p in s.dust and s.has_air(p):
+                effects.append(("spark", p, cause))
+            for e in sorted(s.entities_at(p), key=lambda x: x.id):
+                if e.id == shooter or not e.solid:
+                    continue
+                if e.kind == UNIT:
+                    effects.append(("hit", e.id, cause, p))
+                elif e.kind == CANISTER:
+                    effects.append(("canister", e.id, cause))
+                return
+    del pos
+
+
+def bank_segments(s, origin: Pos, bounce: Pos, aim: Pos) -> list[tuple[Pos, Pos]] | None:
+    """S6: the shot travels to the square before the bounce wall, then on to the aim."""
+    pts = line(origin, bounce)
+    prev = origin
+    for p in pts[1:]:
+        if p == bounce:
+            return [(origin, prev), (prev, aim)]
+        if s.blocks_effect(p):
+            return None
+        prev = p
+    return None
+
+
+def phase_shoot(ctx: Ctx) -> None:
+    s = ctx.s
+    effects: list = []
+    for uid, act in ctx.acting(Shoot, Bank):
+        e = s.entities[uid]
+        if isinstance(act, Shoot):
+            ev = ctx.emit(EK.SHOT, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), aim=act.aim)
+            segs = [(e.pos, act.aim)]
+        else:
+            ev = ctx.emit(
+                EK.BANK_SHOT, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), aim=act.aim, bounce=act.bounce
+            )
+            segs = bank_segments(s, e.pos, act.bounce, act.aim) or [(e.pos, act.bounce)]
+        _trace(ctx, uid, e.pos, segs, ev, effects)
+        ctx.noise(e.pos, "shot", e.side, ev)
+    _apply_effects(ctx, effects)
+    apply_hits(ctx)
+
+
+def _apply_effects(ctx: Ctx, effects: list) -> None:
+    s = ctx.s
+    for eff in effects:
+        kind = eff[0]
+        if kind == "hit":
+            _, tid, cause, p = eff
+            ctx.hit(tid, (cause,), p)
+        elif kind == "window":
+            break_window(ctx, eff[1], eff[2])
+        elif kind == "pipe":
+            break_pipe(ctx, eff[1], eff[2])
+        elif kind == "canister":
+            release_dust(ctx, s.entities[eff[1]], eff[2])
+        elif kind == "spark":
+            ctx.sparks.append((frozenset({eff[1]}), eff[2]))
+
+
+# ----- grenades and ignition --------------------------------------------
+def blast_squares(s, centre: Pos, radius: int) -> list[Pos]:
+    out = []
+    cx, cy = centre
+    for y in range(cy - radius, cy + radius + 1):
+        for x in range(cx - radius, cx + radius + 1):
+            p = (x, y)
+            if not s.map.in_bounds(p):
+                continue
+            pts = line(centre, p)
+            if all(not s.blocks_effect(q) for q in pts[1:-1]):
+                out.append(p)
+    return out
+
+
+def phase_detonate(ctx: Ctx) -> None:
+    s, r = ctx.s, ctx.r
+    queue = deque(
+        sorted(
+            (e.id for e in s.entities.values() if e.kind == GRENADE and e.present and e.fuse == ctx.abs_beat),
+        )
+    )
+    effects: list = []
+    sympathetic: dict[str, int] = {}
+    while queue:
+        gid = queue.popleft()
+        g = s.entities[gid]
+        if not g.present:
+            continue
+        g.status = "gone"
+        thrown = ctx.env_cause(f"grenade:{gid}")
+        ev = ctx.emit(
+            EK.DETONATED,
+            actor=gid,
+            pos=g.pos,
+            caused_by=(thrown, g.motion_cause, sympathetic.get(gid)),
+        )
+        ctx.noise(g.pos, "blast", None, ev)
+        for p in blast_squares(s, g.pos, r.blast_radius):
+            if s.blocks_effect(p):
+                if p in s.map.window_at:
+                    effects.append(("window", s.map.window_at[p], ev))
+                elif p in s.map.pipe_at:
+                    effects.append(("pipe", s.map.pipe_at[p], ev))
+                continue
+            if p in s.dust:
+                effects.append(("spark", p, ev))
+            for e in sorted(s.entities_at(p), key=lambda x: x.id):
+                if e.kind == UNIT and e.alive:
+                    effects.append(("hit", e.id, ev, p))
+                elif e.kind == CANISTER:
+                    effects.append(("canister", e.id, ev))
+                elif e.kind == GRENADE and e.present and e.id not in sympathetic:
+                    sympathetic[e.id] = ev
+                    queue.append(e.id)
+    _apply_effects(ctx, effects)
+    _ignite(ctx)
+    apply_hits(ctx)
+
+
+def _ignite(ctx: Ctx) -> None:
+    """C2: a spark in a dust cloud that has air ignites the whole cloud."""
+    s = ctx.s
+    if not ctx.sparks or not s.dust:
+        ctx.sparks.clear()
+        return
+    done: set[Pos] = set()
+    for tiles, cause in ctx.sparks:
+        for t in sorted(tiles):
+            if t not in s.dust or t in done:
+                continue
+            cloud = []
+            seen = {t}
+            q = deque([t])
+            while q:
+                c = q.popleft()
+                cloud.append(c)
+                for d in DIRS8:
+                    n = add(c, d)
+                    if n in s.dust and n not in seen:
+                        seen.add(n)
+                        q.append(n)
+            done |= seen
+            if not any(s.has_air(c) for c in cloud):
+                continue
+            dust_cause = ctx.env_cause(f"dust:{t[0]},{t[1]}")
+            ev = ctx.emit(EK.IGNITED, pos=t, caused_by=(cause, dust_cause), squares=len(cloud))
+            ctx.noise(t, "ignition", None, ev)
+            cs = set(cloud)
+            for e in sorted(s.entities.values(), key=lambda x: x.id):
+                if e.alive and e.pos in cs:
+                    ctx.hit(e.id, (ev,), e.pos)
+            for c in cloud:
+                s.dust.pop(c, None)
+    ctx.sparks.clear()
+
+
+def within(a: Pos, b: Pos, r: int) -> bool:
+    return cheb(a, b) <= r

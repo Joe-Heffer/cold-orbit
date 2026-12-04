@@ -1,0 +1,145 @@
+"""Simultaneous stepping (rules M1 to M8) and the movement phase."""
+
+from __future__ import annotations
+
+from collections import defaultdict, deque
+
+from .actions import Move
+from .context import Ctx
+from .events import EK
+from .grid import DIR_NAMES, Pos, add, sub, unit_dir
+from .state import GameState
+
+
+def resolve_steps(
+    s: GameState, intents: dict[str, Pos], breach_ok: frozenset[str] | set[str] = frozenset()
+) -> tuple[set[str], dict[str, tuple[str, str | None]]]:
+    """Resolve one simultaneous sub-step.
+
+    `intents` maps entity id to the square it tries to enter. Returns the ids
+    that moved and, for the rest, (reason, blocking entity id or None).
+    Non-solid entities (grenades, decoys) only collide with the map.
+    """
+    ents = s.entities
+    blocked: dict[str, tuple[str, str | None]] = {}
+    for u in sorted(intents):
+        if not s.can_step(ents[u].pos, intents[u], allow_breach=u in breach_ok):
+            blocked[u] = ("wall", None)
+    solid = sorted(u for u in intents if ents[u].solid)
+
+    # M2: several solids entering the same square are all blocked.
+    targets: dict[Pos, list[str]] = defaultdict(list)
+    for u in solid:
+        if u not in blocked:
+            targets[intents[u]].append(u)
+    for t, us in targets.items():
+        if len(us) > 1:
+            for u in us:
+                others = [o for o in us if o != u]
+                blocked[u] = ("contest", others[0])
+
+    # M3: swaps are blocked.
+    at = {ents[u].pos: u for u in solid}
+    for u in solid:
+        if u in blocked:
+            continue
+        v = at.get(intents[u])
+        if v is not None and v != u and intents.get(v) == ents[u].pos and v not in blocked:
+            blocked[u] = ("swap", v)
+            blocked[v] = ("swap", u)
+
+    # M4 to M6: entering an occupied square works only if the occupant leaves.
+    occ = s.occupancy()
+    changed = True
+    while changed:
+        changed = False
+        for u in solid:
+            if u in blocked:
+                continue
+            o = occ.get(intents[u])
+            if o is None or o == u:
+                continue
+            if o in intents and o not in blocked:
+                continue
+            blocked[u] = ("occupied", o)
+            changed = True
+    moved = {u for u in intents if u not in blocked}
+    return moved, blocked
+
+
+def phase_move(ctx: Ctx) -> None:
+    s, r = ctx.s, ctx.r
+    walkers: dict[str, deque[Pos]] = {}
+    start: dict[str, Pos] = {}
+    acts: dict[str, int] = {}
+    for uid, act in ctx.acting(Move):
+        e = s.entities[uid]
+        if not act.path:
+            continue
+        if not s.gravity and e.tether <= 0:
+            # P5: push-off and drift.
+            if s.support_adjacent(e.pos, ignore=uid):
+                d = unit_dir(e.pos, act.path[0])
+                ev = ctx.emit(
+                    EK.PUSH_OFF,
+                    actor=uid,
+                    pos=e.pos,
+                    caused_by=(ctx.env_cause("gravity"),) + ctx.act_causes(uid),
+                    dir=DIR_NAMES.get(d, str(d)),
+                )
+                e.vel = d
+                e.motion_cause = ev
+            else:
+                ctx.emit(EK.BLOCKED, actor=uid, pos=e.pos, reason="nothing to push off")
+            continue
+        walkers[uid] = deque(act.path[: r.move_range])
+        start[uid] = e.pos
+        acts[uid] = 0
+    if not walkers:
+        return
+    slid: dict[str, Pos] = {}
+    slide_from: dict[str, Pos] = {}
+    bumped: dict[str, tuple[str, str | None, Pos]] = {}
+    for _ in range(r.move_range + 2):
+        intents = {u: q[0] for u, q in walkers.items() if q}
+        if not intents:
+            break
+        moved, blocked = resolve_steps(s, intents, breach_ok=set(slide_from) & set(intents))
+        for u in sorted(moved):
+            e = s.entities[u]
+            old = e.pos
+            e.pos = intents[u]
+            walkers[u].popleft()
+            acts[u] += 1
+            if u in slide_from and u not in slid:
+                slid[u] = e.pos
+            elif e.pos in s.ice and u not in slide_from:
+                # M8: lose the rest of the path and slide one more square.
+                walkers[u].clear()
+                walkers[u].append(add(e.pos, sub(e.pos, old)))
+                slide_from[u] = e.pos
+        for u, (reason, who) in sorted(blocked.items()):
+            walkers[u].clear()
+            bumped[u] = (reason, who, s.entities[u].pos)
+    for u in sorted(start):
+        e = s.entities[u]
+        side = e.side
+        if e.pos != start[u]:
+            mev = ctx.emit(
+                EK.MOVED, actor=u, pos=e.pos, caused_by=ctx.act_causes(u), **{"from": start[u], "steps": acts[u]}
+            )
+            e.motion_cause = e.motion_cause if e.motion_cause and e.vel != (0, 0) else None
+            if u in slid:
+                cause = ctx.env_cause(f"ice:{slide_from[u][0]},{slide_from[u][1]}")
+                sev = ctx.emit(EK.ICE_SLID, actor=u, pos=e.pos, caused_by=(cause, mev))
+                e.motion_cause = sev
+            if acts[u] >= r.run_threshold and e.pos not in s.dust:
+                ctx.noise(e.pos, "run", side, mev)
+        if u in bumped:
+            reason, who, at = bumped[u]
+            if reason in ("wall",) and u not in slide_from:
+                ctx.emit(EK.BLOCKED, actor=u, pos=at, reason=reason)
+                continue
+            bev = ctx.emit(EK.BLOCKED, actor=u, target=who, pos=at, reason=reason)
+            if at not in s.dust:
+                ctx.noise(at, "bump", side, bev)

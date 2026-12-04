@@ -1,0 +1,169 @@
+"""Rule parameters, loaded from TOML and validated at load time.
+
+Every number in the rules lives here. The engine never hard-codes a rule value.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import tomllib
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+ITEMS = ("breach_seal", "tether", "smoke", "medical_foam")
+ABILITIES = (
+    "control",  # engineer: gravity, power and doors at a control point
+    "bank_shot",  # gunner
+    "slow_grenade",  # gunner
+    "grenade",  # anyone with grenades
+    "listen",  # scout
+    "tag",  # scout
+    "decoy",  # scout
+    "command",  # leader
+)
+CONDITIONS = ("enemy_seen", "noise_in_area", "ally_wounded")
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Rules(Strict):
+    beats: int = Field(3, ge=1, le=6)
+    ap: int = Field(2, ge=1)
+    wounded_ap: int = Field(1, ge=0)
+    move_range: int = Field(3, ge=1)
+    run_threshold: int = Field(3, ge=1, description="Squares moved in one action that count as running")
+    shot_range: int = Field(10, ge=1)
+    throw_range: int = Field(5, ge=1)
+    sight_range: int = Field(8, ge=1)
+    dark_sight_range: int = Field(2, ge=0)
+    blast_radius: int = Field(1, ge=0)
+    drift_speed: int = Field(2, ge=1, description="Squares per beat for drifting entities")
+    impact_threshold: int = Field(2, ge=1, description="Drift speed at or above which a collision harms")
+    vent_pull: int = Field(2, ge=0, description="Squares per beat that venting pulls loose entities")
+    air_drain: float = Field(0.5, gt=0, le=1)
+    vacuum_harm: bool = True
+    fog_radius: int = Field(2, ge=0)
+    fog_beats: int = Field(6, ge=1)
+    ice_radius: int = Field(2, ge=0)
+    dust_radius: int = Field(2, ge=0)
+    dust_beats: int = Field(9, ge=1)
+    smoke_radius: int = Field(1, ge=0)
+    smoke_beats: int = Field(3, ge=1)
+    tether_beats: int = Field(6, ge=1)
+    noise_cell: int = Field(3, ge=1, description="Side of the coarse block a noise marker covers")
+    listen_noise_cell: int = Field(1, ge=1)
+    listen_multiplier: float = Field(2.0, ge=1)
+    decoy_beats: int = Field(4, ge=1)
+    decoy_range: int = Field(5, ge=1)
+    tag_turns: int = Field(2, ge=1)
+    max_turns: int = Field(20, ge=1)
+    noise: dict[str, int] = Field(
+        default_factory=lambda: {
+            "run": 5,
+            "shot": 10,
+            "door": 5,
+            "drill": 8,
+            "bump": 3,
+            "blast": 12,
+            "decoy": 6,
+            "ignition": 12,
+            "window": 10,
+            "jam": 5,
+        },
+        description="Hearing radius (path squares through air) per noise kind",
+    )
+
+
+class Role(Strict):
+    abilities: tuple[str, ...] = ()
+    grenades: int = 0
+    slow_grenades: int = 0
+    decoys: int = 0
+
+    @model_validator(mode="after")
+    def _known(self) -> Role:
+        for a in self.abilities:
+            if a not in ABILITIES:
+                raise ValueError(f"unknown ability {a!r}; known: {ABILITIES}")
+        return self
+
+
+class CrewMember(Strict):
+    id: str
+    role: str
+    item: Literal["breach_seal", "tether", "smoke", "medical_foam"] | None = None
+
+
+class Config(Strict):
+    name: str = "default"
+    rules: Rules = Rules()
+    roles: dict[str, Role]
+    crew: tuple[CrewMember, ...]
+    guard_role: str = "guard"
+    transmitter_job: str | None = Field(
+        None, description="Crew id that offers the optional transmitter job (stub)"
+    )
+    designed_combos: tuple[tuple[str, ...], ...] = ()
+
+    @model_validator(mode="after")
+    def _roles_exist(self) -> Config:
+        for m in self.crew:
+            if m.role not in self.roles:
+                raise ValueError(f"crew {m.id!r} has unknown role {m.role!r}")
+        if self.guard_role not in self.roles:
+            raise ValueError(f"guard role {self.guard_role!r} not defined")
+        ids = [m.id for m in self.crew]
+        if len(set(ids)) != len(ids):
+            raise ValueError("crew ids must be unique")
+        if self.transmitter_job is not None and self.transmitter_job not in ids:
+            raise ValueError("transmitter_job must name a crew id")
+        return self
+
+    def hash(self) -> str:
+        return config_hash(self)
+
+
+def config_hash(cfg: Config) -> str:
+    blob = json.dumps(cfg.model_dump(mode="json"), sort_keys=True).encode()
+    return hashlib.sha256(blob).hexdigest()[:12]
+
+
+def _deep_merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_config(path: str | Path) -> Config:
+    """Load a config file. A file may name a base with `extends = "default.toml"`
+    and override only the values that differ."""
+    path = Path(path)
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    base_name = data.pop("extends", None)
+    if base_name is not None:
+        base_path = (path.parent / base_name).resolve()
+        base = tomllib.loads(base_path.read_text(encoding="utf-8"))
+        base.pop("extends", None)
+        data = _deep_merge(base, data)
+    data.setdefault("name", path.stem)
+    return Config.model_validate(data)
+
+
+def config_from_dict(data: dict) -> Config:
+    return Config.model_validate(data)
+
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "default.toml"
+
+
+def default_config() -> Config:
+    return load_config(DEFAULT_CONFIG_PATH)
