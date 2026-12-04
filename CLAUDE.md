@@ -21,7 +21,7 @@ uv sync                                   # install
 uv run pytest                             # all tests (about 10 s)
 uv run ruff check src tests               # lint
 uv run perihelion play                    # hot-seat game against guard AI
-uv run perihelion simulate --games 1000   # batch (about 25 min on 4 cores with the greedy bot)
+uv run perihelion simulate --games 1000   # batch (about 9 min on 4 cores with the greedy bot)
 uv run perihelion simulate --games 200 --crew advance --no-measure   # fast smoke batch
 uv run perihelion compare runs/A runs/B
 uv run perihelion replay view FILE --side crew
