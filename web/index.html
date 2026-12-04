@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perihelion playtest</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Perihelion</h1>
+  <label>Map <select id="map"></select></label>
+  <label>Seed <input id="seed" type="number" value="0" min="0"></label>
+  <button id="new">New game</button>
+  <button id="help-btn" class="quiet">How to play</button>
+  <span id="status" role="status">Starting…</span>
+</header>
+
+<dialog id="help">
+  <h2>How to play</h2>
+  <p>You command the four crew. The guards are played by the AI. Both sides plan in secret, then each turn plays out in three beats at once.</p>
+  <ol>
+    <li>Pick a crew member (click them on the map or in the list).</li>
+    <li>Pick a beat, then an action. Squares you can use are highlighted. Click one to place the action.</li>
+    <li>Each unit has 2 action points (1 when wounded). Each action costs 1. Waiting is free.</li>
+    <li>Press <strong>End turn</strong>. Step through the three beats and read the log.</li>
+  </ol>
+  <p>Goal: reach the drill console, start the drill, then get every survivor to the extraction room before the turn limit. You only see what your crew can see or hear. Noise is shown as shaded blocks, and a <strong>?</strong> marks where you last saw a guard.</p>
+  <p>Planning problems appear under the plan table. A unit whose plan has a problem does nothing that turn.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+
+<main>
+  <section id="board-col">
+    <div id="banner" hidden></div>
+    <div id="board" aria-label="Map"></div>
+    <div id="legend">
+      <span><b class="crew">E</b> crew (lower case: wounded)</span>
+      <span><b class="guard">1</b> guard</span>
+      <span><b>?</b> last seen</span>
+      <span><b>x</b> body</span>
+      <span class="noise-key">noise heard</span>
+    </div>
+    <div id="playback" hidden>
+      <button id="prev">◀</button>
+      <span id="beat-label"></span>
+      <button id="next">▶</button>
+      <button id="skip">Skip to planning</button>
+    </div>
+    <div id="toolbar"></div>
+    <div id="prompt"></div>
+  </section>
+  <aside>
+    <div id="env"></div>
+    <div id="units"></div>
+    <div id="problems"></div>
+    <div id="actions">
+      <button id="auto" class="quiet">Auto-fill plan</button>
+      <button id="clear" class="quiet">Clear plan</button>
+      <button id="end" class="primary">End turn</button>
+      <button id="download" class="quiet" hidden>Download replay</button>
+    </div>
+    <h2>Log</h2>
+    <div id="log"></div>
+  </aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,307 @@
+"""A step-driven, JSON-in JSON-out game session for the browser front end.
+
+The page runs this module under Pyodide. The player takes the crew and the guard
+AI plays the guards. Nothing here changes a rule: it only wraps `new_game`,
+`make_view`, `validate_plan` and `iter_turn`, and it gives the page what a
+`SideView` allows and no more.
+"""
+
+from __future__ import annotations
+
+import json
+import tomllib
+from typing import Any
+
+from . import replay
+from .ai.options import reachable
+from .ai.paths import path_to
+from .ai.policy import make_policy
+from .config import Config
+from .engine.actions import (
+    Plan,
+    empty_plan,
+    interact_requirement,
+    plan_from_dict,
+    plan_to_dict,
+    unit_ap,
+    validate_plan,
+)
+from .engine.grid import DIRECTIONS, cheb
+from .engine.maploader import parse_map
+from .engine.mission import new_game
+from .engine.resolve import iter_turn
+from .engine.state import CANISTER, CRATE, CREW, DECOY, GRENADE, GUARD, UNIT, GameState, StaticMap
+from .engine.view import SideView, make_view
+from .game import GameRecord, TurnRecord
+from .ui.eventlog import side_text, visible_to
+from .ui.render import tile_glyph, unit_glyph
+
+GUARD_SEED_OFFSET = 7919  # same offset as the hot-seat game, so seeds match the terminal
+
+
+def _pos(p) -> list[int]:
+    return [p[0], p[1]]
+
+
+def _rows(m: StaticMap, fn) -> list[str]:
+    return ["".join(fn((x, y)) for x in range(m.width)) for y in range(m.height)]
+
+
+class Session:
+    """One mission with the crew played by a person."""
+
+    def __init__(self, map_text: str, cfg_text: str, seed: int = 0, guard_policy: str = "ai") -> None:
+        self.cfg: Config = Config.model_validate(tomllib.loads(cfg_text))
+        self.smap: StaticMap = parse_map(map_text)
+        self.seed = seed
+        self.guard = make_policy(guard_policy, GUARD, seed + GUARD_SEED_OFFSET, self.cfg)
+        self.auto = make_policy("greedy", CREW, seed, self.cfg)
+        self.state, setup = new_game(self.smap, self.cfg)
+        self.rec = GameRecord(
+            self.smap.name, self.smap.source, self.cfg, {CREW: "human", GUARD: self.guard.name}, seed, setup
+        )
+        self.rec.unit_sides = {u.id: u.side for u in self.state.units(alive=False)}
+
+    # ----- what the page may know ---------------------------------------------------
+    def info(self) -> dict[str, Any]:
+        """Facts that never change during the mission (the briefing)."""
+        m, r = self.smap, self.cfg.rules
+        return {
+            "name": m.name,
+            "width": m.width,
+            "height": m.height,
+            "static": _rows(m, lambda p: m.char(p)),
+            "rooms": sorted(m.rooms),
+            "room_of": _rows(m, lambda p: "." if p not in m.room_of else "#"),
+            "extraction_room": m.extraction_room,
+            "doors": {k: _pos(p) for k, p in m.doors.items()},
+            "windows": {k: _pos(p) for k, p in m.windows.items()},
+            "consoles": {k: {"kind": c.kind, "pos": _pos(c.pos)} for k, c in m.consoles.items()},
+            "circuits": sorted(m.circuits),
+            "crew_roles": {
+                c.id: {"role": c.role, "abilities": list(self.cfg.roles[c.role].abilities)}
+                for c in self.cfg.crew
+            },
+            "rules": {
+                "beats": r.beats,
+                "ap": r.ap,
+                "wounded_ap": r.wounded_ap,
+                "move_range": r.move_range,
+                "shot_range": r.shot_range,
+                "throw_range": r.throw_range,
+                "decoy_range": r.decoy_range,
+                "sight_range": r.sight_range,
+                "max_turns": r.max_turns,
+            },
+            "conditions": ["enemy_seen", "noise_in_area", "ally_wounded"],
+            "seed": self.seed,
+        }
+
+    def view_dict(self, state: GameState | None = None) -> dict[str, Any]:
+        """The crew's view of `state` (default: now). Positional environment is
+        masked on squares the crew cannot see; global switches are always shown."""
+        state = state or self.state
+        v = make_view(state, CREW, self.cfg)
+        s, m = v.state, state.map
+        k = v.knowledge
+        vis = v.visible
+
+        def glyph(p):
+            if p in vis:
+                return tile_glyph(s, p)
+            c = m.char(p)
+            return {"+": "+", "W": "W"}.get(c, c)
+
+        ents = []
+        for e in s.entities.values():
+            if not e.present:
+                continue
+            d: dict[str, Any] = {
+                "id": e.id,
+                "kind": e.kind,
+                "pos": _pos(e.pos),
+                "side": e.side,
+                "glyph": unit_glyph(e) if e.kind == UNIT else {CRATE: "o", CANISTER: "*", GRENADE: "!", DECOY: "d"}.get(e.kind, "?"),
+                "status": e.status,
+            }
+            if e.kind == UNIT and e.side != CREW:
+                d["seen"] = e.id in k.visible
+                d["tagged"] = e.id in k.tags
+            ents.append(d)
+        units = []
+        for u in sorted(s.units(CREW, alive=False), key=lambda e: e.id):
+            units.append(
+                {
+                    "id": u.id,
+                    "role": u.role,
+                    "glyph": unit_glyph(u),
+                    "status": u.status,
+                    "pos": _pos(u.pos),
+                    "ap": unit_ap(u, self.cfg) if u.alive else 0,
+                    "grenades": u.grenades,
+                    "slow_grenades": u.slow_grenades,
+                    "decoys": u.decoys,
+                    "item": u.item,
+                    "tether": u.tether,
+                    "drifting": list(u.vel) if u.vel != (0, 0) else None,
+                    "abilities": list(self.cfg.roles[u.role].abilities) if u.role else [],
+                }
+            )
+        doors = {d: {"pos": _pos(p), "open": s.doors[d] if p in vis else None} for d, p in m.doors.items()}
+        windows = {w: {"pos": _pos(p), "state": s.windows[w] if p in vis else None} for w, p in m.windows.items()}
+        return {
+            "turn": state.turn,
+            "outcome": state.outcome,
+            "outcome_reason": state.outcome_reason,
+            "grid": _rows(m, glyph),
+            "visible": _rows(m, lambda p: "1" if p in vis else "0"),
+            "dark": _rows(m, lambda p: "0" if s.lit(p) else "1"),
+            "noise": _rows(m, lambda p: "1" if any(mk.contains(p) for mk in k.markers) else "0"),
+            "entities": ents,
+            "units": units,
+            "last_known": [
+                {"id": eid, "pos": _pos(pos), "turn": t, "beat": b}
+                for eid, (pos, t, b) in sorted(k.last_known.items())
+                if eid not in k.visible
+            ],
+            "markers": [{"area": list(mk.area), "noise": mk.noise, "turn": mk.turn, "beat": mk.beat} for mk in k.markers],
+            "tags": dict(k.tags),
+            "enemy_roster": list(v.enemy_roster),
+            "env": {
+                "gravity": s.gravity,
+                "power": dict(s.power),
+                "doors": doors,
+                "windows": windows,
+                "objective_done": s.objective_done,
+            },
+        }
+
+    # ----- planning -----------------------------------------------------------------
+    def options(self, uid: str, at: list[int] | None = None) -> dict[str, Any]:
+        """What the unit can aim at from `at` (default: where it stands now)."""
+        v = make_view(self.state, CREW, self.cfg)
+        s, r = v.state, self.cfg.rules
+        e = s.entities[uid]
+        here = tuple(at) if at else e.pos
+        parent = reachable(v, here)
+        moves = {f"{p[0]},{p[1]}": [_pos(q) for q in path_to(parent, p)] for p in parent if p != here}
+        banks = [
+            _pos(p)
+            for p in s.map.all_positions()
+            if cheb(here, p) <= r.shot_range and s.blocks_effect(p) and s.map.char(p) != "+"
+        ]
+        interacts = []
+        feats = [*s.map.doors, *(["gravity"] if "gravity" in s.map.consoles else []),
+                 *(c for c in s.map.consoles if c.startswith("power:")),
+                 *(["drill"] if "drill" in s.map.consoles else [])]
+        for f in feats:
+            vals = ("open", "closed") if f in s.map.doors else ("start",) if f == "drill" else ("on", "off")
+            for val in vals:
+                if interact_requirement(s, e, f, val, here, self.cfg) is None:
+                    interacts.append({"feature": f, "value": val})
+        allies = [u.id for u in s.units(CREW) if u.id != uid]
+        return {
+            "moves": moves,
+            "banks": banks,
+            "interacts": interacts,
+            "tags": sorted(v.knowledge.visible),
+            "allies": allies,
+            "dirs": {n: list(d) for n, d in DIRECTIONS.items()},
+        }
+
+    def blank_plan(self) -> Plan:
+        return empty_plan(self.state, CREW, self.cfg)
+
+    def validate(self, plan_d: dict[str, list]) -> list[str]:
+        v = make_view(self.state, CREW, self.cfg)
+        return validate_plan(v.state, CREW, self._full_plan(plan_d), self.cfg)
+
+    def auto_plan(self) -> dict[str, list]:
+        v = make_view(self.state, CREW, self.cfg)
+        plan = self.auto.plan(v)
+        self._drop_invalid(v, CREW, plan)
+        return plan_to_dict(plan)
+
+    def _full_plan(self, plan_d: dict[str, list]) -> Plan:
+        plan = self.blank_plan()
+        plan.update(plan_from_dict(plan_d))
+        return plan
+
+    def _drop_invalid(self, view: SideView, side: str, plan: Plan) -> list[str]:
+        errs = validate_plan(view.state, side, plan, self.cfg)
+        for uid in {e.split(":")[0].split(" ")[0] for e in errs}:
+            if uid in plan:
+                plan[uid] = (None,) * self.cfg.rules.beats
+        return errs
+
+    # ----- resolution ---------------------------------------------------------------
+    def resolve(self, plan_d: dict[str, list]) -> dict[str, Any]:
+        if self.state.outcome:
+            return {"error": "the mission is over"}
+        cv = make_view(self.state, CREW, self.cfg)
+        gv = make_view(self.state, GUARD, self.cfg)
+        cp = self._full_plan(plan_d)
+        errs = self._drop_invalid(cv, CREW, cp)
+        gp = self.guard.plan(gv)
+        self._drop_invalid(gv, GUARD, gp)
+        turn = self.state.turn
+        beats, events_all, last = [], [], self.state
+        for beat, s, evs in iter_turn(self.state, {CREW: cp, GUARD: gp}, self.cfg):
+            snap = s.clone()
+            view = make_view(snap, CREW, self.cfg)
+            shown = [
+                {"phase": e.phase, "kind": e.kind.value if hasattr(e.kind, "value") else str(e.kind),
+                 "text": side_text(e, CREW), "pos": _pos(e.pos) if e.pos else None}
+                for e in evs
+                if visible_to(e, CREW, snap, view.visible)
+            ]
+            beats.append({"beat": beat, "view": self.view_dict(snap), "events": shown})
+            events_all.extend(evs)
+            last = snap
+        self.state = last
+        self.rec.turns.append(TurnRecord(turn, {CREW: cp, GUARD: gp}, events_all, {}))
+        self.rec.outcome, self.rec.outcome_reason = last.outcome, last.outcome_reason
+        return {"turn": turn, "dropped": errs, "beats": beats}
+
+    def replay_json(self) -> str:
+        return json.dumps(replay.record_to_dict(self.rec), separators=(",", ":"))
+
+
+# ----- module-level entry points for the worker (strings in, strings out) ---------------
+_session: Session | None = None
+
+
+def _need() -> Session:
+    if _session is None:
+        raise RuntimeError("no game started")
+    return _session
+
+
+def start(map_text: str, cfg_text: str, seed: int = 0) -> str:
+    global _session
+    _session = Session(map_text, cfg_text, int(seed))
+    return json.dumps({"info": _session.info(), "view": _session.view_dict()})
+
+
+def view() -> str:
+    return json.dumps(_need().view_dict())
+
+
+def options(uid: str, at_json: str = "null") -> str:
+    return json.dumps(_need().options(uid, json.loads(at_json)))
+
+
+def validate(plan_json: str) -> str:
+    return json.dumps(_need().validate(json.loads(plan_json)))
+
+
+def auto_plan() -> str:
+    return json.dumps(_need().auto_plan())
+
+
+def resolve(plan_json: str) -> str:
+    return json.dumps(_need().resolve(json.loads(plan_json)))
+
+
+def replay_json() -> str:
+    return _need().replay_json()

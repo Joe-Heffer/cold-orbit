@@ -56,6 +56,17 @@ Type `help` at the prompt. Each unit has two actions to place on three beats, fo
 
 Crew policies: `random`, `advance` (walk to the goal), `novice` (greedy with few candidates), `greedy` (one-turn lookahead against sampled guard positions), `lookahead` (greedy that also plays one follow-up turn, to see delayed payoffs), `beam` (beam search over the crew's joint plan), `hunter:<event kind>` (greedy that tries to use one trick as often as it can). Any planner takes a style after a colon: `cautious`, `aggressive`, `saboteur` (likes environment changes), `rusher` (ignores kills). Guard policies: `ai` (scripted), `ai:alert` (longer memory, faster follow-up shot), `random`. Every player sees only its side's view.
 
+## Play in the browser
+
+The engine runs in the browser through Pyodide, so a playtester needs only a link. You command the crew and the guard AI plays the guards. The page shows only what the crew can see or hear.
+
+```bash
+uv run python scripts/build_web.py        # copies the Python sources and data into web/
+python3 -m http.server -d web 8000        # then open http://localhost:8000
+```
+
+The page loads Pyodide (0.27.7) and its pydantic package from cdn.jsdelivr.net, so it needs network access to that host. The Python side is `src/perihelion/web_api.py`. It wraps the engine and changes no rules. The held-out map (`salvage`) is left out of the map list. Generated files in `web/py`, `web/data` and `web/manifest.json` are not committed. A finished game can be downloaded as a replay and opened with `perihelion replay view`.
+
 ## Automated playtesting
 
 `perihelion playtest` runs a panel of players on several missions and checks for symptoms that make tactics games boring or annoying: one trick that wins, missions too easy or too hard for a skill level, a small gap between planners and walkers, timing that rarely matters, unused or pointless abilities, dead turns, endings that drag, few swings in estimated win chance, harm from guards the crew had no clue about, self-inflicted harm, hopeless early setbacks and surprising no-op outcomes. Each finding has a severity, evidence and replays to watch. These are symptoms, not a measure of fun. Thresholds are first guesses and are revised in `docs/tuning-log.md` when wrong. Round reports live in `docs/rounds/`.

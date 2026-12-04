@@ -27,6 +27,7 @@ uv run perihelion compare runs/A runs/B
 uv run perihelion playtest --out runs/round-NN-x --compare runs/round-MM-y --target <finding id>   # about 15 min
 uv run perihelion playtest --quick 0.25 --no-heldout --no-replays --out runs/scratch                   # about 3 min
 uv run perihelion replay view FILE --side crew
+uv run python scripts/build_web.py        # then serve web/ for the browser build (Pyodide)
 ```
 
 ## Layout
@@ -35,6 +36,7 @@ uv run perihelion replay view FILE --side crew
 * `ai/`: `guards.py`, `crew_random.py`, `crew_greedy.py`, `crew_beam.py`, `belief.py`, `options.py`, `evaluate.py`, `paths.py`.
 * `analysis/`: `batch.py`, `metrics.py`, `chains.py`, `report.py`, `experience.py` (dead time, foreseeable harm, setbacks, confusion), `checks.py` (findings), `panel.py` (rounds and verdicts).
 * Improvement loop: one change per round, judged with `playtest --compare` on the same seeds; round reports in `docs/rounds/`, every experiment (kept or reverted) in `docs/tuning-log.md`. Never read the held-out map (`salvage`) when choosing a change.
+* `web_api.py` and `web/`: the browser build. `web_api.Session` wraps the engine for the page (JSON in and out, crew view only) and changes no rules. Keep the Python side free of terminal I/O.
 * `tests/helpers.py` builds scenarios from inline ASCII: `E G S L` are crew (ids `e g s l`), digits are guards (`g1`…).
 
 ## Open questions
