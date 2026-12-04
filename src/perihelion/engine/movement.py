@@ -70,6 +70,7 @@ def resolve_steps(
 def phase_move(ctx: Ctx) -> None:
     s, r = ctx.s, ctx.r
     walkers: dict[str, deque[Pos]] = {}
+    trail: dict[str, list[Pos]] = {}  # squares entered, for the event (UI playback)
     start: dict[str, Pos] = {}
     acts: dict[str, int] = {}
     for uid, act in ctx.acting(Move):
@@ -95,6 +96,7 @@ def phase_move(ctx: Ctx) -> None:
         walkers[uid] = deque(act.path[: r.move_range])
         start[uid] = e.pos
         acts[uid] = 0
+        trail[uid] = []
     if not walkers:
         return
     slid: dict[str, Pos] = {}
@@ -109,6 +111,7 @@ def phase_move(ctx: Ctx) -> None:
             e = s.entities[u]
             old = e.pos
             e.pos = intents[u]
+            trail[u].append(e.pos)
             walkers[u].popleft()
             acts[u] += 1
             if u in slide_from and u not in slid:
@@ -126,7 +129,7 @@ def phase_move(ctx: Ctx) -> None:
         side = e.side
         if e.pos != start[u]:
             mev = ctx.emit(
-                EK.MOVED, actor=u, pos=e.pos, caused_by=ctx.act_causes(u), **{"from": start[u], "steps": acts[u]}
+                EK.MOVED, actor=u, pos=e.pos, caused_by=ctx.act_causes(u), **{"from": start[u], "steps": acts[u], "path": tuple(trail[u])}
             )
             e.motion_cause = e.motion_cause if e.motion_cause and e.vel != (0, 0) else None
             if u in slid:
