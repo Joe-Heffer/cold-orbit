@@ -1,0 +1,167 @@
+"""Greedy crew: start from a sensible advance plan, then improve one unit at a
+time, scoring each candidate by simulating the turn against guards placed by
+sampling the crew's belief (determinisation)."""
+
+from __future__ import annotations
+
+import random
+
+from ..config import Config
+from ..engine.actions import (
+    Command,
+    Interact,
+    Move,
+    Plan,
+    costs_ap,
+    interact_requirement,
+    unit_ap,
+    validate_plan,
+)
+from ..engine.resolve import resolve_turn
+from ..engine.state import GameState
+from ..engine.view import SideView, make_view
+from .belief import determinise
+from .evaluate import score
+from .guards import GuardAI
+from .options import reachable, unit_options
+from .paths import distance_field, goal_squares, path_to
+
+
+def advance_plan(view: SideView) -> Plan:
+    """Everyone heads for the current goal; whoever is next to the drill starts it."""
+    s = view.state
+    cfg = view.cfg
+    r = cfg.rules
+    beats = r.beats
+    field = distance_field(s, goal_squares(s))
+    out: Plan = {}
+    claimed: set = set()
+    for u in sorted(s.units(view.side), key=lambda e: e.id):
+        slots: list = [None] * beats
+        if not s.objective_done and interact_requirement(s, u, "drill", "start", u.pos, cfg) is None:
+            slots[0] = Interact("drill", "start")
+            out[u.id] = tuple(slots)
+            continue
+        at = u.pos
+        for b in range(min(unit_ap(u, cfg), 2)):
+            if field.get(at, 99) == 0:
+                break
+            parent = reachable(view, at)
+            dests = [p for p in parent if p != at and p not in claimed]
+            if not dests:
+                break
+            best = min(dests, key=lambda p: (field.get(p, 99), len(path_to(parent, p)), p))
+            if field.get(best, 99) >= field.get(at, 99):
+                break
+            path = path_to(parent, best)
+            slots[b] = Move(tuple(path))
+            at = best
+            if not s.gravity:
+                break
+        claimed.add(at)
+        out[u.id] = tuple(slots)
+    if validate_plan(s, view.side, out, cfg):
+        return {u.id: (None,) * beats for u in s.units(view.side)}
+    return out
+
+
+class _Evaluator:
+    def __init__(self, view: SideView, rng: random.Random, worlds: int, cfg: Config):
+        self.cfg = cfg
+        self.worlds: list[tuple[GameState, Plan]] = []
+        for i in range(worlds):
+            w = determinise(view, rng)
+            gp = GuardAI(rng.randrange(1 << 30), cfg).plan(make_view(w, "guard", cfg))
+            self.worlds.append((w, gp))
+        self.calls = 0
+
+    def __call__(self, plan: Plan) -> float:
+        total = 0.0
+        for w, gp in self.worlds:
+            after, _ = resolve_turn(w, {"crew": plan, "guard": gp}, self.cfg)
+            total += score(w, after, self.cfg.rules)
+            self.calls += 1
+        return total / max(1, len(self.worlds))
+
+
+def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: Plan) -> list[tuple]:
+    s = view.state
+    cfg = view.cfg
+    beats = cfg.rules.beats
+    u = s.entities[uid]
+    ap = min(unit_ap(u, cfg), beats)
+    if ap <= 0:
+        return []
+    opts = unit_options(view, uid, u.pos, rng)
+    out: list[tuple] = []
+    seen = set()
+
+    def add(slots):
+        key = repr(slots)
+        if key not in seen:
+            seen.add(key)
+            out.append(tuple(slots))
+
+    add([None] * beats)
+    for _ in range(k * 3):
+        if len(out) >= k:
+            break
+        slots: list = [None] * beats
+        n = rng.randint(1, ap)
+        bs = sorted(rng.sample(range(beats), n))
+        at = u.pos
+        for b in bs:
+            choices = opts if at == u.pos else unit_options(view, uid, at, rng, max_moves=3)
+            if not choices:
+                break
+            a = rng.choice(choices)
+            slots[b] = a
+            if isinstance(a, Move) and (s.gravity or u.tether > 0):
+                at = a.path[-1]
+        add(slots)
+    # leader commands built from the current plan
+    if any(isinstance(o, Command) for o in opts) or cfg.roles[u.role].abilities.count("command"):
+        for ally, sl in sorted(plan.items()):
+            if ally == uid:
+                continue
+            for fb in range(2, beats + 1):
+                for tb in range(2, beats + 1):
+                    if fb == tb or not costs_ap(sl[fb - 1]) or sl[tb - 1] is not None:
+                        continue
+                    for cond in ("enemy_seen", "ally_wounded"):
+                        slots = [None] * beats
+                        slots[0] = Command(ally, fb, tb, cond)
+                        add(slots)
+    return out
+
+
+class GreedyCrew:
+    name = "greedy"
+
+    def __init__(self, seed: int, cfg: Config, candidates: int = 10, worlds: int = 1, passes: int = 1, name: str = "greedy"):
+        self.rng = random.Random(seed)
+        self.cfg = cfg
+        self.k = candidates
+        self.worlds = worlds
+        self.passes = passes
+        self.name = name
+        self.sims = 0
+
+    def plan(self, view: SideView) -> Plan:
+        plan = advance_plan(view)
+        if self.k <= 0:
+            return plan
+        ev = _Evaluator(view, self.rng, self.worlds, self.cfg)
+        best = ev(plan)
+        units = sorted(u.id for u in view.state.units(view.side))
+        for _ in range(self.passes):
+            for uid in units:
+                for cand in unit_candidates(view, uid, self.rng, self.k, plan):
+                    trial = {**plan, uid: cand}
+                    if validate_plan(view.state, view.side, trial, self.cfg):
+                        continue
+                    v = ev(trial)
+                    if v > best:
+                        plan, best = trial, v
+        self.sims += ev.calls
+        return plan

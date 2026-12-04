@@ -80,8 +80,8 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 ## Air and venting
 
 * V1. An air zone is the set of squares connected through open doors. Zones are recomputed in phase 1 after door changes and again in phase 7.
-* V2. A broken window in a zone with air vents it. In phase 5 every untethered entity in the zone moves `vent_pull` squares along the shortest path towards the nearest breach, gravity or not. Entities reaching a breach square are ejected (units killed, objects removed).
-* V3. Pressure falls by `air_drain` per beat. At zero the zone is a vacuum: the pull stops, sound does not carry, nothing ignites, and units inside without a seal are wounded each beat (`vacuum_harm`, provisional).
+* V2. A broken window in a zone with air vents it. In phase 5 every untethered entity in the zone within `vent_reach` path squares of a breach moves `vent_pull` squares along the shortest path towards the nearest breach, gravity or not. Entities reaching a breach square are ejected (units killed, objects removed).
+* V3. Pressure falls each beat by `vent_rate` × breaches ÷ squares in the zone, so a sealed-off small room empties fast and a whole open station slowly. At zero the zone is a vacuum: the pull stops, sound does not carry, nothing ignites, and units inside without a seal are wounded each beat (`vacuum_harm`, provisional).
 * V4. Sealing a door splits the zone immediately; the side without a breach keeps its air.
 * V5. A breach seal used in phase 1 on an unbroken window does nothing. A window broken later in that beat stays broken. (Harsh; flagged for playtest.)
 

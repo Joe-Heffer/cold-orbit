@@ -45,7 +45,8 @@ class Rules(Strict):
     drift_speed: int = Field(2, ge=1, description="Squares per beat for drifting entities")
     impact_threshold: int = Field(2, ge=1, description="Drift speed at or above which a collision harms")
     vent_pull: int = Field(2, ge=0, description="Squares per beat that venting pulls loose entities")
-    air_drain: float = Field(0.5, gt=0, le=1)
+    vent_reach: int = Field(5, ge=0, description="Venting pulls only entities within this path distance of a breach")
+    vent_rate: float = Field(12.0, gt=0, description="Squares of air lost per beat per breach; pressure falls by vent_rate / zone size")
     vacuum_harm: bool = True
     fog_radius: int = Field(2, ge=0)
     fog_beats: int = Field(6, ge=1)

@@ -1,0 +1,44 @@
+"""Beam search over the crew's joint plan: units are assigned in turn and the
+best `width` partial plans are kept at each step. Stronger and slower than greedy."""
+
+from __future__ import annotations
+
+import random
+
+from ..config import Config
+from ..engine.actions import Plan, validate_plan
+from ..engine.view import SideView
+from .crew_greedy import _Evaluator, advance_plan, unit_candidates
+
+
+class BeamCrew:
+    name = "beam"
+
+    def __init__(self, seed: int, cfg: Config, width: int = 4, candidates: int = 14, worlds: int = 2):
+        self.rng = random.Random(seed)
+        self.cfg = cfg
+        self.width = width
+        self.k = candidates
+        self.worlds = worlds
+        self.sims = 0
+
+    def plan(self, view: SideView) -> Plan:
+        base = advance_plan(view)
+        ev = _Evaluator(view, self.rng, self.worlds, self.cfg)
+        beam: list[tuple[float, Plan]] = [(ev(base), base)]
+        units = sorted(u.id for u in view.state.units(view.side))
+        for uid in units:
+            nxt: list[tuple[float, Plan]] = list(beam)
+            seen = {repr(sorted(p.items())) for _, p in beam}
+            for _v, plan in beam:
+                for cand in unit_candidates(view, uid, self.rng, self.k, plan):
+                    trial = {**plan, uid: cand}
+                    key = repr(sorted(trial.items()))
+                    if key in seen or validate_plan(view.state, view.side, trial, self.cfg):
+                        continue
+                    seen.add(key)
+                    nxt.append((ev(trial), trial))
+            nxt.sort(key=lambda t: -t[0])
+            beam = nxt[: self.width]
+        self.sims += ev.calls
+        return beam[0][1]

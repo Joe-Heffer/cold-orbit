@@ -172,7 +172,7 @@ def test_vent_plus_gravity_off_keeps_things_moving():
         #.........G.#
         #############
         """,
-        rules={"air_drain": 1.0, "vent_pull": 1},
+        rules={"vent_rate": 100.0, "vent_pull": 1, "vent_reach": 20},
     )
     s.gravity = False
     s2, ev = run(s, cfg, crew={"g": (Shoot((5, 0)), None, None)})

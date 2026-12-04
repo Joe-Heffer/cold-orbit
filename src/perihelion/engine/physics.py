@@ -118,7 +118,7 @@ def phase_physics(ctx: Ctx) -> None:
         dist = _distance_field(s, zone, targets)
         wcause = max((ctx.env_cause(f"window:{w}") or 0) for w in breaches) or None
         for e in s.entities.values():
-            if e.pos in zone and _movable(e) and r.vent_pull > 0:
+            if e.pos in zone and _movable(e) and r.vent_pull > 0 and dist.get(e.pos, 999) <= r.vent_reach:
                 vent_field[e.id] = dist
                 vent_cause[e.id] = wcause
     drift: set[str] = set()

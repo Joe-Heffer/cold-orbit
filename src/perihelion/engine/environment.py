@@ -217,7 +217,7 @@ def phase_environment(ctx: Ctx) -> None:
         vals = [s.pressure.get(p, 0.0) for p in zone]
         mean = sum(vals) / len(vals) if vals else 0.0
         if breaches:
-            mean = max(0.0, mean - r.air_drain)
+            mean = max(0.0, mean - r.vent_rate * len(breaches) / len(zone))
         mean = round(mean, 6)
         for p in zone:
             s.pressure[p] = mean
