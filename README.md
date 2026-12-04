@@ -1,5 +1,7 @@
 # Perihelion mechanics sandbox
 
+![Cold Orbit: Survive the Void. Title lettering over a blue ringed planet, ice-covered space stations and ships](docs/images/cover.jpg)
+
 A sandbox for designing, testing and tuning the core loop of Perihelion, a simultaneous-turn tactics game set in a colonised Solar System. It is not the game: there is no art, campaign or final engine. It exists to find out whether the core loop is fun, and to find broken strategies before players do.
 
 * Rules: [`docs/design-brief.md`](docs/design-brief.md)
