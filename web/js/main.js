@@ -1,4 +1,4 @@
-// Perihelion browser front end. All rules run in Python inside worker.js; this module
+// Cold Orbit browser front end. All rules run in Python inside worker.js; this module
 // draws what the crew can see, builds the crew's plan and plays back each turn.
 
 import { Camera } from "./iso.js";
@@ -1013,7 +1013,7 @@ async function downloadReplay() {
   const json = await call("replay_json");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-  a.download = `perihelion-${S.info.name.toLowerCase()}-${S.info.seed}.json`;
+  a.download = `cold-orbit-${S.info.name.toLowerCase()}-${S.info.seed}.json`;
   a.click();
 }
 
@@ -1043,7 +1043,7 @@ $("coach-again").onclick = () => { localStorage.removeItem(COACH_KEY); $("help")
 window.addEventListener("resize", resize);
 
 // ---- first-game tips --------------------------------------------------------------------
-const COACH_KEY = "perihelion.coach.v1";
+const COACH_KEY = "cold-orbit.coach.v1";
 const TIPS = [
   { at: "crew", text: "<b>Your crew.</b> Four mercenaries, each with a role. Click one, or press <kbd>Tab</kbd>. Green pips are health, blue dots are actions left this turn." },
   { at: "timeline", text: "<b>The timeline.</b> A turn has <b>3 beats</b>. Each crew member places <b>2 actions</b> on them. On each beat, everyone (guards too) acts <b>at the same time</b>." },
@@ -1096,4 +1096,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__perihelion = { S, get cam() { return cam; } };
+window.__cold_orbit = { S, get cam() { return cam; } };

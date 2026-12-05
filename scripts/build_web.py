@@ -2,7 +2,7 @@
 
 Usage: uv run python scripts/build_web.py
 
-Writes web/py/perihelion/** (only what the session wrapper imports), web/data/*.toml
+Writes web/py/cold_orbit/** (only what the session wrapper imports), web/data/*.toml
 and web/manifest.json. The generated folders are not committed.
 """
 
@@ -13,7 +13,7 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src" / "perihelion"
+SRC = ROOT / "src" / "cold_orbit"
 WEB = ROOT / "web"
 HELD_OUT = {"salvage"}  # never offered in the page's map list
 
@@ -36,10 +36,10 @@ def main() -> None:
         if not wanted(p):
             continue
         rel = p.relative_to(SRC).as_posix()
-        dest = WEB / "py" / "perihelion" / rel
+        dest = WEB / "py" / "cold_orbit" / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, dest)
-        py_files.append(f"py/perihelion/{rel}")
+        py_files.append(f"py/cold_orbit/{rel}")
     (WEB / "data").mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "config" / "default.toml", WEB / "data" / "default.toml")
     maps = []

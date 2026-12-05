@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from perihelion import web_api
-from perihelion.config import DEFAULT_CONFIG_PATH
+from cold_orbit import web_api
+from cold_orbit.config import DEFAULT_CONFIG_PATH
 
 ROOT = DEFAULT_CONFIG_PATH.parents[1]
 MAP = (ROOT / "maps" / "repossession.toml").read_text()

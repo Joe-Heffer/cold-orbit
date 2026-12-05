@@ -213,7 +213,7 @@ def cmd_playtest(a: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="perihelion", description="Perihelion mechanics sandbox")
+    p = argparse.ArgumentParser(prog="cold-orbit", description="Cold Orbit mechanics sandbox")
     sub = p.add_subparsers(dest="command", required=True)
 
     def common(sp, crew_default: str):

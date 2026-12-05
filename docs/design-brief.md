@@ -4,11 +4,11 @@ This is the brief the sandbox was built from, kept up to date as decisions are m
 
 ## Purpose
 
-A mechanics sandbox for Perihelion, a turn-based tactics game. Its only job is to let us design, test and tune the core gameplay loop until we are confident it is fun. It is not the game: there is no art, no campaign and no final engine here.
+A mechanics sandbox for Cold Orbit, a turn-based tactics game. Its only job is to let us design, test and tune the core gameplay loop until we are confident it is fun. It is not the game: there is no art, no campaign and no final engine here.
 
 ## The game in brief
 
-Perihelion is a tactics game set in a colonised Solar System. The player commands a crew of four mercenaries. The hook is that the environment is a weapon: vent a room by breaking a window, cut the power, switch off spin gravity so grenades drift. The signature moment is a plan paying off, with four crew moves clicking together. Skill should come from planning and timing, not reflexes or luck.
+Cold Orbit is a tactics game set in a colonised Solar System. The player commands a crew of four mercenaries. The hook is that the environment is a weapon: vent a room by breaking a window, cut the power, switch off spin gravity so grenades drift. The signature moment is a plan paying off, with four crew moves clicking together. Skill should come from planning and timing, not reflexes or luck.
 
 Core loop for one turn:
 

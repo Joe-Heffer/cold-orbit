@@ -1,5 +1,5 @@
 # Baseline for the cover round (K1 to K5): the default rules with cover switched off.
-#   uv run perihelion playtest --config config/no-cover.toml --out runs/round-03-baseline
+#   uv run cold-orbit playtest --config config/no-cover.toml --out runs/round-03-baseline
 extends = "default.toml"
 name = "no-cover"
 

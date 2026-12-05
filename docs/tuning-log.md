@@ -26,7 +26,7 @@ Template:
 
 ## 2026-12-04: baseline, 1,000 games, greedy crew against guard AI
 
-* Change: observation only. Run `runs/baseline-greedy` (config `default`, hash `531ff23c7252`, seeds 0 to 999, 9 minutes on 4 cores). Runs are not committed; rerun with `uv run perihelion simulate --games 1000 --out runs/baseline-greedy`.
+* Change: observation only. Run `runs/baseline-greedy` (config `default`, hash `531ff23c7252`, seeds 0 to 999, 9 minutes on 4 cores). Runs are not committed; rerun with `uv run cold-orbit simulate --games 1000 --out runs/baseline-greedy`.
 * Result: crew win 70.0% (95% CI 67.1 to 72.8%); mean 13.3 turns (median 12); objective reached in 89.7%; 2.5 crew and 4.9 guards killed per game. Losses: 162 crew eliminated, 138 out of time (197 losses came after the objective).
 * No dominant trick. Grenades help in 55% of wins but win 70.7% when used against 69.2% without, so they are common rather than decisive. Venting (window broken, pulled, ejected) appears in 15% of wins and wins less often when it is involved (55% against 74%): bots break windows that hurt themselves.
 * 23 distinct chains, 18 not in the designed list. Most frequent unplanned: `ice_slid > vacuum` (51), `window_broken > vacuum` (27), `ice_slid > thrown > detonated` (11), `ice_slid > bank_shot` (5), `dust_released > window_broken > vent_pulled > ignited` (3).

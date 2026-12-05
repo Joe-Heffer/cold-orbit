@@ -1,4 +1,4 @@
-# Perihelion sandbox rules, version 0.1. Every value is provisional.
+# Cold Orbit sandbox rules, version 0.1. Every value is provisional.
 # A variant can start with `extends = "default.toml"` and override only what differs.
 
 name = "default"

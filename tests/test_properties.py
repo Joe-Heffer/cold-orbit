@@ -8,8 +8,8 @@ from helpers import run, scenario
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from perihelion.engine.actions import Interact, Move, Overwatch, Shoot, Shove
-from perihelion.engine.grid import DIRS8, add
+from cold_orbit.engine.actions import Interact, Move, Overwatch, Shoot, Shove
+from cold_orbit.engine.grid import DIRS8, add
 
 ARENA = """
     ###W#######

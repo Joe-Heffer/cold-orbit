@@ -2,7 +2,7 @@
 // (browsers block autoplay). Mute and volume are remembered between visits.
 
 const TRACKS = ["ice-and-static", "red-grit", "linked-moves"];
-const STORE = "perihelion.music";
+const STORE = "cold-orbit.music";
 const DEFAULT_VOLUME = 0.4;
 const FADE_MS = 1500;
 

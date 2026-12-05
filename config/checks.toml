@@ -1,4 +1,4 @@
-# Thresholds for the automated playtest checks (`perihelion playtest`).
+# Thresholds for the automated playtest checks (`cold-orbit playtest`).
 # Every value is a first guess. When one turns out wrong, change it here and log
 # the reason in docs/tuning-log.md. Rates are fractions (0.4 = 40%).
 

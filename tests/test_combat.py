@@ -1,6 +1,6 @@
 from helpers import kinds, run, scenario
 
-from perihelion.engine.actions import Bank, Move, Overwatch, Shoot, UseItem
+from cold_orbit.engine.actions import Bank, Move, Overwatch, Shoot, UseItem
 
 
 def test_s1_shot_hits_first_unit_on_line_and_wounds():
@@ -239,7 +239,7 @@ def test_w4_one_shot_per_watcher_per_beat():
 
 
 def test_overwatch_switch_off_rejects_the_action():
-    from perihelion.engine.actions import validate_plan
+    from cold_orbit.engine.actions import validate_plan
 
     s, cfg = scenario(CROSSING, rules={"overwatch": False})
     errs = validate_plan(s, "crew", {"g": (Overwatch((7, 2)), None, None)}, cfg)

@@ -2,9 +2,9 @@
 
 from helpers import kinds, run, scenario
 
-from perihelion.engine.actions import Bank, Move, Overwatch, Shoot, Throw, unit_ap
-from perihelion.engine.cover import covered
-from perihelion.engine.vision import can_see
+from cold_orbit.engine.actions import Bank, Move, Overwatch, Shoot, Throw, unit_ap
+from cold_orbit.engine.cover import covered
+from cold_orbit.engine.vision import can_see
 
 # g1 at (3, 4) with a low wall at (3, 3) to its north.
 ROOM = """
