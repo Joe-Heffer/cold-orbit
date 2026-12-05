@@ -148,7 +148,11 @@ def plan_from_dict(d: dict[str, list]) -> Plan:
 
 # ----- validation -------------------------------------------------------
 def unit_ap(e: Any, cfg: Config) -> int:
-    return cfg.rules.wounded_ap if e.status == "wounded" else cfg.rules.ap
+    """T1, K4: wounded units have fewer AP; a pin costs `pinned_ap_loss` more."""
+    ap = cfg.rules.wounded_ap if e.status == "wounded" else cfg.rules.ap
+    if getattr(e, "pinned", False):
+        ap -= cfg.rules.pinned_ap_loss
+    return max(0, ap)
 
 
 def interact_requirement(state: GameState, e: Any, feature: str, value: str, at: Pos, cfg: Config) -> str | None:

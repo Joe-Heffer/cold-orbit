@@ -39,6 +39,8 @@ class Rules(Strict):
     run_threshold: int = Field(3, ge=1, description="Squares moved in one action that count as running")
     shot_range: int = Field(10, ge=1)
     overwatch: bool = Field(True, description="W1 to W5: the Overwatch action exists")
+    cover: bool = Field(True, description="K1 to K5: a shot at a unit in cover facing the shooter pins instead of wounding")
+    pinned_ap_loss: int = Field(1, ge=0, description="K4: AP a pinned unit loses next turn")
     throw_range: int = Field(5, ge=1)
     sight_range: int = Field(8, ge=1)
     dark_sight_range: int = Field(2, ge=0)
