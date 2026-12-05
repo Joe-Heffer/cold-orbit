@@ -3,7 +3,9 @@
 Behaviour per guard, in priority order:
 1. Crew in sight: shoot where they stand now (beat 1), then where they are
    likely to be next, one step towards their goal (beat 3). Crew out of cover
-   from this guard's square are preferred (K1 to K4).
+   from this guard's square are preferred (K1 to K4). A target beyond
+   `aim_short_range` gets one steadier shot instead: aim (beat 1), then fire
+   where it stood (beat 2) (A4).
 2. Crew seen by another guard: close in (beat 1), ending in cover facing them
    if a covered square is no further away, then fire at their square (beat 2).
 3. Clues (a recent last known position or noise marker): move to investigate.
@@ -16,7 +18,7 @@ from __future__ import annotations
 import random
 
 from ..config import Config
-from ..engine.actions import Interact, Move, Plan, Shoot, unit_ap
+from ..engine.actions import Aim, Interact, Move, Plan, Shoot, unit_ap
 from ..engine.cover import covered
 from ..engine.grid import Pos, cheb, line
 from ..engine.state import CREW, GameState
@@ -76,6 +78,11 @@ class GuardAI:
                     claimed.add(away[-1])
             elif in_sight:
                 t = min(in_sight, key=lambda c: (r.cover and covered(s, g.pos, c.pos) is not None, cheb(g.pos, c.pos), c.id))
+                if r.accuracy and ap > 1 and cheb(g.pos, t.pos) > r.aim_short_range:
+                    slots[0] = Aim()
+                    slots[1] = Shoot(t.pos)
+                    out[g.id] = tuple(slots)
+                    continue
                 slots[0] = Shoot(t.pos)
                 if ap > 1:
                     nxt = _predict(s, t.pos)

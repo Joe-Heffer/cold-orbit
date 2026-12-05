@@ -8,22 +8,25 @@ import random
 
 from ..config import Config
 from ..engine.actions import (
+    Aim,
     Command,
     Interact,
     Move,
     Plan,
+    Shoot,
     costs_ap,
     interact_requirement,
     unit_ap,
     validate_plan,
 )
+from ..engine.grid import cheb
 from ..engine.resolve import resolve_turn
 from ..engine.state import GameState
 from ..engine.view import SideView, make_view
 from .belief import determinise
 from .evaluate import W, score
 from .guards import GuardAI
-from .options import reachable, unit_options
+from .options import enemy_targets, reachable, unit_options
 from .paths import distance_field, goal_squares, path_to
 
 
@@ -153,6 +156,14 @@ def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: 
             if isinstance(a, Move) and (s.gravity or u.tether > 0):
                 at = a.path[-1]
         add(slots)
+    # A4: a steadied shot at a known enemy beyond short range (aim, then fire).
+    r = cfg.rules
+    if r.accuracy and ap >= 2 and beats >= 2:
+        far = [t for t in enemy_targets(view) if r.aim_short_range < cheb(u.pos, t) <= r.shot_range]
+        for t in sorted(far, key=lambda p: (cheb(u.pos, p), p))[:2]:
+            slots = [None] * beats
+            slots[0], slots[1] = Aim(), Shoot(t)
+            add(slots)
     # leader commands built from the current plan
     if any(isinstance(o, Command) for o in opts) or cfg.roles[u.role].abilities.count("command"):
         for ally, sl in sorted(plan.items()):
