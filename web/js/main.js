@@ -5,6 +5,7 @@ import { Camera } from "./iso.js";
 import { draw, ROLE_COLOUR, ROLE_LETTER } from "./render.js";
 import { BeatAnim, BEAT_MS } from "./anim.js";
 import { initMusic } from "./music.js";
+import { sprites, loadSprites, setSpritesEnabled } from "./sprites.js";
 import { initSfx } from "./sfx.js";
 import { initVoice } from "./voice.js";
 
@@ -606,6 +607,13 @@ function drawTop() {
     + Object.entries(v.env.power).filter(([, on]) => !on).map(([c]) => ` · <b>${c} dark</b>`).join("");
   $("turn").className = "chip" + (left <= 3 ? " late" : "");
   $("labels").className = "icon" + (S.showLabels ? " on" : "");
+  $("art").className = "icon" + (sprites.enabled ? " on" : "");
+  $("art").hidden = sprites.failed;
+}
+
+function toggleArt() {
+  setSpritesEnabled(!sprites.enabled);
+  if (S.view) drawTop();
 }
 
 function drawHud() {
@@ -959,6 +967,7 @@ window.addEventListener("keydown", (ev) => {
   }
   const k = ev.key.toLowerCase();
   if (k === "q") return rotate(-1);
+  if (k === "a" && !ev.ctrlKey && !ev.metaKey) return toggleArt();
   if (k === "e" && !ev.ctrlKey) return rotate(1);
   if (k === "?") return $("help").showModal();
   if (k === "r" && !ev.ctrlKey && !ev.metaKey) return replayLast();
@@ -1121,6 +1130,8 @@ $("help-btn").onclick = () => $("help").showModal();
 $("rot-l").onclick = () => rotate(-1);
 $("rot-r").onclick = () => rotate(1);
 $("labels").onclick = () => { S.showLabels = !S.showLabels; drawTop(); };
+$("art").onclick = toggleArt;
+loadSprites().then(() => { if (S.view) drawTop(); });
 $("coach-again").onclick = () => { localStorage.removeItem(COACH_KEY); $("help").close(); coach.i = 0; coach.on = true; showCoach(); };
 window.addEventListener("resize", resize);
 
@@ -1178,4 +1189,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__cold_orbit = { S, voice, get cam() { return cam; } };
+window.__cold_orbit = { S, sprites, voice, get cam() { return cam; } };

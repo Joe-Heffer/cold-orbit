@@ -1,0 +1,6 @@
+# Noise decoy: a small purple box with an aerial. The rings stay procedural.
+P = 1/39.19
+body = box(0.18, 0.18, 7*P) | align_z0(0) | bevel(vertical, 0.03) | mat("body", color=(0.788, 0.627, 1.0))
+grille = box(0.19, 0.12, 3*P) | align_z0(2*P) | mat("grille", color=(0.35, 0.25, 0.5))
+aerial = cyl(0.012, 12*P, segs=6) | align_z0(7*P) | move(0.05, 0.05, 0) | mat("aerial", color=(0.8, 0.8, 0.85))
+tip = sphere(0.025, segs=8) | align_z0(19*P) | move(0.05, 0.05, 0) | mat("tip", color=(0.9, 0.7, 1.0), emissive=(0.5, 0.3, 0.7))

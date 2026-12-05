@@ -1,0 +1,9 @@
+# Loose crate (o). Footprint matches the procedural blockAt(0.36), 16 px high.
+P = 1/39.19
+body = box(0.4, 0.4, 16*P) | align_z0(0) | mat("wood", color=(0.788, 0.604, 0.357))
+_post = box(0.06, 0.06, 16.4*P) | align_z0(0) | mat("edge", color=(0.55, 0.40, 0.20))
+posts = inst(_post, at=[(-0.18,-0.18,0),(0.18,-0.18,0),(-0.18,0.18,0),(0.18,0.18,0)], name="post")
+_rx = box(0.41, 0.06, 2*P) | mat("edge", color=(0.55, 0.40, 0.20))
+railx = inst(_rx, at=[(0,-0.18,15.2*P),(0,0.18,15.2*P),(0,-0.18,0.8*P),(0,0.18,0.8*P)], name="railx")
+_ry = box(0.06, 0.41, 2*P) | mat("edge", color=(0.55, 0.40, 0.20))
+raily = inst(_ry, at=[(-0.18,0,15.2*P),(0.18,0,15.2*P),(-0.18,0,0.8*P),(0.18,0,0.8*P)], name="raily")

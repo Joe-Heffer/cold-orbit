@@ -1,0 +1,5 @@
+# Wall block, one map square. H: height in screen pixels (34 full, 9 cut-away).
+P = 1/39.19
+wall = box(1, 1, H*P) | align_z0(0) | mat("wall", color=(0.541, 0.576, 0.651))
+band = box(1.006, 1.006, 2*P) | align_z0(H*0.62*P) | mat("band", color=(0.36, 0.39, 0.46))
+plinth = box(1.006, 1.006, 2*P) | align_z0(0) | mat("plinth", color=(0.30, 0.32, 0.38))

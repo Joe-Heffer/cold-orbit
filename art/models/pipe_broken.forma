@@ -1,0 +1,12 @@
+# Broken coolant pipe: the run on the +y face is split and frosted.
+P = 1/39.19
+wall = box(1, 1, H*P) | align_z0(0) | mat("wall", color=(0.541, 0.576, 0.651))
+_z = H*0.55*P
+_rx = cyl(0.06, 1.12, axis=x, segs=16) | mat("pipe", color=(0.353, 0.627, 0.690))
+_ry = cyl(0.06, 1.12, axis=y, segs=16) | mat("pipe", color=(0.353, 0.627, 0.690))
+back = inst(_rx, at=[(0,-0.53,_z)], name="back")
+runy = inst(_ry, at=[(0.53,0,_z),(-0.53,0,_z)], name="runy")
+_half = cyl(0.06, 0.4, axis=x, segs=16) | mat("pipe", color=(0.353, 0.627, 0.690))
+split = inst(_half, at=[(-0.36,0.53,_z),(0.36,0.53,_z)], rot=[(0,0,8),(0,0,-8)], name="split")
+_frost = sphere(0.075, segs=10) | mat("frost", color=(0.88, 0.96, 1.0))
+frost = inst(_frost, at=[(-0.14,0.55,_z),(0.14,0.55,_z),(-0.1,0.6,_z-0.06),(0.1,0.58,_z+0.05)], name="frost")

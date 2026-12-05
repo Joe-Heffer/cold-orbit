@@ -1,0 +1,9 @@
+# Door control console (K): an angled screen with a door icon.
+P = 1/39.19
+pedestal = box(0.62, 0.62, 8*P) | align_z0(0) | bevel(vertical, 0.05) | mat("pedestal", color=(0.23, 0.26, 0.32))
+desk = box(0.7, 0.7, 3*P) | align_z0(8*P) | bevel(vertical, 0.05) | mat("desk", color=(CR*0.55, CG*0.55, CB*0.55))
+trim = box(0.64, 0.64, 1*P) | align_z0(11*P) | mat("trim", color=(CR, CG, CB), emissive=(CR*0.25, CG*0.25, CB*0.25))
+screen = box(0.5, 0.08, 12*P) | rot(-20, 0, 0) | align_z0(11*P) | move(0, -0.15, 0) | mat("screen", color=(0.10, 0.11, 0.14))
+glyph = box(0.2, 0.09, 7*P) | rot(-20, 0, 0) | align_z0(14*P) | move(0, -0.12, 0) | mat("glyph", color=(CR, CG, CB), emissive=(CR*0.5, CG*0.5, CB*0.5))
+_key = box(0.07, 0.07, 1.5*P) | align_z0(11*P) | mat("key", color=(0.85, 0.87, 0.9))
+keys = inst(_key, at=[(-0.15,0.15,0),(0,0.15,0),(0.15,0.15,0)], name="key")

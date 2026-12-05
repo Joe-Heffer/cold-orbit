@@ -2,6 +2,7 @@
 // object built by main.js and never changes game state.
 
 import { TW, TH, WALL_H, LOW_WALL_H, diamond } from "./iso.js";
+import { drawSprite } from "./sprites.js";
 
 export const ROLE_COLOUR = { engineer: "#f2a541", gunner: "#b18cff", scout: "#5fe0a0", leader: "#ffd84d" };
 export const ROLE_LETTER = { engineer: "E", gunner: "G", scout: "S", leader: "L" };
@@ -83,6 +84,15 @@ function wallHeight(scene, cam, x, y) {
     if (info.room_grid[by][bx]) return LOW_WALL_H;
   }
   return WALL_H;
+}
+
+// Which way a door, window or low wall runs: 0 along x (walls at x - 1 and x + 1), 1 along y.
+const WALLISH = new Set(["#", "+", "'", "W", "X", "=", "~", "_"]);
+function runsAlong(scene, x, y) {
+  const g = scene.view.grid;
+  const at = (a, b) => b >= 0 && b < g.length && a >= 0 && a < g[b].length && WALLISH.has(g[b][a]);
+  const xs = at(x - 1, y) + at(x + 1, y), ys = at(x, y - 1) + at(x, y + 1);
+  return xs >= ys ? 0 : 1;
 }
 
 function floorColour(scene, x, y) {
@@ -176,10 +186,10 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 const CONSOLE_INFO = {
-  C: { name: "DRILL", colour: "#46e08a" },
-  V: { name: "GRAVITY", colour: "#7ab8ff" },
-  P: { name: "POWER", colour: "#ffcc4d" },
-  K: { name: "DOORS", colour: "#ff9b54" },
+  C: { name: "DRILL", colour: "#46e08a", sprite: "console_drill" },
+  V: { name: "GRAVITY", colour: "#7ab8ff", sprite: "console_gravity" },
+  P: { name: "POWER", colour: "#ffcc4d", sprite: "console_power" },
+  K: { name: "DOORS", colour: "#ff9b54", sprite: "console_doors" },
 };
 
 function drawTile(ctx, cam, scene, x, y, t) {
@@ -187,15 +197,21 @@ function drawTile(ctx, cam, scene, x, y, t) {
   const seen = scene.view.visible[y][x] === "1";
   const dim = seen ? 0 : -0.55;
   const s = cam.zoom;
+  const dark = !seen;
   if (g === "#") {
     const h = wallHeight(scene, cam, x, y);
+    if (drawSprite(ctx, cam, h === WALL_H ? "wall" : "wall_low", x, y, { dim: dark })) return;
     block(ctx, cam, x, y, h, shade("#8a93a6", dim), shade("#5b6274", dim), shade("#454b5b", dim));
   } else if (g === "+" || g === "'") {
     const h = wallHeight(scene, cam, x, y);
     const id = scene.doorAt.get(`${x},${y}`);
     const known = scene.view.env.doors[id];
     const open = g === "'";
-    if (open) {
+    const name = (open ? "door_open" : "door_closed") + (h === WALL_H ? "" : "_low");
+    const drawn = drawSprite(ctx, cam, name, x, y, { orient: runsAlong(scene, x, y), dim: dark });
+    if (drawn) {
+      // the label below still applies
+    } else if (open) {
       // door slid open: posts on the threshold
       const d = diamond(cam, x, y);
       ctx.strokeStyle = shade("#e0a64a", dim);
@@ -224,6 +240,8 @@ function drawTile(ctx, cam, scene, x, y, t) {
     }
   } else if (g === "W" || g === "=") {
     const h = wallHeight(scene, cam, x, y);
+    const name = (g === "=" ? "window_sealed" : "window") + (h === WALL_H ? "" : "_low");
+    if (drawSprite(ctx, cam, name, x, y, { orient: runsAlong(scene, x, y), dim: dark })) return;
     if (g === "=") block(ctx, cam, x, y, h, shade("#9aa7b4", dim), shade("#6c7884", dim), shade("#5a646e", dim));
     else block(ctx, cam, x, y, h, shade("#9fe6ff", dim), shade("#3d9fc9", dim), shade("#2a7aa0", dim), 0.75);
   } else if (g === "X") {
@@ -237,11 +255,17 @@ function drawTile(ctx, cam, scene, x, y, t) {
     ctx.stroke();
     ctx.fillStyle = "#fff";
     for (let i = 0; i < 4; i++) ctx.fillRect(d[0][0] - 10 * s + i * 6 * s, d[0][1] + 6 * s + (i % 2) * 5 * s, 1.5, 1.5);
+    drawSprite(ctx, cam, "window_broken", x, y, { orient: runsAlong(scene, x, y), dim: dark });
   } else if (g === "~") {
     const h = wallHeight(scene, cam, x, y);
-    block(ctx, cam, x, y, h, shade("#8a93a6", dim), shade("#5b6274", dim), shade("#454b5b", dim));
     const p = scene.pipeAt.get(`${x},${y}`);
     const broken = p && scene.view.env.pipes[p] && scene.view.env.pipes[p].broken;
+    const name = (broken ? "pipe_broken" : "pipe") + (h === WALL_H ? "" : "_low");
+    if (drawSprite(ctx, cam, name, x, y, { dim: dark })) {
+      if (broken && seen) puffs(ctx, cam, x, y, "rgba(220,245,255,.35)", t, 3);
+      return;
+    }
+    block(ctx, cam, x, y, h, shade("#8a93a6", dim), shade("#5b6274", dim), shade("#454b5b", dim));
     const a = cam.toScreen(x - 0.5, y, h * 0.55);
     const b2 = cam.toScreen(x, y + 0.5, h * 0.55);
     const c = cam.toScreen(x + 0.5, y, h * 0.55);
@@ -255,12 +279,16 @@ function drawTile(ctx, cam, scene, x, y, t) {
     if (broken && seen) puffs(ctx, cam, x, y, "rgba(220,245,255,.35)", t, 3);
   } else if (g === "_") {
     // low wall: cover (K1) that shots and sight pass over
+    if (drawSprite(ctx, cam, "low_wall", x, y, { orient: runsAlong(scene, x, y), dim: dark })) return;
     block(ctx, cam, x, y, 12, shade("#7b8496", dim), shade("#596173", dim), shade("#464c5b", dim));
   } else if (CONSOLE_INFO[g]) {
     const ci = CONSOLE_INFO[g];
     const done = g === "C" && scene.view.env.objective_done;
     const col = done ? "#7d8a8f" : ci.colour;
-    block(ctx, cam, x, y, 14, shade(col, dim - 0.1), shade(col, dim - 0.45), shade(col, dim - 0.6));
+    const sprite = ci.sprite + (done ? "_done" : "");
+    if (!drawSprite(ctx, cam, sprite, x, y, { dim: dark })) {
+      block(ctx, cam, x, y, 14, shade(col, dim - 0.1), shade(col, dim - 0.45), shade(col, dim - 0.6));
+    }
     if (seen || g === "C") {
       const [cx, cy] = cam.toScreen(x, y, 14);
       const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, 26 * s);
@@ -294,7 +322,22 @@ function drawObject(ctx, cam, scene, o, t) {
   const seen = scene.view.visible[Math.round(y)][Math.round(x)] === "1";
   const dim = seen ? 0 : -0.5;
   ctx.globalAlpha = o.alpha ?? 1;
-  if (o.kind === "crate") {
+  if (drawSprite(ctx, cam, o.kind, x, y, { dim: !seen, z: o.lift || 0 })) {
+    if (o.kind === "grenade") {
+      const [cx, cy] = cam.toScreen(x, y, 9 + (o.lift || 0));
+      ctx.fillStyle = Math.sin(t / 90) > 0 ? "#ff3b3b" : "#550000";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2 * s, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (o.kind === "decoy") {
+      const [cx, cy] = cam.toScreen(x, y, 4);
+      const p = (t / 700) % 1;
+      ctx.strokeStyle = `rgba(201,160,255,${1 - p})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 30 * p * s, 15 * p * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (o.kind === "crate") {
     blockAt(ctx, cam, x, y, 0.36, 16, shade("#c99a5b", dim), shade("#8c6634", dim), shade("#70512a", dim));
   } else if (o.kind === "canister") {
     const [cx, cy] = cam.toScreen(x, y, 0);
@@ -352,6 +395,11 @@ export function drawUnit(ctx, cam, scene, u, t) {
   const guard = u.side === "guard";
   const dead = u.status === "dead";
   ctx.globalAlpha = u.alpha ?? 1;
+  const look = guard ? "guard" : u.role ? `crew_${u.role}` : null;
+  if (dead && look && drawSprite(ctx, cam, `${look}_dead`, x, y)) {
+    ctx.globalAlpha = 1;
+    return;
+  }
   if (dead) {
     ctx.fillStyle = "rgba(0,0,0,.35)";
     ctx.beginPath();
@@ -426,23 +474,26 @@ export function drawUnit(ctx, cam, scene, u, t) {
     ctx.translate(cx, by);
     ctx.scale(f < 1 ? 1.08 : 1, f);
     ctx.translate(-cx, -by);
-    // legs
-    ctx.fillStyle = shade(body, -0.55);
-    ctx.fillRect(cx - 6 * s, by - 12 * s, 5 * s, 12 * s);
-    ctx.fillRect(cx + 1 * s, by - 12 * s, 5 * s, 12 * s);
-    // torso
-    ctx.fillStyle = body;
-    roundRect(ctx, cx - 9 * s, by - 31 * s, 18 * s, 21 * s, 5 * s);
-    ctx.fill();
-    ctx.fillStyle = shade(body, -0.3);
-    ctx.fillRect(cx - 9 * s, by - 16 * s, 18 * s, 3 * s);
-    // head / helmet
-    ctx.fillStyle = guard ? "#3a2224" : "#e8d2b8";
-    ctx.beginPath();
-    ctx.arc(cx, by - 37 * s, 7 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = guard ? "#ff8f6b" : "rgba(160,230,255,.9)";
-    ctx.fillRect(cx - 5 * s, by - 39 * s, 10 * s, 3.5 * s);
+    // the sprite takes the same squash as the drawn figure
+    if (!(look && drawSprite(ctx, cam, look, x, y, { z: bob / s }))) {
+      // legs
+      ctx.fillStyle = shade(body, -0.55);
+      ctx.fillRect(cx - 6 * s, by - 12 * s, 5 * s, 12 * s);
+      ctx.fillRect(cx + 1 * s, by - 12 * s, 5 * s, 12 * s);
+      // torso
+      ctx.fillStyle = body;
+      roundRect(ctx, cx - 9 * s, by - 31 * s, 18 * s, 21 * s, 5 * s);
+      ctx.fill();
+      ctx.fillStyle = shade(body, -0.3);
+      ctx.fillRect(cx - 9 * s, by - 16 * s, 18 * s, 3 * s);
+      // head / helmet
+      ctx.fillStyle = guard ? "#3a2224" : "#e8d2b8";
+      ctx.beginPath();
+      ctx.arc(cx, by - 37 * s, 7 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = guard ? "#ff8f6b" : "rgba(160,230,255,.9)";
+      ctx.fillRect(cx - 5 * s, by - 39 * s, 10 * s, 3.5 * s);
+    }
     if (u.status === "wounded") {
       ctx.strokeStyle = `rgba(255,60,60,${0.55 + 0.45 * Math.sin(t / 160)})`;
       ctx.lineWidth = 2 * s;

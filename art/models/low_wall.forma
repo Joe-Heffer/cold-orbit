@@ -1,0 +1,6 @@
+# Low wall: waist-high cover (rule K1) that shots and sight pass over.
+P = 1/39.19
+body = box(1, 0.86, 10*P) | align_z0(0) | mat("body", color=(0.483, 0.518, 0.588))
+cap = box(1.006, 0.92, 2*P) | align_z0(10*P) | mat("cap", color=(0.62, 0.65, 0.72))
+_s = box(0.12, 0.87, 3*P) | align_z0(4*P) | mat("stripe", color=(0.95, 0.68, 0.18))
+stripe = inst(_s, at=[(-0.33,0,0),(0,0,0),(0.33,0,0)], name="stripe")

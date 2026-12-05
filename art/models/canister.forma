@@ -1,0 +1,6 @@
+# Ice-dust canister (*).
+P = 1/39.19
+body = cyl(0.13, 20*P, segs=24) | align_z0(0) | bevel(top_rim, 0.03) | mat("body", color=(0.914, 0.957, 1.0))
+band = cyl(0.135, 4*P, segs=24) | align_z0(8*P) | mat("band", color=(1.0, 0.69, 0.125))
+neck = cyl(0.05, 2*P, segs=12) | align_z0(20*P) | mat("valve", color=(0.40, 0.43, 0.48))
+valve = cyl(0.08, 1.5*P, segs=12) | align_z0(22*P) | mat("valve", color=(0.40, 0.43, 0.48))

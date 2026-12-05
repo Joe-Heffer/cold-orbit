@@ -37,6 +37,7 @@ uv run python scripts/build_web.py        # then serve web/ for the browser buil
 * `analysis/`: `batch.py`, `metrics.py`, `chains.py`, `report.py`, `experience.py` (dead time, foreseeable harm, setbacks, confusion), `checks.py` (findings), `panel.py` (rounds and verdicts).
 * Improvement loop: one change per round, judged with `playtest --compare` on the same seeds; round reports in `docs/rounds/`, every experiment (kept or reverted) in `docs/tuning-log.md`. Never read the held-out map (`salvage`) when choosing a change.
 * `web_api.py` and `web/`: the browser build. `web_api.Session` wraps the engine for the page (JSON in and out, crew view only) and changes no rules. Keep the Python side free of terminal I/O. The page is ES modules in `web/js/` (isometric canvas, no build step); `window.__cold_orbit` exposes state and camera for Playwright checks.
+* `art/`: Forma models (`models/*.forma`) and `build.mjs`, which renders them into `web/sprites/atlas.png` and `atlas.json` (`cd art && npm install && npm run build`; Node only, nothing in Python). The atlas is committed. Art is presentation only: `render.js` keeps a procedural fallback for every sprite.
 * `tests/helpers.py` builds scenarios from inline ASCII: `E G S L` are crew (ids `e g s l`), digits are guards (`g1`…), `_` is a low wall.
 
 ## Open questions

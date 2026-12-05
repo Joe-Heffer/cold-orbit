@@ -1,0 +1,8 @@
+# Window after a breach seal: a plate over the frame.
+P = 1/39.19
+sill = box(1, 1, 5*P) | align_z0(0) | mat("frame", color=(0.541, 0.576, 0.651))
+post = box(0.12, 1, H*P) | align_z0(0) | move(-0.44, 0, 0) | mat("frame", color=(0.541, 0.576, 0.651))
+post2 = box(0.12, 1, H*P) | align_z0(0) | move(0.44, 0, 0) | mat("frame", color=(0.541, 0.576, 0.651))
+plate = box(0.8, 0.3, (H-5)*P) | align_z0(5*P) | mat("plate", color=(0.604, 0.655, 0.706))
+_r = cyl(0.03, 0.34, axis=y, segs=8) | mat("rivet", color=(0.35, 0.38, 0.42))
+rivets = inst(_r, at=[(-0.3,0,(H-2)*P),(0.3,0,(H-2)*P),(-0.3,0,7*P),(0.3,0,7*P)], name="rivet")
