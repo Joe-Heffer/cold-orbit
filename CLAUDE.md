@@ -7,7 +7,7 @@ Cold Orbit mechanics sandbox: a deterministic rules engine, bots and analysis fo
 * British English in all prose: docs, comments, commit messages, CLI text.
 * Every rule number lives in `config/default.toml` and `src/cold_orbit/config.py` (`Rules`). Never hard-code a rule value in the engine.
 * The engine is pure: `resolve_turn` clones the state and never mutates its input. Tests check this. Engine state uses plain mutable dataclasses internally for speed, and only a clone is ever modified.
-* No randomness in rules. Bots take a seed and use their own `random.Random`.
+* One random rule: a shot that reaches a unit rolls to hit (A1 to A8). The roll hashes the hidden `GameState.seed` with the moment and squares (`engine/dice.py`), so `resolve_turn` stays pure. Views redact the seed. No other rule uses chance. Bots take a seed and use their own `random.Random`.
 * Crew, guards and loose objects share one `Entity` type, and physics never branches on side. If a rule needs to differ by side, question it first (crew/guard/object symmetry is tested in `tests/test_properties.py`).
 * Every effect emits an `Event` (`engine/events.py`) with `caused_by` links to the events that caused it. Metrics, chains, replays and UI read only events. New mechanics need new event kinds; add them to `COMBO_KINDS` if they are environment changes or abilities.
 * Policies see only a `SideView` (`engine/view.py`). Never pass the full state to a bot.
@@ -46,6 +46,7 @@ uv run python scripts/build_web.py        # then serve web/ for the browser buil
 * Breach seal before a break does nothing (V5). Too harsh?
 * The dock pipe at (6, 6) is in sight of the crew spawn, and the greedy bot shoots it on turn 1 in nearly every game; it adds roughly 15 to 25 points of crew win rate (see `docs/tuning-log.md`). Is that opening too obvious for human players?
 * Vacuum harm wounds every beat (V3). Probably too lethal; watch vacuum in the usage table.
+* Accuracy (A1 to A8) is new: are misses fair or just bad luck, is Aim worth its AP, and should cover lower the hit chance? Scenario tests switch accuracy off unless they test it.
 * Cover (K1 to K5): a covered hit pins (−1 AP next turn) instead of wounding. Corner peeking (see and shoot from beside a wall end) is the planned next round. Do pins stall firefights?
 * Noise cells are 3 × 3. The predictability lift in reports says how readable clues are.
 * Torches (brief: combine with power cuts) are not implemented.
