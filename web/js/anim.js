@@ -68,6 +68,78 @@ function caption(ev, crewIds) {
   }
 }
 
+// Voice barks (see voice.js): who says what, and when in the beat. Crew speak by role;
+// guards alternate between two voices by number.
+const ABILITY_KINDS = new Set([
+  "gravity_changed", "power_changed", "thrown", "bank_shot", "listened", "tagged", "decoy_placed", "command_fired",
+]);
+
+function buildBarks(events, prev) {
+  const roleOf = new Map(prev.units.map((u) => [u.id, u.role]));
+  const posOf = new Map(prev.entities.map((e) => [e.id, e.pos]));
+  const byId = new Map(events.map((e) => [e.id, e]));
+  const speaker = (id) => {
+    if (!id) return null;
+    if (roleOf.has(id)) return roleOf.get(id);
+    const n = /^g(\d+)$/.exec(id);
+    return n ? (Number(n[1]) % 2 ? "guard_a" : "guard_b") : null;
+  };
+  const isCrew = (id) => roleOf.has(id);
+  // The crew member whose action led to this event, following caused_by links.
+  const crewCause = (ev, depth = 0) => {
+    if (!ev || depth > 5) return null;
+    if (isCrew(ev.actor)) return ev.actor;
+    for (const c of ev.caused_by || []) {
+      const hit = crewCause(byId.get(c), depth + 1);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const nearestCrew = (pos) => {
+    let best = null, bd = Infinity;
+    for (const u of prev.units) {
+      if (u.status === "dead" || !u.pos || !pos) continue;
+      const d = Math.abs(u.pos[0] - pos[0]) + Math.abs(u.pos[1] - pos[1]);
+      if (d < bd) { bd = d; best = u.id; }
+    }
+    return best;
+  };
+
+  const out = [];
+  const add = (id, cue, ev) => {
+    const sp = speaker(id);
+    if (sp) out.push({ t: Math.min(1, slotOf(ev)[0] + 0.05), speaker: sp, cue });
+  };
+  let guardShot = false;
+  const called = new Set();
+  for (const ev of events) {
+    const d = ev.data || {};
+    switch (ev.kind) {
+      case "wounded": add(ev.target, "wounded", ev); break;
+      case "killed":
+        add(ev.target, "killed", ev);
+        if (!isCrew(ev.target)) add(crewCause(ev), "kill", ev);
+        break;
+      case "spotted":
+        // Only call out a guard who was not already in view at the start of the beat.
+        if (d.side === "crew" && !posOf.has(ev.target) && !called.has(ev.target)) {
+          called.add(ev.target);
+          add(nearestCrew(ev.pos), "spotted", ev);
+        }
+        break;
+      case "shot": case "overwatch_fired":
+        if (!guardShot && ev.actor && !isCrew(ev.actor)) { guardShot = true; add(ev.actor, "spotted", ev); }
+        break;
+      case "heard": if (d.side === "guard") add("g1", "heard", ev); break;
+      case "vacuum": if (ev.target && !isCrew(ev.target)) add(ev.target, "alarm", ev); break;
+      case "objective": add(ev.actor, "objective", ev); break;
+      case "door_changed": if (roleOf.get(ev.actor) === "engineer") add(ev.actor, "ability", ev); break;
+      default: if (ABILITY_KINDS.has(ev.kind) && isCrew(ev.actor)) add(ev.actor, "ability", ev);
+    }
+  }
+  return out.sort((x, y) => x.t - y.t);
+}
+
 export class BeatAnim {
   constructor(prev, beat, info) {
     this.prev = prev;
@@ -113,6 +185,8 @@ export class BeatAnim {
       cued.add(key);
       this.cues.push({ t, clip });
     }
+
+    this.barks = buildBarks(this.events, prev);
 
     for (const ev of this.events) {
       const [a, b] = slotOf(ev);
