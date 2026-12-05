@@ -64,6 +64,7 @@ listen_multiplier = 2.0
 decoy_beats = 4
 decoy_range = 5
 tag_turns = 2
+charge_fuse = 1    # X3: a breach charge blows this many beats after it is planted
 max_turns = 20
 
 [rules.noise]   # hearing radius in path squares through air
@@ -79,7 +80,8 @@ window = 10
 jam = 5
 
 [roles.engineer]
-abilities = ["control"]
+abilities = ["control", "breach_charge"]
+charges = 1
 
 [roles.gunner]
 abilities = ["bank_shot", "slow_grenade", "grenade"]

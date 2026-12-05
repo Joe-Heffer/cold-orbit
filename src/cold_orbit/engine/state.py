@@ -32,6 +32,7 @@ CRATE = "crate"
 GRENADE = "grenade"
 DECOY = "decoy"
 CANISTER = "canister"
+CHARGE = "charge"  # X2: a breach charge stuck to a wall; never moves
 SOLID_KINDS = frozenset({UNIT, CRATE, CANISTER})
 
 # B1, B2: stances and the gait that sets each one.
@@ -113,6 +114,10 @@ class StaticMap:
             for x in range(self.width):
                 yield (x, y)
 
+    def is_hull(self, p: Pos) -> bool:
+        """X6: a square on the map edge, with space beyond it."""
+        return self.in_bounds(p) and any(not self.in_bounds(add(p, d)) for d in DIRS4)
+
     def floor_positions(self) -> list[Pos]:
         return [p for p in self.all_positions() if self.char(p) == FLOOR]
 
@@ -131,6 +136,7 @@ class Entity:
     grenades: int = 0
     slow_grenades: int = 0
     decoys: int = 0
+    charges: int = 0  # X1: breach charges carried
     fuse: int = -1  # absolute beat on which a grenade detonates
     emit: int = 0  # beats of noise left for a decoy
     owner: str | None = None
@@ -233,6 +239,7 @@ class GameState:
     causes: dict[str, int] = field(default_factory=dict)  # environment key -> event id
     knowledge: dict[str, Knowledge] = field(default_factory=dict)
     seed: int = 0  # A7, A8: fixes the rolls to hit; views redact it
+    holes: set[Pos] = field(default_factory=set)  # X4: walls blown open by breach charges
 
     # ----- copying -------------------------------------------------------
     def clone(self) -> GameState:
@@ -256,6 +263,7 @@ class GameState:
             causes=dict(self.causes),
             knowledge={k: v.clone() for k, v in self.knowledge.items()},
             seed=self.seed,
+            holes=set(self.holes),
         )
 
     # ----- queries -------------------------------------------------------
@@ -290,6 +298,16 @@ class GameState:
         c = self.map.circuit_of_room.get(room)
         return True if c is None else self.power.get(c, True)
 
+    def char(self, p: Pos) -> str:
+        """The map character, with interior holes read as floor (X5)."""
+        if p in self.holes and not self.map.is_hull(p):
+            return FLOOR
+        return self.map.char(p)
+
+    def hull_hole(self, p: Pos) -> bool:
+        """X6: a blown hole in the outer hull, a breach like a broken window."""
+        return p in self.holes and self.map.is_hull(p)
+
     def door_open_at(self, p: Pos) -> bool:
         return self.doors[self.map.door_at[p]]
 
@@ -297,18 +315,20 @@ class GameState:
         return self.windows[self.map.window_at[p]]
 
     def blocks_move(self, p: Pos, allow_breach: bool = False) -> bool:
-        c = self.map.char(p)
+        c = self.char(p)
         if c == FLOOR:
             return False
         if c == DOOR:
             return not self.door_open_at(p)
         if c == WINDOW:
             return not (allow_breach and self.window_state_at(p) == "broken")
+        if self.hull_hole(p):
+            return not allow_breach
         return True  # wall, pipe, console
 
     def opaque(self, p: Pos) -> bool:
         """Blocks sight when the square lies between viewer and target."""
-        c = self.map.char(p)
+        c = self.char(p)
         if c in (WALL, PIPE, WINDOW):
             return True
         if c == DOOR and not self.door_open_at(p):
@@ -317,26 +337,26 @@ class GameState:
 
     def blocks_effect(self, p: Pos) -> bool:
         """Blocks shots and blasts (fog and dust do not)."""
-        c = self.map.char(p)
+        c = self.char(p)
         if c in (WALL, PIPE, WINDOW):
             return True
         return c == DOOR and not self.door_open_at(p)
 
     def air_tile(self, p: Pos) -> bool:
         """Square that holds air (part of an air zone)."""
-        c = self.map.char(p)
+        c = self.char(p)
         if c == FLOOR or c == LOW_WALL or c in CONSOLES:
             return True
         return c == DOOR and self.door_open_at(p)
 
     def low_wall(self, p: Pos) -> bool:
         """B5: a low wall square, the only thing that screens a crouched or prone unit."""
-        return self.map.char(p) == LOW_WALL
+        return self.char(p) == LOW_WALL
 
     def gives_cover(self, p: Pos) -> bool:
         """K1: low walls, consoles, standing crates and canisters, walls, pipes,
         windows and closed doors give cover to a unit next to them."""
-        c = self.map.char(p)
+        c = self.char(p)
         if c == LOW_WALL or c in CONSOLES or c in FULL_COVER:
             return True
         if c == DOOR and not self.door_open_at(p):
@@ -344,7 +364,25 @@ class GameState:
         return any(e.kind in (CRATE, CANISTER) and e.solid for e in self.entities_at(p))
 
     def is_breach(self, p: Pos) -> bool:
-        return self.map.char(p) == WINDOW and self.window_state_at(p) == "broken"
+        if self.map.char(p) == WINDOW:
+            return self.window_state_at(p) == "broken"
+        return self.hull_hole(p)
+
+    def breach_id(self, p: Pos) -> str:
+        """Window id for a broken window, `hole:x,y` for a hull hole (X6)."""
+        w = self.map.window_at.get(p)
+        return w if w is not None else f"hole:{p[0]},{p[1]}"
+
+    @staticmethod
+    def breach_cause_key(bid: str) -> str:
+        """Key in `causes` of the event that opened a breach."""
+        return bid if bid.startswith("hole:") else f"window:{bid}"
+
+    def breach_pos(self, bid: str) -> Pos:
+        if bid.startswith("hole:"):
+            x, y = bid[5:].split(",")
+            return (int(x), int(y))
+        return self.map.windows[bid]
 
     def can_step(self, a: Pos, b: Pos, allow_breach: bool = False) -> bool:
         """Whether a single 8-way step from a to b is open (ignoring entities).
@@ -382,7 +420,7 @@ class GameState:
                         seen.add(n)
                         q.append(n)
                     elif self.is_breach(n):
-                        breaches.add(self.map.window_at[n])
+                        breaches.add(self.breach_id(n))
             zones.append((frozenset(comp), sorted(breaches)))
         return zones
 

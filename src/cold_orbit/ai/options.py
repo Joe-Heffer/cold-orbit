@@ -13,6 +13,7 @@ from ..engine.actions import (
     Listen,
     Move,
     Overwatch,
+    PlantCharge,
     PlantDecoy,
     Shoot,
     Shove,
@@ -20,12 +21,13 @@ from ..engine.actions import (
     Tag,
     Throw,
     UseItem,
+    charge_requirement,
     interact_requirement,
     unit_ap,
 )
 from ..engine.combat import bank_segments
 from ..engine.cover import covered
-from ..engine.grid import DIRS8, Pos, add, cheb, line
+from ..engine.grid import DIRS4, DIRS8, Pos, add, cheb, line
 from ..engine.stance import screen_square
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
@@ -150,6 +152,9 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
         if floor:
             opts.append(PlantDecoy(rng.choice(floor)))
 
+    if e.charges and has_ability(e, "breach_charge", cfg):
+        opts.extend(_charge_options(view, at))
+
     if e.item == "medical_foam" and e.status == "wounded":
         opts.append(UseItem(None))
     elif e.item == "tether" and (not s.gravity or any(st == "broken" for st in s.windows.values())):
@@ -161,6 +166,23 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
             if cheb(at, wp) <= 1 and s.window_state_at(wp) == "broken":
                 opts.append(UseItem(wp))
     return opts
+
+
+def _charge_options(view: SideView, at: Pos) -> list:
+    """X1: blow an interior wall when the far side is a shortcut towards the goal.
+    Bots never blow the hull: they would vent the room they stand in."""
+    s = view.state
+    goal = distance_field(s, goal_squares(s))
+    here = goal.get(at, 999)
+    out = []
+    for d in DIRS4:
+        w = add(at, d)
+        if s.map.is_hull(w) or charge_requirement(s, w, at) is not None:
+            continue
+        beyond = add(w, d)
+        if s.air_tile(beyond) and goal.get(beyond, 999) + 4 < here:
+            out.append(PlantCharge(w))
+    return out
 
 
 def _screened_at(s, e, p: Pos, threat: Pos) -> bool:

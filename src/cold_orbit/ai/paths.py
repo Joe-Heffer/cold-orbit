@@ -64,12 +64,13 @@ def _door_key(s: GameState) -> tuple:
 
 
 @lru_cache(maxsize=256)
-def _field(smap, doors: tuple, targets: tuple[Pos, ...]) -> dict[Pos, int]:
+def _field(smap, doors: tuple, targets: tuple[Pos, ...], holes: tuple[Pos, ...] = ()) -> dict[Pos, int]:
     open_doors = {smap.doors[d] for d, o in doors if o}
+    gaps = {h for h in holes if not smap.is_hull(h)}  # X5: interior holes are floor
 
     def passable(p: Pos) -> bool:
         c = smap.char(p)
-        return c == "." or (c == "+" and p in open_doors)
+        return c == "." or (c == "+" and p in open_doors) or p in gaps
 
     dist = {t: 0 for t in targets if passable(t)}
     q = deque(dist)
@@ -85,8 +86,8 @@ def _field(smap, doors: tuple, targets: tuple[Pos, ...]) -> dict[Pos, int]:
 
 
 def distance_field(s: GameState, targets: tuple[Pos, ...]) -> dict[Pos, int]:
-    """Walking distance (ignoring units) to the nearest target, cached per door layout."""
-    return _field(s.map, _door_key(s), tuple(sorted(targets)))
+    """Walking distance (ignoring units) to the nearest target, cached per door and hole layout."""
+    return _field(s.map, _door_key(s), tuple(sorted(targets)), tuple(sorted(s.holes)))
 
 
 def goal_squares(s: GameState) -> tuple[Pos, ...]:

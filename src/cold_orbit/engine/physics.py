@@ -10,10 +10,11 @@ from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, clamp_dir, sub
 from .movement import resolve_steps
+from .state import CHARGE
 
 
 def _movable(e) -> bool:
-    return e.present and e.status != "dead" and e.tether <= 0
+    return e.present and e.status != "dead" and e.tether <= 0 and e.kind != CHARGE  # X2
 
 
 def phase_shove(ctx: Ctx) -> None:
@@ -22,7 +23,7 @@ def phase_shove(ctx: Ctx) -> None:
     for uid, act in ctx.acting(Shove):
         e = s.entities[uid]
         tp = add(e.pos, act.dir)
-        cands = [x for x in s.entities_at(tp) if x.id != uid]
+        cands = [x for x in s.entities_at(tp) if x.id != uid and x.kind != CHARGE]
         cands.sort(key=lambda x: (not x.solid, x.id))
         name = DIR_NAMES.get(act.dir, str(act.dir))
         if not cands:
@@ -62,12 +63,12 @@ def _eject(ctx: Ctx, ids, cause_of: dict[str, tuple]) -> None:
     for eid in ids:
         e = s.entities[eid]
         if e.present and s.is_breach(e.pos):
-            wid = s.map.window_at[e.pos]
+            key = s.breach_cause_key(s.breach_id(e.pos))
             ev = ctx.emit(
                 EK.EJECTED,
                 target=eid,
                 pos=e.pos,
-                caused_by=tuple(cause_of.get(eid, ())) + (ctx.env_cause(f"window:{wid}"),),
+                caused_by=tuple(cause_of.get(eid, ())) + (ctx.env_cause(key),),
             )
             kill_ejected(ctx, e, ev)
 
@@ -114,9 +115,9 @@ def phase_physics(ctx: Ctx) -> None:
             continue
         if not any(s.pressure.get(p, 0) > 0 for p in zone):
             continue
-        targets = [s.map.windows[w] for w in breaches]
+        targets = [s.breach_pos(w) for w in breaches]
         dist = _distance_field(s, zone, targets)
-        wcause = max((ctx.env_cause(f"window:{w}") or 0) for w in breaches) or None
+        wcause = max((ctx.env_cause(s.breach_cause_key(w)) or 0) for w in breaches) or None
         for e in s.entities.values():
             if e.pos in zone and _movable(e) and r.vent_pull > 0 and dist.get(e.pos, 999) <= r.vent_reach:
                 vent_field[e.id] = dist
@@ -169,9 +170,9 @@ def phase_physics(ctx: Ctx) -> None:
                 steps_left[eid] = 0
                 ev = _motion_event(ctx, eid, origin[eid], vent_field, vent_cause, drift)
                 origin.pop(eid, None)
-                wid = s.map.window_at[e.pos]
+                key = s.breach_cause_key(s.breach_id(e.pos))
                 eev = ctx.emit(
-                    EK.EJECTED, target=eid, pos=e.pos, caused_by=(ev, ctx.env_cause(f"window:{wid}"))
+                    EK.EJECTED, target=eid, pos=e.pos, caused_by=(ev, ctx.env_cause(key))
                 )
                 kill_ejected(ctx, e, eev)
     for eid in sorted(origin):

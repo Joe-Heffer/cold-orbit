@@ -11,7 +11,7 @@ from .dice import roll
 from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
 from .stance import screen_square
-from .state import CANISTER, GRENADE, PRONE, UNIT, Entity
+from .state import CANISTER, CHARGE, GRENADE, PRONE, UNIT, Entity
 
 
 # ----- harm ------------------------------------------------------------
@@ -113,7 +113,7 @@ def break_pipe(ctx: Ctx, pid: str, cause: int | None) -> None:
         for p in _spread(s, st, max(0, r.fog_radius - 1), s.air_tile):
             s.fog[p] = max(s.fog.get(p, 0), r.fog_beats)
             s.causes[f"fog:{p[0]},{p[1]}"] = ev
-        for p in _spread(s, st, max(0, r.ice_radius - 1), lambda q: s.map.char(q) == "."):
+        for p in _spread(s, st, max(0, r.ice_radius - 1), lambda q: s.char(q) == "."):
             s.ice.add(p)
             s.causes[f"ice:{p[0]},{p[1]}"] = ev
 
@@ -410,7 +410,11 @@ def phase_detonate(ctx: Ctx) -> None:
     s, r = ctx.s, ctx.r
     queue = deque(
         sorted(
-            (e.id for e in s.entities.values() if e.kind == GRENADE and e.present and e.fuse == ctx.abs_beat),
+            (
+                e.id
+                for e in s.entities.values()
+                if e.kind in (GRENADE, CHARGE) and e.present and e.fuse == ctx.abs_beat
+            ),
         )
     )
     effects: list = []
@@ -421,15 +425,22 @@ def phase_detonate(ctx: Ctx) -> None:
         if not g.present:
             continue
         g.status = "gone"
-        thrown = ctx.env_cause(f"grenade:{gid}")
-        ev = ctx.emit(
-            EK.DETONATED,
-            actor=gid,
-            pos=g.pos,
-            caused_by=(thrown, g.motion_cause, sympathetic.get(gid)),
-        )
-        ctx.noise(g.pos, "blast", None, ev)
+        if g.kind == CHARGE:
+            ev = _breach_wall(ctx, g, sympathetic.get(gid))
+        else:
+            thrown = ctx.env_cause(f"grenade:{gid}")
+            ev = ctx.emit(
+                EK.DETONATED,
+                actor=gid,
+                pos=g.pos,
+                caused_by=(thrown, g.motion_cause, sympathetic.get(gid)),
+            )
+        ctx.noise(_heard_from(s, g.pos), "blast", None, ev)
         for p in blast_squares(s, g.pos, r.blast_radius):
+            for c in s.entities_at(p):
+                if c.kind == CHARGE and c.id not in sympathetic and c.id != gid:
+                    sympathetic[c.id] = ev
+                    queue.append(c.id)
             if s.blocks_effect(p):
                 if p in s.map.window_at:
                     effects.append(("window", s.map.window_at[p], ev))
@@ -452,6 +463,34 @@ def phase_detonate(ctx: Ctx) -> None:
     _apply_effects(ctx, effects)
     _ignite(ctx)
     apply_hits(ctx)
+
+
+def _heard_from(s, p: Pos) -> Pos:
+    """A blast on a hull wall is heard from the air square beside it."""
+    if s.has_air(p):
+        return p
+    return next((n for n in (add(p, d) for d in DIRS4) if s.has_air(n)), p)
+
+
+def _breach_wall(ctx: Ctx, g: Entity, set_off: int | None) -> int:
+    """X4 to X6: the charge's wall square becomes a hole before the blast."""
+    s = ctx.s
+    p = g.pos
+    hull = s.map.is_hull(p)
+    s.holes.add(p)
+    if not hull:
+        near = [s.pressure.get(n, 0.0) for n in (add(p, d) for d in DIRS4) if s.air_tile(n) and n in s.pressure]
+        s.pressure[p] = max(near, default=0.0)
+    ev = ctx.emit(
+        EK.WALL_BREACHED,
+        actor=g.owner,
+        pos=p,
+        caused_by=(ctx.env_cause(f"charge:{g.id}"), g.motion_cause, set_off),
+        charge=g.id,
+        hull=hull,
+    )
+    s.causes[f"hole:{p[0]},{p[1]}"] = ev
+    return ev
 
 
 def _ignite(ctx: Ctx) -> None:

@@ -221,10 +221,9 @@ def _clue(view: SideView, at: Pos, memory: int = 3) -> Pos | None:
 def breached_rooms(s: GameState) -> set[str]:
     """Rooms next to an open breach whose air has not yet run out."""
     out = set()
-    for wid, st in s.windows.items():
-        if st != "broken":
-            continue
-        wp = s.map.windows[wid]
+    breaches = [p for w, p in s.map.windows.items() if s.windows[w] == "broken"]
+    breaches += sorted(h for h in s.holes if s.hull_hole(h))  # X6
+    for wp in breaches:
         for d in ((0, 1), (1, 0), (0, -1), (-1, 0)):
             n = (wp[0] + d[0], wp[1] + d[1])
             room = s.map.room_of.get(n)

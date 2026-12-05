@@ -25,6 +25,7 @@ def new_game(smap: StaticMap, cfg: Config, seed: int = 0) -> tuple[GameState, li
             grenades=role.grenades,
             slow_grenades=role.slow_grenades,
             decoys=role.decoys,
+            charges=role.charges,
         )
     grole = cfg.roles[cfg.guard_role]
     for g in smap.guard_spawns:
@@ -37,6 +38,7 @@ def new_game(smap: StaticMap, cfg: Config, seed: int = 0) -> tuple[GameState, li
             grenades=grole.grenades,
             slow_grenades=grole.slow_grenades,
             decoys=grole.decoys,
+            charges=grole.charges,
             patrol=g.patrol,
         )
     for oid, kind, pos in smap.objects:

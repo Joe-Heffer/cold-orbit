@@ -27,6 +27,7 @@ REQUIRED: dict[str, str | None] = {
     "Listen": "listen",
     "Tag": "tag",
     "PlantDecoy": "decoy",
+    "PlantCharge": "breach_charge",
     "UseItem": None,
     "Command": "command",
     "Wait": None,

@@ -9,10 +9,12 @@ from .actions import (
     Command,
     Interact,
     Listen,
+    PlantCharge,
     PlantDecoy,
     Tag,
     Throw,
     UseItem,
+    charge_requirement,
     interact_requirement,
 )
 from .combat import _spread, apply_hits
@@ -20,13 +22,13 @@ from .context import Ctx
 from .events import EK
 from .grid import cheb
 from .physics import throw_path
-from .state import DECOY, GRENADE, Entity
+from .state import CHARGE, DECOY, GRENADE, Entity
 
 
 def phase_interact(ctx: Ctx) -> None:
     s, r, cfg = ctx.s, ctx.r, ctx.cfg
     settings: dict[str, list[tuple[str, str]]] = defaultdict(list)
-    for uid, act in ctx.acting(Interact, Listen, Tag, PlantDecoy, Throw, UseItem, Command):
+    for uid, act in ctx.acting(Interact, Listen, Tag, PlantDecoy, PlantCharge, Throw, UseItem, Command):
         e = s.entities[uid]
         causes = ctx.act_causes(uid)
         match act:
@@ -71,6 +73,8 @@ def phase_interact(ctx: Ctx) -> None:
                 fuse = ctx.abs_beat + (1 if slow else 0)
                 s.entities[gid] = Entity(gid, GRENADE, e.pos, owner=uid, fuse=fuse, flight=aim, motion_cause=ev)
                 s.causes[f"grenade:{gid}"] = ev
+            case PlantCharge(wall=w):
+                _plant_charge(ctx, e, w, causes)
             case UseItem(aim=aim):
                 _use_item(ctx, e, aim, causes)
             case Command():
@@ -137,6 +141,22 @@ def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
         pos = s.map.consoles["drill"].pos
         ev = ctx.emit(EK.OBJECTIVE, actor=actor, pos=pos, caused_by=causes)
         ctx.noise(pos, "drill", e.side, ev)
+
+
+def _plant_charge(ctx: Ctx, e: Entity, wall, causes) -> None:
+    """X1, X2: stick a fused charge on the wall; it blows in phase 6 (X3)."""
+    s = ctx.s
+    err = None if has_ability(e, "breach_charge", ctx.cfg) and e.charges > 0 else "no breach charges left"
+    err = err or charge_requirement(s, wall, e.pos)
+    if err:
+        ctx.emit(EK.INTERACT_FAILED, actor=e.id, target="breach charge", pos=e.pos, caused_by=causes, reason=err)
+        return
+    e.charges -= 1
+    cid = f"charge.{e.id}.t{ctx.turn}b{ctx.beat}"
+    fuse = ctx.abs_beat + ctx.r.charge_fuse
+    ev = ctx.emit(EK.CHARGE_PLANTED, actor=e.id, pos=wall, caused_by=causes, charge=cid, fuse=fuse)
+    s.entities[cid] = Entity(cid, CHARGE, wall, owner=e.id, fuse=fuse, motion_cause=ev)
+    s.causes[f"charge:{cid}"] = ev
 
 
 def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
@@ -222,7 +242,7 @@ def phase_environment(ctx: Ctx) -> None:
         for p in zone:
             s.pressure[p] = mean
         if mean <= 0:
-            c = [ctx.env_cause(f"window:{w}") for w in breaches] or [None]
+            c = [ctx.env_cause(s.breach_cause_key(w)) for w in breaches] or [None]
             for p in zone:
                 vacuum_cause[p] = c
     if r.vacuum_harm:
