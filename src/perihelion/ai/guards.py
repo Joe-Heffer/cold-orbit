@@ -2,8 +2,10 @@
 
 Behaviour per guard, in priority order:
 1. Crew in sight: shoot where they stand now (beat 1), then where they are
-   likely to be next, one step towards their goal (beat 3).
-2. Crew seen by another guard: close in (beat 1), then fire at their square (beat 2).
+   likely to be next, one step towards their goal (beat 3). Crew out of cover
+   from this guard's square are preferred (K1 to K4).
+2. Crew seen by another guard: close in (beat 1), ending in cover facing them
+   if a covered square is no further away, then fire at their square (beat 2).
 3. Clues (a recent last known position or noise marker): move to investigate.
 4. Otherwise: walk the patrol route quietly.
 A guard in a venting room moves away from the breach first.
@@ -14,7 +16,8 @@ from __future__ import annotations
 import random
 
 from ..config import Config
-from ..engine.actions import Interact, Move, Plan, Shoot
+from ..engine.actions import Interact, Move, Plan, Shoot, unit_ap
+from ..engine.cover import covered
 from ..engine.grid import Pos, cheb, line
 from ..engine.state import CREW, GameState
 from ..engine.view import SideView
@@ -48,7 +51,10 @@ class GuardAI:
         sealing: set[str] = set()
         for g in sorted(s.units("guard"), key=lambda e: e.id):
             slots: list = [None] * beats
-            ap = r.wounded_ap if g.status == "wounded" else r.ap
+            ap = unit_ap(g, self.cfg)
+            if ap <= 0:
+                out[g.id] = tuple(slots)
+                continue
             in_sight = [c for c in crew if cheb(g.pos, c.pos) <= r.shot_range and can_see(s, g.pos, c.pos, r)]
             venting = _venting(s, g.pos)
             my_room = s.map.room_of.get(g.pos)
@@ -69,7 +75,7 @@ class GuardAI:
                     slots[0] = Move(tuple(away))
                     claimed.add(away[-1])
             elif in_sight:
-                t = min(in_sight, key=lambda c: (cheb(g.pos, c.pos), c.id))
+                t = min(in_sight, key=lambda c: (r.cover and covered(s, g.pos, c.pos) is not None, cheb(g.pos, c.pos), c.id))
                 slots[0] = Shoot(t.pos)
                 if ap > 1:
                     nxt = _predict(s, t.pos)
@@ -78,6 +84,8 @@ class GuardAI:
                 t = min(crew, key=lambda c: (cheb(g.pos, c.pos), c.id))
                 path = find_path(s, g.pos, t.pos, near=True)[: r.move_range]
                 path = _avoid(path, claimed)
+                if r.cover:
+                    path = _cover_path(view, g.pos, t.pos, path, claimed) or path
                 if path:
                     slots[0] = Move(tuple(path))
                     claimed.add(path[-1])
@@ -112,6 +120,25 @@ class GuardAI:
             self.patrol_index[g.id] = i
         path = find_path(s, g.pos, g.patrol[i])
         return path[: max(1, self.cfg.rules.run_threshold - 1)]
+
+
+def _cover_path(view: SideView, at: Pos, threat: Pos, default: list[Pos], claimed: set[Pos]) -> list[Pos]:
+    """K2: a path to a reachable square with cover facing `threat` that is no further
+    from it than where the default path ends. Empty if there is none."""
+    s = view.state
+    end = default[-1] if default else at
+    limit = cheb(end, threat)
+    parent = reachable(view, at)
+    best = None
+    for q in parent:
+        if q in claimed or cheb(q, threat) > limit or covered(s, threat, q) is None:
+            continue
+        key = (cheb(q, threat), q)
+        if best is None or key < best[0]:
+            best = (key, q)
+    if best is None or best[1] == at:
+        return []
+    return path_to(parent, best[1])
 
 
 def _where(start: Pos, slots, beat: int) -> Pos:
