@@ -46,6 +46,7 @@ def scenario(
     rules: dict | None = None,
     circuits: dict | None = None,
     cfg: Config | None = None,
+    seed: int = 0,
 ) -> tuple[GameState, Config]:
     """Crew are capital letters E G S L (engineer, gunner, scout, leader), with ids
     e, g, s, l. Guards are digits 1-9 with ids g1..g9. Other characters follow the map key."""
@@ -92,10 +93,11 @@ def scenario(
         for ch, _ in crew
     ]
     data["transmitter_job"] = None
-    if rules:
-        data["rules"] = {**data["rules"], **rules}
+    # Scenario tests check the S, W and K rules exactly, so shots always hit
+    # unless a test switches accuracy on (A1 to A8).
+    data["rules"] = {**data["rules"], "accuracy": False, **(rules or {})}
     c = Config.model_validate(data)
-    state, _ = new_game(smap, c)
+    state, _ = new_game(smap, c, seed)
     return state, c
 
 

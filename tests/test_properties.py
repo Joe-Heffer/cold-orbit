@@ -158,3 +158,20 @@ def test_object_and_unit_move_alike(direction, gravity, vent):
         results.append((r.entities[target].pos, r.entities[target].status == "gone"))
     del direction
     assert results[0] == results[1]
+
+
+@SETTINGS
+@given(st.data(), st.booleans())
+def test_crew_guard_symmetry_with_rolls_to_hit(data, gravity):
+    """A7: rolls depend on squares, not on who owns a body, so symmetry holds with dice."""
+    rules = {"accuracy": True, "aim_min": 0.5, "aim_max": 0.5}
+    s1, cfg = scenario(SYM.replace("A", "E").replace("B", "1"), rules=rules, seed=7)
+    s2, _ = scenario(SYM.replace("A", "1").replace("B", "E"), rules=rules, seed=7)
+    for s in (s1, s2):
+        s.gravity = gravity
+    pa = data.draw(plans(s1, "crew"))["e"]
+    pb = data.draw(plans(s1, "guard"))["g1"]
+    r1, _ = run(s1, cfg, {"e": pa}, {"g1": pb})
+    r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
+    assert (r1.entities["e"].pos, r1.entities["e"].status) == (r2.entities["g1"].pos, r2.entities["g1"].status)
+    assert (r1.entities["g1"].pos, r1.entities["g1"].status) == (r2.entities["e"].pos, r2.entities["e"].status)

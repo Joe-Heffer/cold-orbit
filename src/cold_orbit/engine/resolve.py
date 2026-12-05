@@ -12,7 +12,7 @@ from typing import Any
 from ..config import Config
 from .abilities import BOND_ABILITIES
 from .actions import Plan, costs_ap, unit_ap
-from .combat import overwatch_set, phase_detonate, phase_shoot
+from .combat import aim_step, overwatch_set, phase_detonate, phase_shoot
 from .context import Ctx
 from .environment import phase_environment, phase_interact
 from .events import EK, Event
@@ -103,6 +103,7 @@ def _resolve_beat(ctx: Ctx) -> None:
     ctx.phase = "interact"
     phase_interact(ctx)
     phase_stance(ctx)
+    aim_step(ctx)
     ctx.watchers = overwatch_set(ctx)
     for bond in BOND_ABILITIES.values():  # extension point, empty in v0.1
         bond.apply(ctx, "", "")

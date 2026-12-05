@@ -12,9 +12,9 @@ All rules are provisional. The guiding principle: a player looking at the plan s
 
 Every beat runs these phases in order. Within a phase, everything happens simultaneously against the state at the start of that phase.
 
-1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, leader commands, grenade throws (launch), then stance changes (B3).
+1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, leader commands, grenade throws (launch), then stance changes (B3), aiming (A4) and setting overwatch (W1).
 2. **Movement**: movers take their gait’s stance (B2), then walkers advance one square per sub-step, up to 3 sub-steps; ice slides happen here.
-3. **Shots**: all shots and banked shots, traced from post-movement positions.
+3. **Shots**: all shots and banked shots, traced from post-movement positions; each unit reached rolls to hit (A1).
 4. **Shoves**.
 5. **Physics**: drift, venting pull and thrown objects in flight, in sub-steps.
 6. **Detonations and ignition**: grenades due this beat, ice dust ignition.
@@ -43,7 +43,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 
 ## Shooting
 
-* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, object, closed door, window or pipe on the line is hit. Friendly fire applies. A low wall can take a shot meant for, or fired by, a unit keeping low behind it (B5).
+* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, object, closed door, window or pipe on the line is hit; a unit must first be hit by a roll (A1 to A3). Friendly fire applies. A low wall can take a shot meant for, or fired by, a unit keeping low behind it (B5).
 * S2. A target that moves away in phase 2 is not hit. A unit is only hit where it stands after movement, never mid-path.
 * S3. Shots between shooters on the same beat all resolve, so mutual kills are possible.
 * S4. A door sealed in phase 1 blocks a shot in phase 3.
@@ -51,6 +51,19 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 * S6. A banked shot names a wall square to bounce off; the line reflects once off that wall face and continues with S1. Only the gunner may bank.
 * S7. Hitting a window breaks it. Hitting a pipe breaks it. Hitting an ice-dust canister releases it.
 * S8. Every shot creates loud noise at the shooter’s square.
+
+## Accuracy
+
+Added because a shot at a still, visible, uncovered unit always wounded, so firefights felt automatic. This is the only randomness in the rules. Rolls come from a hidden seed, so the same state and plans still give the same result and replays re-run exactly. Switch: `accuracy` in `[rules]`.
+
+* A1. When a shot’s line reaches a unit, the shot rolls to hit. Windows, pipes, canisters, doors, walls and objects are hit without a roll. Blasts, collisions, ignition and vacuum never roll.
+* A2. Hit chance is `aim_base` − `aim_falloff` × max(0, d − `aim_short_range`), where d is the squares the shot has travelled (a banked shot counts both legs). Add `aim_bonus` for an aimed shot (A4); take off `overwatch_penalty` for an overwatch shot. The result is clamped to [`aim_min`, `aim_max`].
+* A3. A miss passes through the unit and carries on along the line to its aim square, so it can hit what lies behind (S1, S7). Each unit it reaches rolls separately.
+* A4. Aim costs 1 AP and names no target. The unit’s next Shoot, Bank or Overwatch later in the same turn adds `aim_bonus`, if the unit stands on the square where it aimed. Any other AP action first drops the aim, and it does not carry into the next turn.
+* A5. A shot that hits then applies cover as before (K1 to K4): pin or wound. Cover does not change the chance.
+* A6. Overwatch triggers as in W2, then rolls. A miss does not stop the mover, and the watcher has still fired for the beat (W4).
+* A7. The roll is a hash of the game seed, turn, beat, phase and the squares of shooter and target. It does not use unit ids, so swapping which side owns a body does not change its rolls.
+* A8. The seed is hidden from both sides: views carry no seed, and bots that simulate a turn roll their own dice.
 
 ## Overwatch
 
@@ -65,7 +78,7 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 
 ## Cover
 
-Added so units can hide behind low walls, consoles and corners, as in X-COM. Rules use no dice, so cover cannot lower a hit chance: a covered hit pins the unit instead of wounding it. Shooting still pays (the target loses AP), and flanking is how to wound. Switch: `cover` in `[rules]`.
+Added so units can hide behind low walls, consoles and corners, as in X-COM. When cover was added the rules had no dice, so cover does not lower a hit chance (A5): a covered hit pins the unit instead of wounding it. Shooting still pays (the target loses AP), and flanking is how to wound. Switch: `cover` in `[rules]`.
 
 * K1. Cover squares: low walls (`_`), consoles, standing crates and canisters, walls, pipes, windows and closed doors. All give the same cover.
 * K2. A cover square orthogonally next to a unit protects it from a shooter inside the 90° cone that cover faces. With v = shooter − unit and d the direction to the cover: v·d > 0 and v·d ≥ |v × d|. The 45° diagonals count as inside. Two covers at a corner face two cones. A shooter outside every cone is flanking.
@@ -148,6 +161,7 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 ## Open questions for playtest
 
 * Whether overwatch (W1 to W5) makes moving through sight lines too punishing; watch its usage and share of wins.
+* Accuracy (A1 to A8): whether misses read as fair or as bad luck, whether Aim is worth its AP, and whether cover should lower the hit chance instead of (or as well as) pinning.
 * Cover (K1 to K5): whether pins make firefights stall, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.

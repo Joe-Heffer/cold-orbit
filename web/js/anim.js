@@ -39,6 +39,8 @@ function caption(ev, crewIds) {
     case "killed": return { text: `${who(ev.target)} KILLED`, bg: ours(ev.target) ? "#8e0000" : "#1b5e20" };
     case "overwatch_set": return { text: "Overwatch", bg: "rgba(255,140,40,.85)", ink: "#1a0d00" };
     case "overwatch_fired": return { text: "Overwatch fires!", bg: "rgba(255,140,40,.9)", ink: "#1a0d00" };
+    case "aimed": return { text: "Aim", bg: "rgba(120,200,255,.85)", ink: "#001a26" };
+    case "shot_missed": return { text: `Shot misses ${who(ev.target)}`, bg: "rgba(200,200,200,.85)", ink: "#111" };
     case "door_changed": return { text: `${ev.target} ${d.state === "open" ? "opens" : "closes"}`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
     case "door_jammed": return { text: `${ev.target} jams`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
     case "window_broken": return { text: "Window breaks: air venting!", bg: "#b71c1c" };

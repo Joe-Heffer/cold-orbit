@@ -28,7 +28,7 @@ Core loop for one turn:
 * Stance trades speed for stealth: sneaking and crawling are silent, a crouched or prone unit behind a low wall is hidden from that side, a prone unit is only seen up close and shrugs off blasts
 * The player places each action on a beat, so timing is the main skill
 * Both sides plan secretly, then all actions on the same beat resolve simultaneously
-* No randomness: the same plans from the same state always give the same result
+* One source of chance: shots at units roll to hit, worse at long range and better after aiming. Everything else is deterministic, and the same plans from the same state always give the same result (the dice come from a hidden game seed)
 
 The detailed order of resolution and every conflict rule is in [`resolution-rules.md`](resolution-rules.md).
 
@@ -96,6 +96,7 @@ The map is defined in `maps/repossession.toml`.
 ## Decisions taken so far
 
 * Shots aim at a square, not at a unit. A moving target can dodge; timing and prediction are the skill.
+* Shots at units roll to hit (rules A1 to A8). Close shots are reliable; long shots need an Aim action, which costs the turn’s other AP.
 * With gravity off, a move is a push-off and the unit drifts until it hits something. The same rule applies to guards and objects.
 * The leader’s ability is a conditional trigger (see above).
 

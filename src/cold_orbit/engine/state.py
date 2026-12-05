@@ -232,6 +232,7 @@ class GameState:
     next_event_id: int = 1
     causes: dict[str, int] = field(default_factory=dict)  # environment key -> event id
     knowledge: dict[str, Knowledge] = field(default_factory=dict)
+    seed: int = 0  # A7, A8: fixes the rolls to hit; views redact it
 
     # ----- copying -------------------------------------------------------
     def clone(self) -> GameState:
@@ -254,6 +255,7 @@ class GameState:
             next_event_id=self.next_event_id,
             causes=dict(self.causes),
             knowledge={k: v.clone() for k, v in self.knowledge.items()},
+            seed=self.seed,
         )
 
     # ----- queries -------------------------------------------------------

@@ -14,6 +14,28 @@ Template:
 * Decision:
 ```
 
+## 2026-12-05: rolls to hit and the Aim action (rules A1 to A8)
+
+* Change: new rules A1 to A8 in `docs/resolution-rules.md`; config switch `rules.accuracy = true` with `aim_base = 0.85`, `aim_short_range = 3`, `aim_falloff = 0.06` (0.43 at 10 squares), `aim_bonus = 0.25`, `overwatch_penalty = 0.15`, `aim_min = 0.1`, `aim_max = 0.95`. New action `Aim` (1 AP). `GameState.seed` drives the rolls; views redact it. Crew planners add Aim-then-Shoot candidates at enemies beyond `aim_short_range`; guard AI aims then fires once at a target beyond that range instead of taking two snap shots. This drops the design brief’s “no randomness” pillar, at the designer’s request.
+* Why: designer feedback that every shot seemed to hit. Before this change a shot at a still, visible, uncovered unit in range always wounded; only S2 (moving away) and K4 (cover) prevented it. All numbers are first guesses.
+* Runs compared: 200 games each, greedy crew against guard AI, seeds 0 to 199, Repossession, `simulate --no-measure`, accuracy off (same config with `accuracy = false`) vs on. Not a full panel round; run `playtest --compare` before tuning the numbers.
+* Result:
+
+  | | Accuracy off | Accuracy on |
+  | --- | --- | --- |
+  | Crew win | 69.0% | 61.5% |
+  | Mean turns | 12.15 | 12.12 |
+  | Crew killed a game | 2.42 | 2.60 |
+  | Guards killed a game | 3.07 | 2.70 |
+  | Crew shots reaching a unit, missed | n/a | 240 of 1,699 (14%), mean chance 0.82 |
+  | Guard shots reaching a unit, missed | n/a | 252 of 1,963 (13%), mean chance 0.85 |
+  | Aim actions, crew / guards | n/a | 99 / 1,191 |
+  | `pipe1` broken | 199 of 200 games | 195 of 200 |
+  | Windows or pipes broken by a shot after a miss | 0 | 8 |
+
+  The crew win rate falls by about 7 points (each rate is about ±7 points at 200 games, so this is at the edge of noise). Most shots that reach a unit are short, so the miss rate is modest; guards aim far more often than the crew because their script aims at every distant target.
+* Decision: keep, provisionally. Next: a full `playtest --compare` round, then check whether guard aiming is too strong a habit and whether long-range misses (0.43 at 10 squares) feel fair to human players.
+
 ## 2026-12-04: whole-station decompression made every broken window lethal
 
 * Change: venting rules V2 and V3 in `docs/resolution-rules.md`; config `air_drain = 0.5` (flat pressure loss per beat for any breached zone) replaced by `vent_rate = 12.0` (air squares lost per beat per breach, so pressure falls by `vent_rate / zone size`) and new `vent_reach = 5` (venting only pulls entities within 5 path squares of a breach). Guard AI now seals the doors of a venting room and leaves it.

@@ -1,12 +1,13 @@
-"""Shots, blasts, ignition and harm (rules S1 to S8, G1 to G4, H1 to H4, C1, C2, K1 to K4, B5, B7)."""
+"""Shots, blasts, ignition and harm (rules S1 to S8, A1 to A8, G1 to G4, H1 to H4, C1, C2, K1 to K4, B5, B7)."""
 
 from __future__ import annotations
 
 from collections import deque
 
-from .actions import Bank, Overwatch, Shoot
+from .actions import Aim, Bank, Overwatch, Shoot, costs_ap
 from .context import Ctx
 from .cover import covered
+from .dice import roll
 from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
 from .stance import screen_square
@@ -130,13 +131,19 @@ def release_dust(ctx: Ctx, can: Entity, cause: int | None) -> None:
 
 # ----- shots -------------------------------------------------------------
 def trace_line(
-    s, shooter: str | None, segments: list[tuple[Pos, Pos]], shot_range: int, screens: bool = False
+    s,
+    shooter: str | None,
+    segments: list[tuple[Pos, Pos]],
+    shot_range: int,
+    screens: bool = False,
+    skip: frozenset[str] = frozenset(),
 ) -> tuple[list[Pos], tuple | None]:
     """S1: walk a shot along `segments` and return the squares it passes through
     (ending on the square where it stops) and what stops it, if anything:
     ("window", id), ("pipe", id), ("wall", pos), ("unit", id), ("canister", id),
     or, with `screens` (B5), ("screen", unit id, low wall pos) when a low wall
     takes a shot meant for a crouched or prone unit, or fired by one.
+    Units in `skip` were missed (A3) and the shot passes through them.
     Dust sparks are not reported here; see `_trace`. Pure: reads `s` only."""
     squares: list[Pos] = []
     me = s.entities.get(shooter) if shooter else None
@@ -156,7 +163,7 @@ def trace_line(
                     return squares, ("pipe", s.map.pipe_at[p])
                 return squares, ("wall", p)
             for e in sorted(s.entities_at(p), key=lambda x: x.id):
-                if e.id == shooter or not e.solid:
+                if e.id == shooter or e.id in skip or not e.solid:
                     continue
                 if e.kind == UNIT:
                     wall = screen_square(s, e, a) if screens else None
@@ -173,10 +180,49 @@ def trace_line(
     return squares, None
 
 
-def _trace(ctx: Ctx, shooter: str, origin: Pos, segments: list[tuple[Pos, Pos]], cause: int, effects: list) -> Pos | None:
-    """Queue the effects of one shot; return the square where it stopped."""
+def hit_chance(rules, travelled: int, aimed: bool = False, reaction: bool = False) -> float:
+    """A2: the chance that a shot hits a unit it reaches after `travelled` squares."""
+    c = rules.aim_base - rules.aim_falloff * max(0, travelled - rules.aim_short_range)
+    if aimed:
+        c += rules.aim_bonus
+    if reaction:
+        c -= rules.overwatch_penalty
+    return min(rules.aim_max, max(rules.aim_min, c))
+
+
+def _trace(
+    ctx: Ctx,
+    shooter: str,
+    origin: Pos,
+    segments: list[tuple[Pos, Pos]],
+    cause: int,
+    effects: list,
+    aimed: bool = False,
+    reaction: bool = False,
+) -> tuple[Pos, float | None, set[str]]:
+    """Queue the effects of one shot. Returns the square where it stopped, the hit
+    chance at the first unit it reached (None if it reached none) and the units it hit.
+    A1 to A3: each unit the line reaches rolls; a miss passes through and carries on."""
     s, r = ctx.s, ctx.r
-    squares, stop = trace_line(s, shooter, segments, r.shot_range, screens=r.stance)
+    skip: set[str] = set()
+    first: float | None = None
+    hit: set[str] = set()
+    while True:
+        squares, stop = trace_line(s, shooter, segments, r.shot_range, screens=r.stance, skip=frozenset(skip))
+        if stop is None or stop[0] != "unit" or not r.accuracy:
+            break
+        tid = stop[1]
+        chance = hit_chance(r, len(squares), aimed, reaction)
+        if first is None:
+            first = chance
+        x = roll(s.seed, ctx.turn, ctx.beat, ctx.phase, origin, squares[-1])
+        if x < chance:
+            break
+        ctx.emit(
+            EK.SHOT_MISSED, actor=shooter, target=tid, pos=squares[-1], caused_by=(cause,),
+            chance=round(chance, 4), roll=round(x, 4),
+        )
+        skip.add(tid)
     for p in squares:
         if p in s.dust and s.has_air(p) and not s.blocks_effect(p):
             effects.append(("spark", p, cause))
@@ -188,24 +234,55 @@ def _trace(ctx: Ctx, shooter: str, origin: Pos, segments: list[tuple[Pos, Pos]],
         elif kind == "screen":
             effects.append(("screen", ref, cause, stop[2]))
         elif kind == "unit":
+            hit.add(ref)
             cover = cover_for(s, r, segments, squares)
             if cover is not None:
                 effects.append(("pin", ref, cause, end, cover))
             else:
                 effects.append(("hit", ref, cause, end))
-    return squares[-1] if squares else origin
+    return (squares[-1] if squares else origin), first, hit
+
+
+# ----- aiming (A4) --------------------------------------------------------
+def aim_step(ctx: Ctx) -> None:
+    """Phase 1: units that aim this beat steady their next shot. Any other AP action
+    except a shot drops the aim; so does being moved (checked in `take_aim`)."""
+    if not ctx.r.accuracy:
+        return
+    for uid in sorted(ctx.slots):
+        e = ctx.s.entities.get(uid)
+        if e is None or not e.alive:
+            ctx.aimed.pop(uid, None)
+            continue
+        act = ctx.action_of(uid)
+        if isinstance(act, Aim):
+            ev = ctx.emit(EK.AIMED, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid))
+            ctx.aimed[uid] = (e.pos, ev)
+        elif costs_ap(act) and not isinstance(act, (Shoot, Bank, Overwatch)):
+            ctx.aimed.pop(uid, None)
+
+
+def take_aim(ctx: Ctx, uid: str) -> int | None:
+    """A4: spend the unit's aim on this shot. Returns the AIMED event if it still holds."""
+    held = ctx.aimed.pop(uid, None)
+    if held is None or held[0] != ctx.s.entities[uid].pos:
+        return None
+    return held[1]
 
 
 # ----- overwatch (W1 to W5) ---------------------------------------------
-def overwatch_set(ctx: Ctx) -> dict[str, tuple[Pos, int]]:
-    """Phase 1: register this beat's watchers. Returns uid -> (aim, OVERWATCH_SET event)."""
-    out: dict[str, tuple[Pos, int]] = {}
+def overwatch_set(ctx: Ctx) -> dict[str, tuple[Pos, int, bool]]:
+    """Phase 1: register this beat's watchers. Returns uid -> (aim, OVERWATCH_SET event, aimed)."""
+    out: dict[str, tuple[Pos, int, bool]] = {}
     if not ctx.r.overwatch:
         return out
     for uid, act in ctx.acting(Overwatch):
         e = ctx.s.entities[uid]
-        ev = ctx.emit(EK.OVERWATCH_SET, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), aim=act.aim)
-        out[uid] = (act.aim, ev)
+        aim_ev = take_aim(ctx, uid)
+        ev = ctx.emit(
+            EK.OVERWATCH_SET, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid) + (aim_ev,), aim=act.aim
+        )
+        out[uid] = (act.aim, ev, aim_ev is not None)
     return out
 
 
@@ -213,11 +290,12 @@ def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list)
     """W2 to W4: after a movement sub-step, every watcher that has not fired checks its
     line against the state now. If the first thing on the line is an enemy unit that
     entered a square this sub-step, the watcher fires at it. All watchers check the same
-    state, so they fire simultaneously. Returns the units hit (their paths end here)."""
+    state, so they fire simultaneously. A6: each shot rolls; a target it misses walks on.
+    Returns the units hit (their paths end here)."""
     s = ctx.s
     stopped: set[str] = set()
     shots = []
-    for uid, (aim, set_ev) in sorted(ctx.watchers.items()):
+    for uid, (aim, set_ev, _aimed) in sorted(ctx.watchers.items()):
         if uid in fired:
             continue
         w = s.entities[uid]
@@ -233,11 +311,14 @@ def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list)
     for uid, w, target, set_ev in shots:
         fired.add(uid)
         ev = ctx.reserve()
-        end = _trace(ctx, uid, w.pos, [(w.pos, ctx.watchers[uid][0])], ev, effects)
+        aim, _, aimed = ctx.watchers[uid]
+        end, chance, hit = _trace(ctx, uid, w.pos, [(w.pos, aim)], ev, effects, aimed=aimed, reaction=True)
+        extra = {} if chance is None else {"chance": round(chance, 4)}
         ctx.emit(EK.OVERWATCH_FIRED, actor=uid, target=target.id, pos=end, caused_by=(set_ev,), event_id=ev,
-                 aim=ctx.watchers[uid][0], **{"from": w.pos, "end": end})
+                 aim=aim, **{"from": w.pos, "end": end}, **extra)
         ctx.noise(w.pos, "shot", w.side, ev)
-        stopped.add(target.id)
+        if target.id in hit:
+            stopped.add(target.id)
     return stopped
 
 
@@ -267,16 +348,20 @@ def phase_shoot(ctx: Ctx) -> None:
     for uid, act in ctx.acting(Shoot, Bank):
         e = s.entities[uid]
         ev = ctx.reserve()
+        aim_ev = take_aim(ctx, uid)
+        causes = ctx.act_causes(uid) + (aim_ev,)
         if isinstance(act, Shoot):
             segs = [(e.pos, act.aim)]
-            end = _trace(ctx, uid, e.pos, segs, ev, effects)
-            ctx.emit(EK.SHOT, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), event_id=ev, aim=act.aim, end=end)
         else:
             segs = bank_segments(s, e.pos, act.bounce, act.aim) or [(e.pos, act.bounce)]
-            end = _trace(ctx, uid, e.pos, segs, ev, effects)
+        end, chance, _hit = _trace(ctx, uid, e.pos, segs, ev, effects, aimed=aim_ev is not None)
+        extra = {} if chance is None else {"chance": round(chance, 4)}
+        if isinstance(act, Shoot):
+            ctx.emit(EK.SHOT, actor=uid, pos=e.pos, caused_by=causes, event_id=ev, aim=act.aim, end=end, **extra)
+        else:
             ctx.emit(
-                EK.BANK_SHOT, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid), event_id=ev,
-                aim=act.aim, bounce=act.bounce, end=end,
+                EK.BANK_SHOT, actor=uid, pos=e.pos, caused_by=causes, event_id=ev,
+                aim=act.aim, bounce=act.bounce, end=end, **extra,
             )
         ctx.noise(e.pos, "shot", e.side, ev)
     _apply_effects(ctx, effects)
