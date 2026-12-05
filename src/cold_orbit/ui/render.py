@@ -13,7 +13,7 @@ BG = {"yellow": "\x1b[43m", "blue": "\x1b[44m", "red": "\x1b[41m", "grey": "\x1b
 
 LEGEND = (
     "Legend: E G S L crew (lower case = wounded)  1-6 guards  ? last known position  x body\n"
-    "        # wall  + closed door  ' open door  W window  X breach  = sealed window  ~ pipe\n"
+    "        # wall  + closed door  ' open door  W window  X breach  = sealed window  ^ blown wall  ~ pipe\n"
     "        V gravity  P power  K door control  C drill  o crate  * canister  ! grenade  d decoy\n"
     "        % fog  , ice dust  : ice   noise markers are highlighted, dark rooms are dim"
 )
@@ -31,6 +31,8 @@ def unit_glyph(e) -> str:
 
 
 def tile_glyph(s: GameState, p: Pos) -> str:
+    if p in s.holes:
+        return "X" if s.hull_hole(p) else "^"  # X5, X6
     c = s.map.char(p)
     if c == "+":
         return "'" if s.door_open_at(p) else "+"

@@ -16,7 +16,7 @@ const cheb = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const ROLE_NAME = { engineer: "Engineer", gunner: "Gunner", scout: "Scout", leader: "Leader" };
 const ROLE_ABOUT = {
-  engineer: "Works gravity, power and doors at consoles",
+  engineer: "Works gravity, power and doors at consoles; blows holes in walls",
   gunner: "Bank shots off walls, slow grenades",
   scout: "Listen, tag guards, plant decoys",
   leader: "Orders: shift an ally’s action to another beat",
@@ -102,11 +102,41 @@ const ACTION_INFO = {
   Move: { ic: "➜", name: "Move" }, Shoot: { ic: "⌖", name: "Shoot" }, Aim: { ic: "⊕", name: "Aim" }, Overwatch: { ic: "◎", name: "Overwatch" },
   Bank: { ic: "↯", name: "Bank shot" }, Throw: { ic: "●", name: "Grenade" }, Interact: { ic: "⚙", name: "Use" },
   Shove: { ic: "✋", name: "Shove" }, Listen: { ic: "◉", name: "Listen" }, Tag: { ic: "⌑", name: "Tag" },
-  PlantDecoy: { ic: "◈", name: "Decoy" }, UseItem: { ic: "✚", name: "Item" }, Command: { ic: "★", name: "Order" },
+  PlantDecoy: { ic: "◈", name: "Decoy" }, PlantCharge: { ic: "✸", name: "Breach charge" }, UseItem: { ic: "✚", name: "Item" }, Command: { ic: "★", name: "Order" },
   Wait: { ic: "…", name: "Wait" }, Stance: { ic: "▾", name: "Stance" },
 };
 
-function describe(a) {
+// X3: when a charge planted on beat index `i` goes off.
+function chargeBlows(i) {
+  const n = S.info.rules.beats, at = i + 1 + (S.info.rules.charge_fuse ?? 1);
+  return at <= n ? { idx: at - 1, text: `beat ${at}` } : { idx: null, text: at - n === 1 ? "next turn, beat 1" : `next turn, beat ${at - n}` };
+}
+// Crew members the plan puts inside the blast of a charge planted on beat index `i`.
+function chargeVictims(blast, i) {
+  const det = chargeBlows(i).idx;
+  const pos = det === null
+    ? Object.fromEntries(Object.keys(S.plan).map((u) => [u, atFor(u, S.info.rules.beats)]))
+    : crewPositionsAt(det);
+  return Object.entries(pos).filter(([, p]) => blast.some((b) => same(b, p))).map(([u]) => u);
+}
+function chargeInfo(uid, i, wall) {
+  const o = optsNow(uid, i);
+  return o && o.charges ? o.charges.find((c) => same(c.wall, wall)) : null;
+}
+function chargeDanger(uid, i) {
+  const a = S.plan[uid][i];
+  if (!a || a.type !== "PlantCharge") return [];
+  const c = chargeInfo(uid, i, a.wall);
+  return c ? chargeVictims(c.blast, i) : [];
+}
+function chargesLeft(u) {
+  const planned = S.plan[u.id] ? S.plan[u.id].filter((a) => a && a.type === "PlantCharge").length : 0;
+  return (u.charges || 0) - planned;
+}
+const roomName = (r) => (r ? r.replace(/_/g, " ") : "the next room");
+const nameList = (ids) => ids.map((id) => ROLE_NAME[unitById(id).role]).join(" and ");
+
+function describe(a, i = null) {
   if (!a) return "";
   const p = (q) => (q ? `${q[0]},${q[1]}` : "");
   switch (a.type) {
@@ -122,6 +152,7 @@ function describe(a) {
     case "Listen": return "Listen";
     case "Tag": return `Tag ${a.target}`;
     case "PlantDecoy": return `Decoy ${p(a.aim)}`;
+    case "PlantCharge": return i === null ? `Charge ${p(a.wall)}` : `Charge ${p(a.wall)} · blows ${chargeBlows(i).text.replace("next turn, ", "next turn ")}`;
     case "UseItem": return "Use item";
     case "Command": return `Order ${a.ally}: ${a.from_beat}→${a.to_beat}`;
     case "Wait": return "Wait";
@@ -233,7 +264,7 @@ function squaresWithin(at, range) {
 function intentAt(p) {
   if (!p || S.pb || S.view.outcome) return null;
   const crewHere = S.view.units.find((u) => alive(u) && same(u.pos, p));
-  if (crewHere && (!S.tool || crewHere.id !== S.sel) && !["shoot", "watch", "bank2", "throw", "slow", "item"].includes(S.tool))
+  if (crewHere && (!S.tool || crewHere.id !== S.sel) && !["shoot", "watch", "bank2", "throw", "slow", "item", "charge"].includes(S.tool))
     return { kind: "select", uid: crewHere.id, text: `Select <b>${ROLE_NAME[crewHere.role]}</b>` };
   if (!S.sel || !S.plan[S.sel]) return null;
   const u = unitById(S.sel);
@@ -293,6 +324,20 @@ function intentAt(p) {
       if (cheb(at, p) !== 1) return null;
       return { kind: "shove", dir: [p[0] - at[0], p[1] - at[1]], text: "Shove whatever is on this square" };
     }
+    case "charge": {
+      const c = chargeInfo(S.sel, S.beat, p);
+      if (!c) return null;
+      const when = chargeBlows(S.beat).text;
+      const hurt = chargeVictims(c.blast, S.beat);
+      const later = chargeBlows(S.beat).idx === null;
+      const warn = !hurt.length ? " Anyone next to it on either side is caught in the blast."
+        : later ? ` <b style="color:#ffcc80">${nameList(hurt)} must move away on beat 1 next turn.</b>`
+        : ` <b style="color:#ff8a80">⚠ ${nameList(hurt)} will be in the blast: plant earlier so there is time to step away.</b>`;
+      const what = c.hull
+        ? `<b style="color:#ff8a80">Hull wall</b>: opens ${roomName(c.room)} to space. The room vents and pulls loose things out through the hole.`
+        : `Opens a way into <b>${roomName(c.into)}</b>.`;
+      return { kind: "charge", wall: p, info: c, hurt, text: `<b>Breach charge</b> – blows on ${when}. ${what}${warn}` };
+    }
     case "tag":
       return guard ? { kind: "tag", target: guard.id, text: `Tag guard ${guard.id.slice(1)}: you see it for 2 turns` } : null;
     case "item": {
@@ -323,6 +368,7 @@ function applyIntent(it) {
     }
     case "tag": place({ type: "Tag", target: it.target }); return;
     case "item": place({ type: "UseItem", aim: it.aim }); return;
+    case "charge": place({ type: "PlantCharge", wall: it.wall }); return;
   }
 }
 
@@ -374,6 +420,7 @@ const TOOLS = [
   ["listen", "Listen", "◉", "L", "Hear further and more precisely this beat (scout)."],
   ["tag", "Tag", "⌑", "T", "Mark a guard in sight; you see it for 2 turns (scout)."],
   ["decoy", "Decoy", "◈", "D", "Fake noise to pull guards away (scout)."],
+  ["charge", "Breach charge", "✸", "N", "Stick a charge on a wall straight next to you. It blows on the next beat: a gap into the next room, or a hull breach that vents the room (engineer)."],
   ["item", "Item", "✚", "U", "Use the escape item."],
   ["command", "Order", "★", "C", "If something happens, move an ally’s action to another beat (leader)."],
   ["wait", "Wait", "…", "W", "Do nothing on this beat (free)."],
@@ -391,6 +438,7 @@ function toolAvailable(u, t) {
     case "listen": return ab.includes("listen");
     case "tag": return ab.includes("tag");
     case "decoy": return ab.includes("decoy") && u.decoys > 0;
+    case "charge": return ab.includes("breach_charge") && (chargesLeft(u) > 0 || (S.plan[u.id] && S.plan[u.id][S.beat] && S.plan[u.id][S.beat].type === "PlantCharge"));
     case "item": return !!u.item;
     case "command": return ab.includes("command");
     default: return true;
@@ -449,6 +497,7 @@ function drawPrompt(u, planning) {
     decoy: `Click a square up to ${r.decoy_range} away.`,
     shove: "Click a square next to you, or pick a direction.",
     tag: "Click a guard in sight.",
+    charge: "Click a marked wall straight next to you (not diagonal). It blows on the next beat, so plan a move away.",
     item: u.item === "breach_seal" ? "Click a window next to you to seal it." : u.item === "smoke" ? "Click a square for smoke." : "Click yourself or an adjacent ally.",
   }[S.tool];
   const gaitRow = () => {
@@ -486,6 +535,24 @@ function drawPrompt(u, planning) {
     });
   } else if (S.tool === "shove") {
     getOpts().then((o) => choice(Object.entries(o.dirs).map(([n, d]) => [n.toUpperCase(), () => place({ type: "Shove", dir: d, dirName: n })])));
+  } else if (S.tool === "charge") {
+    getOpts().then((o) => {
+      if (S.tool !== "charge") return;
+      if (!o.charges.length) { pr.textContent = "No plain wall straight next to you here. Move beside one on an earlier beat first."; return; }
+      // Wall blocks stand up off the floor, so offer each wall as a button too; hovering one previews it.
+      const row = document.createElement("div");
+      row.className = "choices";
+      for (const c of o.charges) {
+        const b = document.createElement("button");
+        b.textContent = c.hull ? `Hull ${key(c.wall)} (vents)` : `Wall ${key(c.wall)} → ${roomName(c.into)}`;
+        if (c.hull) b.style.color = "#ff8a80";
+        b.onmouseenter = () => { S.hover = c.wall; };
+        b.onmouseleave = () => { S.hover = null; };
+        b.onclick = () => { S.hover = null; place({ type: "PlantCharge", wall: c.wall }); };
+        row.appendChild(b);
+      }
+      pr.appendChild(row);
+    });
   } else if (S.tool === "tag") {
     getOpts().then((o) => { if (!o.tags.length) pr.textContent = "No guard in sight to tag."; choice(o.tags.map((t) => [t, () => place({ type: "Tag", target: t })])); });
   } else if (S.tool === "command") {
@@ -535,6 +602,7 @@ function drawCrew() {
     if (u.grenades) kit.push(`${u.grenades} grenade${u.grenades > 1 ? "s" : ""}`);
     if (u.slow_grenades) kit.push(`${u.slow_grenades} slow`);
     if (u.decoys) kit.push(`${u.decoys} decoy${u.decoys > 1 ? "s" : ""}`);
+    if (u.charges) kit.push(`${u.charges} breach charge${u.charges > 1 ? "s" : ""}`);
     if (u.item) kit.push(u.item.replace("_", " "));
     if (ok && u.stance && u.stance !== "stand") kit.unshift(STANCE_NAME[u.stance]);
     d.innerHTML = `<span class="badge" style="border-color:${ROLE_COLOUR[u.role]};color:${ROLE_COLOUR[u.role]}">${ROLE_LETTER[u.role]}</span>`
@@ -576,13 +644,16 @@ function drawTimeline() {
       if (!a && left <= 0) cls.push("noap");
       const ff = friendlyFire(u.id, i);
       const bump = a && a.type === "Move" ? bumps[i][u.id] : null;
+      const boom = chargeDanger(u.id, i);
       const bad = cells.get(`${u.id}:${i}`)
+        || (boom.length && chargeBlows(i).idx !== null ? `${nameList(boom)} will be next to the wall when this charge blows (${chargeBlows(i).text}) and will be hurt. Plan a move away.` : null)
         || (ff ? `This shot would hit your ${ROLE_NAME[unitById(ff).role]}, who will be in the line of fire on this beat.` : null)
         || (bump ? `${ROLE_NAME[u.role]} will bump into ${ROLE_NAME[unitById(bump).role]} and stop short. Everyone moves at once: plan paths that don’t cross or share a square.` : null);
       if (bad) cls.push("bad");
       const inf = a ? ACTION_INFO[a.type] : null;
-      const body = a ? `${ff || bump ? "⚠ " : inf.ic} ${esc(describe(a))}` : left <= 0 && !S.pb ? "no actions left" : "—";
-      h += `<td class="${cls.join(" ")}" data-u="${u.id}" data-b="${i}" title="${esc(bad || describe(a) || "Empty: click to plan this beat")}">${body}${a && !S.pb ? '<span class="x" data-x="1">✕</span>' : ""}</td>`;
+      const warnBoom = boom.length && chargeBlows(i).idx !== null;
+      const body = a ? `${ff || bump || warnBoom ? "⚠ " : inf.ic} ${esc(describe(a, i))}` : left <= 0 && !S.pb ? "no actions left" : "—";
+      h += `<td class="${cls.join(" ")}" data-u="${u.id}" data-b="${i}" title="${esc(bad || describe(a, i) || "Empty: click to plan this beat")}">${body}${a && !S.pb ? '<span class="x" data-x="1">✕</span>' : ""}</td>`;
     });
     h += "</tr>";
   }
@@ -703,6 +774,7 @@ function baseScene(view) {
     info: S.info, view,
     doorAt: new Map(Object.entries(S.info.doors).map(([id, p]) => [key(p), id])),
     pipeAt: new Map(Object.entries(S.info.pipes || {}).map(([id, p]) => [key(p), id])),
+    windowAt: new Map(Object.entries(S.info.windows || {}).map(([id, p]) => [key(p), id])),
     marks: new Map(), paths: [], lines: [], badges: [], ghosts: [], units: [], objects: [], lastKnown: [],
     showLabels: S.showLabels, hoverKey: S.hover ? key(S.hover) : null,
   };
@@ -726,6 +798,19 @@ function planningScene() {
   sc.units = units; sc.objects = objects;
   sc.lastKnown = S.view.last_known;
   const mark = (p, fill, stroke, lw) => sc.marks.set(key(p), { fill, stroke, lw });
+  // charges already on the walls, with when they blow
+  for (const o of objects) {
+    if (o.kind !== "charge" || !o.blows) continue;
+    const now = o.blows.turn === S.view.turn;
+    o.urgent = now && o.blows.beat === 1;
+    sc.badges.push({ pos: o.pos, text: now ? `✸ blows beat ${o.blows.beat}` : "✸ blows next turn", colour: "#ff7043", ink: "#1a0d00", z: 64 });
+    const r = S.info.rules.blast_radius ?? 1;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const q = [o.pos[0] + dx, o.pos[1] + dy];
+      if (q[0] < 0 || q[1] < 0 || q[0] >= S.info.width || q[1] >= S.info.height || (dx === 0 && dy === 0)) continue;
+      if (!"#+WX=~".includes(S.view.grid[q[1]][q[0]])) mark(q, "rgba(255,90,40,.14)", "rgba(255,90,40,.45)", 1);
+    }
+  }
   if (S.view.outcome) return sc;
 
   // planned actions of every crew member
@@ -755,6 +840,16 @@ function planningScene() {
         } else {
           sc.lines.push({ pts, colour: "rgba(255,90,90,.95)", width: 2.5, dash: [6, 4], endMark: true });
           sc.badges.push({ pos: end, text: `⌖${i + 1}`, colour: "#ff8a80", z: 30 });
+        }
+      } else if (a.type === "PlantCharge") {
+        const c = chargeInfo(uid, i, a.wall);
+        if (c) for (const p of c.blast) if (!sc.marks.has(key(p))) mark(p, c.hull ? "rgba(255,70,70,.16)" : "rgba(255,140,40,.16)", "rgba(255,140,40,.55)", 1);
+        sc.objects.push({ kind: "charge", pos: a.wall, alpha: 0.55 });
+        sc.badges.push({ pos: a.wall, text: `✸${i + 1} → ${chargeBlows(i).text}`, colour: "#ffab40", ink: "#1a0d00", z: 64 });
+        const boom = chargeDanger(uid, i);
+        if (boom.length) {
+          const later = chargeBlows(i).idx === null;
+          sc.badges.push({ pos: a.wall, text: later ? `${nameList(boom)}: move away next turn` : `⚠ ${nameList(boom)} in blast`, colour: later ? "#ffcc80" : "#ff5252", ink: later ? "#1a1000" : "#fff", z: 84 });
         }
       } else if (a.type === "Throw") {
         const pv = preview("throw", uid, at, a.aim);
@@ -787,6 +882,13 @@ function planningScene() {
     } else if (tool === "bank") {
       const o = optsNow();
       if (o) for (const b of o.banks) mark(b, "rgba(177,140,255,.25)", "rgba(177,140,255,.8)", 1.5);
+    } else if (tool === "charge") {
+      const o = optsNow();
+      if (o) for (const c of o.charges) {
+        sc.badges.push({ pos: c.wall, text: c.hull ? "✸ hull" : "✸", colour: c.hull ? "#ff8a80" : "#ffab40", ink: "#1a0d00", z: 46 });
+        const side = [2 * c.wall[0] - at[0], 2 * c.wall[1] - at[1]];
+        if (!c.hull) mark(side, "rgba(255,170,60,.12)", "rgba(255,170,60,.5)", 1);
+      }
     } else if (["throw", "slow", "decoy"].includes(tool)) {
       const r = tool === "decoy" ? S.info.rules.decoy_range : S.info.rules.throw_range;
       for (const p of squaresWithin(at, r)) if (S.view.grid[p[1]][p[0]] !== "#") mark(p, "rgba(255,170,60,.06)", null);
@@ -807,6 +909,14 @@ function planningScene() {
         const pts = it.bounce ? [at, it.bounce, pv.end] : [at, pv.end];
         sc.lines.push({ pts, colour: it.kind === "watch" ? "#ffb066" : "#ff6b6b", width: 3, endMark: it.kind !== "watch" });
       }
+    } else if (it.kind === "charge") {
+      const c = it.info;
+      for (const p of c.blast) mark(p, c.hull ? "rgba(255,70,70,.32)" : "rgba(255,140,40,.32)", c.hull ? "rgba(255,90,90,.9)" : "rgba(255,140,40,.85)", 1.5);
+      sc.objects.push({ kind: "charge", pos: it.wall, alpha: 0.85 });
+      const beyond = [2 * it.wall[0] - at[0], 2 * it.wall[1] - at[1]];
+      sc.paths.push({ pts: [at, it.wall, ...(c.hull ? [] : [beyond])], colour: c.hull ? "#ff6b6b" : "#ffab40", width: 3, dash: [4, 4], arrow: !c.hull });
+      const det = chargeBlows(S.beat).idx;
+      for (const v of it.hurt) sc.badges.push({ pos: det === null ? atFor(v, S.info.rules.beats) : crewPositionsAt(det)[v], text: det === null ? "move away next turn" : "⚠ in blast", colour: det === null ? "#ffcc80" : "#ff5252", ink: det === null ? "#1a1000" : "#fff", z: 52 });
     } else if ((it.kind === "throw" || it.kind === "slow") && it.pv) {
       for (const p of it.pv.blast) mark(p, "rgba(255,110,40,.35)", "rgba(255,110,40,.8)", 1.5);
       sc.lines.push({ pts: [at, it.pv.land], colour: "#ffab40", width: 2.5, dash: [3, 4], z: 30 });

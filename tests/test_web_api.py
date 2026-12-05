@@ -161,3 +161,33 @@ def test_gait_and_stance_round_trip_through_the_page_api():
     assert units["eng"]["stance"] == "prone" and units["sco"]["stance"] == "crouch"
     ents = {e["id"]: e for e in s.view_dict()["entities"]}
     assert ents["eng"]["stance"] == "prone"
+
+
+def test_breach_charge_options_and_hole_view():
+    """X1 to X7 in the page: candidate walls with their blast, holes in the view."""
+    s = session()
+    eng = next(u for u in s.view_dict()["units"] if u["role"] == "engineer")
+    assert eng["charges"] == 1
+    o = s.options(eng["id"], [5, 10])
+    walls = {tuple(c["wall"]): c for c in o["charges"]}
+    inner = walls[(6, 10)]
+    assert inner["hull"] is False and inner["room"] == "dock" and inner["into"] == "airlock"
+    assert [5, 10] in inner["blast"] and [7, 10] in inner["blast"]
+    hull = s.options(eng["id"], [1, 10])["charges"]
+    assert any(c["hull"] and c["wall"] == [0, 10] for c in hull)
+    plan = {eng["id"]: [None, None, None]}
+    plan[eng["id"]][0] = {"type": "Move", "path": [[2, 10], [3, 10], [4, 10]]}
+    plan[eng["id"]][1] = {"type": "Move", "path": [[5, 10]]}
+    assert s.validate(plan) == []
+    s.resolve(plan)
+    plan = {eng["id"]: [{"type": "PlantCharge", "wall": [6, 10]}, {"type": "Move", "path": [[4, 10], [3, 10]]}, None]}
+    assert s.validate(plan) == []
+    out = s.resolve(plan)
+    json.dumps(out)
+    kinds = [e["kind"] for b in out["beats"] for e in b["events"]]
+    assert "charge_planted" in kinds and "wall_breached" in kinds
+    first = out["beats"][0]["view"]
+    assert any(e["kind"] == "charge" and e["blows"] == {"turn": 2, "beat": 2} for e in first["entities"])
+    v = s.view_dict()
+    assert v["grid"][10][6] == "^"
+    assert v["env"]["holes"] == [{"pos": [6, 10], "hull": False}]

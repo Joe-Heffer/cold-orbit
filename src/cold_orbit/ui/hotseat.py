@@ -19,6 +19,7 @@ from ..engine.actions import (
     Move,
     Overwatch,
     Plan,
+    PlantCharge,
     PlantDecoy,
     Shoot,
     Shove,
@@ -54,7 +55,7 @@ HELP = """Commands (beats are 1 to {beats}; squares are x,y):
   <unit> <beat> throw x,y [slow]   throw a grenade (gunner: slow grenades go off a beat later)
   <unit> <beat> set <thing> <val>  D1 open|closed, gravity on|off, power:main on|off, drill start
   <unit> <beat> shove <dir>        push whatever is in that direction
-  <unit> <beat> listen | tag <id> | decoy x,y | item [x,y] | wait
+  <unit> <beat> listen | tag <id> | decoy x,y | charge x,y | item [x,y] | wait
   <unit> <beat> command <ally> <from> <to> <condition> [room]
                                    leader: if condition happens, move ally's action between beats
                                    conditions: enemy_seen, noise_in_area, ally_wounded
@@ -92,9 +93,10 @@ USAGE = {
     "shove": "shove <direction> (n ne e se s sw w nw)",
     "tag": "tag <enemy id>",
     "decoy": "decoy x,y",
+    "charge": "charge x,y (engineer: wall square straight next to you)",
     "command": "command <ally> <from beat> <to beat> <condition> [room]",
 }
-MIN_ARGS = {"move": 1, "stance": 1, "shoot": 1, "watch": 1, "bank": 2, "throw": 1, "set": 2, "shove": 1, "tag": 1, "decoy": 1, "command": 4}
+MIN_ARGS = {"move": 1, "stance": 1, "shoot": 1, "watch": 1, "bank": 2, "throw": 1, "set": 2, "shove": 1, "tag": 1, "decoy": 1, "charge": 1, "command": 4}
 
 
 class HotSeat:
@@ -374,6 +376,8 @@ class HotSeat:
                 return uid, beat, Tag(args[0])
             case "decoy":
                 return uid, beat, PlantDecoy(parse_pos(args[0]))
+            case "charge":
+                return uid, beat, PlantCharge(parse_pos(args[0]))
             case "item":
                 return uid, beat, UseItem(parse_pos(args[0]) if args else None)
             case "wait":
@@ -472,6 +476,8 @@ def _short(a) -> str:
             return f"tag {t}"
         case PlantDecoy(aim=x):
             return f"decoy {x[0]},{x[1]}"
+        case PlantCharge(wall=x):
+            return f"charge {x[0]},{x[1]}"
         case UseItem(aim=x):
             return "item" + (f" {x[0]},{x[1]}" if x else "")
         case Command(ally=al, from_beat=f, to_beat=t, condition=c):
