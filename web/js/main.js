@@ -6,6 +6,7 @@ import { draw, ROLE_COLOUR, ROLE_LETTER } from "./render.js";
 import { BeatAnim, BEAT_MS } from "./anim.js";
 import { initMusic } from "./music.js";
 import { initSfx } from "./sfx.js";
+import { initVoice } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const key = (p) => `${p[0]},${p[1]}`;
@@ -809,6 +810,7 @@ function frame(now) {
     const k = Math.min(1, pb.k);
     if (pb.cueBeat !== pb.i || k < pb.cueK) { pb.cueBeat = pb.i; pb.cueK = -1; }
     if (!pb.paused) for (const c of anim.cues) if (c.t > pb.cueK && c.t <= k) sfx.play(c.clip);
+    if (!pb.paused) for (const b of anim.barks) if (b.t > pb.cueK && b.t <= k) voice.play(b.speaker, b.cue);
     pb.cueK = k;
     const f = anim.frame(k);
     sc = baseScene(f.view);
@@ -882,12 +884,14 @@ function rotate(d) {
 
 const music = initMusic({ button: $("music"), slider: $("volume") });
 const sfx = initSfx({ button: $("sfx") });
+const voice = initVoice({ button: $("voice") });
 
 window.addEventListener("keydown", (ev) => {
   if (ev.target.closest("input, select, dialog[open]")) return;
   if (ev.key === "Shift") S.shift = true;
   if (ev.key.toLowerCase() === "p" && !ev.ctrlKey && !ev.metaKey) return music.toggle();
   if (ev.key.toLowerCase() === "m" && !ev.ctrlKey && !ev.metaKey) return sfx.toggle();
+  if (ev.key.toLowerCase() === "v" && !ev.ctrlKey && !ev.metaKey) return voice.toggle();
   if (S.pb) {
     if (ev.key === " ") { ev.preventDefault(); togglePause(); }
     else if (ev.key === "ArrowRight") stepBeat();
@@ -1103,4 +1107,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__cold_orbit = { S, get cam() { return cam; } };
+window.__cold_orbit = { S, voice, get cam() { return cam; } };
