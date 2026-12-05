@@ -56,7 +56,7 @@ These rules apply to crew, guards and loose objects alike. Unplanned combination
 
 | Role | Abilities |
 |---|---|
-| Engineer | Switch gravity, power and doors at a control point |
+| Engineer | Switch gravity, power and doors at a control point; one breach charge that blows a hole in a wall a beat after it is planted (a gap between rooms, or a hull breach that vents the room) |
 | Gunner | Banked shots (ricochet off walls), slow grenades (detonate a beat later) |
 | Scout | Listen, tag an enemy, plant decoy |
 | Leader | Conditional command: shift one ally’s action to another beat if a condition is met during the turn |

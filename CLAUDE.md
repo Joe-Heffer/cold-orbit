@@ -55,3 +55,4 @@ uv run python scripts/build_web.py        # then serve web/ for the browser buil
 * The transmitter job is a stub event (`job_offered`) with no effect.
 * Chains count causes within one turn only; an environment change made on an earlier turn is not part of the chain.
 * Doors are open or closed; any unit next to a door can work it, and the engineer can work any door from the door control (K).
+* Breach charges (X1 to X7): the engineer blows a hole in a wall a beat after planting. Holes live in `GameState.holes`; read tiles through `GameState.char`, not `map.char`, wherever state matters. A hull hole cannot be sealed: too strong? Crew bots never plant one yet.
