@@ -5,9 +5,9 @@ import { Camera } from "./iso.js";
 import { draw, ROLE_COLOUR, ROLE_LETTER } from "./render.js";
 import { BeatAnim, BEAT_MS } from "./anim.js";
 import { initMusic } from "./music.js";
+import { sprites, loadSprites, setSpritesEnabled } from "./sprites.js";
 import { initSfx } from "./sfx.js";
 import { initVoice } from "./voice.js";
-import { sprites, loadSprites, setSpritesEnabled } from "./sprites.js";
 
 const $ = (id) => document.getElementById(id);
 const key = (p) => `${p[0]},${p[1]}`;
