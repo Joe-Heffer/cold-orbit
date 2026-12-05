@@ -15,6 +15,10 @@ CASES = {
     "gun 1 shoot 3": "write squares as x,y",
     "eng 1 move 30,30": "no path",
     "eng 1 move 9,9": "moves 3 towards it",
+    "eng 1 move 9,9 sneak": "moves 2 towards it",
+    "eng 1 move 9,9 crawl": "moves 1 towards it",
+    "eng 1 stance": "stance needs more",
+    "eng 1 stance kneel": "stance must be one of",
     "eng 1 fly 2,2": "actions are",
     "bob 1 move 2,2": "No unit called",
     "eng 1 throw 3,3": "Warning, fix before done",
@@ -34,3 +38,8 @@ def test_malformed_commands_explain_themselves():
     for cmd, expect in CASES.items():
         text = _session([cmd])
         assert expect in text, (cmd, text[-400:])
+
+
+def test_gait_and_stance_commands_go_into_the_plan():
+    text = _session(["eng 1 move 9,9 sneak", "eng 2 stance prone", "plan"])
+    assert "sneak→" in text and "go prone" in text

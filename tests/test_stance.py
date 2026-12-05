@@ -204,3 +204,21 @@ def test_serialisation_round_trips_gait_and_stance():
     assert Entity.from_dict(d).stance == "prone"
     del d["stance"]
     assert Entity.from_dict(d).stance == "stand"  # replays from before stances load
+
+
+def test_playback_hides_an_enemy_hidden_by_its_stance():
+    from cold_orbit.engine.view import make_view
+    from cold_orbit.ui.eventlog import visible_to
+
+    s, cfg = scenario("""
+        ###########
+        #G........#
+        ###########
+    """)
+    s.entities["g1"] = Entity("g1", "unit", (7, 1), side="guard", role="guard", stance="prone")
+    s2, ev = run(s, cfg, guard={"g1": (Move(((6, 1),), "crawl"), None, None)})
+    tiles = make_view(s2, "crew", cfg).visible
+    assert (6, 1) in tiles and "g1" not in s2.knowledge["crew"].visible
+    moved = next(e for e in ev if e.kind.value == "moved")
+    assert not visible_to(moved, "crew", s2, tiles)
+    assert visible_to(moved, "guard", s2, tiles)
