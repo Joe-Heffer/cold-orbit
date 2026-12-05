@@ -1,0 +1,102 @@
+"""What the player can do on the campaign map. Every action is plain data."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Travel:
+    dest: str
+    throttle: str = "cruise"
+
+
+@dataclass(frozen=True)
+class Choose:
+    choice: int
+
+
+@dataclass(frozen=True)
+class Buy:
+    good: str
+    qty: int
+
+
+@dataclass(frozen=True)
+class Sell:
+    good: str
+    qty: int
+
+
+@dataclass(frozen=True)
+class Refuel:
+    amount: int | None = None  # None: fill up as far as credits allow
+
+
+@dataclass(frozen=True)
+class Repair:
+    amount: int | None = None
+
+
+@dataclass(frozen=True)
+class Heal:
+    crew: str
+
+
+@dataclass(frozen=True)
+class Hire:
+    crew: str
+
+
+@dataclass(frozen=True)
+class Outfit:
+    crew: str
+    kit: str  # grenades | slow_grenades | decoys | charges | item:<escape item>
+    qty: int = 1
+
+
+@dataclass(frozen=True)
+class Upgrade:
+    upgrade: str
+
+
+@dataclass(frozen=True)
+class Take:
+    contract: str
+
+
+@dataclass(frozen=True)
+class Launch:
+    contract: str
+    crew: tuple[str, ...] | None = None  # C3: who goes; None sends every living crew member
+
+    def __post_init__(self) -> None:
+        if self.crew is not None and not isinstance(self.crew, tuple):
+            object.__setattr__(self, "crew", tuple(self.crew))
+
+
+@dataclass(frozen=True)
+class Debrief:
+    result: dict[str, Any] = field(default_factory=dict)  # MissionResult.to_dict()
+
+
+@dataclass(frozen=True)
+class Wait:
+    days: int = 1
+
+
+ACTIONS = {c.__name__: c for c in (Travel, Choose, Buy, Sell, Refuel, Repair, Heal, Hire, Outfit, Upgrade, Take, Launch, Debrief, Wait)}
+Action = Travel | Choose | Buy | Sell | Refuel | Repair | Heal | Hire | Outfit | Upgrade | Take | Launch | Debrief | Wait
+
+
+def action_to_dict(a: Action) -> dict[str, Any]:
+    return {"type": type(a).__name__, **asdict(a)}
+
+
+def action_from_dict(d: dict[str, Any]) -> Action:
+    d = dict(d)
+    kind = d.pop("type")
+    if kind not in ACTIONS:
+        raise ValueError(f"unknown campaign action {kind!r}")
+    return ACTIONS[kind](**d)

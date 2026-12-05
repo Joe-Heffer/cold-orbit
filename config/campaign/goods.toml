@@ -1,0 +1,17 @@
+# Trade goods (rule M2). Stations set a multiplier per good in system.toml.
+
+[goods.ice]
+name = "Water ice"
+price = 20
+
+[goods.ore]
+name = "Metal ore"
+price = 35
+
+[goods.parts]
+name = "Machine parts"
+price = 50
+
+[goods.medicine]
+name = "Medicine"
+price = 70

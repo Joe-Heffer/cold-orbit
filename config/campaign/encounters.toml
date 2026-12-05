@@ -1,0 +1,225 @@
+# Encounters in flight (rules E1 to E8). Each segment of a leg may roll one.
+# regions: where it can happen (open, belt, faction). {faction} in text names the
+# faction whose space the ship is in. A choice may need credits, cargo or a fit crew
+# member of a role; a check rolls once (E4): chance, plus role_bonus if a fit crew
+# member of that role is aboard, plus the ship's evade bonus if evade is set.
+# Outcome fields: credits, fuel, hull, days, cargo, lose_cargo (share), rep (faction
+# or "@faction"), wound (crew wounded), board (tactical map) with board_guards and a
+# reward on a win.
+
+[encounters.raiders]
+title = "Raiders"
+text = "Two converted tugs light their drives and swing onto an intercept course. The lead ship broadcasts a demand: cut your drive and open the hold."
+regions = ["belt", "open"]
+weight = 3
+
+[[encounters.raiders.choices]]
+label = "Open fire"
+check = { chance = 0.5, role = "gunner", role_bonus = 0.2 }
+success = { text = "The lead tug takes a hit to its reactor shielding and both break off. You sweep up what they dumped.", credits = 180, hull = -5 }
+failure = { text = "They rake your hull before they run. Someone was by the outer bulkhead when it buckled.", hull = -30, wound = 1 }
+
+[[encounters.raiders.choices]]
+label = "Run for it"
+check = { chance = 0.45, evade = true }
+success = { text = "A hard burn and they fall behind.", fuel = -8 }
+failure = { text = "They catch you on the turn and chew up the stern.", fuel = -8, hull = -20 }
+
+[[encounters.raiders.choices]]
+label = "Pay them off (300 cr)"
+needs_credits = 300
+success = { text = "They take the credits and leave. This time.", credits = -300 }
+
+[[encounters.raiders.choices]]
+label = "Let them dock, then take their ship"
+success = { text = "Their boarding party is coming through the airlock. Your crew are waiting.", board = "derelict", board_guards = "ai", reward = { text = "Their ship is yours to strip.", credits = 600, cargo = { parts = 6 } } }
+
+[encounters.customs]
+title = "Inspection"
+text = "A {faction} cutter hails you: heave to for inspection."
+regions = ["faction"]
+weight = 3
+rep_min = -20
+
+[[encounters.customs.choices]]
+label = "Comply"
+success = { text = "Two bored inspectors walk the hold and wave you through.", days = 1, rep = { "@faction" = 3 } }
+
+[[encounters.customs.choices]]
+label = "Offer a gift (100 cr)"
+needs_credits = 100
+success = { text = "The inspector pockets the chip. No inspection today.", credits = -100, rep = { "@faction" = 1 } }
+
+[[encounters.customs.choices]]
+label = "Ignore them and keep burning"
+check = { chance = 0.6, evade = true }
+success = { text = "They log your transponder and let you go.", rep = { "@faction" = -8 } }
+failure = { text = "A warning shot clips the radiators. You heave to and pay the fine.", hull = -10, credits = -150, rep = { "@faction" = -5 } }
+
+[encounters.gunship]
+title = "Hostile patrol"
+text = "A {faction} gunship has your name on its list. It orders you to cut your drive and prepare to be seized."
+regions = ["faction"]
+weight = 4
+rep_max = -20
+
+[[encounters.gunship.choices]]
+label = "Surrender the cargo"
+success = { text = "They strip half the hold and fine you on top.", lose_cargo = 0.5, credits = -200 }
+
+[[encounters.gunship.choices]]
+label = "Run for it"
+check = { chance = 0.4, evade = true }
+success = { text = "You burn for the dark and lose them.", fuel = -10 }
+failure = { text = "Their guns find you twice before you clear their range.", fuel = -10, hull = -35, wound = 1 }
+
+[[encounters.gunship.choices]]
+label = "Fight"
+check = { chance = 0.3, role = "gunner", role_bonus = 0.15 }
+success = { text = "You disable their drive and leave them drifting. They will remember.", rep = { "@faction" = -15 }, hull = -10 }
+failure = { text = "It was never a fair fight.", hull = -40, wound = 2, rep = { "@faction" = -10 } }
+
+[encounters.beacon]
+title = "Distress beacon"
+text = "A beacon on the emergency band: a mining tug with a cracked reactor and three people aboard."
+regions = ["open", "belt"]
+weight = 2
+
+[[encounters.beacon.choices]]
+label = "Go to help"
+check = { chance = 0.6, role = "engineer", role_bonus = 0.25 }
+success = { text = "Your engineer stabilises the core. The tug's owners wire a reward.", fuel = -10, days = 2, credits = 250 }
+failure = { text = "The core vents as you dock. You get them out, but someone took a dose.", fuel = -10, days = 2, wound = 1 }
+
+[[encounters.beacon.choices]]
+label = "Log it and fly on"
+success = { text = "Someone else will come. Probably." }
+
+[[encounters.beacon.choices]]
+label = "Look closer first"
+check = { chance = 0.5, role = "scout", role_bonus = 0.3 }
+success = { text = "The reactor readings are fake: a trap. You slip away and sell the trap's coordinates at the next port.", credits = 120 }
+failure = { text = "It is a trap, and they are already on your hull.", board = "derelict", board_guards = "ai:alert", reward = { text = "You turn the trap on the trappers and take their stores.", credits = 400, cargo = { medicine = 4 } } }
+
+[encounters.debris]
+title = "Debris field"
+text = "Your course runs straight through the wreckage of a collision: tumbling plates and a cloud of grit."
+regions = ["belt"]
+weight = 2
+
+[[encounters.debris.choices]]
+label = "Thread through it"
+check = { chance = 0.6, role = "scout", role_bonus = 0.2 }
+success = { text = "Close, but clean." }
+failure = { text = "A plate the size of a door strikes the hull.", hull = -20 }
+
+[[encounters.debris.choices]]
+label = "Go round"
+success = { text = "Three days and a lot of fuel to be safe.", days = 3, fuel = -6 }
+
+[[encounters.debris.choices]]
+label = "Salvage what you can"
+check = { chance = 0.45, role = "engineer", role_bonus = 0.25 }
+success = { text = "You net a tangle of machine parts.", cargo = { parts = 5 }, days = 1 }
+failure = { text = "A loose spar punches through a cargo bay.", hull = -15, lose_cargo = 0.25, days = 1 }
+
+[encounters.silent]
+title = "Silent freighter"
+text = "A freighter tumbles end over end, no lights, no transponder. Its hold doors are shut."
+regions = ["open", "belt"]
+weight = 2
+
+[[encounters.silent.choices]]
+label = "Board her"
+success = { text = "The airlock cycles. Someone is still aboard, and armed.", board = "derelict", board_guards = "ai", reward = { text = "You clear the ship and empty the hold.", credits = 300, cargo = { medicine = 5 } } }
+
+[[encounters.silent.choices]]
+label = "Strip the hull from outside"
+check = { chance = 0.6, role = "engineer", role_bonus = 0.2 }
+success = { text = "You cut away a pallet of parts without opening a door.", cargo = { parts = 6 }, days = 1 }
+failure = { text = "A tank ruptures under the cutter.", hull = -12, days = 1 }
+
+[[encounters.silent.choices]]
+label = "Leave her"
+success = { text = "Some doors are better left shut." }
+
+[encounters.smugglers]
+title = "Smugglers"
+text = "A small hauler matches course and offers medicine at a third of the station price, no questions asked."
+regions = ["belt", "faction"]
+weight = 2
+
+[[encounters.smugglers.choices]]
+label = "Buy (150 cr)"
+needs_credits = 150
+success = { text = "Eight crates change hands.", credits = -150, cargo = { medicine = 8 } }
+
+[[encounters.smugglers.choices]]
+label = "Report them"
+success = { text = "You pass their course to the nearest patrol.", rep = { "@faction" = 6 } }
+
+[[encounters.smugglers.choices]]
+label = "Decline"
+success = { text = "They peel away." }
+
+[encounters.storm]
+title = "Solar storm"
+text = "A flare. The radiation front will cross your course within hours."
+regions = ["open"]
+weight = 2
+
+[[encounters.storm.choices]]
+label = "Shelter behind the tanks and wait"
+success = { text = "Four days in the storm cellar.", days = 4 }
+
+[[encounters.storm.choices]]
+label = "Push through"
+check = { chance = 0.5, role = "engineer", role_bonus = 0.2 }
+success = { text = "The shielding holds." }
+failure = { text = "Electronics fry and someone takes a dose.", hull = -15, wound = 1 }
+
+[encounters.leak]
+title = "Fuel leak"
+text = "A pressure alarm: a fuel line has split behind the reactor."
+regions = ["open", "belt", "faction"]
+weight = 1
+
+[[encounters.leak.choices]]
+label = "Patch it under pressure"
+check = { chance = 0.55, role = "engineer", role_bonus = 0.3 }
+success = { text = "Patched, and barely a drop lost.", fuel = -2 }
+failure = { text = "The patch fails twice before it holds.", fuel = -25 }
+
+[[encounters.leak.choices]]
+label = "Vent the line and reroute"
+success = { text = "Safe, and expensive.", fuel = -12 }
+
+[encounters.stowaway]
+title = "Stowaway"
+text = "Your scout finds a kid in the cargo bay, half frozen, with a forged dock pass from the last port."
+regions = ["open", "belt", "faction"]
+weight = 1
+
+[[encounters.stowaway.choices]]
+label = "Hand them to the authorities"
+success = { text = "The nearest patrol takes the kid, and notes your cooperation.", rep = { "@faction" = 4 } }
+
+[[encounters.stowaway.choices]]
+label = "Let them work their passage"
+success = { text = "The kid can strip a pump faster than anyone aboard.", hull = 8 }
+
+[encounters.boarders]
+title = "Grapples on the hull"
+text = "Magnetic grapples slam onto your hull. Cutters are already working on the airlock."
+regions = ["belt"]
+weight = 1
+
+[[encounters.boarders.choices]]
+label = "Repel boarders"
+success = { text = "Every crew member to the airlock.", board = "derelict", board_guards = "ai", reward = { text = "The raiders' skiff is still clamped to your hull, full of loot.", credits = 350, cargo = { ore = 6 } } }
+
+[[encounters.boarders.choices]]
+label = "Vent the hold and break free"
+check = { chance = 0.5, evade = true }
+success = { text = "The grapples tear loose with half your cargo.", lose_cargo = 0.5 }
+failure = { text = "The grapples hold; you tear free at the cost of a bay.", lose_cargo = 0.5, hull = -25 }

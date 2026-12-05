@@ -1,0 +1,65 @@
+# Derelict: the interior of a dead colony ship, boarded through its lower airlock.
+# Campaign map for boarding encounters and the third arc job. Not in the tuning panel.
+# Objective: reach the bridge, start the log core (console C), then get every survivor
+# back to the airlock dock.
+#
+# Layout key as in repossession.toml, plus _ low wall. Coordinates are [x, y], [0, 0] top left.
+
+name = "Derelict"
+description = "Dead colony ship, a long spine corridor and low cargo walls. Four crew against five guards."
+width = 22
+height = 11
+extraction_room = "dock"
+crew_spawns = [[1, 7], [3, 7], [1, 9], [3, 9]]
+
+layout = """
+######################
+#....#.......#.......#
+#....+.._..*.#...C...W
+#.o..#.......+.......#
+###+####+####~####+###
+W.............V......#
+###+#######+#######+##
+#....#.........#.....#
+#.K..+...o._...+...P.#
+#....#.........#.....#
+######################
+"""
+
+[rooms]
+quarters = [1, 1]
+galley = [6, 1]
+bridge = [15, 1]
+spine = [1, 5]
+dock = [1, 8]
+hold = [6, 7]
+engine = [17, 7]
+
+[circuits.main]
+rooms = ["bridge", "spine", "hold"]
+console = [19, 8]
+
+[[guards]]
+id = "g1"
+pos = [16, 1]
+patrol = [[16, 1], [20, 3], [14, 3]]
+
+[[guards]]
+id = "g2"
+pos = [10, 5]
+patrol = [[10, 5], [18, 5]]
+
+[[guards]]
+id = "g3"
+pos = [7, 1]
+patrol = [[7, 1], [12, 3]]
+
+[[guards]]
+id = "g4"
+pos = [13, 7]
+patrol = [[13, 7], [7, 9]]
+
+[[guards]]
+id = "g5"
+pos = [17, 9]
+patrol = [[17, 9], [20, 7]]

@@ -1,0 +1,173 @@
+"""Campaign state as plain data. `apply` only ever modifies a clone."""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+from ..engine.state import CrewStart
+
+Vec = tuple[float, float]
+
+
+@dataclass
+class CrewMember:
+    """C1: one member of the roster. One slot per role; the id is the tactical unit id."""
+
+    id: str
+    role: str
+    name: str
+    status: str = "ok"  # ok | wounded | dead
+    heal_day: int | None = None  # C5: day a wound heals on its own
+    item: str | None = None
+    grenades: int = 0
+    slow_grenades: int = 0
+    decoys: int = 0
+    charges: int = 0
+    missions: int = 0
+
+    def start(self) -> CrewStart:
+        return CrewStart(self.id, self.role, self.item, self.status, self.grenades, self.slow_grenades, self.decoys, self.charges)
+
+    @property
+    def fit(self) -> bool:
+        return self.status == "ok"
+
+
+@dataclass
+class Ship:
+    name: str
+    hull: int
+    fuel: int
+    upgrades: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Transit:
+    """T2: a leg in flight, a straight line from `origin` to `target` over whole days."""
+
+    dest: str
+    throttle: str
+    origin: Vec
+    target: Vec
+    depart_day: int
+    days: int
+    leg: int
+    progress: int = 0  # days flown
+
+    def position(self, k: float | None = None) -> Vec:
+        f = (self.progress / self.days if k is None else k) if self.days else 1.0
+        return (self.origin[0] + (self.target[0] - self.origin[0]) * f, self.origin[1] + (self.target[1] - self.origin[1]) * f)
+
+
+@dataclass
+class Contract:
+    """J1: a job. The mission happens at `site`, on `map`."""
+
+    id: str
+    title: str
+    offer: str
+    site: str
+    map: str
+    guards: str
+    pay: int
+    deadline: int
+    client: str | None = None
+    target: str | None = None
+    brief: str = ""
+    arc_stage: int | None = None
+
+
+@dataclass
+class PendingEncounter:
+    card: str
+    region: str
+    faction: str | None
+    leg: int
+    segment: int
+
+
+@dataclass
+class Mission:
+    """C1, E7: a tactical mission waiting to be played. The page or a bot plays it,
+    then sends the result back with `Debrief`."""
+
+    map: str
+    guards: str
+    seed: int
+    site: str | None
+    contract: str | None = None  # contract id, or None for a boarding
+    reward: dict[str, Any] | None = None  # E7: boarding reward outcome
+    title: str = ""
+    crew: list[CrewStart] = field(default_factory=list)
+
+
+@dataclass
+class CampaignState:
+    seed: int
+    day: int
+    station: str | None
+    ship: Ship
+    crew: list[CrewMember]
+    credits: int
+    rep: dict[str, int]
+    cargo: dict[str, int]
+    transit: Transit | None = None
+    offers: dict[str, list[Contract]] = field(default_factory=dict)  # J1: by station
+    offers_period: dict[str, int] = field(default_factory=dict)
+    jobs: list[Contract] = field(default_factory=list)
+    encounter: PendingEncounter | None = None
+    mission: Mission | None = None
+    arc_stage: int = 0
+    legs: int = 0
+    next_wage_day: int = 0
+    names_used: list[str] = field(default_factory=list)
+    outcome: str | None = None  # campaign_win | campaign_loss
+    outcome_reason: str | None = None
+    next_event_id: int = 0
+    stats: dict[str, int] = field(default_factory=dict)  # counters for analysis
+
+    def clone(self) -> CampaignState:
+        return copy.deepcopy(self)
+
+    def member(self, cid: str) -> CrewMember:
+        for m in self.crew:
+            if m.id == cid:
+                return m
+        raise KeyError(cid)
+
+    def living(self) -> list[CrewMember]:
+        return [m for m in self.crew if m.status != "dead"]
+
+    def has_fit(self, role: str) -> bool:
+        return any(m.role == role and m.fit for m in self.crew)
+
+    def cargo_used(self) -> int:
+        return sum(self.cargo.values())
+
+    def to_dict(self) -> dict[str, Any]:
+        d = asdict(self)
+        if self.mission is not None:
+            d["mission"]["crew"] = [c.to_dict() for c in self.mission.crew]
+        return d
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> CampaignState:
+        d = copy.deepcopy(d)
+        t = d.get("transit")
+        m = d.get("mission")
+        return CampaignState(
+            **{
+                **d,
+                "ship": Ship(**d["ship"]),
+                "crew": [CrewMember(**c) for c in d["crew"]],
+                "transit": None if t is None else Transit(**{**t, "origin": tuple(t["origin"]), "target": tuple(t["target"])}),
+                "offers": {k: [Contract(**c) for c in v] for k, v in d.get("offers", {}).items()},
+                "jobs": [Contract(**c) for c in d.get("jobs", [])],
+                "encounter": None if d.get("encounter") is None else PendingEncounter(**d["encounter"]),
+                "mission": None
+                if m is None
+                else Mission(**{**m, "crew": [CrewStart.from_dict(c) for c in m.get("crew", [])]}),
+            }
+        )

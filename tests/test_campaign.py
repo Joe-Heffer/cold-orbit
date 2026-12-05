@@ -1,0 +1,352 @@
+"""The campaign layer (docs/campaign-rules.md): orbits, travel, encounters, economy, crew."""
+
+from __future__ import annotations
+
+import json
+import math
+
+import pytest
+
+from cold_orbit.campaign import economy as eco
+from cold_orbit.campaign.actions import (
+    Buy,
+    Choose,
+    Debrief,
+    Heal,
+    Hire,
+    Launch,
+    Outfit,
+    Refuel,
+    Repair,
+    Sell,
+    Take,
+    Travel,
+    Upgrade,
+    Wait,
+    action_from_dict,
+    action_to_dict,
+)
+from cold_orbit.campaign.apply import CampaignError, apply, new_campaign, plot, validate
+from cold_orbit.campaign.config import load_campaign
+from cold_orbit.campaign.events import CK
+from cold_orbit.campaign.orbits import dist, intercept, position, region_of, station_position
+from cold_orbit.campaign.state import CampaignState, PendingEncounter
+from cold_orbit.campaign.view import make_view, routes, static_info
+
+
+@pytest.fixture(scope="module")
+def cc():
+    return load_campaign()
+
+
+def start(cc, seed=0) -> CampaignState:
+    s, _ = new_campaign(cc, seed)
+    return s
+
+
+def kinds(evs) -> list[str]:
+    return [e.kind.value for e in evs]
+
+
+# ----- T1 to T4: orbits and courses --------------------------------------------------------
+def test_orbits_are_periodic_and_moons_follow_parents(cc):
+    for bid, b in cc.bodies.items():
+        a, z = position(cc, bid, 0), position(cc, bid, b.period)
+        if b.parent is None:
+            assert dist(a, z) < 1e-9
+    earth, luna = position(cc, "earth", 123), position(cc, "luna", 123)
+    assert dist(earth, luna) == pytest.approx(cc.bodies["luna"].orbit)
+    assert math.hypot(*position(cc, "saturn", 50)) == pytest.approx(cc.bodies["saturn"].orbit)
+
+
+def test_intercept_meets_the_target_on_arrival(cc):
+    start_pos = station_position(cc, "tycho", 10)
+    sp = cc.rules.throttles["cruise"].speed
+    days, target, au = intercept(cc, start_pos, "phobos", 10, sp)
+    assert dist(target, station_position(cc, "phobos", 10 + days)) < 1e-9
+    assert au / sp <= days < au / sp + 1 + 1e-9
+
+
+def test_burn_is_faster_and_costs_more_fuel(cc):
+    s = start(cc)
+    c, b = plot(s, "titan", "cruise", cc), plot(s, "titan", "burn", cc)
+    assert b["days"] < c["days"] and b["fuel"] > c["fuel"]
+
+
+def test_travel_takes_days_and_fuel_and_arrives(cc):
+    s = start(cc)
+    p = plot(s, "gateway", "cruise", cc)
+    s2, evs = apply(s, Travel("gateway"), cc)
+    assert s2.station == "gateway" and s2.day == s.day + p["days"]
+    assert s2.ship.fuel == s.ship.fuel - p["fuel"]
+    assert "departed" in kinds(evs) and "arrived" in kinds(evs)
+
+
+def test_no_travel_without_fuel(cc):
+    s = start(cc)
+    s.ship.fuel = 0
+    assert validate(s, Travel("titan"), cc)
+    with pytest.raises(CampaignError):
+        apply(s, Travel("titan"), cc)
+
+
+def test_apply_never_mutates_its_input(cc):
+    s = start(cc, 4)
+    before = json.dumps(s.to_dict(), sort_keys=True)
+    for a in (Take("arc-0"), Refuel(), Travel("hollow"), Wait(3)):
+        if not validate(s, a, cc):
+            apply(s, a, cc)
+    assert json.dumps(s.to_dict(), sort_keys=True) == before
+
+
+# ----- E1 to E7: encounters ----------------------------------------------------------------
+def fly_until_encounter(cc, seed):
+    s = start(cc, seed)
+    s, _ = apply(s, Refuel(), cc)
+    s, evs = apply(s, Travel("hollow"), cc)
+    return s, evs
+
+
+def test_encounters_are_deterministic(cc):
+    a = fly_until_encounter(cc, 11)
+    b = fly_until_encounter(cc, 11)
+    assert kinds(a[1]) == kinds(b[1]) and a[0].day == b[0].day
+    found = {fly_until_encounter(cc, seed)[0].encounter is not None for seed in range(12)}
+    assert found == {True, False}, "some seeds meet an encounter on the way to Ceres, some do not"
+
+
+def test_choice_resolves_encounter_and_flight_continues(cc):
+    for seed in range(30):
+        s, _ = fly_until_encounter(cc, seed)
+        if s.encounter is None:
+            continue
+        card = cc.encounters[s.encounter.card]
+        i = next(i for i, c in enumerate(card.choices) if not c.success.board and not c.needs_credits)
+        s2, evs = apply(s, Choose(i), cc)
+        assert s2.encounter is None or s2.encounter.leg == s.encounter.leg and s2.encounter.segment > s.encounter.segment
+        assert "choice_made" in kinds(evs)
+        assert all(e.caused_by for e in evs if e.kind == CK.CHECK)
+        return
+    pytest.fail("no encounter in 30 seeds")
+
+
+def test_boarding_launches_a_mission_and_debrief_pays_the_reward(cc):
+    s = next(s for s, _ in (fly_until_encounter(cc, seed) for seed in range(40)) if s.encounter is not None)
+    s.encounter = PendingEncounter("silent", s.encounter.region, s.encounter.faction, s.encounter.leg, s.encounter.segment)
+    s2, evs = apply(s, Choose(0), cc)
+    assert s2.mission is not None and s2.mission.map == "derelict" and s2.transit is not None
+    assert validate(s2, Wait(1), cc), "nothing but a debrief while a mission waits"
+    res = {"outcome": "crew_win", "reason": "won", "crew": [c.to_dict() for c in s2.mission.crew]}
+    s3, evs = apply(s2, Debrief(res), cc)
+    assert s3.mission is None
+    assert any(e.kind == CK.CREDITS and e.data["delta"] == 300 for e in evs)
+    assert s3.cargo.get("medicine") == 5
+    assert s3.station == "hollow" or s3.encounter is not None, "the flight carries on after the boarding"
+
+
+def test_hostile_patrols_only_below_hostile_rep(cc):
+    assert cc.encounters["gunship"].rep_max == cc.rules.hostile_rep
+    assert cc.encounters["customs"].rep_min == cc.rules.hostile_rep
+
+
+def test_region_detection(cc):
+    assert region_of(cc, position(cc, "earth", 0), 0) == ("faction", "inner")
+    r = (cc.rules.belt_inner + cc.rules.belt_outer) / 2
+    assert region_of(cc, (0.0, -r), 0)[0] in ("belt", "faction")
+    assert region_of(cc, (0.0, 4.2), 0) == ("open", None)
+
+
+# ----- M, F: economy and reputation --------------------------------------------------------
+def test_buy_and_sell_round_trip_loses_the_spread(cc):
+    s = start(cc)
+    s2, _ = apply(s, Buy("parts", 5), cc)
+    assert s2.cargo == {"parts": 5}
+    s3, _ = apply(s2, Sell("parts", 5), cc)
+    assert s3.cargo == {} and s3.credits < s.credits
+
+
+def test_prices_drift_within_bounds_and_change_by_period(cc):
+    s = start(cc)
+    seen = set()
+    for day in range(0, 200, cc.rules.price_period):
+        s.day = day
+        p = eco.buy_price(s, cc, "tycho", "ice")
+        base = cc.goods["ice"].price * cc.stations["tycho"].goods["ice"] * eco.rep_factor(s, cc, "inner")
+        assert base * (1 - cc.rules.price_drift) - 1 <= p <= base * (1 + cc.rules.price_drift) + 1
+        seen.add(p)
+    assert len(seen) > 3
+
+
+def test_good_reputation_lowers_prices(cc):
+    s = start(cc)
+    s.rep["inner"] = 0
+    a = eco.buy_price(s, cc, "tycho", "medicine")
+    s.rep["inner"] = 100
+    assert eco.buy_price(s, cc, "tycho", "medicine") < a
+
+
+def test_docking_refused_at_low_reputation(cc):
+    s = start(cc)
+    s.rep["ares"] = cc.rules.dock_rep - 1
+    assert any("refuse" in e for e in validate(s, Travel("phobos"), cc))
+
+
+def test_cargo_space_and_credits_limit_buying(cc):
+    s = start(cc)
+    assert validate(s, Buy("ice", eco.cargo_max(s, cc) + 1), cc)
+    s.credits = 0
+    assert validate(s, Buy("ice", 1), cc)
+
+
+def test_wages_are_paid_and_debt_loses(cc):
+    s = start(cc)
+    s2, evs = apply(s, Wait(cc.rules.wage_days), cc)
+    assert s2.credits == s.credits - cc.rules.wage * 4
+    assert "wages_paid" in kinds(evs)
+    s.credits = -cc.rules.debt_limit
+    s3, _ = apply(s, Wait(cc.rules.wage_days), cc)
+    assert s3.outcome == "campaign_loss"
+
+
+def test_refuel_repair_and_upgrade(cc):
+    s = start(cc)
+    s.ship.hull -= 10
+    s2, _ = apply(s, Refuel(), cc)
+    assert s2.ship.fuel == eco.fuel_max(s2, cc)
+    s3, _ = apply(s2, Repair(), cc)
+    assert s3.ship.hull == eco.hull_max(s3, cc)
+    s3.station = "gateway"
+    s3.credits = 5000
+    s4, _ = apply(s3, Upgrade("plating"), cc)
+    assert eco.hull_max(s4, cc) == cc.rules.hull_max + 40 and s4.ship.hull == s3.ship.hull + 40
+    assert validate(s4, Upgrade("plating"), cc)
+
+
+# ----- C: the crew -------------------------------------------------------------------------
+def test_outfit_respects_role_abilities_and_limits(cc):
+    s = start(cc)
+    s.credits = 5000
+    assert validate(s, Outfit("sco", "grenades"), cc)
+    s2, _ = apply(s, Outfit("gun", "grenades", 2), cc)
+    assert s2.member("gun").grenades == 3
+    assert validate(s2, Outfit("gun", "grenades"), cc)
+    assert validate(s2, Outfit("eng", "item:smoke"), cc), "already carries an item"
+
+
+def test_wounds_heal_with_time_or_medbay(cc):
+    s = start(cc)
+    m = s.member("eng")
+    m.status, m.heal_day = "wounded", s.day + cc.rules.heal_days
+    s2, _ = apply(s, Heal("eng"), cc)
+    assert s2.member("eng").status == "ok" and s2.credits < s.credits
+    s3, _ = apply(s, Wait(cc.rules.heal_days), cc)
+    assert s3.member("eng").status == "ok"
+
+
+def test_hire_replaces_the_dead_in_the_same_post(cc):
+    s = start(cc)
+    s.member("sco").status = "dead"
+    s2, evs = apply(s, Hire("sco"), cc)
+    m = s2.member("sco")
+    assert m.status == "ok" and m.name != s.member("sco").name and m.item is None and m.decoys == 0
+    assert "crew_hired" in kinds(evs)
+
+
+def test_contract_mission_debrief_pays_and_moves_reputation(cc):
+    s = start(cc)
+    s, _ = apply(s, Take("arc-0"), cc)
+    s.station = "hollow"
+    s2, _ = apply(s, Launch("arc-0", ("eng", "gun", "lea")), cc)
+    assert [c.id for c in s2.mission.crew] == ["eng", "gun", "lea"]
+    crew = [c.to_dict() for c in s2.mission.crew]
+    crew[0]["status"] = "wounded"
+    crew[1]["status"] = "dead"
+    crew[2]["item"] = None
+    s3, evs = apply(s2, Debrief({"outcome": "crew_win", "reason": "won", "crew": crew}), cc)
+    assert s3.arc_stage == 1 and s3.credits == s2.credits + cc.arc[0].pay
+    assert s3.rep["inner"] == s2.rep["inner"] + cc.rules.contract_rep_gain
+    assert s3.rep["belt"] == s2.rep["belt"] - cc.rules.contract_rep_loss
+    assert s3.member("eng").status == "wounded" and s3.member("lea").item is None
+    assert s3.member("gun").status in ("dead", "wounded"), "C7 may carry the fallen out"
+    assert s3.member("sco").missions == 0 and s3.member("eng").missions == 1
+
+
+def test_failed_mission_with_everyone_dead_loses(cc):
+    s = start(cc)
+    s, _ = apply(s, Take("arc-0"), cc)
+    s.station = "hollow"
+    s2, _ = apply(s, Launch("arc-0"), cc)
+    crew = [{**c.to_dict(), "status": "dead"} for c in s2.mission.crew]
+    s3, _ = apply(s2, Debrief({"outcome": "guard_win", "reason": "crew eliminated", "crew": crew}), cc)
+    assert s3.outcome == "campaign_loss"
+
+
+def test_arc_completion_wins(cc):
+    s = start(cc)
+    s.arc_stage = len(cc.arc) - 1
+    a = cc.arc[-1]
+    s.station = a.offer
+    s.offers_period.pop(a.offer, None)
+    s, _ = apply(s, Wait(1), cc)
+    cid = f"arc-{len(cc.arc) - 1}"
+    s, _ = apply(s, Take(cid), cc)
+    s.station = a.site
+    s, _ = apply(s, Launch(cid), cc)
+    crew = [c.to_dict() for c in s.mission.crew]
+    s, evs = apply(s, Debrief({"outcome": "crew_win", "reason": "won", "crew": crew}), cc)
+    assert s.outcome == "campaign_win" and "campaign_over" in kinds(evs)
+
+
+# ----- saves, views, actions ---------------------------------------------------------------
+def test_save_round_trip(cc):
+    s, _ = fly_until_encounter(cc, 3)
+    d = json.loads(json.dumps(s.to_dict()))
+    assert CampaignState.from_dict(d).to_dict() == s.to_dict()
+
+
+def test_view_is_json_safe_and_hides_the_seed(cc):
+    s = start(cc, 987654)
+    v = make_view(s, cc)
+    text = json.dumps(v) + json.dumps(routes(s, cc)) + json.dumps(static_info(cc))
+    assert "987654" not in text
+    assert v["dock"]["offers"] and v["arc"]["title"] == cc.arc[0].title
+
+
+def test_actions_round_trip_through_dicts():
+    for a in (Travel("titan", "burn"), Launch("x", ("eng",)), Outfit("gun", "grenades", 2), Debrief({"outcome": "crew_win"})):
+        assert action_from_dict(json.loads(json.dumps(action_to_dict(a)))) == a
+
+
+def test_offers_change_by_period_and_are_reproducible(cc):
+    a, b = start(cc, 1), start(cc, 1)
+    assert [c.id for c in a.offers["tycho"]] == [c.id for c in b.offers["tycho"]]
+    c, _ = apply(a, Wait(cc.rules.contract_period), cc)
+    assert {x.id for x in c.offers["tycho"]} != {x.id for x in a.offers["tycho"]}
+
+
+def test_withdraw_leaves_behind_crew_outside_the_dock():
+    from cold_orbit.campaign.missions import withdraw
+    from cold_orbit.config import default_config
+    from cold_orbit.engine.maploader import load_map
+    from cold_orbit.engine.mission import new_game
+
+    state, _ = new_game(load_map("maps/repossession.toml"), default_config(), 0)
+    state.entities["gun"].pos = (10, 6)  # out in the corridor
+    res = withdraw(state)
+    st = {c.id: c.status for c in res.crew}
+    assert st == {"eng": "ok", "gun": "dead", "sco": "ok", "lea": "ok"}
+    assert res.withdrawn and res.outcome == "guard_win"
+
+
+def test_terminal_campaign_flies_and_plays_a_bot_mission(cc, tmp_path):
+    from cold_orbit.config import default_config
+    from cold_orbit.ui.campaign_cli import CampaignCLI
+
+    cmds = iter(["map", "jobs", "take arc-0", "fuel", "go hollow", *["choose 2"] * 6, "launch arc-0", "status", f"save {tmp_path / 's.json'}", "quit"])
+    out: list[str] = []
+    cli = CampaignCLI(cc, default_config(), 2, crew="advance", input_fn=lambda _p: next(cmds), output_fn=out.append, colour=False)
+    s = cli.run()
+    text = "\n".join(out)
+    assert "Ceres Hollow" in text and "Cold Ledger" in text
+    assert s.station == "hollow" and s.stats.get("missions", 0) == 1 or s.outcome
+    assert (tmp_path / "s.json").exists() or s.outcome

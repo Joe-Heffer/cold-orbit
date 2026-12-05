@@ -1,0 +1,247 @@
+"""What the player sees of the campaign: everything except the seed and future rolls.
+
+Bots and the browser page get only this. It is JSON-safe.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from . import economy as eco
+from .apply import choice_blocked, choice_chance, encounter_text, plot
+from .config import KITS, CampaignConfig
+from .orbits import position, station_position
+from .state import CampaignState, Contract
+
+
+def _contract(c: Contract, cc: CampaignConfig) -> dict[str, Any]:
+    return {
+        "id": c.id,
+        "title": c.title,
+        "offer": c.offer,
+        "site": c.site,
+        "site_name": cc.stations[c.site].name,
+        "map": c.map,
+        "guards": c.guards,
+        "alert": c.guards != "ai",
+        "pay": c.pay,
+        "deadline": c.deadline,
+        "client": c.client,
+        "target": c.target,
+        "brief": c.brief,
+        "arc": c.arc_stage is not None,
+    }
+
+
+def bodies_at(cc: CampaignConfig, day: float) -> list[dict[str, Any]]:
+    out = []
+    for bid, b in cc.bodies.items():
+        out.append(
+            {
+                "id": bid,
+                "name": b.name,
+                "pos": list(position(cc, bid, day)),
+                "parent": b.parent,
+                "orbit": b.orbit,
+                "period": b.period,
+                "phase": b.phase,
+                "kind": b.kind,
+                "size": b.size,
+                "colour": b.colour,
+                "rings": b.rings,
+            }
+        )
+    return out
+
+
+def static_info(cc: CampaignConfig) -> dict[str, Any]:
+    """Facts that never change: factions, goods, stations, bodies, rules the page shows."""
+    r = cc.rules
+    return {
+        "title": cc.arc_title,
+        "factions": {k: f.model_dump() for k, f in cc.factions.items()},
+        "goods": {k: g.model_dump() for k, g in cc.goods.items()},
+        "stations": {
+            k: {
+                "name": s.name,
+                "body": s.body,
+                "faction": s.faction,
+                "text": s.text,
+                "services": list(s.services),
+                "maps": list(s.maps),
+                "goods": dict(s.goods),  # M2: the published price guide
+                "upgrades": list(s.upgrades),
+            }
+            for k, s in cc.stations.items()
+        },
+        "bodies": bodies_at(cc, 0),
+        "upgrades": {k: u.model_dump() for k, u in r.upgrades.items()},
+        "kits": {k: k_.model_dump() for k, k_ in r.kits.items()},
+        "roles": {k: list(v) for k, v in cc.roles.items()},
+        "throttles": {k: t.model_dump() for k, t in r.throttles.items()},
+        "danger": dict(r.danger),
+        "belt": [r.belt_inner, r.belt_outer],
+        "faction_space": r.faction_space,
+        "segment_days": r.segment_days,
+        "max_days": r.max_days,
+        "start_day": r.start_day,
+        "arc": [{"title": a.title, "offer": a.offer, "site": a.site} for a in cc.arc],
+    }
+
+
+def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
+    r = cc.rules
+    v: dict[str, Any] = {
+        "day": s.day,
+        "credits": s.credits,
+        "ship": {
+            "name": s.ship.name,
+            "hull": s.ship.hull,
+            "hull_max": eco.hull_max(s, cc),
+            "fuel": s.ship.fuel,
+            "fuel_max": eco.fuel_max(s, cc),
+            "cargo": dict(s.cargo),
+            "cargo_used": s.cargo_used(),
+            "cargo_max": eco.cargo_max(s, cc),
+            "upgrades": list(s.ship.upgrades),
+            "evade": eco.evade(s, cc),
+            "speed": {t: eco.speed(s, cc, t) for t in r.throttles},
+        },
+        "crew": [
+            {
+                "id": m.id,
+                "role": m.role,
+                "name": m.name,
+                "status": m.status,
+                "heal_day": m.heal_day,
+                "item": m.item,
+                "kit": {k: getattr(m, k) for k in KITS},
+                "missions": m.missions,
+            }
+            for m in s.crew
+        ],
+        "rep": dict(s.rep),
+        "station": s.station,
+        "position": list(station_position(cc, s.station, s.day) if s.station else s.transit.position()),
+        "transit": None,
+        "jobs": [_contract(c, cc) for c in s.jobs],
+        "encounter": None,
+        "mission": None,
+        "outcome": s.outcome,
+        "outcome_reason": s.outcome_reason,
+        "next_wage_day": s.next_wage_day,
+        "wage_bill": r.wage * len(s.living()),
+        "arc": None,
+        "bodies": [{"id": b["id"], "pos": b["pos"]} for b in bodies_at(cc, s.day)],
+    }
+    if s.arc_stage < len(cc.arc):
+        a = cc.arc[s.arc_stage]
+        v["arc"] = {
+            "stage": s.arc_stage,
+            "of": len(cc.arc),
+            "title": a.title,
+            "offer": a.offer,
+            "offer_name": cc.stations[a.offer].name,
+            "site": a.site,
+            "brief": a.brief,
+            "held": any(c.arc_stage == s.arc_stage for c in s.jobs),
+        }
+    if s.transit is not None:
+        t = s.transit
+        v["transit"] = {
+            "dest": t.dest,
+            "throttle": t.throttle,
+            "from": list(t.origin),
+            "to": list(t.target),
+            "depart_day": t.depart_day,
+            "days": t.days,
+            "progress": t.progress,
+        }
+    if s.encounter is not None:
+        e = s.encounter
+        card = cc.encounters[e.card]
+        v["encounter"] = {
+            "id": e.card,
+            "title": card.title,
+            "text": encounter_text(card.text, e.faction, cc),
+            "region": e.region,
+            "faction": e.faction,
+            "choices": [
+                {"label": c.label, "blocked": choice_blocked(s, c, cc), "chance": choice_chance(s, c, cc), "boards": bool(c.success.board)}
+                for c in card.choices
+            ],
+        }
+    if s.mission is not None:
+        m = s.mission
+        v["mission"] = {
+            "map": m.map,
+            "guards": m.guards,
+            "title": m.title,
+            "contract": m.contract,
+            "site": m.site,
+            "boarding": m.contract is None,
+            "crew": [c.to_dict() for c in m.crew],
+        }
+    if s.station is not None:
+        v["dock"] = dock_view(s, cc)
+    return v
+
+
+def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
+    """M2 to M9, J1: what the station sells and offers today."""
+    here = s.station
+    st = cc.stations[here]
+    r = cc.rules
+    refused = eco.docking_refused(s, cc, here)
+    d: dict[str, Any] = {
+        "id": here,
+        "name": st.name,
+        "faction": st.faction,
+        "text": st.text,
+        "services": [] if refused else list(st.services),
+        "refused": refused,
+        "offers": [_contract(c, cc) for c in s.offers.get(here, [])],
+        "launchable": [c.id for c in s.jobs if c.site == here],
+    }
+    if refused:
+        return d
+    if "market" in st.services:
+        d["market"] = {
+            g: {"buy": eco.buy_price(s, cc, here, g), "sell": eco.sell_price(s, cc, here, g), "name": cc.goods[g].name}
+            for g in st.goods
+        }
+    if "fuel" in st.services:
+        d["fuel_price"] = round(eco.fuel_price(s, cc, here), 2)
+        room = eco.fuel_max(s, cc) - s.ship.fuel
+        d["fill_cost"] = eco.fuel_cost(s, cc, here, room)
+    if "repair" in st.services:
+        d["repair_price"] = eco.repair_cost(s, cc, here, 1)
+        d["repair_all"] = eco.repair_cost(s, cc, here, eco.hull_max(s, cc) - s.ship.hull)
+    if "medbay" in st.services:
+        d["medbay_price"] = eco.scaled(s, cc, here, r.medbay_price)
+    if "hire" in st.services:
+        d["hire_price"] = eco.scaled(s, cc, here, r.hire_price)
+    if "outfitter" in st.services:
+        d["kit_prices"] = {k: eco.scaled(s, cc, here, kit.price) for k, kit in r.kits.items()}
+        d["item_price"] = eco.scaled(s, cc, here, r.item_price)
+    if "shipyard" in st.services:
+        d["upgrades"] = [
+            {"id": u, **r.upgrades[u].model_dump(), "owned": u in s.ship.upgrades} for u in st.upgrades
+        ]
+    return d
+
+
+def routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
+    """Every station's course from here at cruise and burn (for bots and the page)."""
+    if s.station is None:
+        return []
+    out = []
+    for dest in cc.stations:
+        if dest == s.station:
+            continue
+        for t in cc.rules.throttles:
+            p = plot(s, dest, t, cc)
+            p["refused"] = eco.docking_refused(s, cc, dest)
+            p["affordable"] = p["fuel"] <= s.ship.fuel
+            out.append(p)
+    return out

@@ -1,0 +1,264 @@
+"""Run many campaigns headlessly with a campaign bot and a tactical crew bot, and report.
+
+A run directory holds:
+  meta.json        what was run
+  campaigns.csv    one row per campaign
+  missions.csv     one row per mission played
+  encounters.csv   one row per encounter choice
+  summary.json     aggregates
+  report.md        the Markdown report
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import time
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+from statistics import mean, median
+from typing import Any
+
+from ..config import Config, config_from_dict, default_config
+from .actions import action_from_dict
+from .apply import CampaignError, apply, new_campaign
+from .bots import CampaignBot
+from .config import CampaignConfig, load_campaign
+from .events import CK
+from .missions import play_mission
+from .view import make_view, routes, static_info
+
+MAX_STEPS = 3000
+
+
+def run_campaign(
+    cc: CampaignConfig, cfg: Config, seed: int, style: str = "mercenary", crew_policy: str = "advance"
+) -> dict[str, Any]:
+    """One campaign from start to finish. Returns rows for the CSVs."""
+    t0 = time.perf_counter()
+    s, _ = new_campaign(cc, seed)
+    bot = CampaignBot(seed + 101, static_info(cc), style)
+    missions, encounters = [], []
+    steps = 0
+    stuck = False
+    while not s.outcome:
+        steps += 1
+        if steps > MAX_STEPS:
+            stuck = True
+            break
+        if s.mission is not None:
+            m = s.mission
+            res, rec = play_mission(m, cfg, crew_policy)
+            missions.append(
+                {
+                    "seed": seed,
+                    "day": s.day,
+                    "map": m.map,
+                    "guards": m.guards,
+                    "boarding": int(m.contract is None),
+                    "arc": int(bool(m.contract and m.contract.startswith("arc"))),
+                    "crew_sent": len(m.crew),
+                    "wounded_sent": sum(1 for c in m.crew if c.status == "wounded"),
+                    "win": int(res["outcome"] == "crew_win"),
+                    "turns": res["turns"],
+                    "dead": sum(1 for c in res["crew"] if c["status"] == "dead"),
+                }
+            )
+            s, _ = apply(s, action_from_dict({"type": "Debrief", "result": res}), cc)
+            continue
+        v = make_view(s, cc)
+        a = bot.act(v, routes(s, cc))
+        try:
+            s2, evs = apply(s, action_from_dict(a), cc)
+        except CampaignError:
+            # The bot asked for something not allowed: wait a few days instead.
+            try:
+                s2, evs = apply(s, action_from_dict({"type": "Wait", "days": 5}), cc)
+            except CampaignError:
+                stuck = True
+                break
+        if a["type"] == "Choose":
+            enc = v["encounter"]
+            check = next((e for e in evs if e.kind == CK.CHECK), None)
+            encounters.append(
+                {
+                    "seed": seed,
+                    "day": v["day"],
+                    "card": enc["id"],
+                    "region": enc["region"],
+                    "choice": a["choice"],
+                    "label": enc["choices"][a["choice"]]["label"],
+                    "checked": int(check is not None),
+                    "passed": "" if check is None else int(check.data["success"]),
+                }
+            )
+        s = s2
+    st = s.stats
+    row = {
+        "seed": seed,
+        "style": style,
+        "crew_policy": crew_policy,
+        "outcome": s.outcome or ("stuck" if stuck else "unfinished"),
+        "reason": s.outcome_reason or "",
+        "days": s.day,
+        "arc_stage": s.arc_stage,
+        "credits": s.credits,
+        "legs": st.get("legs", 0),
+        "encounters": st.get("encounters", 0),
+        "boardings": st.get("boardings", 0),
+        "missions": st.get("missions", 0),
+        "missions_won": st.get("missions_won", 0),
+        "wounds": st.get("wounds", 0),
+        "deaths": st.get("deaths", 0),
+        "upgrades": len(s.ship.upgrades),
+        "income_contract": st.get("income:contract", 0),
+        "income_arc": st.get("income:arc", 0),
+        "income_trade": st.get("income:trade", 0),
+        "income_encounter": sum(v for k, v in st.items() if k.startswith("income:") and k[7:] not in ("contract", "arc", "trade")),
+        "spent_trade": st.get("spent:trade", 0),
+        "spent_fuel": st.get("spent:fuel", 0),
+        "wages": st.get("wages", 0),
+        "seconds": round(time.perf_counter() - t0, 2),
+    }
+    return {"campaign": row, "missions": missions, "encounters": encounters}
+
+
+def _one(args: tuple) -> dict[str, Any]:
+    cc_dir, cfg_data, seed, style, crew_policy = args
+    cfg = config_from_dict(cfg_data)
+    cc = load_campaign(cc_dir, cfg)
+    return run_campaign(cc, cfg, seed, style, crew_policy)
+
+
+def run_batch(
+    out: str | Path,
+    campaigns: int = 20,
+    style: str = "mercenary",
+    crew_policy: str = "advance",
+    seed0: int = 0,
+    jobs: int = 1,
+    cc_dir: str | Path | None = None,
+    cfg: Config | None = None,
+    progress=None,
+) -> dict[str, Any]:
+    from .config import CAMPAIGN_DIR
+
+    cfg = cfg or default_config()
+    cc_dir = str(cc_dir or CAMPAIGN_DIR)
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    args = [(cc_dir, cfg.model_dump(mode="json"), seed0 + i, style, crew_policy) for i in range(campaigns)]
+    results = []
+    if jobs > 1:
+        with ProcessPoolExecutor(jobs) as ex:
+            for i, r in enumerate(ex.map(_one, args)):
+                results.append(r)
+                if progress:
+                    progress(i + 1, campaigns)
+    else:
+        for i, a in enumerate(args):
+            results.append(_one(a))
+            if progress:
+                progress(i + 1, campaigns)
+    rows = [r["campaign"] for r in results]
+    mrows = [m for r in results for m in r["missions"]]
+    erows = [e for r in results for e in r["encounters"]]
+    for name, data in (("campaigns", rows), ("missions", mrows), ("encounters", erows)):
+        _csv(out / f"{name}.csv", data)
+    summary = summarise(rows, mrows, erows)
+    meta = {"campaigns": campaigns, "style": style, "crew_policy": crew_policy, "seed0": seed0, "campaign_dir": cc_dir, "config_hash": cfg.hash()}
+    (out / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
+    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    (out / "report.md").write_text(report(summary, meta))
+    return summary
+
+
+def _csv(path: Path, rows: list[dict[str, Any]]) -> None:
+    with path.open("w", newline="") as f:
+        if not rows:
+            return
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+def summarise(rows, mrows, erows) -> dict[str, Any]:
+    n = len(rows) or 1
+    outcomes = Counter(r["outcome"] for r in rows)
+    reasons = Counter(r["reason"] for r in rows if r["outcome"] == "campaign_loss")
+    wins = [r for r in rows if r["outcome"] == "campaign_win"]
+    income = {k: sum(r[f"income_{k}"] for r in rows) for k in ("contract", "arc", "trade", "encounter")}
+    total_income = sum(income.values()) or 1
+    by_map: dict[str, list] = {}
+    for m in mrows:
+        by_map.setdefault(f"{m['map']} ({m['guards']})", []).append(m)
+    by_card: dict[str, list] = {}
+    for e in erows:
+        by_card.setdefault(e["card"], []).append(e)
+    return {
+        "campaigns": len(rows),
+        "win_rate": round(outcomes.get("campaign_win", 0) / n, 3),
+        "outcomes": dict(outcomes),
+        "loss_reasons": dict(reasons),
+        "arc_stage_mean": round(mean(r["arc_stage"] for r in rows), 2) if rows else 0,
+        "days_median": median(r["days"] for r in rows) if rows else 0,
+        "days_to_win_median": median(r["days"] for r in wins) if wins else None,
+        "deaths_mean": round(mean(r["deaths"] for r in rows), 2) if rows else 0,
+        "wounds_mean": round(mean(r["wounds"] for r in rows), 2) if rows else 0,
+        "missions_mean": round(mean(r["missions"] for r in rows), 2) if rows else 0,
+        "mission_win_rate": round(mean(m["win"] for m in mrows), 3) if mrows else None,
+        "encounters_mean": round(mean(r["encounters"] for r in rows), 2) if rows else 0,
+        "encounters_per_leg": round(sum(r["encounters"] for r in rows) / max(1, sum(r["legs"] for r in rows)), 3),
+        "boardings_mean": round(mean(r["boardings"] for r in rows), 2) if rows else 0,
+        "final_credits_median": median(r["credits"] for r in rows) if rows else 0,
+        "income_share": {k: round(v / total_income, 3) for k, v in income.items()},
+        "wages_mean": round(mean(r["wages"] for r in rows), 1) if rows else 0,
+        "missions_by_map": {
+            k: {"played": len(v), "win_rate": round(mean(x["win"] for x in v), 3), "dead_per_mission": round(mean(x["dead"] for x in v), 2)}
+            for k, v in sorted(by_map.items())
+        },
+        "encounters_by_card": {
+            k: {
+                "seen": len(v),
+                "choices": dict(Counter(x["label"] for x in v)),
+                "check_pass_rate": round(mean(x["passed"] for x in v if x["checked"]), 3) if any(x["checked"] for x in v) else None,
+            }
+            for k, v in sorted(by_card.items())
+        },
+        "seconds_mean": round(mean(r["seconds"] for r in rows), 1) if rows else 0,
+    }
+
+
+def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
+    lines = [
+        f"# Campaign batch: {meta['campaigns']} campaigns, bot `{meta['style']}`, missions by `{meta['crew_policy']}`",
+        "",
+        "| Measure | Value |",
+        "|---|---|",
+        f"| Campaign win rate | {s['win_rate']:.0%} |",
+        f"| Outcomes | {', '.join(f'{k}: {v}' for k, v in s['outcomes'].items())} |",
+        f"| Loss reasons | {', '.join(f'{k}: {v}' for k, v in s['loss_reasons'].items()) or 'none'} |",
+        f"| Mean arc stage reached | {s['arc_stage_mean']} |",
+        f"| Median days (all / wins) | {s['days_median']} / {s['days_to_win_median']} |",
+        f"| Missions per campaign | {s['missions_mean']} (win rate {s['mission_win_rate']}) |",
+        f"| Deaths / wounds per campaign | {s['deaths_mean']} / {s['wounds_mean']} |",
+        f"| Encounters per campaign (per leg) | {s['encounters_mean']} ({s['encounters_per_leg']}) |",
+        f"| Boardings per campaign | {s['boardings_mean']} |",
+        f"| Median final credits | {s['final_credits_median']} |",
+        f"| Wages per campaign | {s['wages_mean']} |",
+        f"| Income share | {', '.join(f'{k} {v:.0%}' for k, v in s['income_share'].items())} |",
+        "",
+        "## Missions by map",
+        "",
+        "| Map | Played | Win rate | Dead per mission |",
+        "|---|---|---|---|",
+    ]
+    for k, v in s["missions_by_map"].items():
+        lines.append(f"| {k} | {v['played']} | {v['win_rate']:.0%} | {v['dead_per_mission']} |")
+    lines += ["", "## Encounters", "", "| Card | Seen | Choices | Checks passed |", "|---|---|---|---|"]
+    for k, v in s["encounters_by_card"].items():
+        ch = ", ".join(f"{a}: {b}" for a, b in v["choices"].items())
+        cp = "" if v["check_pass_rate"] is None else f"{v['check_pass_rate']:.0%}"
+        lines.append(f"| {k} | {v['seen']} | {ch} | {cp} |")
+    return "\n".join(lines) + "\n"

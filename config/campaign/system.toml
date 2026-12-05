@@ -1,0 +1,255 @@
+# The Solar System (rule T1). Bodies move on circular orbits: position on day d is
+# orbit * (cos, sin)(phase + 360 * d / period) around the parent. Planet orbits and
+# periods are real; moon distances are stretched so that short hops take a day or two.
+
+[bodies.sun]
+name = "Sun"
+orbit = 0
+period = 1
+kind = "star"
+size = 14
+colour = "#ffd36b"
+
+[bodies.mercury]
+name = "Mercury"
+orbit = 0.387
+period = 88
+phase = 40
+size = 3
+colour = "#a8a29a"
+
+[bodies.venus]
+name = "Venus"
+orbit = 0.723
+period = 225
+phase = 200
+size = 5
+colour = "#e8c88a"
+
+[bodies.earth]
+name = "Earth"
+orbit = 1.0
+period = 365.25
+phase = 100
+size = 5.5
+colour = "#5b9cff"
+
+[bodies.luna]
+name = "Luna"
+parent = "earth"
+orbit = 0.06
+period = 27.3
+phase = 0
+kind = "moon"
+size = 2.5
+colour = "#c8c8c8"
+
+[bodies.mars]
+name = "Mars"
+orbit = 1.524
+period = 687
+phase = 160
+size = 4.5
+colour = "#e0704a"
+
+[bodies.vesta]
+name = "Vesta"
+orbit = 2.36
+period = 1325
+phase = 300
+kind = "dwarf"
+size = 2.5
+colour = "#b0a890"
+
+[bodies.hulk]
+name = "Long Patience (derelict)"
+orbit = 2.62
+period = 1540
+phase = 30
+kind = "hulk"
+size = 2
+colour = "#8a8f99"
+
+[bodies.ceres]
+name = "Ceres"
+orbit = 2.77
+period = 1680
+phase = 220
+kind = "dwarf"
+size = 3
+colour = "#9c9488"
+
+[bodies.jupiter]
+name = "Jupiter"
+orbit = 5.2
+period = 4333
+phase = 260
+size = 10
+colour = "#d9a877"
+
+[bodies.ganymede]
+name = "Ganymede"
+parent = "jupiter"
+orbit = 0.12
+period = 7.15
+phase = 90
+kind = "moon"
+size = 2.5
+colour = "#b9b0a2"
+
+[bodies.callisto]
+name = "Callisto"
+parent = "jupiter"
+orbit = 0.2
+period = 16.7
+phase = 210
+kind = "moon"
+size = 2.5
+colour = "#7d7468"
+
+[bodies.saturn]
+name = "Saturn"
+orbit = 9.54
+period = 10759
+phase = 330
+size = 9
+colour = "#e8d29a"
+rings = true
+
+[bodies.titan]
+name = "Titan"
+parent = "saturn"
+orbit = 0.18
+period = 15.9
+phase = 0
+kind = "moon"
+size = 3
+colour = "#d9a44a"
+
+[bodies.drill9]
+name = "Drill 9 (rings)"
+parent = "saturn"
+orbit = 0.08
+period = 2.0
+phase = 180
+kind = "moon"
+size = 1.5
+colour = "#bfe8ff"
+
+# Stations: where the ship docks. Services (M, C, J rules), fuel price per unit,
+# price multipliers per good, and the tactical maps a mission here can use.
+
+[stations.tycho]
+name = "Tycho Freeport"
+body = "luna"
+faction = "inner"
+text = "A crater port under Luna's dust. Your ship's home berth."
+services = ["fuel", "repair", "market", "outfitter", "medbay", "hire", "contracts"]
+fuel_price = 4.0
+goods = { ice = 1.5, ore = 1.1, parts = 0.9, medicine = 0.8 }
+
+[stations.gateway]
+name = "Gateway Ring"
+body = "earth"
+faction = "inner"
+text = "The great spin ring over Earth. Shipyards for those who can pay."
+services = ["fuel", "repair", "market", "shipyard", "medbay", "contracts"]
+fuel_price = 3.5
+goods = { ice = 1.6, ore = 1.3, parts = 0.8, medicine = 0.7 }
+upgrades = ["plating", "pods", "ecm"]
+
+[stations.aerostat]
+name = "Aphrodite Aerostat"
+body = "venus"
+faction = "inner"
+text = "A floating city in Venus's clouds, built around a signal relay."
+services = ["fuel", "market", "medbay", "contracts"]
+fuel_price = 5.0
+goods = { ice = 1.8, ore = 1.2, parts = 1.0, medicine = 0.9 }
+maps = ["relay"]
+
+[stations.caloris]
+name = "Caloris Foundry"
+body = "mercury"
+faction = "ares"
+text = "Smelters on Mercury's night side, run by Directorate contractors."
+services = ["fuel", "market", "repair"]
+fuel_price = 4.5
+goods = { ice = 2.0, ore = 0.7, parts = 0.6, medicine = 1.2 }
+maps = ["cold-storage"]
+
+[stations.phobos]
+name = "Phobos Yard"
+body = "mars"
+faction = "ares"
+text = "Dry docks cut into Phobos. Every second hull in the system was laid down here."
+services = ["fuel", "repair", "market", "outfitter", "shipyard", "contracts"]
+fuel_price = 3.0
+goods = { ice = 1.4, ore = 0.9, parts = 0.7, medicine = 1.1 }
+upgrades = ["drive", "tanks", "plating"]
+maps = ["relay"]
+
+[stations.hollow]
+name = "Ceres Hollow"
+body = "ceres"
+faction = "belt"
+text = "A free port inside a mined-out cavern. Everything is for sale."
+services = ["fuel", "repair", "market", "outfitter", "hire", "contracts", "medbay"]
+fuel_price = 4.0
+goods = { ice = 0.9, ore = 0.6, parts = 1.3, medicine = 1.4 }
+maps = ["cold-storage"]
+
+[stations.drift]
+name = "Vesta Drift Market"
+body = "vesta"
+faction = "belt"
+text = "Tethered hulls lashed together into a market."
+services = ["fuel", "market", "shipyard", "contracts"]
+fuel_price = 4.5
+goods = { ice = 1.0, ore = 0.5, parts = 1.4, medicine = 1.5 }
+upgrades = ["tanks", "pods", "ecm"]
+maps = ["cold-storage"]
+
+[stations.hulk]
+name = "Long Patience"
+body = "hulk"
+text = "A colony ship that went silent forty years ago. Nobody owns it now."
+maps = ["derelict"]
+
+[stations.ganymede]
+name = "Ganymede Relay"
+body = "ganymede"
+faction = "belt"
+text = "A free relay that passes traffic for anyone who pays."
+services = ["fuel", "medbay", "market", "contracts"]
+fuel_price = 5.0
+goods = { ice = 0.7, ore = 1.0, parts = 1.5, medicine = 1.6 }
+maps = ["relay"]
+
+[stations.callisto]
+name = "Callisto Ice Works"
+body = "callisto"
+faction = "ring"
+text = "The Union's Jovian outpost: ice for every tank between here and the Sun."
+services = ["fuel", "market", "repair", "contracts"]
+fuel_price = 3.0
+goods = { ice = 0.4, ore = 1.1, parts = 1.6, medicine = 1.6 }
+maps = ["cold-storage"]
+
+[stations.titan]
+name = "Titan Port"
+body = "titan"
+faction = "ring"
+text = "Union headquarters under Titan's orange sky."
+services = ["fuel", "repair", "market", "outfitter", "medbay", "hire", "contracts"]
+fuel_price = 3.5
+goods = { ice = 0.5, ore = 1.2, parts = 1.7, medicine = 1.7 }
+
+[stations.drill9]
+name = "Drill 9"
+body = "drill9"
+faction = "ring"
+text = "A mining station in Saturn's rings."
+services = ["fuel"]
+fuel_price = 3.0
+maps = ["repossession"]

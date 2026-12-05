@@ -123,6 +123,7 @@ class MissionResult:
     turns: int
     crew: list[CrewStart] = field(default_factory=list)  # status ok | wounded | dead
     kills: int = 0
+    withdrawn: bool = False  # C8: ended early by the player; nobody is carried out
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -132,6 +133,7 @@ class MissionResult:
             "turns": self.turns,
             "crew": [c.to_dict() for c in self.crew],
             "kills": self.kills,
+            "withdrawn": self.withdrawn,
         }
 
 
