@@ -4,6 +4,7 @@
 import { Camera } from "./iso.js";
 import { draw, ROLE_COLOUR, ROLE_LETTER } from "./render.js";
 import { BeatAnim, BEAT_MS } from "./anim.js";
+import { initMusic } from "./music.js";
 
 const $ = (id) => document.getElementById(id);
 const key = (p) => `${p[0]},${p[1]}`;
@@ -872,9 +873,12 @@ function rotate(d) {
   frameCamera();
 }
 
+const music = initMusic({ button: $("music"), slider: $("volume") });
+
 window.addEventListener("keydown", (ev) => {
   if (ev.target.closest("input, select, dialog[open]")) return;
   if (ev.key === "Shift") S.shift = true;
+  if (ev.key.toLowerCase() === "p" && !ev.ctrlKey && !ev.metaKey) return music.toggle();
   if (S.pb) {
     if (ev.key === " ") { ev.preventDefault(); togglePause(); }
     else if (ev.key === "ArrowRight") stepBeat();
