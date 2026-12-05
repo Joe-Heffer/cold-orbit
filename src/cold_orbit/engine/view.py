@@ -52,4 +52,5 @@ def make_view(state: GameState, side: str, cfg: Config) -> SideView:
             if e.pos not in tiles:
                 del s.entities[eid]
     s.knowledge = {side: k, enemy: Knowledge()}
+    s.seed = 0  # A8: no side can foresee a roll
     return SideView(side, state.turn, s, tiles, roster, cfg)

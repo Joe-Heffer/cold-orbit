@@ -28,7 +28,8 @@ class Ctx:
         self.sparks: list[tuple[frozenset[Pos], int]] = []
         self.listening: set[str] = set()
         self.triggers: list[dict[str, Any]] = []
-        self.watchers: dict[str, tuple[Pos, int]] = {}  # this beat's overwatch: uid -> (aim, set event)
+        self.watchers: dict[str, tuple[Pos, int, bool]] = {}  # this beat's overwatch: uid -> (aim, set event, aimed)
+        self.aimed: dict[str, tuple[Pos, int]] = {}  # A4: uid -> (square it aimed from, AIMED event)
         self.beat_start_index = 0
 
     @property

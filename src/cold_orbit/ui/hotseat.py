@@ -135,7 +135,7 @@ class HotSeat:
 
     # ----- main loop -------------------------------------------------------------
     def run(self) -> tuple[GameState, GameRecord, str]:
-        state, setup = new_game(self.smap, self.cfg)
+        state, setup = new_game(self.smap, self.cfg, self.seed)
         rec = GameRecord(self.smap.name, self.smap.source, self.cfg, dict(self.players), self.seed, setup)
         rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
         path = ""

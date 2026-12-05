@@ -112,7 +112,7 @@ def replay_config(data: dict[str, Any]) -> Config:
 def start_state(data: dict[str, Any]) -> tuple[GameState, Config]:
     cfg = replay_config(data)
     smap = parse_map(data["map_source"])
-    state, _ = new_game(smap, cfg)
+    state, _ = new_game(smap, cfg, int(data.get("seed", 0)))
     return state, cfg
 
 

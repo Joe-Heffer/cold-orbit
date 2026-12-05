@@ -135,7 +135,7 @@ def play_game(
     on_turn=None,
     probe_every: int = 0,
 ) -> tuple[GameState, GameRecord]:
-    state, setup = new_game(smap, cfg)
+    state, setup = new_game(smap, cfg, seed)
     rec = GameRecord(smap.name, smap.source, cfg, {CREW: crew.name, GUARD: guard.name}, seed, setup)
     rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
     while not state.outcome:

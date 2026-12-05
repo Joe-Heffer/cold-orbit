@@ -111,4 +111,5 @@ def determinise(view: SideView, rng: random.Random) -> GameState:
     from ..engine.vision import refresh_knowledge
 
     refresh_knowledge(s, cfg.rules)
+    s.seed = rng.randrange(1 << 30)  # A8: the real seed is hidden, so each sampled world rolls its own dice
     return s

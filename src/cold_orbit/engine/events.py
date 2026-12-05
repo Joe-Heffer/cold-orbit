@@ -27,6 +27,8 @@ class EK(StrEnum):
     BANK_SHOT = "bank_shot"
     OVERWATCH_SET = "overwatch_set"
     OVERWATCH_FIRED = "overwatch_fired"
+    AIMED = "aimed"
+    SHOT_MISSED = "shot_missed"
     THROWN = "thrown"
     LANDED = "landed"
     DETONATED = "detonated"
@@ -193,6 +195,10 @@ def describe(e: Event) -> str:
             return f"{a} covers the line to {d.get('aim')}"
         case EK.OVERWATCH_FIRED:
             return f"{a} fires on overwatch at {t} at {p}"
+        case EK.AIMED:
+            return f"{a} takes aim"
+        case EK.SHOT_MISSED:
+            return f"the shot misses {t} at {p} ({round(100 * d.get('chance', 0))}% chance)"
         case EK.THROWN:
             slow = "slow " if d.get("slow") else ""
             return f"{a} throws a {slow}grenade at {d.get('aim')}"

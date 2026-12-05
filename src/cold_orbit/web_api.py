@@ -58,7 +58,7 @@ class Session:
         self.seed = seed
         self.guard = make_policy(guard_policy, GUARD, seed + GUARD_SEED_OFFSET, self.cfg)
         self.auto = make_policy("greedy", CREW, seed, self.cfg)
-        self.state, setup = new_game(self.smap, self.cfg)
+        self.state, setup = new_game(self.smap, self.cfg, seed)
         self.rec = GameRecord(
             self.smap.name, self.smap.source, self.cfg, {CREW: "human", GUARD: self.guard.name}, seed, setup
         )

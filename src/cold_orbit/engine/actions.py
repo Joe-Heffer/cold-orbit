@@ -33,6 +33,11 @@ class Overwatch:
 
 
 @dataclass(frozen=True)
+class Aim:
+    """A4: steady the next shot this turn. Lost if the unit moves, is moved or does anything else first."""
+
+
+@dataclass(frozen=True)
 class Bank:
     bounce: Pos
     aim: Pos
@@ -89,10 +94,10 @@ class Wait:
     pass
 
 
-Action = Move | Shoot | Overwatch | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | UseItem | Command | Wait
+Action = Move | Shoot | Aim | Overwatch | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | UseItem | Command | Wait
 ACTION_TYPES: dict[str, type] = {
     c.__name__: c
-    for c in (Move, Shoot, Overwatch, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, UseItem, Command, Wait)
+    for c in (Move, Shoot, Aim, Overwatch, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, UseItem, Command, Wait)
 }
 Plan = dict[str, tuple[Any, ...]]
 
@@ -256,6 +261,9 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                         errs.append(f"{tag}: cannot aim at your own square")
                     elif cheb(at, aim) > r.shot_range:
                         errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
+                case Aim():
+                    if not r.accuracy:
+                        errs.append(f"{tag}: aiming is switched off in this config")
                 case Overwatch(aim=aim):
                     if not r.overwatch:
                         errs.append(f"{tag}: overwatch is switched off in this config")

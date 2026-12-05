@@ -8,8 +8,8 @@ from .state import CREW, GUARD, SIDES, UNIT, Entity, GameState, Knowledge, Stati
 from .vision import refresh_knowledge
 
 
-def new_game(smap: StaticMap, cfg: Config) -> tuple[GameState, list[Event]]:
-    """The starting state for a mission, plus turn-0 events."""
+def new_game(smap: StaticMap, cfg: Config, seed: int = 0) -> tuple[GameState, list[Event]]:
+    """The starting state for a mission, plus turn-0 events. `seed` fixes the rolls to hit (A7)."""
     if len(cfg.crew) > len(smap.crew_spawns):
         raise ValueError(f"{len(cfg.crew)} crew but only {len(smap.crew_spawns)} spawn squares")
     ents: dict[str, Entity] = {}
@@ -60,6 +60,7 @@ def new_game(smap: StaticMap, cfg: Config) -> tuple[GameState, list[Event]]:
         ice=set(),
         dust={},
         knowledge={s: Knowledge() for s in SIDES},
+        seed=seed,
     )
     refresh_knowledge(state, cfg.rules)
     events: list[Event] = []
