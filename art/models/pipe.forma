@@ -1,0 +1,12 @@
+# Coolant pipe running round a wall block. H: wall height in screen pixels.
+P = 1/39.19
+wall = box(1, 1, H*P) | align_z0(0) | mat("wall", color=(0.541, 0.576, 0.651))
+_z = H*0.55*P
+_rx = cyl(0.06, 1.12, axis=x, segs=16) | mat("pipe", color=(0.373, 0.827, 0.902))
+_ry = cyl(0.06, 1.12, axis=y, segs=16) | mat("pipe", color=(0.373, 0.827, 0.902))
+runx = inst(_rx, at=[(0,0.53,_z),(0,-0.53,_z)], name="runx")
+runy = inst(_ry, at=[(0.53,0,_z),(-0.53,0,_z)], name="runy")
+_f = cyl(0.085, 0.05, axis=x, segs=16) | mat("flange", color=(0.30, 0.36, 0.42))
+flange = inst(_f, at=[(-0.3,0.53,_z),(0.3,0.53,_z)], name="flange")
+_g = cyl(0.085, 0.05, axis=y, segs=16) | mat("flange", color=(0.30, 0.36, 0.42))
+flange2 = inst(_g, at=[(0.53,-0.3,_z),(0.53,0.3,_z)], name="flange2")

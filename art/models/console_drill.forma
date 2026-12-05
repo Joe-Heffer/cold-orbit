@@ -1,0 +1,12 @@
+# Drill console (C), the objective. CR, CG, CB: the console colour.
+P = 1/39.19
+pedestal = box(0.62, 0.62, 8*P) | align_z0(0) | bevel(vertical, 0.05) | mat("pedestal", color=(0.23, 0.26, 0.32))
+desk = box(0.7, 0.7, 3*P) | align_z0(8*P) | bevel(vertical, 0.05) | mat("desk", color=(CR*0.55, CG*0.55, CB*0.55))
+trim = box(0.64, 0.64, 1*P) | align_z0(11*P) | mat("trim", color=(CR, CG, CB), emissive=(CR*0.25, CG*0.25, CB*0.25))
+_leg = box(0.06, 0.06, 30*P) | align_z0(11*P) | mat("rig", color=(0.45, 0.48, 0.54))
+legs = inst(_leg, at=[(-0.24,-0.24,0),(0.24,-0.24,0),(-0.24,0.24,0),(0.24,0.24,0)], name="leg")
+head = box(0.6, 0.6, 5*P) | align_z0(39*P) | mat("head", color=(CR, CG, CB))
+motor = cyl(0.13, 8*P, segs=20) | align_z0(31*P) | mat("motor", color=(0.30, 0.33, 0.38))
+shaft = cyl(0.05, 14*P, segs=12) | align_z0(17*P) | mat("shaft", color=(0.72, 0.75, 0.80))
+bit = cone(0.11, 0.0, 6*P, segs=16) | rot(180, 0, 0) | align_z0(11*P) | mat("bit", color=(0.85, 0.80, 0.55))
+lamp = sphere(0.05, segs=10) | align_z0(44*P) | mat("lamp", color=(CR, CG, CB), emissive=(CR*0.6, CG*0.6, CB*0.6))
