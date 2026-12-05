@@ -106,7 +106,12 @@ def record_from_dict(data: dict[str, Any]) -> GameRecord:
 
 
 def replay_config(data: dict[str, Any]) -> Config:
-    return config_from_dict(data["config"])
+    cfg = dict(data["config"])
+    rules = dict(cfg.get("rules", {}))
+    # Replays saved before rules A1 to A8 had no rolls to hit; re-run them without.
+    rules.setdefault("accuracy", False)
+    cfg["rules"] = rules
+    return config_from_dict(cfg)
 
 
 def start_state(data: dict[str, Any]) -> tuple[GameState, Config]:
