@@ -32,12 +32,12 @@ uv run python scripts/build_web.py        # then serve web/ for the browser buil
 
 ## Layout
 
-* `engine/`: `state.py` (data), `actions.py` (actions, plans, validation), `resolve.py` (phase pipeline), one module per system (`movement`, `combat`, `physics`, `environment`, `vision`, `sound`, `mission`), `maploader.py`, `view.py`.
+* `engine/`: `state.py` (data), `actions.py` (actions, plans, validation), `resolve.py` (phase pipeline), one module per system (`movement`, `combat`, `cover`, `physics`, `environment`, `vision`, `sound`, `mission`), `maploader.py`, `view.py`.
 * `ai/`: `guards.py`, `crew_random.py`, `crew_greedy.py`, `crew_beam.py`, `belief.py`, `options.py`, `evaluate.py`, `paths.py`.
 * `analysis/`: `batch.py`, `metrics.py`, `chains.py`, `report.py`, `experience.py` (dead time, foreseeable harm, setbacks, confusion), `checks.py` (findings), `panel.py` (rounds and verdicts).
 * Improvement loop: one change per round, judged with `playtest --compare` on the same seeds; round reports in `docs/rounds/`, every experiment (kept or reverted) in `docs/tuning-log.md`. Never read the held-out map (`salvage`) when choosing a change.
 * `web_api.py` and `web/`: the browser build. `web_api.Session` wraps the engine for the page (JSON in and out, crew view only) and changes no rules. Keep the Python side free of terminal I/O. The page is ES modules in `web/js/` (isometric canvas, no build step); `window.__cold_orbit` exposes state and camera for Playwright checks.
-* `tests/helpers.py` builds scenarios from inline ASCII: `E G S L` are crew (ids `e g s l`), digits are guards (`g1`…).
+* `tests/helpers.py` builds scenarios from inline ASCII: `E G S L` are crew (ids `e g s l`), digits are guards (`g1`…), `_` is a low wall.
 
 ## Open questions
 
@@ -46,6 +46,7 @@ uv run python scripts/build_web.py        # then serve web/ for the browser buil
 * Breach seal before a break does nothing (V5). Too harsh?
 * The dock pipe at (6, 6) is in sight of the crew spawn, and the greedy bot shoots it on turn 1 in nearly every game; it adds roughly 15 to 25 points of crew win rate (see `docs/tuning-log.md`). Is that opening too obvious for human players?
 * Vacuum harm wounds every beat (V3). Probably too lethal; watch vacuum in the usage table.
+* Cover (K1 to K5): a covered hit pins (−1 AP next turn) instead of wounding. Corner peeking (see and shoot from beside a wall end) is the planned next round. Do pins stall firefights?
 * Noise cells are 3 × 3. The predictability lift in reports says how readable clues are.
 * Torches (brief: combine with power cuts) are not implemented.
 * The transmitter job is a stub event (`job_offered`) with no effect.

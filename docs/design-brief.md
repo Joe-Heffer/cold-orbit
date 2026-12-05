@@ -68,6 +68,7 @@ Bond abilities (paired crew abilities) are out of scope for now. The ability reg
 
 * First serious hit wounds: the unit loses one AP until treated
 * A second hit before treatment kills
+* A unit next to cover facing the shooter is pinned instead (one AP fewer next turn); flank it, bank a shot or use a grenade to wound it
 * Each crew member carries one escape item: breach seal, tether, smoke or medical foam
 
 ### Test mission: Repossession

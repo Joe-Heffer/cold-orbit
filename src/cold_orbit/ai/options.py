@@ -23,6 +23,7 @@ from ..engine.actions import (
     unit_ap,
 )
 from ..engine.combat import bank_segments
+from ..engine.cover import covered
 from ..engine.grid import DIRS8, Pos, add, cheb, line
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
@@ -66,6 +67,13 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
             t = min(targets, key=lambda p: cheb(p, at))
             chosen.append(min(dests, key=lambda p: (cheb(p, t), p)))
             chosen.append(max(dests, key=lambda p: (cheb(p, t), p)))
+            if r.cover:
+                # K2: the nearest square with cover facing the closest enemy, and the
+                # goal-ward square with cover facing it.
+                safe = [p for p in dests if covered(s, t, p) is not None]
+                if safe:
+                    chosen.append(min(safe, key=lambda p: (cheb(p, t), p)))
+                    chosen.append(min(safe, key=lambda p: (goal.get(p, 999), p)))
         near = [p for p in dests if cheb(p, at) == 1]
         if near:
             chosen.append(rng.choice(sorted(near)))

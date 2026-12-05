@@ -36,7 +36,7 @@ def _rooms(rows: list[str]) -> dict[str, tuple[int, int]]:
                             seen.add((nx, ny))
                             q.append((nx, ny))
                             comp.append((nx, ny))
-            floor = [p for p in comp if rows[p[1]][p[0]] not in CONSOLES]
+            floor = [p for p in comp if rows[p[1]][p[0]] not in CONSOLES and rows[p[1]][p[0]] != "_"]
             seeds[f"r{len(seeds) + 1}"] = floor[0]
     return seeds
 

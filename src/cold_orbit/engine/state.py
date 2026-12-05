@@ -23,6 +23,8 @@ FLOOR = "."
 DOOR = "+"
 WINDOW = "W"
 PIPE = "~"
+LOW_WALL = "_"  # K5: blocks movement, not sight or shots; gives cover
+FULL_COVER = frozenset({WALL, PIPE, WINDOW})  # K1, plus closed doors
 CONSOLES = {"V": "gravity", "P": "power", "K": "doors", "C": "drill"}
 
 UNIT = "unit"
@@ -127,6 +129,7 @@ class Entity:
     flight: Pos | None = None  # aim square of a grenade thrown this beat
     motion_cause: int | None = None
     patrol: tuple[Pos, ...] = ()
+    pinned: bool = False  # K4: loses AP next turn
 
     @property
     def solid(self) -> bool:
@@ -311,9 +314,19 @@ class GameState:
     def air_tile(self, p: Pos) -> bool:
         """Square that holds air (part of an air zone)."""
         c = self.map.char(p)
-        if c == FLOOR or c in CONSOLES:
+        if c == FLOOR or c == LOW_WALL or c in CONSOLES:
             return True
         return c == DOOR and self.door_open_at(p)
+
+    def gives_cover(self, p: Pos) -> bool:
+        """K1: low walls, consoles, standing crates and canisters, walls, pipes,
+        windows and closed doors give cover to a unit next to them."""
+        c = self.map.char(p)
+        if c == LOW_WALL or c in CONSOLES or c in FULL_COVER:
+            return True
+        if c == DOOR and not self.door_open_at(p):
+            return True
+        return any(e.kind in (CRATE, CANISTER) and e.solid for e in self.entities_at(p))
 
     def is_breach(self, p: Pos) -> bool:
         return self.map.char(p) == WINDOW and self.window_state_at(p) == "broken"

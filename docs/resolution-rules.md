@@ -4,9 +4,9 @@ All rules are provisional. The guiding principle: a player looking at the plan s
 
 ## Turn structure
 
-* T1. A turn has 3 beats. Each unit has 2 AP (1 if wounded). Every action costs 1 AP and occupies one beat. A unit has at most one action per beat.
+* T1. A turn has 3 beats. Each unit has 2 AP (1 if wounded, and `pinned_ap_loss` fewer if pinned, never below 0; K4). Every action costs 1 AP and occupies one beat. A unit has at most one action per beat.
 * T2. Both sides submit plans secretly. Plans are validated against the submitting side’s view only.
-* T3. Wounds and AP changes take effect from the next turn. The current plan stands, except that dead units do nothing.
+* T3. Wounds, pins and AP changes take effect from the next turn. The current plan stands, except that dead units do nothing.
 
 ## Phase order within a beat
 
@@ -61,6 +61,16 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 * W3. Units that do not move in phase 2 never trigger overwatch, even if they stand on the line. A plain shot handles those, so the choice is: shoot the still, cover the mover.
 * W4. Each watcher fires at most once a beat. Watchers that trigger on the same sub-step fire simultaneously. The shot is a normal shot for S7, S8 and harm (H1, H2), and its harm is applied at the end of phase 2. An enemy behind a friendly unit on the line does not trigger it.
 * W5. No trigger: no shot and no noise. Drift and venting in phase 5 are not walking and do not trigger overwatch.
+
+## Cover
+
+Added so units can hide behind low walls, consoles and corners, as in X-COM. Rules use no dice, so cover cannot lower a hit chance: a covered hit pins the unit instead of wounding it. Shooting still pays (the target loses AP), and flanking is how to wound. Switch: `cover` in `[rules]`.
+
+* K1. Cover squares: low walls (`_`), consoles, standing crates and canisters, walls, pipes, windows and closed doors. All give the same cover.
+* K2. A cover square orthogonally next to a unit protects it from a shooter inside the 90° cone that cover faces. With v = shooter − unit and d the direction to the cover: v·d > 0 and v·d ≥ |v × d|. The 45° diagonals count as inside. Two covers at a corner face two cones. A shooter outside every cone is flanking.
+* K3. Cover is judged from the start of the shot’s last segment: the shooter’s square, or the bounce square of a banked shot (S6), so a bank can flank. It uses the state when the shot is traced: after movement for phase 3, at the sub-step for overwatch (W2). An overwatch shot that pins still stops the mover.
+* K4. A covered hit pins: no wound, and the unit has `pinned_ap_loss` fewer AP next turn (T1, T3). Several covered hits in one phase give one pin, and covered hits do not count towards H2. Blasts (G rules), collisions (H3) and vacuum (V3) ignore cover.
+* K5. A low wall blocks movement and thrown objects, like a console. It does not block sight, shots or air, and belongs to its room.
 
 ## Harm
 
@@ -125,6 +135,7 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 ## Open questions for playtest
 
 * Whether overwatch (W1 to W5) makes moving through sight lines too punishing; watch its usage and share of wins.
+* Cover (K1 to K5): whether pins make firefights stall, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
 * Whether coarse noise cells give too much or too little information; the predictability metric should tell.
