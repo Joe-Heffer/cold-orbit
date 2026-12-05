@@ -23,6 +23,7 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 .brand { font-weight: 800; letter-spacing: .18em; color: var(--accent); margin-right: 6px; }
 .seed { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .seed input { width: 4.2em; padding: 4px 6px; }
+#volume { width: 70px; padding: 0; accent-color: var(--accent); background: none; border: 0; }
 .sep { width: 1px; align-self: stretch; margin: 10px 4px; background: var(--line); }
 .chip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.05); white-space: nowrap; font-size: 13px; }
 .chip b { color: #fff; }
