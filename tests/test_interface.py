@@ -1,8 +1,8 @@
 """Scripted hot-seat session: malformed commands get a specific message, never a crash."""
 
-from perihelion.config import default_config
-from perihelion.engine.maploader import load_map
-from perihelion.ui.hotseat import HotSeat
+from cold_orbit.config import default_config
+from cold_orbit.engine.maploader import load_map
+from cold_orbit.ui.hotseat import HotSeat
 
 CASES = {
     "info 3": "write squares as x,y",

@@ -2,13 +2,13 @@
 
 from helpers import scenario
 
-from perihelion.ai.guards import GuardAI
-from perihelion.ai.policy import make_policy
-from perihelion.config import default_config
-from perihelion.engine.actions import Shoot, validate_plan
-from perihelion.engine.maploader import load_map
-from perihelion.engine.mission import new_game
-from perihelion.engine.view import make_view
+from cold_orbit.ai.guards import GuardAI
+from cold_orbit.ai.policy import make_policy
+from cold_orbit.config import default_config
+from cold_orbit.engine.actions import Shoot, validate_plan
+from cold_orbit.engine.maploader import load_map
+from cold_orbit.engine.mission import new_game
+from cold_orbit.engine.view import make_view
 
 PLAYERS = ["random", "advance", "novice", "greedy", "greedy:cautious", "greedy:aggressive", "greedy:saboteur",
            "greedy:rusher", "lookahead", "hunter:window_broken"]

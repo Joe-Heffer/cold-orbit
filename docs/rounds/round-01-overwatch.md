@@ -3,7 +3,7 @@
 * Date: 2026-12-04
 * Panel: `config/panel.toml` (first seed 1000), all cells, held-out map included. Each round about 7 minutes on 4 cores.
 * Compared with: `runs/round-00-baseline` (code before the rule; same seeds, so every comparison is paired by game).
-* Runs are not committed; rerun with `uv run perihelion playtest --out runs/<name> --compare runs/round-00-baseline`.
+* Runs are not committed; rerun with `uv run cold-orbit playtest --out runs/<name> --compare runs/round-00-baseline`.
 
 ## Why
 

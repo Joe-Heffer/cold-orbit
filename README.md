@@ -1,8 +1,8 @@
-# Perihelion mechanics sandbox
+# Cold Orbit mechanics sandbox
 
 ![Cold Orbit: Survive the Void. Title lettering over a blue ringed planet, ice-covered space stations and ships](docs/images/cover.jpg)
 
-A sandbox for designing, testing and tuning the core loop of Perihelion, a simultaneous-turn tactics game set in a colonised Solar System. It is not the game: there is no art, campaign or final engine. It exists to find out whether the core loop is fun, and to find broken strategies before players do.
+A sandbox for designing, testing and tuning the core loop of Cold Orbit, a simultaneous-turn tactics game set in a colonised Solar System. It is not the game: there is no art, campaign or final engine. It exists to find out whether the core loop is fun, and to find broken strategies before players do.
 
 * Rules: [`docs/design-brief.md`](docs/design-brief.md)
 * How simultaneous actions resolve: [`docs/resolution-rules.md`](docs/resolution-rules.md) (provisional)
@@ -36,7 +36,7 @@ uv run pytest
 Play the test mission (Repossession) against the guard AI:
 
 ```bash
-uv run perihelion play
+uv run cold-orbit play
 ```
 
 Type `help` at the prompt. Each unit has two actions to place on three beats, for example `eng 1 move 3,8`, `gun 2 shoot 9,4`, `gun 2 watch 9,4` (overwatch), `eng 3 set D2 closed`, `sco 1 listen`. `auto` asks the greedy bot for a suggestion; `done` commits. Two people can share the keyboard with `--guards human`.
@@ -45,16 +45,16 @@ Type `help` at the prompt. Each unit has two actions to place on three beats, fo
 
 | Command | What it does |
 |---|---|
-| `perihelion play [--guards ai\|human] [--crew human\|greedy] [--seed N]` | Hot-seat game in the terminal. Each side sees only what its units can see. Resolution plays back beat by beat. Saves a replay to `replays/`. |
-| `perihelion simulate [--games 1000] [--crew greedy] [--jobs N] [--config F] [--compare RUN]` | Headless batch. Writes a run directory under `runs/` with CSVs, `summary.json`, `report.md` and a replay per game. |
-| `perihelion search [--games 100]` | Same as `simulate`, with the beam-search crew bot, to look for strategies that win too easily. |
-| `perihelion report RUN_DIR` | Rebuild a run's report from its CSVs. |
-| `perihelion report replays/` | Build a report from replay files, for example a folder of human playtests. |
-| `perihelion compare RUN_A RUN_B` | Side-by-side metrics, config differences and trick shares. |
-| `perihelion replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. |
-| `perihelion replay verify FILE` | Re-run a replay and check every event matches. |
-| `perihelion check-map [MAP]` | Validate and draw a map. |
-| `perihelion playtest [--config F] [--quick 0.25] [--compare ROUND] [--target ID]` | One improvement round: the bot panel (`config/panel.toml`) plays every tuning map and the held-out map, the checks (`config/checks.toml`) rank problems, and `round.md` lists the evidence and replays to watch. With `--compare`, `verdict.md` judges this round against a previous one game by game. |
+| `cold-orbit play [--guards ai\|human] [--crew human\|greedy] [--seed N]` | Hot-seat game in the terminal. Each side sees only what its units can see. Resolution plays back beat by beat. Saves a replay to `replays/`. |
+| `cold-orbit simulate [--games 1000] [--crew greedy] [--jobs N] [--config F] [--compare RUN]` | Headless batch. Writes a run directory under `runs/` with CSVs, `summary.json`, `report.md` and a replay per game. |
+| `cold-orbit search [--games 100]` | Same as `simulate`, with the beam-search crew bot, to look for strategies that win too easily. |
+| `cold-orbit report RUN_DIR` | Rebuild a run's report from its CSVs. |
+| `cold-orbit report replays/` | Build a report from replay files, for example a folder of human playtests. |
+| `cold-orbit compare RUN_A RUN_B` | Side-by-side metrics, config differences and trick shares. |
+| `cold-orbit replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. |
+| `cold-orbit replay verify FILE` | Re-run a replay and check every event matches. |
+| `cold-orbit check-map [MAP]` | Validate and draw a map. |
+| `cold-orbit playtest [--config F] [--quick 0.25] [--compare ROUND] [--target ID]` | One improvement round: the bot panel (`config/panel.toml`) plays every tuning map and the held-out map, the checks (`config/checks.toml`) rank problems, and `round.md` lists the evidence and replays to watch. With `--compare`, `verdict.md` judges this round against a previous one game by game. |
 
 Crew policies: `random`, `advance` (walk to the goal), `novice` (greedy with few candidates), `greedy` (one-turn lookahead against sampled guard positions), `lookahead` (greedy that also plays one follow-up turn, to see delayed payoffs), `beam` (beam search over the crew's joint plan), `hunter:<event kind>` (greedy that tries to use one trick as often as it can). Any planner takes a style after a colon: `cautious`, `aggressive`, `saboteur` (likes environment changes), `rusher` (ignores kills). Guard policies: `ai` (scripted), `ai:alert` (longer memory, faster follow-up shot), `random`. Every player sees only its side's view.
 
@@ -69,11 +69,11 @@ python3 -m http.server -d web 8000        # then open http://localhost:8000
 
 The station is drawn in isometric view (rotate with Q and E, zoom with the wheel, pan with the right mouse button). Click a crew member, then click a lit square to move, a guard to shoot, or Shift-click to set overwatch; the action buttons on the right cover everything else. Hovering shows what an action would do: the path, where a shot stops (counting where your other crew will be on that beat), a grenade's blast, or where a guard could walk. The timeline at the bottom shows every crew member's action on each beat, and flags shots that would hit an ally and moves that will bump into one. After End turn, each beat is animated with tracers, blasts and captions, and can be replayed. A first game shows five short tips.
 
-The page loads Pyodide (0.27.7) and its pydantic package from cdn.jsdelivr.net, so it needs network access to that host. The Python side is `src/perihelion/web_api.py`. It wraps the engine and changes no rules. The front end is plain ES modules in `web/js/` with no build step: `iso.js` (projection and picking), `render.js` (canvas drawing), `anim.js` (playback), `main.js` (planning, input and panels). The held-out map (`salvage`) is left out of the map list. Generated files in `web/py`, `web/data` and `web/manifest.json` are not committed. `.github/workflows/pages.yml` publishes `web/` to GitHub Pages on every push to `main`. Enable it once under Settings, Pages, Source: GitHub Actions. Music (three tracks by jheffer, 48 kbps Opus with an AAC fallback, about 5 MB) lives in `web/audio/` and plays as a shuffled loop after the first click; `P` or the ♪ button mutes it. Re-encode with `uv run python scripts/encode_music.py DIR_OF_SOURCE_MP3S`. A finished game can be downloaded as a replay and opened with `perihelion replay view`.
+The page loads Pyodide (0.27.7) and its pydantic package from cdn.jsdelivr.net, so it needs network access to that host. The Python side is `src/cold_orbit/web_api.py`. It wraps the engine and changes no rules. The front end is plain ES modules in `web/js/` with no build step: `iso.js` (projection and picking), `render.js` (canvas drawing), `anim.js` (playback), `main.js` (planning, input and panels). The held-out map (`salvage`) is left out of the map list. Generated files in `web/py`, `web/data` and `web/manifest.json` are not committed. `.github/workflows/pages.yml` publishes `web/` to GitHub Pages on every push to `main`. Enable it once under Settings, Pages, Source: GitHub Actions. Music (three tracks by jheffer, 48 kbps Opus with an AAC fallback, about 5 MB) lives in `web/audio/` and plays as a shuffled loop after the first click; `P` or the ♪ button mutes it. Re-encode with `uv run python scripts/encode_music.py DIR_OF_SOURCE_MP3S`. A finished game can be downloaded as a replay and opened with `cold-orbit replay view`.
 
 ## Automated playtesting
 
-`perihelion playtest` runs a panel of players on several missions and checks for symptoms that make tactics games boring or annoying: one trick that wins, missions too easy or too hard for a skill level, a small gap between planners and walkers, timing that rarely matters, unused or pointless abilities, dead turns, endings that drag, few swings in estimated win chance, harm from guards the crew had no clue about, self-inflicted harm, hopeless early setbacks and surprising no-op outcomes. Each finding has a severity, evidence and replays to watch. These are symptoms, not a measure of fun. Thresholds are first guesses and are revised in `docs/tuning-log.md` when wrong. Round reports live in `docs/rounds/`.
+`cold-orbit playtest` runs a panel of players on several missions and checks for symptoms that make tactics games boring or annoying: one trick that wins, missions too easy or too hard for a skill level, a small gap between planners and walkers, timing that rarely matters, unused or pointless abilities, dead turns, endings that drag, few swings in estimated win chance, harm from guards the crew had no clue about, self-inflicted harm, hopeless early setbacks and surprising no-op outcomes. Each finding has a severity, evidence and replays to watch. These are symptoms, not a measure of fun. Thresholds are first guesses and are revised in `docs/tuning-log.md` when wrong. Round reports live in `docs/rounds/`.
 
 Maps: `repossession`, `cold-storage` and `relay` are used for diagnosis; `salvage` is held out and only used to check that a kept change does not make other missions worse.
 
@@ -83,22 +83,22 @@ Maps: `repossession`, `cold-storage` and `relay` are used for diagnosis; `salvag
 2. Run a batch and compare with the last one:
 
 ```bash
-uv run perihelion simulate --config config/short-shots.toml --games 500 --compare runs/<previous run>
+uv run cold-orbit simulate --config config/short-shots.toml --games 500 --compare runs/<previous run>
 ```
 
 3. Record the change, the reason and the numbers in `docs/tuning-log.md`.
 
 ## Maps
 
-Maps are TOML files with an ASCII layout; see `maps/repossession.toml`. Key: `#` wall, `.` floor, `+` sealable door, `W` window, `~` coolant pipe, `V` gravity switch, `P` power panel, `K` door control, `C` drill console, `o` crate, `*` ice-dust canister. Rooms are flood-filled from one seed square each. `perihelion check-map` validates a map and draws it.
+Maps are TOML files with an ASCII layout; see `maps/repossession.toml`. Key: `#` wall, `.` floor, `+` sealable door, `W` window, `~` coolant pipe, `V` gravity switch, `P` power panel, `K` door control, `C` drill console, `o` crate, `*` ice-dust canister. Rooms are flood-filled from one seed square each. `cold-orbit check-map` validates a map and draws it.
 
 ## How it fits together
 
-* `src/perihelion/engine/`: the rules. `resolve_turn(state, plans, config) -> (new_state, events)` is pure and deterministic. Every beat runs the phases in `docs/resolution-rules.md` and emits typed events with causal links (`caused_by`).
-* `src/perihelion/ai/`: guard AI, crew bots, the belief model for hidden guards, path finding.
-* `src/perihelion/analysis/`: batch runs, per-game metrics, combination chains, reports and comparisons.
-* `src/perihelion/ui/`: plain-text renderer, hot-seat play and the replay viewer. No dependencies beyond the standard library.
-* `src/perihelion/game.py` and `replay.py`: running a game and saving or re-running it.
+* `src/cold_orbit/engine/`: the rules. `resolve_turn(state, plans, config) -> (new_state, events)` is pure and deterministic. Every beat runs the phases in `docs/resolution-rules.md` and emits typed events with causal links (`caused_by`).
+* `src/cold_orbit/ai/`: guard AI, crew bots, the belief model for hidden guards, path finding.
+* `src/cold_orbit/analysis/`: batch runs, per-game metrics, combination chains, reports and comparisons.
+* `src/cold_orbit/ui/`: plain-text renderer, hot-seat play and the replay viewer. No dependencies beyond the standard library.
+* `src/cold_orbit/game.py` and `replay.py`: running a game and saving or re-running it.
 
 Dependencies are kept light: `pydantic` for validating config and maps, standard library for everything else; `pyarrow` is optional (`uv sync --extra parquet`, then `--parquet`).
 

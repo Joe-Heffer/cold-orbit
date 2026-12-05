@@ -1,7 +1,7 @@
 from helpers import kinds, run, scenario
 
-from perihelion.engine.actions import Command, Interact, Move, Shoot, Shove, Throw, UseItem
-from perihelion.engine.vision import refresh_knowledge
+from cold_orbit.engine.actions import Command, Interact, Move, Shoot, Shove, Throw, UseItem
+from cold_orbit.engine.vision import refresh_knowledge
 
 
 def _ev(ev, kind):

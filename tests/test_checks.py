@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from perihelion.analysis.checks import (
+from cold_orbit.analysis.checks import (
     Cell,
     check_difficulty,
     check_harm,
@@ -10,10 +10,10 @@ from perihelion.analysis.checks import (
     load_thresholds,
     pacing_stats,
 )
-from perihelion.analysis.experience import experience
-from perihelion.config import default_config
-from perihelion.engine.events import EK, Event
-from perihelion.game import GameRecord, TurnRecord
+from cold_orbit.analysis.experience import experience
+from cold_orbit.config import default_config
+from cold_orbit.engine.events import EK, Event
+from cold_orbit.game import GameRecord, TurnRecord
 
 CREW = {"eng", "gun", "sco", "lea"}
 

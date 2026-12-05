@@ -1,4 +1,4 @@
-// Runs the Perihelion engine in Pyodide, off the main thread.
+// Runs the Cold Orbit engine in Pyodide, off the main thread.
 // Messages in: {id, fn, args}. Messages out: {id, result} or {id, error}.
 const PYODIDE_VERSION = "0.27.7";
 importScripts(`https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/pyodide.js`);
@@ -29,7 +29,7 @@ async function init() {
   for (const m of manifest.maps) {
     texts.maps[m] = await (await fetch(m)).text();
   }
-  api = py.pyimport("perihelion.web_api");
+  api = py.pyimport("cold_orbit.web_api");
   postMessage({ ready: true, maps: Object.keys(texts.maps) });
 }
 
