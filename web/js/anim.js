@@ -9,6 +9,14 @@ const SLOT = {
 };
 export const BEAT_MS = 2300;
 
+// Game feel (see feel.js): how hard each kind of impact shakes the screen (trauma, 0..1),
+// and how long a hit freezes playback (hit-stop, real milliseconds).
+const SHAKE = { shot: 0.18, watch: 0.24, hitGuard: 0.3, crewHurt: 0.45, killed: 0.55, blast: 0.8, ignite: 0.9, window: 0.5 };
+const STOP_MS = { hit: 60, killed: 110 };
+const FLASH = 0.04;     // beat fraction a hit unit flashes white
+const KNOCK = 0.09;     // beat fraction of the knockback
+const TOPPLE = 0.07;    // beat fraction a killed unit takes to fall
+
 // Events that make a sound, as clip names (see sfx.js).
 const CLIP_OF = {
   shot: "shot", bank_shot: "shot", overwatch_fired: "overwatch_fired", detonated: "detonated",
@@ -18,6 +26,8 @@ const CLIP_OF = {
   collided: "collided", moved: "moved", spotted: "spotted", noise: "noise", heard: "noise",
   objective: "objective", mission_end: "mission_end", wall_breached: "detonated",
 };
+
+import { hash01 } from "./feel.js";
 
 const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -164,8 +174,12 @@ export class BeatAnim {
     this.rings = [];
     this.texts = [];
     this.throws = [];
-    this.shakes = [];
+    this.shakes = [];            // {t, amount, dir}: dir is a map direction or null
     this.breaches = [];          // walls blown this beat: they stand until the blast
+    this.stops = [];             // {t, ms}: hit-stop moments
+    this.sparks = [];            // {pos, t, colour, seed, n}
+    this.knockDir = new Map();   // id -> map direction the hit pushes it
+    this.killAt = new Map();     // id -> time it starts to fall
 
     const addTrack = (id, t0, t1, pts) => {
       if (!this.tracks.has(id)) this.tracks.set(id, []);
@@ -217,13 +231,16 @@ export class BeatAnim {
           if (ev.pos && d.end) {
             const pts = d.bounce ? [ev.pos, d.bounce, d.end] : [ev.pos, d.end];
             this.tracers.push({ pts, t: a + 0.02, colour: "shot" });
-            this.shakes.push(a + 0.05);
+            const last = pts[pts.length - 2];
+            this.shakes.push({ t: a + 0.03, amount: SHAKE.shot, dir: [d.end[0] - last[0], d.end[1] - last[1]] });
+            this.addSparks(ev, d.end, a + 0.02 + 0.1);
           }
           break;
         case "overwatch_fired":
           if (d.from && d.end) {
             this.tracers.push({ pts: [d.from, d.end], t: 0.42, colour: "watch" });
-            this.shakes.push(0.44);
+            this.shakes.push({ t: 0.43, amount: SHAKE.watch, dir: [d.end[0] - d.from[0], d.end[1] - d.from[1]] });
+            this.addSparks(ev, d.end, 0.52);
           }
           say(d.from, 0.4, caption(ev, crewIds));
           break;
@@ -237,8 +254,8 @@ export class BeatAnim {
           const r = this.info.rules.blast_radius ?? 1;
           const sq = [];
           for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) sq.push([ev.pos[0] + dx, ev.pos[1] + dy]);
-          this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a });
-          this.shakes.push(a);
+          this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a, seed: this.seedOf(ev), r });
+          this.shakes.push({ t: a, amount: SHAKE.blast, dir: null });
           break;
         }
         case "wall_breached": {
@@ -256,14 +273,23 @@ export class BeatAnim {
           if (ev.pos) {
             const sq = [];
             for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) sq.push([ev.pos[0] + dx, ev.pos[1] + dy]);
-            this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a });
-            this.shakes.push(a);
+            this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a, seed: this.seedOf(ev), r: 2 });
+            this.shakes.push({ t: a, amount: SHAKE.ignite, dir: null });
           }
           say(ev.pos, a, caption(ev, crewIds));
           break;
         case "hit": {
           if (ev.target && !this.harmAt.has(ev.target)) this.harmAt.set(ev.target, ev.phase === "move" ? 0.44 : a + 0.06);
           const cause = this.events.find((c) => (ev.caused_by || []).includes(c.id) && ["shot", "bank_shot", "overwatch_fired"].includes(c.kind));
+          if (ev.target && cause && !this.knockDir.has(ev.target)) {
+            const from = cause.data?.bounce || cause.data?.from || cause.pos;
+            const to = end.get(ev.target)?.pos || ev.pos;
+            if (from && to) this.knockDir.set(ev.target, [to[0] - from[0], to[1] - from[1]]);
+          }
+          if (ev.target) {
+            this.stops.push({ t: this.harmAt.get(ev.target), ms: STOP_MS.hit });
+            if (!crewIds.has(ev.target)) this.shakes.push({ t: this.harmAt.get(ev.target), amount: SHAKE.hitGuard, dir: this.knockDir.get(ev.target) || null });
+          }
           if (cause && crewIds.has(cause.actor) && crewIds.has(ev.target)) {
             say(end.get(ev.target)?.pos || ev.pos, this.harmAt.get(ev.target) - 0.03, { text: `Friendly fire from ${who(cause.actor)}!`, bg: "#ff6d00", ink: "#1a0a00" });
           } else if (!this.events.some((c) => (ev.caused_by || []).includes(c.id)) && crewIds.has(ev.target)) {
@@ -275,7 +301,12 @@ export class BeatAnim {
           const t = this.harmAt.get(ev.target) ?? a;
           const pos = end.get(ev.target)?.pos || ev.pos;
           say(pos, t, caption(ev, crewIds));
-          if (crewIds.has(ev.target)) this.shakes.push(t);
+          if (crewIds.has(ev.target)) this.shakes.push({ t, amount: SHAKE.crewHurt, dir: this.knockDir.get(ev.target) || null });
+          if (ev.kind === "killed") {
+            this.shakes.push({ t, amount: SHAKE.killed, dir: null });
+            this.stops.push({ t, ms: STOP_MS.killed });
+            this.killAt.set(ev.target, t);
+          }
           if (!this.harmAt.has(ev.target)) this.harmAt.set(ev.target, t);
           break;
         }
@@ -288,6 +319,10 @@ export class BeatAnim {
           }
           break;
         }
+        case "window_broken":
+          this.shakes.push({ t: a, amount: SHAKE.window, dir: null });
+          say(ev.pos, a, caption(ev, crewIds));
+          break;
         default:
           if (ev.kind === "spotted" && ev.pos) say(ev.pos, SLOT.senses[0], caption(ev, crewIds));
           else if (ev.pos) say(ev.pos, a, caption(ev, crewIds));
@@ -303,6 +338,19 @@ export class BeatAnim {
     this.end = end;
   }
 
+  // A stable number per event, so particle sprays look the same on every replay.
+  seedOf(ev) {
+    let h = 2166136261;
+    for (const c of String(ev.id ?? `${ev.kind}${ev.pos}`)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return h >>> 0;
+  }
+
+  // Sparks where a shot stops: red when it hits a unit, orange off walls and objects.
+  addSparks(ev, pos, t) {
+    const hitUnit = this.events.some((h) => h.kind === "hit" && (h.caused_by || []).includes(ev.id));
+    this.sparks.push({ pos, t, seed: this.seedOf(ev), colour: hitUnit ? "255,70,60" : "255,190,90", n: hitUnit ? 10 : 7 });
+  }
+
   inside([x, y]) {
     return x >= 0 && y >= 0 && x < this.info.width && y < this.info.height;
   }
@@ -316,8 +364,10 @@ export class BeatAnim {
     let moving = false;
     for (const seg of tr) {
       if (k < seg.t0) { if (seg === tr[0] && !s) p = seg.pts[0]; break; }
-      const f = clamp01((k - seg.t0) / (seg.t1 - seg.t0));
-      if (f < 1) moving = true;
+      const raw = clamp01((k - seg.t0) / (seg.t1 - seg.t0));
+      if (raw < 1 && raw > 0) moving = true;
+      // ease in and out of each move so units start and stop with weight
+      const f = ease(raw);
       const n = seg.pts.length - 1;
       const x = f * n;
       const i = Math.min(n - 1, Math.floor(x));
@@ -361,8 +411,29 @@ export class BeatAnim {
       } else if (s && !e) alpha = 1 - clamp01((k - 0.45) / 0.1);
       if (alpha <= 0) continue;
       const harm = this.harmAt.get(id);
-      const status = harm !== undefined && k < harm ? (s ? s.status : base.status) : base.status;
-      const item = { ...base, pos, alpha, moving, status };
+      let status = harm !== undefined && k < harm ? (s ? s.status : base.status) : base.status;
+      let p = pos;
+      const extra = {};
+      if (harm !== undefined && k >= harm) {
+        const since = k - harm;
+        if (since < FLASH) extra.flash = 1 - since / FLASH;
+        const dir = this.knockDir.get(id);
+        if (dir && since < KNOCK) {
+          const len = Math.hypot(dir[0], dir[1]) || 1;
+          const amt = 0.16 * Math.sin(Math.PI * Math.min(1, since / KNOCK)) * (1 - since / KNOCK * 0.5);
+          p = [pos[0] + dir[0] / len * amt, pos[1] + dir[1] / len * amt];
+        }
+      }
+      const kill = this.killAt.get(id);
+      if (kill !== undefined && k >= kill && k < kill + TOPPLE) {
+        status = s && s.status !== "dead" ? s.status : "ok";
+        extra.topple = (k - kill) / TOPPLE;
+      }
+      if (moving) {
+        const a0 = this.posAt(id, Math.max(0, k - 0.01)).pos, a1 = this.posAt(id, Math.min(1, k + 0.01)).pos;
+        if (a0 && a1) extra.vel = [a1[0] - a0[0], a1[1] - a0[1]];
+      }
+      const item = { ...base, pos: p, alpha, moving, status, ...extra };
       (base.kind === "unit" ? units : objects).push(item);
     }
     for (const th of this.throws) {
@@ -370,7 +441,7 @@ export class BeatAnim {
       if (f <= 0 || f >= 1) continue;
       objects.push({ kind: "grenade", pos: [lerp(th.from[0], th.to[0], f), lerp(th.from[1], th.to[1], f)], lift: 40 * Math.sin(Math.PI * f) });
     }
-    const fx = { tracers: [], blasts: [], rings: [], texts: [] };
+    const fx = { tracers: [], blasts: [], rings: [], texts: [], particles: [] };
     for (const tr of this.tracers) {
       const f = (k - tr.t) / 0.1;
       if (f < 0 || f > 2.2) continue;
@@ -386,6 +457,35 @@ export class BeatAnim {
       if (f < 0 || f > 1.6) continue;
       fx.blasts.push({ ...b, k: clamp01(f), a: f < 1 ? 1 : 1 - (f - 1) / 0.6 });
     }
+    // debris from blasts: thrown up and out, falling back under gravity
+    for (const b of this.blasts) {
+      const f = (k - b.t) / 0.3;
+      if (f < 0 || f > 1) continue;
+      for (let i = 0; i < 14; i++) {
+        const ang = hash01(b.seed + i * 7) * Math.PI * 2;
+        const sp = (0.5 + hash01(b.seed + i * 13) * 0.9) * (b.r + 0.5);
+        const up = 30 + hash01(b.seed + i * 29) * 50;
+        const d = 1 - (1 - f) * (1 - f);
+        fx.particles.push({
+          pos: [b.pos[0] + Math.cos(ang) * sp * d, b.pos[1] + Math.sin(ang) * sp * d],
+          z: Math.max(0, 14 + up * 4 * f * (1 - f) - 20 * f),
+          size: 2 + hash01(b.seed + i * 3) * 2.5, colour: i % 3 ? "255,170,70" : "90,90,100", a: 1 - f * f, streak: null,
+        });
+      }
+    }
+    // sparks where shots stop: short bright streaks flying back from the impact
+    for (const sk of this.sparks) {
+      const f = (k - sk.t) / 0.07;
+      if (f < 0 || f > 1) continue;
+      for (let i = 0; i < sk.n; i++) {
+        const ang = hash01(sk.seed + i * 11) * Math.PI * 2;
+        const sp = 0.15 + hash01(sk.seed + i * 17) * 0.35;
+        const d = 1 - (1 - f) * (1 - f);
+        const pos = [sk.pos[0] + Math.cos(ang) * sp * d, sk.pos[1] + Math.sin(ang) * sp * d];
+        const tail = [sk.pos[0] + Math.cos(ang) * sp * d * 0.55, sk.pos[1] + Math.sin(ang) * sp * d * 0.55];
+        fx.particles.push({ pos, z: 22 + (hash01(sk.seed + i * 5) - 0.3) * 24 * f, size: 1.6, colour: sk.colour, a: 1 - f, streak: tail });
+      }
+    }
     for (const r of this.rings) {
       const f = (k - r.t) / 0.18;
       if (f < 0 || f > 1) continue;
@@ -395,9 +495,8 @@ export class BeatAnim {
       const f = (k - tx.t) / 0.5;
       if (f < 0) continue;
       const a = f < 0.75 ? 1 : 1 - (Math.min(f, 1.25) - 0.75) / 0.5;
-      fx.texts.push({ pos: tx.pos, text: tx.text, bg: tx.bg, ink: tx.ink, k: Math.min(f, 1) + tx.lift * 0.6, a: k >= 0.999 ? 0.85 : a });
+      fx.texts.push({ pos: tx.pos, text: tx.text, bg: tx.bg, ink: tx.ink, k: Math.min(f, 1) + tx.lift * 0.6, a: k >= 0.999 ? 0.85 : a, pop: clamp01(f / 0.12) });
     }
-    const shake = this.shakes.some((t) => k >= t && k < t + 0.05) ? 6 : 0;
-    return { view, units, objects, fx, shake };
+    return { view, units, objects, fx };
   }
 }

@@ -3,6 +3,7 @@
 
 import { TW, TH, WALL_H, LOW_WALL_H, diamond } from "./iso.js";
 import { drawSprite } from "./sprites.js";
+import { backOut } from "./feel.js";
 
 export const ROLE_COLOUR = { engineer: "#f2a541", gunner: "#b18cff", scout: "#5fe0a0", leader: "#ffd84d" };
 export const ROLE_LETTER = { engineer: "E", gunner: "G", scout: "S", leader: "L" };
@@ -468,6 +469,7 @@ export function drawUnit(ctx, cam, scene, u, t) {
   const guard = u.side === "guard";
   const dead = u.status === "dead";
   ctx.globalAlpha = u.alpha ?? 1;
+  if (u.topple !== undefined && !dead) return drawTopple(ctx, cam, scene, u, t);
   const look = guard ? "guard" : u.role ? `crew_${u.role}` : null;
   if (dead && look && drawSprite(ctx, cam, `${look}_dead`, x, y)) {
     ctx.globalAlpha = 1;
@@ -485,13 +487,17 @@ export function drawUnit(ctx, cam, scene, u, t) {
     ctx.globalAlpha = 1;
     return;
   }
-  const bob = u.moving ? Math.abs(Math.sin(t / 70)) * 2.5 * s : 0;
-  // selection ring
+  // footsteps: a quick lift each stride; a hop (planning feedback) is a squash-and-stretch jump
+  const hop = u.hop ?? 1;
+  const hopLift = hop < 1 ? Math.sin(Math.PI * Math.min(1, hop / 0.6)) * 9 : 0;
+  const bob = (u.moving ? Math.pow(Math.abs(Math.sin(t / 75)), 0.6) * 3 : 0) * s + hopLift * s;
+  // selection ring, scaling in with a little overshoot when picked
   if (u.selected) {
+    const rk = u.selK === undefined ? 1 : 0.6 + 0.4 * backOut(u.selK, 2.6);
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2.5 * s;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 20 * s, 10 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 20 * s * rk, 10 * s * rk, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = "rgba(255,255,255,.35)";
     ctx.beginPath();
@@ -539,13 +545,30 @@ export function drawUnit(ctx, cam, scene, u, t) {
       roundRect(ctx, -21 * s, -8 * s, 39 * s, 16 * s, 6 * s);
       ctx.stroke();
     }
+    if (u.flash) hitFlash(ctx, 0, 0, s, u.flash);
     ctx.restore();
   } else {
     const f = stance === "crouch" ? 0.7 : 1;
     top = 56 * f + (f < 1 ? 4 : 0);
+    // squash on landing, stretch at the top of a hop
+    let sqx = 1, sqy = 1;
+    if (hop < 1) {
+      const land = hop > 0.6 ? Math.sin(Math.PI * (hop - 0.6) / 0.4) : 0;
+      const air = hop <= 0.6 ? Math.sin(Math.PI * hop / 0.6) : 0;
+      sqx = 1 + 0.14 * land - 0.06 * air;
+      sqy = 1 - 0.14 * land + 0.08 * air;
+    }
+    // lean into the direction of travel
+    let lean = 0;
+    if (u.vel) {
+      const [ax] = cam.toScreen(0, 0, 0), [bx] = cam.toScreen(u.vel[0], u.vel[1], 0);
+      lean = Math.max(-0.12, Math.min(0.12, (bx - ax) / (TW * s) * 0.9));
+    }
     ctx.save();
-    ctx.translate(cx, by);
-    ctx.scale(f < 1 ? 1.08 : 1, f);
+    ctx.translate(cx, cy);
+    if (lean) ctx.transform(1, 0, lean, 1, 0, 0);
+    ctx.translate(0, by - cy);
+    ctx.scale((f < 1 ? 1.08 : 1) * sqx, f * sqy);
     ctx.translate(-cx, -by);
     // the sprite takes the same squash as the drawn figure
     if (!(look && drawSprite(ctx, cam, look, x, y, { z: bob / s }))) {
@@ -573,6 +596,7 @@ export function drawUnit(ctx, cam, scene, u, t) {
       roundRect(ctx, cx - 10 * s, by - 46 * s, 20 * s, 46 * s, 7 * s);
       ctx.stroke();
     }
+    if (u.flash) hitFlash(ctx, cx, by - 24 * s, s, u.flash);
     ctx.restore();
   }
   // badge above the head
@@ -593,6 +617,44 @@ export function drawUnit(ctx, cam, scene, u, t) {
     ctx.fillStyle = i < hp ? (hp === 2 ? "#5fe08a" : "#ff5a5a") : "rgba(255,255,255,.18)";
     ctx.fillRect(lx - 9 * s + i * 10 * s, ly + 11 * Math.max(1, s), 8 * s, 3 * s);
   }
+  ctx.globalAlpha = 1;
+}
+
+// A white burst over a unit that has just been hit.
+function hitFlash(ctx, cx, cy, s, k) {
+  const prev = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = "lighter";
+  const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, 30 * s);
+  g.addColorStop(0, `rgba(255,255,255,${0.95 * k})`);
+  g.addColorStop(0.5, `rgba(255,235,220,${0.55 * k})`);
+  g.addColorStop(1, "rgba(255,200,200,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 22 * s, 32 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = prev;
+}
+
+// A killed unit falling: the standing figure tips over about its feet, then the body lands.
+function drawTopple(ctx, cam, scene, u, t) {
+  const s = cam.zoom;
+  const [cx, cy] = cam.toScreen(u.pos[0], u.pos[1], 0);
+  const k = u.topple;
+  const fall = k * k;                       // accelerates like a fall
+  const side = u.side === "guard" ? 1 : -1;
+  const a = (u.alpha ?? 1);
+  ctx.save();
+  ctx.globalAlpha = a * (1 - 0.6 * k);
+  ctx.translate(cx, cy);
+  ctx.rotate(side * fall * 1.35);
+  ctx.translate(-cx, -cy);
+  drawUnit(ctx, cam, scene, { ...u, topple: undefined, selected: false, moving: false, vel: null, flash: Math.max(u.flash || 0, 0) }, t);
+  ctx.restore();
+  // the body fades in underneath as the figure goes down
+  ctx.save();
+  ctx.globalAlpha = 1;
+  drawUnit(ctx, cam, scene, { ...u, topple: undefined, status: "dead", alpha: a * fall, selected: false }, t);
+  ctx.restore();
   ctx.globalAlpha = 1;
 }
 
@@ -668,7 +730,14 @@ export function draw(ctx, cam, scene, w, h, t) {
   const { info, view } = scene;
   ctx.save();
   background(ctx, w, h, t);
-  if (cam.shake > 0) ctx.translate((Math.random() - 0.5) * cam.shake, (Math.random() - 0.5) * cam.shake);
+  // camera feel: trauma shake (feel.js) and a brief settle after a rotation, about the centre
+  const sx = cam.shakeX || 0, sy = cam.shakeY || 0, sr = cam.shakeRot || 0, sc = cam.settle || 1;
+  if (sx || sy || sr || sc !== 1) {
+    ctx.translate(w / 2 + sx, h / 2 + sy);
+    ctx.rotate(sr);
+    ctx.scale(sc, sc);
+    ctx.translate(-w / 2, -h / 2);
+  }
 
   // order squares back to front
   const order = [];
@@ -741,8 +810,32 @@ export function draw(ctx, cam, scene, w, h, t) {
   // 5. playback effects
   if (scene.fx) drawFx(ctx, cam, scene.fx);
 
-  // 6. hover
-  if (scene.hover) markSquare(ctx, cam, scene.hover[0], scene.hover[1], null, scene.hoverColour || "rgba(255,255,255,.9)", 2.5);
+  // 6. planning feedback: ripples where actions were placed
+  for (const b of scene.bursts || []) {
+    const [cx, cy] = cam.toScreen(b.pos[0], b.pos[1], 1);
+    const e = 1 - (1 - b.k) * (1 - b.k);
+    ctx.strokeStyle = b.colour;
+    ctx.globalAlpha = 1 - b.k;
+    ctx.lineWidth = (3 - 2 * b.k) * cam.zoom;
+    for (const lag of [0, 0.25]) {
+      const r = Math.max(0, e - lag);
+      if (r <= 0) continue;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, (6 + 34 * r) * cam.zoom, (3 + 17 * r) * cam.zoom, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 7. hover: the cursor glides between squares; a refused click flashes it red and wobbles it
+  const hv = scene.hoverDraw || scene.hover;
+  if (hv) {
+    const deny = scene.hoverDeny || 0;
+    const wob = deny ? Math.sin(deny * Math.PI * 6) * deny * 0.12 : 0;
+    const pulse = 2.5 + 0.6 * Math.sin(t / 180);
+    markSquare(ctx, cam, hv[0] + wob, hv[1] - wob, deny ? `rgba(255,60,60,${0.18 * deny})` : null,
+      deny ? `rgba(255,80,80,${0.5 + 0.5 * deny})` : scene.hoverColour || "rgba(255,255,255,.9)", pulse);
+  }
   ctx.restore();
 }
 
@@ -789,6 +882,14 @@ function drawFx(ctx, cam, fx) {
     ctx.beginPath();
     ctx.arc(cx, cy, (20 + 60 * b.k) * s, 0, Math.PI * 2);
     ctx.fill();
+    // shockwave along the floor, racing out ahead of the fireball
+    const [fx0, fy0] = cam.toScreen(b.pos[0], b.pos[1], 1);
+    const rr = (1 - (1 - b.k) * (1 - b.k)) * ((b.r || 1) + 1.2) * (TW / 2) * s;
+    ctx.strokeStyle = `rgba(255,230,190,${0.7 * b.a * (1 - b.k * 0.6)})`;
+    ctx.lineWidth = 3 * s;
+    ctx.beginPath();
+    ctx.ellipse(fx0, fy0, rr, rr / 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
   for (const b of fx.blasts) {
     if (!b.debris || b.a <= 0) continue;
@@ -819,11 +920,34 @@ function drawFx(ctx, cam, fx) {
     ctx.ellipse(cx, cy, (8 + 40 * r.k) * s, (4 + 20 * r.k) * s, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
+  for (const p of fx.particles || []) {
+    if (p.a <= 0) continue;
+    const [px, py] = cam.toScreen(p.pos[0], p.pos[1], p.z);
+    if (p.streak) {
+      const [tx, ty] = cam.toScreen(p.streak[0], p.streak[1], p.z);
+      ctx.strokeStyle = `rgba(${p.colour},${p.a})`;
+      ctx.lineWidth = p.size * s;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = `rgba(${p.colour},${p.a})`;
+      ctx.fillRect(px - p.size * s / 2, py - p.size * s / 2, p.size * s, p.size * s);
+    }
+  }
   for (const f of fx.texts) {
     if (f.a <= 0) continue;
     const [cx, cy] = cam.toScreen(f.pos[0], f.pos[1], 60 + 30 * f.k);
     ctx.globalAlpha = f.a;
-    label(ctx, cx, cy, f.text, f.ink || "#fff", 12 * Math.max(1, s), f.bg || "rgba(0,0,0,.7)");
+    // captions pop in with a little overshoot before they rise
+    const pop = f.pop === undefined ? 1 : f.pop >= 1 ? 1 : 0.6 + 0.4 * backOut(f.pop, 2.4);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(pop, pop);
+    label(ctx, 0, 0, f.text, f.ink || "#fff", 12 * Math.max(1, s), f.bg || "rgba(0,0,0,.7)");
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 }
