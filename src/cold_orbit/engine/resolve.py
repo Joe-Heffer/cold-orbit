@@ -20,6 +20,7 @@ from .mission import check_beat_end, check_turn_end
 from .movement import phase_move
 from .physics import phase_physics, phase_shove
 from .sound import deliver_noises
+from .stance import phase_stance
 from .state import UNIT, GameState
 from .vision import refresh_knowledge
 
@@ -101,6 +102,7 @@ def resolve_turn(state: GameState, plans: dict[str, Plan], cfg: Config) -> tuple
 def _resolve_beat(ctx: Ctx) -> None:
     ctx.phase = "interact"
     phase_interact(ctx)
+    phase_stance(ctx)
     aim_step(ctx)
     ctx.watchers = overwatch_set(ctx)
     for bond in BOND_ABILITIES.values():  # extension point, empty in v0.1

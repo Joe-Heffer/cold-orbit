@@ -11,3 +11,5 @@ replays/
 web/py/
 web/data/
 web/manifest.json
+art/node_modules/
+art/build/

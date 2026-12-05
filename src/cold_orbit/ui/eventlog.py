@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..engine.events import EK, Event, describe
-from ..engine.state import GameState
+from ..engine.state import UNIT, GameState
 
 GLOBAL = {EK.GRAVITY_CHANGED, EK.POWER_CHANGED, EK.MISSION_END, EK.OBJECTIVE, EK.JOB_OFFERED}
 HIDDEN = {EK.NOISE}
@@ -23,6 +23,11 @@ def visible_to(ev: Event, side: str | None, state: GameState, tiles: frozenset) 
         return True
     if ev.actor and any(ev.actor.startswith(p) and ev.actor.split(".")[1] in own for p in ("grenade.", "decoy.")):
         return True
+    # B5, B6: an enemy on a visible square can still be hidden by its stance.
+    who = state.entities.get(ev.actor or ev.target or "")
+    k = state.knowledge.get(side)
+    if who is not None and who.kind == UNIT and who.alive and k is not None and who.id not in k.visible:
+        return False
     return ev.pos is not None and ev.pos in tiles
 
 

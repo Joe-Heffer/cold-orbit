@@ -5,6 +5,7 @@ from __future__ import annotations
 from ..config import Rules
 from .events import EK
 from .grid import Pos, cheb, line
+from .stance import screen_square, unit_sees_unit
 from .state import SIDES, GameState, other
 
 
@@ -34,7 +35,8 @@ def can_see(state: GameState, a: Pos, b: Pos, rules: Rules) -> bool:
 
 
 def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
-    """Squares any living unit of `side` can see."""
+    """Squares any living unit of `side` can see. Enemy units on these squares may
+    still be hidden by stance (B5, B6); see `compute_visible_enemies`."""
     out: set[Pos] = set()
     r = max(rules.sight_range, rules.dark_sight_range)
     m = state.map
@@ -46,6 +48,8 @@ def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
                 if p in out:
                     continue
                 if can_see(state, u.pos, p, rules):
+                    if rules.stance and screen_square(state, u, p) is not None:
+                        continue  # B5: a screened unit cannot see past its low wall
                     out.add(p)
     return frozenset(out)
 
@@ -58,7 +62,7 @@ def compute_visible_enemies(state: GameState, side: str, rules: Rules) -> set[st
     out = set()
     watchers = state.units(side)
     for e in state.units(other(side)):
-        if any(can_see(state, w.pos, e.pos, rules) for w in watchers):
+        if any(unit_sees_unit(state, w, e, rules) for w in watchers):
             out.add(e.id)
     return out
 

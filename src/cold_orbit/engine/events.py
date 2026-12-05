@@ -22,6 +22,7 @@ class EK(StrEnum):
     SHOVED = "shoved"
     VENT_PULLED = "vent_pulled"
     EJECTED = "ejected"
+    STANCE_CHANGED = "stance_changed"
     # combat and harm
     SHOT = "shot"
     BANK_SHOT = "bank_shot"
@@ -35,6 +36,7 @@ class EK(StrEnum):
     HIT = "hit"
     WOUNDED = "wounded"
     PINNED = "pinned"
+    SCREENED = "screened"
     KILLED = "killed"
     TREATED = "treated"
     # environment
@@ -211,7 +213,14 @@ def describe(e: Event) -> str:
         case EK.WOUNDED:
             return f"{t} is wounded"
         case EK.PINNED:
+            if d.get("cover") is None:
+                return f"{t} is pinned flat on the deck"
             return f"{t} is pinned behind cover at {d.get('cover')}"
+        case EK.SCREENED:
+            return f"the low wall at {p} stops a shot ({t} is keeping low)"
+        case EK.STANCE_CHANGED:
+            verb = {"stand": "stands up", "crouch": "crouches", "prone": "goes prone"}.get(d.get("to"), "changes stance")
+            return f"{a} {verb}"
         case EK.KILLED:
             return f"{t} is killed"
         case EK.TREATED:

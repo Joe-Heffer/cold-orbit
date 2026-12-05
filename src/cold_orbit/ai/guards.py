@@ -3,9 +3,10 @@
 Behaviour per guard, in priority order:
 1. Crew in sight: shoot where they stand now (beat 1), then where they are
    likely to be next, one step towards their goal (beat 3). Crew out of cover
-   from this guard's square are preferred (K1 to K4). A target beyond
-   `aim_short_range` gets one steadier shot instead: aim (beat 1), then fire
-   where it stood (beat 2) (A4).
+   from this guard's square are preferred (K1 to K4). A guard beside a low wall
+   facing them crouches on beat 3 instead of the follow-up shot (B5). A target
+   beyond `aim_short_range` gets one steadier shot instead: aim (beat 1), then
+   fire where it stood (beat 2) (A4).
 2. Crew seen by another guard: close in (beat 1), ending in cover facing them
    if a covered square is no further away, then fire at their square (beat 2).
 3. Clues (a recent last known position or noise marker): move to investigate.
@@ -18,12 +19,12 @@ from __future__ import annotations
 import random
 
 from ..config import Config
-from ..engine.actions import Aim, Interact, Move, Plan, Shoot, unit_ap
+from ..engine.actions import Aim, Interact, Move, Plan, Shoot, Stance, unit_ap
 from ..engine.cover import covered
 from ..engine.grid import Pos, cheb, line
+from ..engine.stance import screen_square, unit_sees_unit
 from ..engine.state import CREW, GameState
 from ..engine.view import SideView
-from ..engine.vision import can_see
 from .options import reachable
 from .paths import distance_field, find_path, goal_squares, path_to
 
@@ -57,7 +58,7 @@ class GuardAI:
             if ap <= 0:
                 out[g.id] = tuple(slots)
                 continue
-            in_sight = [c for c in crew if cheb(g.pos, c.pos) <= r.shot_range and can_see(s, g.pos, c.pos, r)]
+            in_sight = [c for c in crew if cheb(g.pos, c.pos) <= r.shot_range and unit_sees_unit(s, g, c, r)]
             venting = _venting(s, g.pos)
             my_room = s.map.room_of.get(g.pos)
             door = next(
@@ -87,6 +88,9 @@ class GuardAI:
                 if ap > 1:
                     nxt = _predict(s, t.pos)
                     slots[1 if self.alert else min(2, beats - 1)] = Shoot(nxt if nxt != g.pos else t.pos)
+                if r.stance and ap > 1 and _low_wall_facing(s, g, t.pos):
+                    # B5: fire standing, then duck behind the low wall for the crew's reply.
+                    slots[min(2, beats - 1)] = Stance("crouch")
             elif crew:
                 t = min(crew, key=lambda c: (cheb(g.pos, c.pos), c.id))
                 path = find_path(s, g.pos, t.pos, near=True)[: r.move_range]
@@ -127,6 +131,12 @@ class GuardAI:
             self.patrol_index[g.id] = i
         path = find_path(s, g.pos, g.patrol[i])
         return path[: max(1, self.cfg.rules.run_threshold - 1)]
+
+
+def _low_wall_facing(s: GameState, g, threat: Pos) -> bool:
+    """B5: is there a low wall next to `g` that would screen it from `threat` if it crouched?"""
+    probe = type(g)(g.id, g.kind, g.pos, stance="crouch")
+    return screen_square(s, probe, threat) is not None
 
 
 def _cover_path(view: SideView, at: Pos, threat: Pos, default: list[Pos], claimed: set[Pos]) -> list[Pos]:

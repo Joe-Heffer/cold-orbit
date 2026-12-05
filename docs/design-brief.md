@@ -24,7 +24,8 @@ Core loop for one turn:
 
 * A turn has three beats, resolved in order
 * Each unit has two action points (AP)
-* Actions: move up to 3 squares, use kit, shoot, interact, wait
+* Actions: move (run 3 squares standing, sneak 2 crouched, crawl 1 prone), change stance, use kit, shoot, interact, wait
+* Stance trades speed for stealth: sneaking and crawling are silent, a crouched or prone unit behind a low wall is hidden from that side, a prone unit is only seen up close and shrugs off blasts
 * The player places each action on a beat, so timing is the main skill
 * Both sides plan secretly, then all actions on the same beat resolve simultaneously
 * One source of chance: shots at units roll to hit, worse at long range and better after aiming. Everything else is deterministic, and the same plans from the same state always give the same result (the dice come from a hidden game seed)

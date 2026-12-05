@@ -8,7 +8,7 @@ from helpers import run, scenario
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from cold_orbit.engine.actions import Interact, Move, Overwatch, Shoot, Shove
+from cold_orbit.engine.actions import Interact, Move, Overwatch, Shoot, Shove, Stance
 from cold_orbit.engine.grid import DIRS8, add
 
 ARENA = """
@@ -42,11 +42,14 @@ def plans(draw, state, side):
     for u in state.units(side):
         slots = []
         for _ in range(3):
-            kind = draw(st.sampled_from(["none", "move", "shoot", "overwatch", "shove", "door"]))
+            kind = draw(st.sampled_from(["none", "move", "shoot", "overwatch", "shove", "door", "stance"]))
             if kind == "move":
-                steps = draw(st.lists(st.sampled_from(DIRS8), min_size=1, max_size=3))
+                gait, reach = draw(st.sampled_from([("run", 3), ("sneak", 2), ("crawl", 1)]))
+                steps = draw(st.lists(st.sampled_from(DIRS8), min_size=1, max_size=reach))
                 path = _walk(state, u.pos, steps)
-                slots.append(Move(path) if path else None)
+                slots.append(Move(path, gait) if path else None)
+            elif kind == "stance":
+                slots.append(Stance(draw(st.sampled_from(["stand", "crouch", "prone"]))))
             elif kind == "shoot":
                 slots.append(Shoot(draw(st.sampled_from(floor + [(3, 0), (2, 7)]))))
             elif kind == "overwatch":
@@ -105,7 +108,7 @@ def test_no_solids_share_a_square_and_none_in_walls(data, gravity):
 
 SYM = """
     #########
-    #.......#
+    #..._...#
     #.A...B.#
     #.......#
     #########
@@ -124,8 +127,11 @@ def test_crew_guard_symmetry(data, gravity):
     pb = data.draw(plans(s1, "guard"))["g1"]
     r1, _ = run(s1, cfg, {"e": pa}, {"g1": pb})
     r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
-    assert (r1.entities["e"].pos, r1.entities["e"].status) == (r2.entities["g1"].pos, r2.entities["g1"].status)
-    assert (r1.entities["g1"].pos, r1.entities["g1"].status) == (r2.entities["e"].pos, r2.entities["e"].status)
+    def body(e):
+        return e.pos, e.status, e.stance, e.pinned
+
+    assert body(r1.entities["e"]) == body(r2.entities["g1"])
+    assert body(r1.entities["g1"]) == body(r2.entities["e"])
 
 
 @SETTINGS

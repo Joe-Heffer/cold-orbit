@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Cold Orbit sprite renderer</title>
+<script type="importmap">
+{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
+</script>
+</head>
+<body style="margin:0;background:#222">
+<script type="module">
+// Renders GLB models into sprite frames that match web/js/iso.js exactly, then packs them
+// into one atlas. Driven by build.mjs through Playwright; nothing here is shipped.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+THREE.ColorManagement.enabled = false;  // colours pass straight through as display values
+
+// iso.js: TW = 64 px per diamond width, 2:1 diamond. In an orthographic view a 1 x 1 square
+// turned 45 degrees is sqrt(2) * k wide and sqrt(2) * k * sin(elev) tall, so 2:1 needs a
+// 30 degree elevation and k = 64 / sqrt(2) pixels per model unit. One unit of height is then
+// k * cos(30) = 39.19 px. Frames are drawn at SCALE times that and shrunk in the game.
+const SCALE = 2;
+const K = (64 / Math.SQRT2) * SCALE;
+const ELEV = Math.PI / 6;
+
+// Fixed light, matching the procedural block(): top 1, screen-left face 0.66, screen-right face
+// 0.5, back faces ambient only. In the render world (see MIRROR) screen-left faces +x.
+const AMBIENT = 0.35;
+const LIGHT = new THREE.Vector3(0.31, 0.15, 0.65);
+
+// The game's projection puts map +x at screen right-down and map +y at screen left-down with z
+// up, which is mirror-handed compared with a camera. Swapping x and y in a parent node puts each
+// model the right way round.
+const MIRROR = new THREE.Matrix4().set(0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+
+const vert = `
+  varying vec3 vPos;
+  void main() {
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vPos = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`;
+const frag = `
+  uniform vec3 uColour;
+  uniform vec3 uEmissive;
+  uniform float uAlpha;
+  uniform vec3 uLight;
+  uniform float uAmbient;
+  varying vec3 vPos;
+  void main() {
+    vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
+    float d = max(0.0, n.x) * uLight.x + max(0.0, n.y) * uLight.y + max(0.0, n.z) * uLight.z;
+    vec3 c = uColour * (uAmbient + d) + uEmissive;
+    gl_FragColor = vec4(min(c, vec3(1.0)), uAlpha);
+  }`;
+
+function shaded(src) {
+  // Forma writes colours as linear glTF factors; turn them back into the display values written
+  // in the model files.
+  const c = src.color ? src.color.clone().convertLinearToSRGB() : new THREE.Color(1, 1, 1);
+  const e = src.emissive ? src.emissive.clone().convertLinearToSRGB() : new THREE.Color(0, 0, 0);
+  const alpha = src.opacity ?? 1;
+  return new THREE.ShaderMaterial({
+    vertexShader: vert,
+    fragmentShader: frag,
+    uniforms: {
+      uColour: { value: c },
+      uEmissive: { value: e },
+      uAlpha: { value: alpha },
+      uLight: { value: LIGHT },
+      uAmbient: { value: AMBIENT },
+    },
+    transparent: alpha < 1,
+    depthWrite: alpha >= 1,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+}
+
+const loader = new GLTFLoader();
+const frames = [];   // { key, canvas, ax, ay }
+
+async function loadModel(url) {
+  const gltf = await loader.loadAsync(url);
+  // glTF is Y-up; Forma is Z-up. Turn the scene back so model z is height.
+  const root = new THREE.Group();
+  gltf.scene.rotation.x = Math.PI / 2;
+  root.add(gltf.scene);
+  const edges = [];
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    o.material = shaded(m);
+    if ((m.opacity ?? 1) >= 1) {
+      const line = new THREE.LineSegments(
+        new THREE.EdgesGeometry(o.geometry, 25),
+        new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }),
+      );
+      edges.push([o, line]);
+    }
+  });
+  for (const [o, line] of edges) o.add(line);
+  return root;
+}
+
+// Render `url` from `views` quarter turns; record each frame trimmed to its pixels, with the
+// anchor (the pixel where model origin, the square's floor centre, lands).
+window.renderSprite = async function (name, url, views) {
+  const model = await loadModel(url);
+  const scene = new THREE.Scene();
+  const mirror = new THREE.Group();
+  mirror.matrixAutoUpdate = false;
+  mirror.matrix.copy(MIRROR);
+  mirror.add(model);
+  scene.add(mirror);
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const reach = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.y), Math.abs(box.max.y)) * Math.SQRT2;
+  const top = box.max.z;
+  // canvas big enough for any turn: width from horizontal reach, height from reach and top
+  const W = Math.ceil(2 * reach * K) + 8;
+  const up = Math.ceil(top * K * Math.cos(ELEV) + reach * K * Math.sin(ELEV)) + 4;
+  const down = Math.ceil(reach * K * Math.sin(ELEV) + Math.max(0, -box.min.z) * K) + 4;
+  const H = up + down;
+  renderer.setSize(W, H, false);
+  // camera: origin projects to (W/2, up)
+  const cam = new THREE.OrthographicCamera(-W / 2 / K, W / 2 / K, up / K, -down / K, -50, 50);
+  const dir = new THREE.Vector3(Math.cos(ELEV) / Math.SQRT2, Math.cos(ELEV) / Math.SQRT2, Math.sin(ELEV));
+  cam.position.copy(dir.multiplyScalar(10));
+  cam.up.set(0, 0, 1);
+  cam.lookAt(0, 0, 0);
+  const out = [];
+  for (let k = 0; k < views; k++) {
+    model.rotation.z = (k * Math.PI) / 2;
+    renderer.render(scene, cam);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    g.drawImage(renderer.domElement, 0, 0);
+    const t = trim(c);
+    if (!t) throw new Error(`${name} view ${k} rendered nothing`);
+    frames.push({ key: `${name}/${k}`, canvas: t.canvas, ax: W / 2 - t.x, ay: up - t.y });
+    out.push({ w: t.canvas.width, h: t.canvas.height });
+  }
+  return out;
+};
+
+function trim(c) {
+  const g = c.getContext("2d");
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+    if (d[(y * c.width + x) * 4 + 3] > 2) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < 0) return null;
+  x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1);
+  x1 = Math.min(c.width - 1, x1 + 1); y1 = Math.min(c.height - 1, y1 + 1);
+  const o = document.createElement("canvas");
+  o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+  o.getContext("2d").drawImage(c, -x0, -y0);
+  return { canvas: o, x: x0, y: y0 };
+}
+
+// Shelf-pack every frame into one atlas. Returns the PNG data URL and the frame table.
+window.packAtlas = function (width = 1024) {
+  const order = [...frames].sort((a, b) => b.canvas.height - a.canvas.height || a.key.localeCompare(b.key));
+  let x = 0, y = 0, row = 0;
+  const pos = new Map();
+  for (const f of order) {
+    const w = f.canvas.width, h = f.canvas.height;
+    if (x + w > width) { x = 0; y += row + 1; row = 0; }
+    pos.set(f.key, [x, y]);
+    x += w + 1; row = Math.max(row, h);
+  }
+  const H = y + row;
+  const atlas = document.createElement("canvas");
+  atlas.width = width; atlas.height = H;
+  const g = atlas.getContext("2d");
+  const table = {};
+  for (const f of frames) {
+    const [px, py] = pos.get(f.key);
+    g.drawImage(f.canvas, px, py);
+    table[f.key] = { x: px, y: py, w: f.canvas.width, h: f.canvas.height, ax: f.ax, ay: f.ay };
+  }
+  return { png: atlas.toDataURL("image/png"), frames: table, width, height: H };
+};
+
+// A preview sheet: every frame on the game's floor diamond, for checking by eye.
+window.sheet = function () {
+  const cols = 8, cw = 200, ch = 220;
+  const rows = Math.ceil(frames.length / cols);
+  const c = document.createElement("canvas");
+  c.width = cols * cw; c.height = rows * ch;
+  const g = c.getContext("2d");
+  g.fillStyle = "#1a1f2b"; g.fillRect(0, 0, c.width, c.height);
+  frames.forEach((f, i) => {
+    const ox = (i % cols) * cw + cw / 2, oy = Math.floor(i / cols) * ch + ch - 50;
+    g.fillStyle = "#4a5566";
+    g.beginPath();
+    g.moveTo(ox, oy - 32); g.lineTo(ox + 64, oy); g.lineTo(ox, oy + 32); g.lineTo(ox - 64, oy); g.closePath();
+    g.fill();
+    g.drawImage(f.canvas, ox - f.ax, oy - f.ay);
+    g.fillStyle = "#ccd"; g.font = "12px sans-serif"; g.textAlign = "center";
+    g.fillText(f.key, ox, oy + 46);
+  });
+  return c.toDataURL("image/png");
+};
+
+window.ready = true;
+</script>
+</body>
+</html>

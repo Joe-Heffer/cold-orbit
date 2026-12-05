@@ -35,7 +35,11 @@ class Rules(Strict):
     beats: int = Field(3, ge=1, le=6)
     ap: int = Field(2, ge=1)
     wounded_ap: int = Field(1, ge=0)
-    move_range: int = Field(3, ge=1)
+    move_range: int = Field(3, ge=1, description="B2: squares a run (standing) move may cover")
+    stance: bool = Field(True, description="B1 to B7: units can crouch (sneak) and go prone (crawl)")
+    sneak_range: int = Field(2, ge=1, description="B2: squares a sneak (crouching) move may cover")
+    crawl_range: int = Field(1, ge=1, description="B2: squares a crawl (prone) move may cover")
+    prone_sight_range: int = Field(3, ge=0, description="B6: a prone unit is seen only this close")
     run_threshold: int = Field(3, ge=1, description="Squares moved in one action that count as running")
     shot_range: int = Field(10, ge=1)
     overwatch: bool = Field(True, description="W1 to W5: the Overwatch action exists")
@@ -89,6 +93,13 @@ class Rules(Strict):
         },
         description="Hearing radius (path squares through air) per noise kind",
     )
+
+
+    @model_validator(mode="after")
+    def _gaits(self) -> Rules:
+        if not (self.crawl_range <= self.sneak_range <= self.move_range):
+            raise ValueError("need crawl_range <= sneak_range <= move_range")
+        return self
 
 
 class Role(Strict):

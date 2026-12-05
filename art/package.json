@@ -1,0 +1,14 @@
+{
+  "name": "cold-orbit-art",
+  "private": true,
+  "description": "Builds the browser build's sprite atlas from Forma models.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "lint": "node build.mjs --lint-only"
+  },
+  "devDependencies": {
+    "forma-3d": "0.4.5",
+    "three": "^0.170.0"
+  }
+}

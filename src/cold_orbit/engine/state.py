@@ -34,6 +34,14 @@ DECOY = "decoy"
 CANISTER = "canister"
 SOLID_KINDS = frozenset({UNIT, CRATE, CANISTER})
 
+# B1, B2: stances and the gait that sets each one.
+STAND = "stand"
+CROUCH = "crouch"
+PRONE = "prone"
+STANCES = (STAND, CROUCH, PRONE)
+GAITS = ("run", "sneak", "crawl")
+GAIT_STANCE = {"run": STAND, "sneak": CROUCH, "crawl": PRONE}
+
 
 def other(side: str) -> str:
     return GUARD if side == CREW else CREW
@@ -130,6 +138,7 @@ class Entity:
     motion_cause: int | None = None
     patrol: tuple[Pos, ...] = ()
     pinned: bool = False  # K4: loses AP next turn
+    stance: str = STAND  # B1: stand | crouch | prone
 
     @property
     def solid(self) -> bool:
@@ -319,6 +328,10 @@ class GameState:
         if c == FLOOR or c == LOW_WALL or c in CONSOLES:
             return True
         return c == DOOR and self.door_open_at(p)
+
+    def low_wall(self, p: Pos) -> bool:
+        """B5: a low wall square, the only thing that screens a crouched or prone unit."""
+        return self.map.char(p) == LOW_WALL
 
     def gives_cover(self, p: Pos) -> bool:
         """K1: low walls, consoles, standing crates and canisters, walls, pipes,

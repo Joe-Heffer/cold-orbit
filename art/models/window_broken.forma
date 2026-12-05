@@ -1,0 +1,6 @@
+# Broken window: the frame stub and a few shards of glass round the hole to space.
+P = 1/39.19
+post = box(0.12, 0.5, 9*P) | align_z0(0) | move(-0.44, 0, 0) | mat("frame", color=(0.541, 0.576, 0.651))
+post2 = box(0.12, 0.5, 9*P) | align_z0(0) | move(0.44, 0, 0) | mat("frame", color=(0.541, 0.576, 0.651))
+_shard = extrude2d([(0,0),(0.1,0),(0.03,0.22)], 0, 0.03) | mat("glass", color=(0.62, 0.90, 1.0), alpha=0.7)
+shards = inst(_shard, at=[(-0.38,0.02,2*P),(0.27,-0.02,2*P),(-0.1,0.3,0),(0.1,-0.3,0)], rot=[(90,0,0),(90,0,180),(0,0,30),(0,0,200)], name="shard")

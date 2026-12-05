@@ -1,0 +1,11 @@
+# A fallen figure lying along x, for dead crew and guards. Same colour parameters as figure.
+P = 1/39.19
+torso = box(0.32, 0.3, 7*P) | align_z0(0) | bevel(vertical, 0.035) | mat("torso", color=(BR*0.7, BG*0.7, BB*0.7))
+pack = box(0.26, 0.22, 3*P) | align_z0(0) | move(0.02, -0.04, 0) | rot(0, 0, 12) | mat("pack", color=(0.25, 0.27, 0.31))
+_leg = box(0.32, 0.09, 4*P) | align_z0(0) | mat("leg", color=(BR*0.4, BG*0.4, BB*0.4))
+legs = inst(_leg, at=[(-0.33,0.08,0),(-0.31,-0.1,0)], rot=[(0,0,4),(0,0,-12)], name="leg")
+_arm = box(0.26, 0.08, 3.5*P) | align_z0(0) | mat("arm", color=(BR*0.6, BG*0.6, BB*0.6))
+arms = inst(_arm, at=[(0.08,0.22,0),(0.12,-0.24,0)], rot=[(0,0,25),(0,0,-35)], name="arm")
+helmet = sphere(0.13, segs=16) | align_z0(0) | move(0.29, 0.02, 0) | mat("helmet", color=(HR*0.75, HG*0.75, HB*0.75))
+visor = box(0.06, 0.18, 4*P) | align_z0(0.06) | move(0.4, 0.02, 0) | mat("visor", color=(VR*0.35, VG*0.35, VB*0.35))
+pad = box(0.11, 0.11, 2*P) | align_z0(7*P) | move(0.1, 0.12, 0) | mat("pad", color=(TR*0.7, TG*0.7, TB*0.7))

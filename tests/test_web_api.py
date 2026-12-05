@@ -144,3 +144,20 @@ def test_preview_shot_reports_hit_chance_on_a_unit():
     assert out["aimed_chance"] == s.cfg.rules.aim_max
     wall = s.preview_shot("eng", at, [at[0] - 5, at[1]])
     assert wall["chance"] is None
+
+
+def test_gait_and_stance_round_trip_through_the_page_api():
+    s = session()
+    info = s.info()
+    assert info["rules"]["sneak_range"] == 2 and info["rules"]["crawl_range"] == 1
+    eng = next(u for u in s.view_dict()["units"] if u["id"] == "eng")
+    assert eng["stance"] == "stand"
+    step = next(p for p in s.reach(eng["pos"]) if max(abs(p[0] - eng["pos"][0]), abs(p[1] - eng["pos"][1])) == 1)
+    plan = {"eng": [{"type": "Move", "path": [step], "gait": "crawl"}, None, None],
+            "sco": [{"type": "Stance", "stance": "crouch"}, None, None]}
+    assert s.validate(plan) == []
+    s.resolve(plan)
+    units = {u["id"]: u for u in s.view_dict()["units"]}
+    assert units["eng"]["stance"] == "prone" and units["sco"]["stance"] == "crouch"
+    ents = {e["id"]: e for e in s.view_dict()["entities"]}
+    assert ents["eng"]["stance"] == "prone"

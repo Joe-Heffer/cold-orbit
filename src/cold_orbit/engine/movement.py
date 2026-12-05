@@ -1,15 +1,16 @@
-"""Simultaneous stepping (rules M1 to M8) and the movement phase."""
+"""Simultaneous stepping (rules M1 to M8), gaits (B2, B4) and the movement phase."""
 
 from __future__ import annotations
 
 from collections import defaultdict, deque
 
-from .actions import Move
+from .actions import Move, gait_range
 from .combat import finish_overwatch, overwatch_check
 from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, Pos, add, sub, unit_dir
-from .state import GameState
+from .stance import set_stance
+from .state import GAIT_STANCE, GameState
 
 
 def resolve_steps(
@@ -74,10 +75,16 @@ def phase_move(ctx: Ctx) -> None:
     trail: dict[str, list[Pos]] = {}  # squares entered, for the event (UI playback)
     start: dict[str, Pos] = {}
     acts: dict[str, int] = {}
+    running: set[str] = set()  # B4: only run moves make running noise
     for uid, act in ctx.acting(Move):
         e = s.entities[uid]
         if not act.path:
             continue
+        if r.stance:
+            # B2: the gait sets the stance before the first sub-step.
+            set_stance(ctx, e, GAIT_STANCE.get(act.gait, "stand"), ctx.act_causes(uid))
+        if act.gait == "run" or not r.stance:
+            running.add(uid)
         if not s.gravity and e.tether <= 0:
             # P5: push-off and drift.
             if s.support_adjacent(e.pos, ignore=uid):
@@ -94,7 +101,7 @@ def phase_move(ctx: Ctx) -> None:
             else:
                 ctx.emit(EK.BLOCKED, actor=uid, pos=e.pos, reason="nothing to push off")
             continue
-        walkers[uid] = deque(act.path[: r.move_range])
+        walkers[uid] = deque(act.path[: gait_range(act.gait, ctx.cfg) if r.stance else r.move_range])
         start[uid] = e.pos
         acts[uid] = 0
         trail[uid] = []
@@ -142,7 +149,7 @@ def phase_move(ctx: Ctx) -> None:
                 cause = ctx.env_cause(f"ice:{slide_from[u][0]},{slide_from[u][1]}")
                 sev = ctx.emit(EK.ICE_SLID, actor=u, pos=e.pos, caused_by=(cause, mev))
                 e.motion_cause = sev
-            if acts[u] >= r.run_threshold and e.pos not in s.dust:
+            if u in running and acts[u] >= r.run_threshold and e.pos not in s.dust:
                 ctx.noise(e.pos, "run", side, mev)
         if u in bumped:
             reason, who, at = bumped[u]

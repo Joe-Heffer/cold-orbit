@@ -32,7 +32,18 @@ from .engine.maploader import parse_map
 from .engine.mission import new_game
 from .engine.physics import throw_path
 from .engine.resolve import iter_turn
-from .engine.state import CANISTER, CRATE, CREW, DECOY, GRENADE, GUARD, UNIT, GameState, StaticMap
+from .engine.state import (
+    CANISTER,
+    CRATE,
+    CREW,
+    DECOY,
+    GRENADE,
+    GUARD,
+    STANCES,
+    UNIT,
+    GameState,
+    StaticMap,
+)
 from .engine.view import SideView, make_view
 from .game import GameRecord, TurnRecord
 from .ui.eventlog import side_text, visible_to
@@ -91,6 +102,11 @@ class Session:
                 "ap": r.ap,
                 "wounded_ap": r.wounded_ap,
                 "move_range": r.move_range,
+                "run_threshold": r.run_threshold,
+                "stance": r.stance,
+                "sneak_range": r.sneak_range,
+                "crawl_range": r.crawl_range,
+                "prone_sight_range": r.prone_sight_range,
                 "shot_range": r.shot_range,
                 "throw_range": r.throw_range,
                 "decoy_range": r.decoy_range,
@@ -133,6 +149,7 @@ class Session:
                 "glyph": unit_glyph(e) if e.kind == UNIT else {CRATE: "o", CANISTER: "*", GRENADE: "!", DECOY: "d"}.get(e.kind, "?"),
                 "status": e.status,
                 "pinned": e.pinned,
+                "stance": e.stance,
             }
             if e.kind == UNIT and e.side != CREW:
                 d["seen"] = e.id in k.visible
@@ -147,6 +164,7 @@ class Session:
                     "glyph": unit_glyph(u),
                     "status": u.status,
                     "pinned": u.pinned,
+                    "stance": u.stance,
                     "pos": _pos(u.pos),
                     "ap": unit_ap(u, self.cfg) if u.alive else 0,
                     "grenades": u.grenades,
@@ -229,17 +247,23 @@ class Session:
         aim: list[int],
         bounce: list[int] | None = None,
         positions: dict[str, list[int]] | None = None,
+        stances: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Where a shot from `at` would stop, given only what the crew know (hidden
         guards are not on the crew's board, so a shot may still hit one). `positions`
         places crew members where the plan puts them on that beat, so a shot through
-        an ally's planned square shows as hitting that ally."""
+        an ally's planned square shows as hitting that ally. `stances` does the same
+        for the crew's planned stances (B5: a screened shooter hits its own low wall)."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
         for cid, p in (positions or {}).items():
             e = s.entities.get(cid)
             if e is not None and e.side == CREW and e.alive:
                 e.pos = (int(p[0]), int(p[1]))
+        for cid, st in (stances or {}).items():
+            e = s.entities.get(cid)
+            if e is not None and e.side == CREW and st in STANCES:
+                e.stance = st
         if uid in s.entities:
             s.entities[uid].pos = tuple(at)
         here, a = tuple(at), tuple(aim)
@@ -247,7 +271,7 @@ class Session:
             segs = bank_segments(s, here, tuple(bounce), a) or [(here, tuple(bounce))]
         else:
             segs = [(here, a)]
-        squares, stop = trace_line(s, uid, segs, self.cfg.rules.shot_range)
+        squares, stop = trace_line(s, uid, segs, self.cfg.rules.shot_range, screens=self.cfg.rules.stance)
         cover = cover_for(s, self.cfg.rules, segs, squares) if stop and stop[0] == "unit" else None
         r = self.cfg.rules
         reached = r.accuracy and stop is not None and stop[0] == "unit"
@@ -377,10 +401,15 @@ def resolve(plan_json: str) -> str:
     return json.dumps(_need().resolve(json.loads(plan_json)))
 
 
-def preview_shot(uid: str, at_json: str, aim_json: str, bounce_json: str = "null", positions_json: str = "null") -> str:
+def preview_shot(
+    uid: str, at_json: str, aim_json: str, bounce_json: str = "null", positions_json: str = "null", stances_json: str = "null"
+) -> str:
     s = _need()
     return json.dumps(
-        s.preview_shot(uid, json.loads(at_json), json.loads(aim_json), json.loads(bounce_json), json.loads(positions_json))
+        s.preview_shot(
+            uid, json.loads(at_json), json.loads(aim_json), json.loads(bounce_json), json.loads(positions_json),
+            json.loads(stances_json),
+        )
     )
 
 

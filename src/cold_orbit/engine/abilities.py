@@ -18,6 +18,7 @@ from ..config import Config
 # Action class name -> ability required (None: anyone may use it)
 REQUIRED: dict[str, str | None] = {
     "Move": None,
+    "Stance": None,
     "Shoot": None,
     "Bank": "bank_shot",
     "Throw": None,  # checked against grenade stock and the slow_grenade ability below

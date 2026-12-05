@@ -1,0 +1,6 @@
+# Window in a wall running along x. H: height in screen pixels.
+P = 1/39.19
+sill = box(1, 1, 5*P) | align_z0(0) | mat("frame", color=(0.541, 0.576, 0.651))
+post = box(0.12, 1, H*P) | align_z0(0) | move(-0.44, 0, 0) | mat("frame", color=(0.541, 0.576, 0.651))
+post2 = box(0.12, 1, H*P) | align_z0(0) | move(0.44, 0, 0) | mat("frame", color=(0.541, 0.576, 0.651))
+glass = box(0.76, 0.1, (H-5)*P) | align_z0(5*P) | mat("glass", color=(0.62, 0.90, 1.0), alpha=0.55)

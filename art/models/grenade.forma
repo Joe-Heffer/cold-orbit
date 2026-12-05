@@ -1,0 +1,5 @@
+# Grenade, drawn at its own height in flight. The blinking light stays procedural.
+P = 1/39.19
+body = sphere(0.1, segs=16) | align_z0(0) | mat("body", color=(0.16, 0.17, 0.16))
+ribs = cyl(0.104, 2*P, segs=16) | align_z0(3*P) | mat("rib", color=(0.30, 0.32, 0.28))
+cap = cyl(0.04, 2*P, segs=10) | align_z0(0.19) | mat("cap", color=(0.5, 0.5, 0.5))

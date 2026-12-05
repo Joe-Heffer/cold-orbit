@@ -22,10 +22,12 @@ from ..engine.actions import (
     PlantDecoy,
     Shoot,
     Shove,
+    Stance,
     Tag,
     Throw,
     UseItem,
     Wait,
+    gait_range,
     validate_plan,
 )
 from ..engine.grid import DIRECTIONS, Pos, add
@@ -38,8 +40,12 @@ from .eventlog import side_text, visible_to
 from .render import LEGEND, env_line, render, status_lines, unit_glyph
 
 HELP = """Commands (beats are 1 to {beats}; squares are x,y):
-  <unit> <beat> move x,y           walk to a square up to 3 away (path found for you)
-  <unit> <beat> move n e se        walk by directions (n ne e se s sw w nw)
+  <unit> <beat> move x,y [gait]    run to a square up to 3 away (path found for you)
+  <unit> <beat> move n e se [gait] walk by directions (n ne e se s sw w nw)
+                                   gait: run (stand, 3, noisy), sneak (crouch, 2, silent),
+                                   crawl (prone, 1, silent)
+  <unit> <beat> stance <s>         stand, crouch or prone on the spot; crouched or prone
+                                   behind a low wall you are hidden from that side
   <unit> <beat> shoot x,y          fire along the line to a square (a guard that moves dodges;
                                    each guard reached rolls to hit, worse at long range)
   <unit> <beat> aim                steady your next shot this turn (lost if you move first)
@@ -76,7 +82,8 @@ def parse_pos(tok: str) -> Pos:
 
 # What each action needs, shown when arguments are missing.
 USAGE = {
-    "move": "move x,y  or  move n e se",
+    "move": "move x,y [run|sneak|crawl]  or  move n e se [run|sneak|crawl]",
+    "stance": "stance stand|crouch|prone",
     "shoot": "shoot x,y",
     "watch": "watch x,y  (overwatch the line to that square for this beat)",
     "bank": "bank wx,wy x,y  (wall square to bounce off, then the target)",
@@ -87,7 +94,7 @@ USAGE = {
     "decoy": "decoy x,y",
     "command": "command <ally> <from beat> <to beat> <condition> [room]",
 }
-MIN_ARGS = {"move": 1, "shoot": 1, "watch": 1, "bank": 2, "throw": 1, "set": 2, "shove": 1, "tag": 1, "decoy": 1, "command": 4}
+MIN_ARGS = {"move": 1, "stance": 1, "shoot": 1, "watch": 1, "bank": 2, "throw": 1, "set": 2, "shove": 1, "tag": 1, "decoy": 1, "command": 4}
 
 
 class HotSeat:
@@ -318,6 +325,9 @@ class HotSeat:
         beat = int(cmd[1])
         verb = cmd[2].lower()
         args = cmd[3:]
+        gait = "run"
+        if verb == "move" and args and args[-1].lower() in ("run", "sneak", "crawl"):
+            gait = args.pop().lower()
         if len(args) < MIN_ARGS.get(verb, 0):
             raise ValueError(f"{verb} needs more: {USAGE[verb]}")
         for d in args if verb in ("move", "shove") and not (args and "," in args[0]) else ():
@@ -332,16 +342,18 @@ class HotSeat:
                     path = find_path(s, at, goal, frozenset(blockers))
                     if not path:
                         raise ValueError(f"no path from {at} to {goal}")
-                    reach = self.cfg.rules.move_range
+                    reach = gait_range(gait, self.cfg)
                     if len(path) > reach:
                         self.out(f"{goal} is {len(path)} squares away; {uid} moves {reach} towards it and stops at {path[reach - 1]}.")
                         path = path[:reach]
-                    return uid, beat, Move(tuple(path))
+                    return uid, beat, Move(tuple(path), gait)
                 path, p = [], at
                 for d in args:
                     p = add(p, DIRECTIONS[d.lower()])
                     path.append(p)
-                return uid, beat, Move(tuple(path))
+                return uid, beat, Move(tuple(path), gait)
+            case "stance":
+                return uid, beat, Stance(args[0].lower())
             case "shoot":
                 return uid, beat, Shoot(parse_pos(args[0]))
             case "aim":
@@ -394,7 +406,7 @@ class HotSeat:
         if p in s.dust:
             parts.append("ice dust")
         for e in s.entities_at(p):
-            parts.append(f"{e.kind} {e.id} ({e.status})")
+            parts.append(f"{e.kind} {e.id} ({e.status}{', ' + e.stance if e.kind == 'unit' and e.stance != 'stand' else ''})")
         if p not in view.visible:
             parts.append("(out of sight)")
         return ", ".join(parts)
@@ -437,8 +449,11 @@ def _short(a) -> str:
         return "-"
     n = type(a).__name__
     match a:
-        case Move(path=p):
-            return f"move→{p[-1][0]},{p[-1][1]}" if p else "move"
+        case Move(path=p, gait=g):
+            verb = "move" if g == "run" else g
+            return f"{verb}→{p[-1][0]},{p[-1][1]}" if p else verb
+        case Stance(stance=st):
+            return {"stand": "stand up", "crouch": "crouch", "prone": "go prone"}.get(st, st)
         case Shoot(aim=x):
             return f"shoot {x[0]},{x[1]}"
         case Aim():
