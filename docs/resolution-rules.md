@@ -170,6 +170,15 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 * O1. Interacting with the drill console in drill control completes the objective. A unit killed in the same beat it interacts still completes it (phase 1 precedes harm), which is deliberate.
 * O2. The crew win when the objective is complete and every surviving crew member stands on a dock square at the end of a turn. They lose if all crew are dead or the turn limit (`max_turns`) passes.
 
+## Starting from a campaign roster
+
+These apply only when a campaign starts the mission (see [`campaign-rules.md`](campaign-rules.md)). A mission started any other way uses the config's crew, unhurt, with their role's kit.
+
+* C1. The mission's crew is the roster members sent (C3 in the campaign rules), each in their own post, taking the map's crew spawns in order.
+* C2. A member sent wounded starts wounded (`wounded_ap`, a second hit kills). Grenades, slow grenades, decoys, breach charges and the escape item are what the roster carries, not the role's defaults.
+* C3. Dead members are never placed. Guards and every other rule are unchanged.
+* C4. When the mission ends, the debrief reads each crew unit's status (a unit that is gone counts as dead), remaining kit and escape item. Replays keep the roster, so `replay verify` re-runs them.
+
 ## Open questions for playtest
 
 * Whether overwatch (W1 to W5) makes moving through sight lines too punishing; watch its usage and share of wins.

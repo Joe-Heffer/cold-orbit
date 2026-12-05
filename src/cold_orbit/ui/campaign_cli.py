@@ -1,0 +1,227 @@
+"""The campaign in the terminal: fly the ship between stations, trade, take jobs, and
+play each mission in the hot-seat interface. Type `help` at the prompt."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+from ..campaign.actions import action_from_dict
+from ..campaign.apply import CampaignError, apply, new_campaign
+from ..campaign.config import CampaignConfig
+from ..campaign.missions import map_path, play_mission, withdraw
+from ..campaign.state import CampaignState
+from ..campaign.view import make_view, routes
+from ..config import Config
+from ..engine.maploader import load_map
+from ..engine.mission import debrief
+
+HELP = """Commands (docked unless noted):
+  status                      ship, crew, money and reputation
+  map                         every station: distance, days and fuel at cruise and burn
+  go STATION [burn]           fly there (cruise unless 'burn')
+  choose N                    pick choice N in an encounter (in flight)
+  market | buy GOOD N | sell GOOD N
+  fuel [N] | repair [N]       fill up (or buy N)
+  heal CREW | hire CREW       medbay, or replace a dead crew member
+  outfit CREW KIT [N]         KIT: grenades, slow_grenades, decoys, charges, item:<escape item>
+  upgrade ID                  shipyard
+  jobs                        offers here and contracts held
+  take ID | launch ID [CREW,CREW,...]
+  wait [DAYS]
+  save FILE | quit
+In a mission, typing quit withdraws: crew in the dock get away, the rest are left behind."""
+
+
+class CampaignCLI:
+    def __init__(
+        self,
+        cc: CampaignConfig,
+        cfg: Config,
+        seed: int = 0,
+        crew: str = "human",
+        replay_dir: str = "replays",
+        input_fn: Callable[[str], str] = input,
+        output_fn: Callable[[str], None] = print,
+        colour: bool = True,
+        load: str | None = None,
+    ) -> None:
+        self.cc, self.cfg, self.seed = cc, cfg, seed
+        self.crew_player = crew
+        self.replay_dir = replay_dir
+        self.input, self.out = input_fn, output_fn
+        self.colour = colour
+        if load:
+            self.state = CampaignState.from_dict(json.loads(Path(load).read_text()))
+            evs = []
+        else:
+            self.state, evs = new_campaign(cc, seed)
+        self.say(evs)
+
+    def say(self, evs) -> None:
+        for e in evs:
+            if e.text:
+                self.out(f"  day {e.day:>3}  {e.text}")
+
+    def run(self) -> CampaignState:
+        self.out(self.cc.arc_title.upper())
+        self.status()
+        while not self.state.outcome:
+            if self.state.mission is not None:
+                self.play()
+                continue
+            if self.state.encounter is not None:
+                self.encounter()
+            try:
+                line = self.input("campaign> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                self.out("")
+                break
+            if not line:
+                continue
+            if line in ("quit", "exit"):
+                break
+            try:
+                self.command(line.split())
+            except CampaignError as e:
+                self.out(f"  Not possible: {e}")
+            except (ValueError, IndexError, KeyError) as e:
+                self.out(f"  Did not understand that ({e}). Type help.")
+        if self.state.outcome:
+            self.out(f"\n{'CAMPAIGN WON' if self.state.outcome == 'campaign_win' else 'CAMPAIGN LOST'}: {self.state.outcome_reason}")
+        return self.state
+
+    def act(self, d: dict) -> None:
+        self.state, evs = apply(self.state, action_from_dict(d), self.cc)
+        self.say(evs)
+
+    def command(self, w: list[str]) -> None:
+        c = w[0].lower()
+        n = lambda i, default=None: int(w[i]) if len(w) > i else default  # noqa: E731
+        if c == "help":
+            self.out(HELP)
+        elif c == "status":
+            self.status()
+        elif c == "map":
+            self.routes()
+        elif c == "go":
+            self.act({"type": "Travel", "dest": self.station_id(w[1]), "throttle": "burn" if "burn" in w[2:] else "cruise"})
+            self.status()
+        elif c == "choose":
+            self.act({"type": "Choose", "choice": n(1) - 1})
+        elif c == "market":
+            self.market()
+        elif c in ("buy", "sell"):
+            self.act({"type": c.title(), "good": w[1], "qty": n(2, 1)})
+        elif c == "fuel":
+            self.act({"type": "Refuel", "amount": n(1)})
+        elif c == "repair":
+            self.act({"type": "Repair", "amount": n(1)})
+        elif c in ("heal", "hire"):
+            self.act({"type": c.title(), "crew": w[1]})
+        elif c == "outfit":
+            self.act({"type": "Outfit", "crew": w[1], "kit": w[2], "qty": n(3, 1)})
+        elif c == "upgrade":
+            self.act({"type": "Upgrade", "upgrade": w[1]})
+        elif c == "jobs":
+            self.jobs()
+        elif c == "take":
+            self.act({"type": "Take", "contract": w[1]})
+        elif c == "launch":
+            crew = w[2].split(",") if len(w) > 2 else None
+            self.act({"type": "Launch", "contract": w[1], "crew": crew})
+        elif c == "wait":
+            self.act({"type": "Wait", "days": n(1, 1)})
+        elif c == "save":
+            Path(w[1]).write_text(json.dumps(self.state.to_dict()))
+            self.out(f"  Saved to {w[1]}.")
+        else:
+            self.out("  Unknown command. Type help.")
+
+    def station_id(self, tok: str) -> str:
+        tok = tok.lower()
+        for sid, st in self.cc.stations.items():
+            if sid == tok or st.name.lower().startswith(tok):
+                return sid
+        raise ValueError(f"no station {tok!r}")
+
+    # ----- displays -----------------------------------------------------------------------
+    def status(self) -> None:
+        v = make_view(self.state, self.cc)
+        sh = v["ship"]
+        where = v["dock"]["name"] if v["station"] else f"in flight to {self.cc.stations[v['transit']['dest']].name}"
+        self.out(
+            f"Day {v['day']} · {where} · {v['credits']} cr · fuel {sh['fuel']}/{sh['fuel_max']} · hull {sh['hull']}/{sh['hull_max']}"
+            f" · cargo {sh['cargo_used']}/{sh['cargo_max']} {sh['cargo'] or ''}"
+        )
+        self.out("Crew: " + " · ".join(f"{m['id']} {m['name']} ({m['role']}, {m['status']})" for m in v["crew"]))
+        self.out("Reputation: " + " · ".join(f"{self.cc.factions[f].short} {r:+d}" for f, r in v["rep"].items()))
+        if v["arc"]:
+            a = v["arc"]
+            where = f"the job is at {self.cc.stations[a['site']].name}" if a["held"] else f"offered at {a['offer_name']}"
+            self.out(f"Story ({a['stage'] + 1}/{a['of']}): {a['title']}, {where}.")
+        if v["station"]:
+            self.out(f"Services: {', '.join(v['dock']['services']) or 'none'}")
+
+    def routes(self) -> None:
+        rs = routes(self.state, self.cc)
+        by: dict[str, dict] = {}
+        for r in rs:
+            by.setdefault(r["dest"], {})[r["throttle"]] = r
+        for dest, t in sorted(by.items(), key=lambda kv: kv[1]["cruise"]["days"]):
+            c, b = t["cruise"], t["burn"]
+            st = self.cc.stations[dest]
+            flag = " (refuses docking)" if c["refused"] else ""
+            self.out(
+                f"  {dest:<9} {st.name:<22} {c['au']:>5.2f} AU  cruise {c['days']:>3} d {c['fuel']:>3} fuel"
+                f"  burn {b['days']:>3} d {b['fuel']:>3} fuel  risk {c['expected_encounters']:.1f}{flag}"
+            )
+
+    def market(self) -> None:
+        d = make_view(self.state, self.cc).get("dock", {})
+        for g, p in d.get("market", {}).items():
+            self.out(f"  {g:<9} buy {p['buy']:>4}  sell {p['sell']:>4}")
+        if "fuel_price" in d:
+            self.out(f"  fuel {d['fuel_price']} cr a unit (fill up {d['fill_cost']} cr)")
+
+    def jobs(self) -> None:
+        v = make_view(self.state, self.cc)
+        for c in v.get("dock", {}).get("offers", []):
+            self.out(f"  offer {c['id']}: {c['title']}, {c['pay']} cr, by day {c['deadline']}. {c['brief']}")
+        for c in v["jobs"]:
+            self.out(f"  held  {c['id']}: {c['title']}, {c['pay']} cr, by day {c['deadline']} (at {c['site_name']})")
+
+    def encounter(self) -> None:
+        e = make_view(self.state, self.cc)["encounter"]
+        self.out(f"\n== {e['title']} ==\n{e['text']}")
+        for i, c in enumerate(e["choices"], 1):
+            extra = f" ({c['chance']:.0%})" if c["chance"] is not None else ""
+            extra += f" [{c['blocked']}]" if c["blocked"] else ""
+            self.out(f"  {i}. {c['label']}{extra}")
+
+    # ----- missions -------------------------------------------------------------------------
+    def play(self) -> None:
+        m = self.state.mission
+        self.out(f"\n== Mission: {m.title} ({m.map}, guards {m.guards}) ==")
+        if self.crew_player == "human":
+            from .hotseat import HotSeat
+
+            hs = HotSeat(
+                load_map(map_path(m.map)),
+                self.cfg,
+                crew="human",
+                guard=m.guards,
+                seed=m.seed,
+                replay_dir=self.replay_dir,
+                colour=self.colour,
+                input_fn=self.input,
+                output_fn=self.out,
+                crew_start=list(m.crew),
+            )
+            state, _rec, _path = hs.run()
+            res = (withdraw(state) if state.outcome is None else debrief(state)).to_dict()
+        else:
+            res, _ = play_mission(m, self.cfg, self.crew_player)
+            self.out(f"  {res['outcome']}: {res['reason']}")
+        self.act({"type": "Debrief", "result": res})

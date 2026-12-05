@@ -43,6 +43,7 @@ from .engine.state import (
     GUARD,
     STANCES,
     UNIT,
+    CrewStart,
     GameState,
     StaticMap,
 )
@@ -65,16 +66,24 @@ def _rows(m: StaticMap, fn) -> list[str]:
 class Session:
     """One mission with the crew played by a person."""
 
-    def __init__(self, map_text: str, cfg_text: str, seed: int = 0, guard_policy: str = "ai") -> None:
+    def __init__(
+        self,
+        map_text: str,
+        cfg_text: str,
+        seed: int = 0,
+        guard_policy: str = "ai",
+        crew_start: list[CrewStart] | None = None,
+    ) -> None:
         self.cfg: Config = Config.model_validate(tomllib.loads(cfg_text))
         self.smap: StaticMap = parse_map(map_text)
         self.seed = seed
         self.guard = make_policy(guard_policy, GUARD, seed + GUARD_SEED_OFFSET, self.cfg)
         self.auto = make_policy("greedy", CREW, seed, self.cfg)
-        self.state, setup = new_game(self.smap, self.cfg, seed)
+        self.state, setup = new_game(self.smap, self.cfg, seed, crew_start)
         self.rec = GameRecord(
             self.smap.name, self.smap.source, self.cfg, {CREW: "human", GUARD: self.guard.name}, seed, setup
         )
+        self.rec.crew_start = crew_start
         self.rec.unit_sides = {u.id: u.side for u in self.state.units(alive=False)}
 
     # ----- what the page may know ---------------------------------------------------
@@ -96,8 +105,8 @@ class Session:
             "consoles": {k: {"kind": c.kind, "pos": _pos(c.pos)} for k, c in m.consoles.items()},
             "circuits": sorted(m.circuits),
             "crew_roles": {
-                c.id: {"role": c.role, "abilities": list(self.cfg.roles[c.role].abilities)}
-                for c in self.cfg.crew
+                u.id: {"role": u.role, "abilities": list(self.cfg.roles[u.role].abilities)}
+                for u in self.state.units(CREW, alive=False)
             },
             "rules": {
                 "beats": r.beats,
@@ -460,3 +469,130 @@ def reach(pos_json: str) -> str:
 
 def replay_json() -> str:
     return _need().replay_json()
+
+
+# ----- the campaign (docs/campaign-rules.md) ----------------------------------------------
+class CampaignSession:
+    """The campaign map for the page. Wraps `campaign.apply` and launches each mission
+    as a tactical `Session` with the roster. Changes no rules; crew view only."""
+
+    def __init__(self, data: dict[str, Any], seed: int = 0, save: dict[str, Any] | None = None) -> None:
+        from .campaign.apply import new_campaign
+        from .campaign.config import campaign_from_texts
+        from .campaign.state import CampaignState
+
+        self.data = data
+        self.cfg: Config = Config.model_validate(tomllib.loads(data["config"]))
+        self.cc = campaign_from_texts(data["campaign"], self.cfg)
+        if save is not None:
+            save = dict(save)
+            self.log: list[dict[str, Any]] = list(save.pop("_log", []))
+            self.state = CampaignState.from_dict(save)
+        else:
+            self.state, evs = new_campaign(self.cc, seed)
+            self.log = [e.to_dict() for e in evs]
+        self.mission: Session | None = None
+
+    def info(self) -> dict[str, Any]:
+        from .campaign.view import static_info
+
+        return static_info(self.cc)
+
+    def save(self) -> dict[str, Any]:
+        return {**self.state.to_dict(), "_log": self.log[-200:]}
+
+    def view(self) -> dict[str, Any]:
+        from .campaign.view import make_view, routes
+
+        return {"view": make_view(self.state, self.cc), "routes": routes(self.state, self.cc), "log": self.log[-60:]}
+
+    def plot(self, dest: str, throttle: str) -> dict[str, Any]:
+        from .campaign.apply import Travel, plot, validate
+
+        p = plot(self.state, dest, throttle, self.cc)
+        p["problems"] = validate(self.state, Travel(dest, throttle), self.cc)
+        return p
+
+    def act(self, action: dict[str, Any]) -> dict[str, Any]:
+        from .campaign.actions import action_from_dict
+        from .campaign.apply import CampaignError, apply
+
+        before = self.state.day
+        try:
+            self.state, evs = apply(self.state, action_from_dict(action), self.cc)
+        except (CampaignError, TypeError, KeyError) as e:
+            return {"error": str(e)}
+        new = [e.to_dict() for e in evs]
+        self.log.extend(new)
+        return {"events": new, "from_day": before, **self.view(), "save": self.save()}
+
+    def launch(self) -> dict[str, Any]:
+        """Start the pending mission as a tactical session the page plays as usual."""
+        global _session
+        m = self.state.mission
+        if m is None:
+            return {"error": "no mission waiting"}
+        self.mission = Session(self.data["maps"][m.map], self.data["config"], m.seed, m.guards, list(m.crew))
+        _session = self.mission
+        return {"info": self.mission.info(), "view": self.mission.view_dict(), "title": m.title}
+
+    def debrief(self) -> dict[str, Any]:
+        """Send the tactical result back. A mission that is not over is a withdrawal (C8)."""
+        from .campaign.missions import withdraw
+        from .engine.mission import debrief
+
+        if self.state.mission is None or self.mission is None:
+            return {"error": "no mission in progress"}
+        st = self.mission.state
+        res = (debrief(st) if st.outcome else withdraw(st)).to_dict()
+        self.mission = None
+        return self.act({"type": "Debrief", "result": res})
+
+
+_campaign: CampaignSession | None = None
+_data: dict[str, Any] = {}
+
+
+def set_data(data_json: str) -> str:
+    """The worker hands over every data file once: config, maps by name, campaign files."""
+    global _data
+    _data = json.loads(data_json)
+    return "{}"
+
+
+def _need_campaign() -> CampaignSession:
+    if _campaign is None:
+        raise RuntimeError("no campaign started")
+    return _campaign
+
+
+def campaign_new(seed: int = 0) -> str:
+    global _campaign
+    _campaign = CampaignSession(_data, int(seed))
+    return json.dumps({"info": _campaign.info(), **_campaign.view(), "save": _campaign.save()})
+
+
+def campaign_load(save_json: str) -> str:
+    global _campaign
+    _campaign = CampaignSession(_data, 0, json.loads(save_json))
+    return json.dumps({"info": _campaign.info(), **_campaign.view(), "save": _campaign.save()})
+
+
+def campaign_view() -> str:
+    return json.dumps(_need_campaign().view())
+
+
+def campaign_plot(dest: str, throttle: str = "cruise") -> str:
+    return json.dumps(_need_campaign().plot(dest, throttle))
+
+
+def campaign_act(action_json: str) -> str:
+    return json.dumps(_need_campaign().act(json.loads(action_json)))
+
+
+def campaign_launch() -> str:
+    return json.dumps(_need_campaign().launch())
+
+
+def campaign_debrief() -> str:
+    return json.dumps(_need_campaign().debrief())

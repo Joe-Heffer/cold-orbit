@@ -1,0 +1,49 @@
+# The campaign arc (rules Q1 to Q4): scripted contracts, offered in order.
+
+arc_title = "The Long Patience"
+arc_intro = "Your crew owes money on the Kittiwake, and the berth at Tycho Freeport is the last thing you own outright. A Compact broker has a job: no questions, good pay."
+arc_win = "Drill 9 is back in Union hands, and the Compact broker's name is on every newsfeed from Mercury to Titan. The Kittiwake is paid off. For now, you are free."
+
+[[stage]]
+title = "Cold Ledger"
+offer = "tycho"
+site = "hollow"
+map = "cold-storage"
+client = "inner"
+target = "belt"
+pay = 900
+brief = "A Compact broker wants a ledger core from a cold store in Ceres Hollow. It belongs to a Free Ports factor who will not hand it over."
+done = "The ledger lists payments from a Compact account to an Ares officer: the codes for a relay at Ganymede. The broker did not want you to read it. Phobos Yard will pay to know more."
+
+[[stage]]
+title = "Static on the Line"
+offer = "phobos"
+site = "ganymede"
+map = "relay"
+client = "ares"
+target = "belt"
+pay = 1100
+brief = "The Directorate wants the Ganymede relay cut before it passes another fleet schedule to the Compact. Free Ports guards hold it."
+done = "In the relay's buffers: the Compact is buying Union drill sites through a dead colony ship, the Long Patience. The Union at Titan will want this."
+
+[[stage]]
+title = "The Long Patience"
+offer = "titan"
+site = "hulk"
+map = "derelict"
+client = "ring"
+pay = 1000
+brief = "The Union wants proof. The derelict Long Patience drifts in the belt; someone has been living aboard her."
+done = "The ship's hold is full of Compact seizure orders for Drill 9, dated next month. The Union asks you to get there first."
+
+[[stage]]
+title = "Repossession"
+offer = "titan"
+site = "drill9"
+map = "repossession"
+guards = "ai:alert"
+client = "ring"
+target = "inner"
+pay = 1600
+brief = "Compact mercenaries have seized Drill 9 in Saturn's rings. Start the drill to prove the Union still works it, then get out."
+done = "Drill 9 is running again under Union hands."

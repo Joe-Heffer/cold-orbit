@@ -2,18 +2,33 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
 from ..config import Config
 from .events import EK, Event
-from .state import CREW, GUARD, SIDES, UNIT, Entity, GameState, Knowledge, StaticMap
+from .state import CREW, GUARD, SIDES, UNIT, CrewStart, Entity, GameState, Knowledge, StaticMap
 from .vision import refresh_knowledge
 
 
-def new_game(smap: StaticMap, cfg: Config, seed: int = 0) -> tuple[GameState, list[Event]]:
-    """The starting state for a mission, plus turn-0 events. `seed` fixes the rolls to hit (A7)."""
-    if len(cfg.crew) > len(smap.crew_spawns):
-        raise ValueError(f"{len(cfg.crew)} crew but only {len(smap.crew_spawns)} spawn squares")
+def default_crew(cfg: Config) -> list[CrewStart]:
+    """The crew a mission starts with outside a campaign: the config's crew, unhurt, with role kit."""
+    return [CrewStart(m.id, m.role, m.item) for m in cfg.crew]
+
+
+def new_game(
+    smap: StaticMap, cfg: Config, seed: int = 0, crew: Sequence[CrewStart] | None = None
+) -> tuple[GameState, list[Event]]:
+    """The starting state for a mission, plus turn-0 events. `seed` fixes the rolls to hit (A7).
+
+    `crew` (C1 to C3) replaces the config's crew, for a campaign: wounded members start
+    wounded and kit counts override the role's. None keeps the config's crew."""
+    members = default_crew(cfg) if crew is None else [m for m in crew if m.status in ("ok", "wounded")]
+    if len(members) > len(smap.crew_spawns):
+        raise ValueError(f"{len(members)} crew but only {len(smap.crew_spawns)} spawn squares")
     ents: dict[str, Entity] = {}
-    for m, pos in zip(cfg.crew, smap.crew_spawns, strict=False):
+    for m, pos in zip(members, smap.crew_spawns, strict=False):
         role = cfg.roles[m.role]
         ents[m.id] = Entity(
             m.id,
@@ -21,11 +36,12 @@ def new_game(smap: StaticMap, cfg: Config, seed: int = 0) -> tuple[GameState, li
             pos,
             side=CREW,
             role=m.role,
+            status=m.status,
             item=m.item,
-            grenades=role.grenades,
-            slow_grenades=role.slow_grenades,
-            decoys=role.decoys,
-            charges=role.charges,
+            grenades=role.grenades if m.grenades is None else m.grenades,
+            slow_grenades=role.slow_grenades if m.slow_grenades is None else m.slow_grenades,
+            decoys=role.decoys if m.decoys is None else m.decoys,
+            charges=role.charges if m.charges is None else m.charges,
         )
     grole = cfg.roles[cfg.guard_role]
     for g in smap.guard_spawns:
@@ -95,3 +111,37 @@ def check_turn_end(state: GameState, cfg: Config) -> tuple[str, str] | None:
     if state.turn >= cfg.rules.max_turns:
         return ("guard_win", "out of time")
     return None
+
+
+@dataclass
+class MissionResult:
+    """C4: what a finished (or abandoned) mission sends back to a campaign."""
+
+    outcome: str | None
+    reason: str | None
+    objective_done: bool
+    turns: int
+    crew: list[CrewStart] = field(default_factory=list)  # status ok | wounded | dead
+    kills: int = 0
+    withdrawn: bool = False  # C8: ended early by the player; nobody is carried out
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "outcome": self.outcome,
+            "reason": self.reason,
+            "objective_done": self.objective_done,
+            "turns": self.turns,
+            "crew": [c.to_dict() for c in self.crew],
+            "kills": self.kills,
+            "withdrawn": self.withdrawn,
+        }
+
+
+def debrief(state: GameState) -> MissionResult:
+    """C4: each crew member's status and remaining kit. A unit that is gone (ejected) counts as dead."""
+    crew = []
+    for u in state.units(CREW, alive=False):
+        status = u.status if u.status in ("ok", "wounded") else "dead"
+        crew.append(CrewStart(u.id, u.role or "", u.item, status, u.grenades, u.slow_grenades, u.decoys, u.charges))
+    kills = sum(1 for u in state.units(GUARD, alive=False) if not u.alive)
+    return MissionResult(state.outcome, state.outcome_reason, state.objective_done, state.turn, crew, kills)

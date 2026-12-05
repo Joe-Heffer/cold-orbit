@@ -1,0 +1,196 @@
+"""Campaign bots. Like the tactical bots they see only the player's view, and they
+take a seed and use their own `random.Random`.
+
+Styles:
+  mercenary  takes every contract it can reach and fights when it can
+  trader     also trades goods between stations and avoids fights
+  cautious   takes the arc only, never boards, keeps a big reserve
+"""
+
+from __future__ import annotations
+
+import random
+from typing import Any
+
+STYLES = ("mercenary", "trader", "cautious")
+
+
+class CampaignBot:
+    def __init__(self, seed: int, info: dict[str, Any], style: str = "mercenary") -> None:
+        if style not in STYLES:
+            raise ValueError(f"unknown campaign bot style {style!r}; choose from {STYLES}")
+        self.rng = random.Random(seed)
+        self.info = info
+        self.style = style
+        self.name = f"bot:{style}"
+        self.reserve = 600 if style == "cautious" else 300
+
+    # The bot returns one action dict per call, or None if it has nothing to do.
+    def act(self, v: dict[str, Any], routes: list[dict[str, Any]]) -> dict[str, Any]:
+        if v["encounter"]:
+            return {"type": "Choose", "choice": self.choose(v)}
+        d = v["dock"]
+        here = v["station"]
+        svc = set(d["services"])
+        crew = v["crew"]
+        fit = [m for m in crew if m["status"] == "ok"]
+        credits = v["credits"]
+        # Patch up first.
+        for m in crew:
+            if m["status"] == "wounded" and "medbay" in svc and credits >= d["medbay_price"] + self.reserve:
+                return {"type": "Heal", "crew": m["id"]}
+            if m["status"] == "dead" and "hire" in svc and credits >= d["hire_price"] + self.reserve:
+                return {"type": "Hire", "crew": m["id"]}
+        ship = v["ship"]
+        if "repair" in svc and ship["hull"] < 0.7 * ship["hull_max"] and credits >= d["repair_price"] * 10 + self.reserve // 2:
+            return {"type": "Repair", "amount": None}
+        # Work: go in with a fit team, leaving the wounded aboard if three are fit.
+        launch = sorted(d["launchable"], key=lambda c: not c.startswith("arc"))
+        living = [m for m in crew if m["status"] != "dead"]
+        if launch and len(fit) >= 3:
+            return {"type": "Launch", "contract": launch[0], "crew": [m["id"] for m in fit]}
+        if launch and len(living) >= 3 and len(fit) >= 2 and self.style == "mercenary":
+            return {"type": "Launch", "contract": launch[0]}
+        for o in d["offers"]:
+            if len(v["jobs"]) >= 3:
+                break
+            if o["arc"] or (self.style != "cautious" and self._reachable(v, routes, o)):
+                return {"type": "Take", "contract": o["id"]}
+        if self.style == "trader" and "market" in svc:
+            a = self.trade(v, d)
+            if a:
+                return a
+        a = self.outfit(v, d, svc)
+        if a:
+            return a
+        if "fuel" in svc and ship["fuel"] < ship["fuel_max"] and d.get("fill_cost", 0) > 0 and credits > 0:
+            return {"type": "Refuel", "amount": None}
+        if launch and any(m["status"] == "wounded" for m in crew):
+            return {"type": "Wait", "days": 5}
+        if len(living) < 4 and credits >= self.info.get("hire_price", 400) + self.reserve:
+            hire = self._hire_stop(v, routes)
+            if hire:
+                return hire
+        if launch and living:
+            return {"type": "Launch", "contract": launch[0]}
+        return self.travel(v, routes, here)
+
+    def _hire_stop(self, v, routes) -> dict[str, Any] | None:
+        stops = [
+            r
+            for r in routes
+            if r["throttle"] == "cruise" and r["affordable"] and not r["refused"] and "hire" in self.info["stations"][r["dest"]]["services"]
+        ]
+        if not stops:
+            return None
+        r = min(stops, key=lambda r: r["days"])
+        return {"type": "Travel", "dest": r["dest"], "throttle": "cruise"}
+
+    def _reachable(self, v, routes, o) -> bool:
+        r = [x for x in routes if x["dest"] == o["site"] and x["affordable"] and not x["refused"]]
+        return any(x["arrive"] <= o["deadline"] for x in r) or (o["site"] == v["station"])
+
+    def choose(self, v) -> int:
+        e = v["encounter"]
+        fit = sum(1 for m in v["crew"] if m["status"] == "ok")
+        best, best_score = 0, -1e9
+        for i, c in enumerate(e["choices"]):
+            if c["blocked"]:
+                continue
+            if c["boards"]:
+                score = {"mercenary": 0.7, "trader": 0.2, "cautious": -1.0}[self.style] if fit >= 3 else -2.0
+            elif c["chance"] is not None:
+                score = c["chance"] - (0.3 if self.style == "cautious" else 0.0)
+            else:
+                score = 0.5 if self.style != "mercenary" else 0.4
+            score += self.rng.random() * 0.05
+            if score > best_score:
+                best, best_score = i, score
+        return best
+
+    def trade(self, v, d) -> dict[str, Any] | None:
+        goods = self.info["goods"]
+        ship = v["ship"]
+        for g, n in sorted(v["ship"]["cargo"].items()):
+            p = d["market"].get(g)
+            if p and p["sell"] >= goods[g]["price"] * 1.1:
+                return {"type": "Sell", "good": g, "qty": n}
+        space = ship["cargo_max"] - ship["cargo_used"]
+        if space <= 0:
+            return None
+        cheap = sorted(
+            ((p["buy"] / goods[g]["price"], g, p["buy"]) for g, p in d["market"].items() if p["buy"] <= goods[g]["price"] * 0.75),
+        )
+        if cheap:
+            _, g, price = cheap[0]
+            n = min(space, (v["credits"] - self.reserve * 2) // price)
+            if n > 0:
+                return {"type": "Buy", "good": g, "qty": int(n)}
+        return None
+
+    def outfit(self, v, d, svc) -> dict[str, Any] | None:
+        if "outfitter" not in svc or self.style == "cautious" or v["credits"] < 1500:
+            return None
+        kits = self.info["kits"]
+        roles = self.info["roles"]
+        for m in v["crew"]:
+            if m["status"] == "dead":
+                continue
+            if m["item"] is None and v["credits"] >= d["item_price"] + 1200:
+                return {"type": "Outfit", "crew": m["id"], "kit": "item:medical_foam", "qty": 1}
+            for k in ("grenades", "charges"):
+                if kits[k]["ability"] in roles[m["role"]] and m["kit"][k] < 1:
+                    return {"type": "Outfit", "crew": m["id"], "kit": k, "qty": 1}
+        return None
+
+    def travel(self, v, routes, here) -> dict[str, Any]:
+        ok = [r for r in routes if r["affordable"] and not r["refused"]]
+        goals: list[str] = [j["site"] for j in sorted(v["jobs"], key=lambda j: (not j["arc"], j["deadline"]))]
+        if v["arc"] and not v["arc"]["held"]:
+            goals.append(v["arc"]["offer"])
+        if self.style == "trader":
+            goals.extend(self._trade_goal(v, routes))
+        for g in goals:
+            if g == here:
+                continue
+            opts = [r for r in ok if r["dest"] == g]
+            if opts:
+                job = next((j for j in v["jobs"] if j["site"] == g), None)
+                cruise = next((r for r in opts if r["throttle"] == "cruise"), None)
+                if cruise and (job is None or cruise["arrive"] <= job["deadline"]):
+                    return {"type": "Travel", "dest": g, "throttle": "cruise"}
+                return {"type": "Travel", "dest": opts[-1]["dest"], "throttle": opts[-1]["throttle"]}
+            # Not enough fuel to go straight there: hop to the nearest fuel stop.
+            stops = [r for r in ok if r["throttle"] == "cruise" and "fuel" in self.info["stations"][r["dest"]]["services"]]
+            if stops:
+                hop = min(stops, key=lambda r: self._dist(r["to"], self._pos(v, routes, g)))
+                return {"type": "Travel", "dest": hop["dest"], "throttle": "cruise"}
+        if self.style != "cautious":
+            stops = [r for r in ok if r["throttle"] == "cruise" and "contracts" in self.info["stations"][r["dest"]]["services"]]
+            if stops:
+                r = self.rng.choice(sorted(stops, key=lambda r: r["days"])[:3])
+                return {"type": "Travel", "dest": r["dest"], "throttle": "cruise"}
+        return {"type": "Wait", "days": 5}
+
+    def _trade_goal(self, v, routes) -> list[str]:
+        cargo = v["ship"]["cargo"]
+        if not cargo:
+            return []
+        stations = self.info["stations"]
+        best = sorted(
+            (-sum(stations[r["dest"]]["goods"].get(g, 0) * n for g, n in cargo.items()), r["dest"])
+            for r in routes
+            if r["throttle"] == "cruise" and r["days"] <= 40 and "market" in stations[r["dest"]]["services"]
+        )
+        return [best[0][1]] if best else []
+
+    @staticmethod
+    def _dist(a, b) -> float:
+        return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+
+    @staticmethod
+    def _pos(v, routes, dest):
+        for r in routes:
+            if r["dest"] == dest:
+                return r["to"]
+        return [0.0, 0.0]

@@ -1,0 +1,29 @@
+# Factions (rules F1 to F5). Reputation runs from -100 to 100.
+
+[factions.inner]
+name = "Inner Compact"
+short = "Compact"
+text = "Earth, Luna and Venus. Old money, tidy laws, long memories."
+start_rep = 10
+colour = "#7fb2ff"
+
+[factions.ares]
+name = "Ares Directorate"
+short = "Ares"
+text = "Mars and its yards. Builds the ships everyone else flies."
+start_rep = 0
+colour = "#ff7a5c"
+
+[factions.belt]
+name = "Belt Free Ports"
+short = "Free Ports"
+text = "Ceres, Vesta and the Jovian free stations. No questions, high prices."
+start_rep = 0
+colour = "#e6c35c"
+
+[factions.ring]
+name = "Ring Miners' Union"
+short = "Union"
+text = "Saturn's ice and the people who cut it."
+start_rep = 0
+colour = "#6fe0c0"

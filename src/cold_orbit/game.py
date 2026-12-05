@@ -16,7 +16,7 @@ from .engine.actions import Plan, validate_plan
 from .engine.events import Event
 from .engine.mission import new_game
 from .engine.resolve import resolve_turn
-from .engine.state import CREW, GUARD, GameState, StaticMap
+from .engine.state import CREW, GUARD, CrewStart, GameState, StaticMap
 from .engine.view import SideView, make_view
 
 
@@ -41,6 +41,7 @@ class GameRecord:
     outcome_reason: str | None = None
     engine_version: str = __version__
     unit_sides: dict[str, str] = field(default_factory=dict)
+    crew_start: list[CrewStart] | None = None  # C1: set when a campaign roster started the mission
 
     @property
     def events(self) -> list[Event]:
@@ -134,9 +135,11 @@ def play_game(
     measure: bool = True,
     on_turn=None,
     probe_every: int = 0,
+    crew_start: list[CrewStart] | None = None,
 ) -> tuple[GameState, GameRecord]:
-    state, setup = new_game(smap, cfg, seed)
+    state, setup = new_game(smap, cfg, seed, crew_start)
     rec = GameRecord(smap.name, smap.source, cfg, {CREW: crew.name, GUARD: guard.name}, seed, setup)
+    rec.crew_start = crew_start
     rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
     while not state.outcome:
         cv = make_view(state, CREW, cfg)

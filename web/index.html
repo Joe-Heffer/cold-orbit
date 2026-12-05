@@ -15,6 +15,7 @@
   <label class="seed">Seed <input id="seed" type="number" value="0" min="0"></label>
   <button id="new">New game</button>
   <button id="help-btn" title="How to play (?)">How to play</button>
+  <button id="campaign-btn" title="Fly the Solar System between missions">Campaign ✦</button>
   <span class="sep"></span>
   <button id="rot-l" class="icon" title="Rotate view (Q)">⟲</button>
   <button id="rot-r" class="icon" title="Rotate view (E)">⟳</button>
@@ -26,6 +27,7 @@
   <input id="volume" type="range" min="0" max="100" step="5" value="40" title="Music volume" aria-label="Music volume">
   <span id="objective" class="chip"></span>
   <span id="turn" class="chip"></span>
+  <button id="withdraw" title="End this campaign mission now: crew in the dock get away, anyone outside is left behind" hidden>Withdraw</button>
   <span id="status" role="status">Starting…</span>
 </header>
 
@@ -99,6 +101,48 @@
   <p>Shoot a window to vent a room (things get pulled out). Burst a coolant pipe for fog and ice. Ice dust ignites. The engineer can switch gravity, power and doors at the consoles, and carries a breach charge (<kbd>N</kbd>): stick it on a wall straight next to you and it blows on the next beat, opening a gap into the next room, or a hull breach that vents the room.</p>
   <form method="dialog"><button class="primary">Got it</button> <button id="coach-again" type="button">Show tips again</button></form>
 </dialog>
+
+<div id="space" hidden>
+  <canvas id="space-canvas" aria-label="Solar System map"></canvas>
+  <header id="space-top">
+    <span class="brand">COLD ORBIT</span>
+    <span id="sp-stats"></span>
+    <span class="sep"></span>
+    <button id="sp-help">How it works</button>
+    <button id="sp-new">New campaign</button>
+    <button id="sp-skirmish" title="Leave the campaign (it is saved) for a single mission">Skirmish</button>
+  </header>
+  <aside id="space-side"></aside>
+  <div id="space-story"></div>
+  <div id="space-tip" hidden></div>
+  <div id="space-flash" hidden></div>
+  <dialog id="space-dialog"></dialog>
+  <dialog id="space-help">
+    <h2>The campaign</h2>
+    <p>You own the <b>Kittiwake</b> and the debts that came with her. Fly between stations, take jobs, trade, and keep your crew alive long enough to finish the story job by job.</p>
+    <h3>Flying</h3>
+    <ul>
+      <li><b>Click a station</b> to plot a course. The ship flies straight to where the station <b>will be</b> when you arrive; planets keep moving while you fly.</li>
+      <li><b>Cruise</b> is cheap on fuel; a <b>hard burn</b> is about twice as fast and burns more than twice the fuel. Fuel is paid when you leave.</li>
+      <li>The course is coloured by region: blue open space, amber the asteroid belt, and a faction’s colour near its stations. The belt is the most dangerous; patrols watch faction space.</li>
+      <li>Every few days in flight something may happen. Each choice shows its chance where luck is involved; crew roles and ship upgrades improve the odds.</li>
+    </ul>
+    <h3>Money and standing</h3>
+    <ul>
+      <li>Wages are due every 10 days, in flight or not. Fall too far into debt and the creditors take the ship.</li>
+      <li>Prices differ by station and drift over time. Good standing with a faction makes its ports cheaper; very bad standing closes them and sends gunships after you.</li>
+      <li>Jobs pay well but anger the faction you hit.</li>
+    </ul>
+    <h3>The crew</h3>
+    <ul>
+      <li>Missions use the usual tactical screen. Wounds, deaths, grenades, charges and escape items <b>carry over</b>.</li>
+      <li>Wounds heal with time, or at once in a medbay. A dead crew member can be replaced at a port that is hiring. Buy kit at an outfitter.</li>
+      <li>If anyone comes back from a mission, a fallen crew member may be carried out alive. Withdrawing leaves behind anyone outside the dock.</li>
+    </ul>
+    <p class="small muted">Mouse wheel zooms the map, right-drag pans, <kbd>0</kbd> resets the view. The campaign saves itself in this browser.</p>
+    <form method="dialog"><button class="primary">Got it</button></form>
+  </dialog>
+</div>
 
 <script type="module" src="js/main.js"></script>
 </body>

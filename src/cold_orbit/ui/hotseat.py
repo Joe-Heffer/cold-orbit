@@ -114,7 +114,9 @@ class HotSeat:
         output_fn: Callable[[str], None] = print,
         clear: bool = True,
         pause: bool = True,
+        crew_start: list | None = None,
     ):
+        self.crew_start = crew_start  # C1: a campaign roster
         self.smap = smap
         self.cfg = cfg
         self.seed = seed
@@ -147,8 +149,9 @@ class HotSeat:
 
     # ----- main loop -------------------------------------------------------------
     def run(self) -> tuple[GameState, GameRecord, str]:
-        state, setup = new_game(self.smap, self.cfg, self.seed)
+        state, setup = new_game(self.smap, self.cfg, self.seed, self.crew_start)
         rec = GameRecord(self.smap.name, self.smap.source, self.cfg, dict(self.players), self.seed, setup)
+        rec.crew_start = self.crew_start
         rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
         path = ""
         try:

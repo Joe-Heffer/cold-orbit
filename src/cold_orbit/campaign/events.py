@@ -1,0 +1,63 @@
+"""Campaign events. Every effect of `apply` is one, with `caused_by` links."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+
+
+class CK(StrEnum):
+    STARTED = "campaign_started"
+    DEPARTED = "departed"
+    ARRIVED = "arrived"
+    DOCK_REFUSED = "dock_refused"
+    ENCOUNTER = "encounter"
+    CHOICE = "choice_made"
+    CHECK = "check_rolled"
+    CREDITS = "credits_changed"
+    FUEL = "fuel_changed"
+    HULL = "hull_changed"
+    CARGO = "cargo_changed"
+    REP = "rep_changed"
+    WOUNDED = "crew_wounded"
+    KILLED = "crew_killed"
+    HEALED = "crew_healed"
+    HIRED = "crew_hired"
+    OUTFITTED = "crew_outfitted"
+    UPGRADED = "ship_upgraded"
+    TRADED = "traded"
+    REFUELLED = "refuelled"
+    REPAIRED = "repaired"
+    WAGES = "wages_paid"
+    DELAYED = "delayed"
+    OFFERS = "contracts_offered"
+    TAKEN = "contract_taken"
+    EXPIRED = "contract_expired"
+    LAUNCHED = "mission_launched"
+    MISSION_ENDED = "mission_ended"
+    PAID = "contract_paid"
+    FAILED = "contract_failed"
+    ARC = "arc_advanced"
+    WAITED = "waited"
+    OVER = "campaign_over"
+
+
+@dataclass
+class CampaignEvent:
+    id: int
+    day: int
+    kind: CK
+    text: str = ""
+    data: dict[str, Any] = field(default_factory=dict)
+    caused_by: tuple[int, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "day": self.day,
+            "kind": self.kind.value,
+            "text": self.text,
+            "data": self.data,
+            "caused_by": list(self.caused_by),
+        }

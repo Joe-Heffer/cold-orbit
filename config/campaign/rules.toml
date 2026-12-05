@@ -1,0 +1,114 @@
+# Cold Orbit campaign rules, version 0.1. Every value is provisional.
+# Rule numbers refer to docs/campaign-rules.md.
+
+start_day = 0
+start_station = "tycho"
+start_credits = 1200     # M1
+start_fuel = 80
+ship_name = "Kittiwake"
+fuel_max = 120           # T4
+hull_max = 100           # E6
+cargo_max = 30           # M4
+min_leg_days = 1         # T3
+intercept_steps = 8      # T2
+
+segment_days = 5         # E1: one encounter roll per this many days of flight
+belt_inner = 2.1         # E2
+belt_outer = 3.3
+faction_space = 0.5      # E2: AU around a faction's body
+hostile_rep = -20        # F3
+dock_rep = -50           # F2
+rep_price = 0.15         # F4: 100 reputation makes prices 15% better
+price_period = 10        # M3
+price_drift = 0.2        # M3
+sell_spread = 0.15       # M3
+repair_price = 6         # M5: credits per hull point
+wage_days = 10           # M7
+wage = 25                # M7: per living crew member
+debt_limit = 1000        # M8
+medbay_price = 150       # C5
+heal_days = 15           # C5
+hire_price = 400         # C6
+recover_chance = 0.6     # C7: killed, but someone came back: carried out alive (wounded, twice as long to heal)
+item_price = 70          # M6
+contracts_per_station = 2   # J1
+contract_period = 20        # J1
+contract_days = 40          # J2
+contract_pay = 500          # J3
+contract_pay_per_au = 90    # J3
+alert_share = 0.3           # J4
+alert_pay = 1.5             # J4
+contract_rep_gain = 10      # J5
+contract_rep_loss = 10      # J5
+contract_fail_rep = 5       # J6
+max_jobs = 3                # J2
+max_days = 730              # Q4: two years
+
+[throttles.cruise]       # T3, T4
+speed = 0.12
+fuel_per_au = 5.0
+
+[throttles.burn]
+speed = 0.25
+fuel_per_au = 12.0
+
+[danger]                 # E2: chance of an encounter per segment
+open = 0.10
+belt = 0.30
+faction = 0.18
+
+[kits.grenades]          # M6
+price = 60
+max = 3
+ability = "grenade"
+
+[kits.slow_grenades]
+price = 50
+max = 3
+ability = "slow_grenade"
+
+[kits.decoys]
+price = 30
+max = 3
+ability = "decoy"
+
+[kits.charges]
+price = 90
+max = 2
+ability = "breach_charge"
+
+[upgrades.plating]       # M9
+name = "Ablative plating"
+cost = 900
+hull_max = 40
+text = "Hull +40."
+
+[upgrades.tanks]
+name = "Drop tanks"
+cost = 700
+fuel_max = 60
+text = "Fuel tank +60."
+
+[upgrades.pods]
+name = "Cargo pods"
+cost = 600
+cargo_max = 20
+text = "Cargo +20."
+
+[upgrades.drive]
+name = "Tuned drive"
+cost = 1200
+speed_mult = 1.25
+text = "Both throttles 25% faster for the same fuel per AU."
+
+[upgrades.ecm]
+name = "Jammer suite"
+cost = 800
+evade = 0.15
+text = "+15% to evade and run checks."
+
+[crew_names]             # C6: replacements take the next unused name for their role
+engineer = ["Ines Varga", "Tomasz Okafor", "Reyna Holt", "Pell Ashdown"]
+gunner = ["Dag Morrow", "Sefa Lindqvist", "Arno Byte", "Quill Ndiaye"]
+scout = ["Mika Sorel", "Juno Paik", "Edda Strand", "Cass Mbeki"]
+leader = ["Oriel Kane", "Hal Brennan", "Yusra Tamm", "Vic Delaroche"]

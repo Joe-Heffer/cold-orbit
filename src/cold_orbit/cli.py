@@ -212,6 +212,27 @@ def cmd_playtest(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_campaign(a: argparse.Namespace) -> int:
+    from .campaign.config import load_campaign
+    from .ui.campaign_cli import CampaignCLI
+
+    cfg = load_config(a.config)
+    cc = load_campaign(a.campaign, cfg)
+    CampaignCLI(cc, cfg, a.seed, crew=a.crew, replay_dir=a.replay_dir, colour=not a.no_colour, load=a.load).run()
+    return 0
+
+
+def cmd_campaign_sim(a: argparse.Namespace) -> int:
+    from .campaign.sim import run_batch
+
+    cfg = load_config(a.config)
+    out = a.out or str(ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-campaign-{a.bot}-{a.crew}")
+    s = run_batch(out, a.campaigns, a.bot, a.crew, a.seed, a.jobs, a.campaign, cfg, progress=_progress)
+    print(f"{s['campaigns']} campaigns: win rate {s['win_rate']:.0%}, outcomes {s['outcomes']}")
+    print(f"Report: {out}/report.md")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="cold-orbit", description="Cold Orbit mechanics sandbox")
     sub = p.add_subparsers(dest="command", required=True)
@@ -259,6 +280,30 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--target", help="the finding this round's change is meant to fix")
     sp.add_argument("--title")
     sp.set_defaults(func=cmd_playtest)
+
+    from .campaign.bots import STYLES
+    from .campaign.config import CAMPAIGN_DIR
+
+    sp = sub.add_parser("campaign", help="fly the Solar System between missions (terminal)")
+    sp.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="rules config (TOML)")
+    sp.add_argument("--campaign", default=str(CAMPAIGN_DIR), help="campaign config folder")
+    sp.add_argument("--seed", type=int, default=0)
+    sp.add_argument("--crew", default="human", help="who plays the missions: human or a crew bot")
+    sp.add_argument("--load", help="a saved campaign (from `save FILE`)")
+    sp.add_argument("--replay-dir", default=str(ROOT / "replays"))
+    sp.add_argument("--no-colour", action="store_true")
+    sp.set_defaults(func=cmd_campaign)
+
+    sp = sub.add_parser("campaign-sim", help="run many bot campaigns and report")
+    sp.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="rules config (TOML)")
+    sp.add_argument("--campaign", default=str(CAMPAIGN_DIR), help="campaign config folder")
+    sp.add_argument("--campaigns", type=int, default=40)
+    sp.add_argument("--bot", default="mercenary", choices=STYLES, help="campaign bot style")
+    sp.add_argument("--crew", default="greedy", help="crew bot that plays the missions")
+    sp.add_argument("--seed", type=int, default=0, help="first seed")
+    sp.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    sp.add_argument("--out", help="run directory (default runs/<time>-campaign-<bot>-<crew>)")
+    sp.set_defaults(func=cmd_campaign_sim)
 
     sp = sub.add_parser("report", help="rebuild a run's report, or report on replay files")
     sp.add_argument("paths", nargs="+", help="a run directory, or replay files or folders")

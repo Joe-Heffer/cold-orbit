@@ -1,0 +1,324 @@
+"""Campaign numbers and content, loaded from `config/campaign/*.toml` and validated.
+
+Every number in the campaign rules (docs/campaign-rules.md) lives in these files.
+The campaign code never hard-codes a rule value.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from ..config import ITEMS, Config, default_config
+
+CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
+FILES = ("rules", "system", "factions", "goods", "encounters", "arc")
+SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts")
+REGIONS = ("open", "belt", "faction")
+KITS = ("grenades", "slow_grenades", "decoys", "charges")
+THROTTLES = ("cruise", "burn")
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Throttle(Strict):
+    speed: float = Field(gt=0, description="T3: AU per day")
+    fuel_per_au: float = Field(ge=0, description="T4: fuel burned per AU")
+
+
+class Kit(Strict):
+    price: int = Field(ge=0, description="M6: credits each")
+    max: int = Field(ge=0, description="M6: most one crew member can carry")
+    ability: str = Field(description="M6: role ability needed to carry it")
+
+
+class Upgrade(Strict):
+    name: str
+    cost: int = Field(ge=0)
+    text: str = ""
+    fuel_max: int = 0
+    hull_max: int = 0
+    cargo_max: int = 0
+    speed_mult: float = Field(1.0, gt=0)
+    evade: float = 0.0
+
+
+class CampaignRules(Strict):
+    start_day: int = Field(0, ge=0)
+    start_station: str
+    start_credits: int = Field(ge=0, description="M1")
+    start_fuel: int = Field(ge=0)
+    ship_name: str = "Ship"
+    fuel_max: int = Field(gt=0, description="T4: fuel tank size")
+    hull_max: int = Field(gt=0, description="E6: hull points; none left loses the campaign")
+    cargo_max: int = Field(gt=0, description="M4: units of goods carried")
+    throttles: dict[str, Throttle]
+    min_leg_days: int = Field(1, ge=1, description="T3: shortest possible leg")
+    intercept_steps: int = Field(8, ge=1, description="T2: fixed-point steps to find the intercept")
+    segment_days: int = Field(gt=0, description="E1: days per encounter roll")
+    danger: dict[str, float] = Field(description="E2: chance per segment of an encounter, by region")
+    belt_inner: float = Field(gt=0, description="E2: AU from the Sun where the belt starts")
+    belt_outer: float = Field(gt=0, description="E2: AU from the Sun where the belt ends")
+    faction_space: float = Field(ge=0, description="E2: AU around a faction's body that counts as its space")
+    hostile_rep: int = Field(description="F3: reputation below which a faction's patrols are hostile")
+    dock_rep: int = Field(description="F2: reputation below which a faction refuses docking")
+    rep_price: float = Field(ge=0, le=1, description="F4: price change per 100 reputation")
+    rep_min: int = -100
+    rep_max: int = 100
+    price_period: int = Field(gt=0, description="M3: days between price changes")
+    price_drift: float = Field(ge=0, lt=1, description="M3: largest relative change from the base price")
+    sell_spread: float = Field(ge=0, lt=1, description="M3: a station buys at this much below its selling price")
+    repair_price: int = Field(ge=0, description="M5: credits per hull point")
+    wage_days: int = Field(gt=0, description="M7: days between wages")
+    wage: int = Field(ge=0, description="M7: credits per living crew member per payday")
+    debt_limit: int = Field(ge=0, description="M8: debt beyond which the campaign is lost")
+    medbay_price: int = Field(ge=0, description="C5: credits to treat one wounded crew member")
+    heal_days: int = Field(gt=0, description="C5: days a wound takes to heal on its own")
+    hire_price: int = Field(ge=0, description="C6: credits to hire a replacement for a dead crew member")
+    recover_chance: float = Field(ge=0, le=1, description="C7: chance a killed crew member is carried out alive, if anyone sent came back")
+    item_price: int = Field(ge=0, description="M6: credits for an escape item")
+    kits: dict[str, Kit]
+    upgrades: dict[str, Upgrade] = {}
+    contracts_per_station: int = Field(ge=0, description="J1")
+    contract_period: int = Field(gt=0, description="J1: days between new offers at a station")
+    contract_days: int = Field(gt=0, description="J2: days to finish a contract, on top of the cruise time")
+    contract_pay: int = Field(ge=0, description="J3: base pay")
+    contract_pay_per_au: float = Field(ge=0, description="J3: extra pay per AU from offer to site")
+    alert_share: float = Field(ge=0, le=1, description="J4: share of contracts guarded by alert guards")
+    alert_pay: float = Field(ge=1, description="J4: pay multiplier for alert guards")
+    contract_rep_gain: int = Field(ge=0, description="J5: reputation with the client on success")
+    contract_rep_loss: int = Field(ge=0, description="J5: reputation with the target on success")
+    contract_fail_rep: int = Field(ge=0, description="J6: reputation lost with the client on failure or expiry")
+    max_jobs: int = Field(gt=0, description="J2: contracts held at once")
+    max_days: int = Field(gt=0, description="Q4: days before the campaign is lost")
+    crew_names: dict[str, list[str]] = Field(description="C6: names for each role, used in turn")
+
+
+class Body(Strict):
+    name: str
+    orbit: float = Field(ge=0, description="T1: AU from the parent")
+    period: float = Field(gt=0, description="T1: days per orbit")
+    phase: float = Field(0.0, description="T1: degrees at day 0")
+    parent: str | None = None
+    kind: Literal["star", "planet", "moon", "dwarf", "hulk"] = "planet"
+    size: float = Field(4.0, gt=0, description="drawing size (presentation only)")
+    colour: str = "#aaaaaa"
+    rings: bool = False
+
+
+class Station(Strict):
+    name: str
+    body: str
+    faction: str | None = None
+    text: str = ""
+    services: tuple[str, ...] = ()
+    fuel_price: float = Field(0, ge=0)
+    goods: dict[str, float] = {}  # M2: price multiplier per good
+    maps: tuple[str, ...] = ()  # J1: tactical maps a mission here uses
+    upgrades: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _services(self) -> Station:
+        bad = set(self.services) - set(SERVICES)
+        if bad:
+            raise ValueError(f"unknown services {sorted(bad)}")
+        return self
+
+
+class Faction(Strict):
+    name: str
+    short: str
+    text: str = ""
+    start_rep: int = 0
+    colour: str = "#ffffff"
+
+
+class Good(Strict):
+    name: str
+    price: int = Field(gt=0, description="M2: base price")
+
+
+class Check(Strict):
+    chance: float = Field(ge=0, le=1, description="E4: base chance of success")
+    role: str | None = None  # E4: a fit crew member of this role adds role_bonus
+    role_bonus: float = 0.0
+    evade: bool = False  # E4: the ship's evade bonus applies
+
+
+class Outcome(Strict):
+    text: str
+    credits: int = 0
+    fuel: int = 0
+    hull: int = 0
+    days: int = 0
+    cargo: dict[str, int] = {}
+    lose_cargo: float = Field(0.0, ge=0, le=1)
+    rep: dict[str, int] = {}  # "@faction" means the faction of the region
+    wound: int = 0
+    board: str | None = None  # E7: a tactical map to launch
+    board_guards: str = "ai"
+    reward: Outcome | None = None  # E7: applied if the boarding mission is won
+
+
+class Choice(Strict):
+    label: str
+    needs_credits: int = 0
+    needs_cargo: int = 0
+    needs_role: str | None = None
+    check: Check | None = None
+    success: Outcome
+    failure: Outcome | None = None
+
+
+class Encounter(Strict):
+    title: str
+    text: str
+    regions: tuple[str, ...]
+    weight: float = Field(1.0, gt=0)
+    rep_min: int | None = None  # E3: only when reputation with the region's faction is at least this
+    rep_max: int | None = None  # E3: only below this
+    choices: tuple[Choice, ...]
+
+
+class ArcStage(Strict):
+    title: str
+    offer: str  # station that offers it
+    site: str  # station where the mission happens
+    map: str
+    guards: str = "ai"
+    client: str | None = None
+    target: str | None = None
+    pay: int = 0
+    brief: str
+    done: str = ""
+
+
+class StartCrew(Strict):
+    """C1: a founding crew member, taken from the tactical config's crew and roles."""
+
+    id: str
+    role: str
+    item: str | None = None
+    grenades: int = 0
+    slow_grenades: int = 0
+    decoys: int = 0
+    charges: int = 0
+
+
+class CampaignConfig(Strict):
+    rules: CampaignRules
+    roles: dict[str, tuple[str, ...]] = {}  # role -> abilities, from the tactical config
+    start_crew: tuple[StartCrew, ...] = ()  # from the tactical config
+    bodies: dict[str, Body]
+    stations: dict[str, Station]
+    factions: dict[str, Faction]
+    goods: dict[str, Good]
+    encounters: dict[str, Encounter]
+    arc: tuple[ArcStage, ...]
+    arc_title: str = ""
+    arc_intro: str = ""
+    arc_win: str = ""
+
+    @model_validator(mode="after")
+    def _links(self) -> CampaignConfig:
+        r = self.rules
+        if set(r.throttles) != set(THROTTLES):
+            raise ValueError(f"throttles must be {THROTTLES}")
+        if set(r.danger) != set(REGIONS):
+            raise ValueError(f"danger must give {REGIONS}")
+        if set(r.kits) != set(KITS):
+            raise ValueError(f"kits must be {KITS}")
+        if r.start_station not in self.stations:
+            raise ValueError("start_station is not a station")
+        for bid, b in self.bodies.items():
+            if b.parent is not None and b.parent not in self.bodies:
+                raise ValueError(f"body {bid}: unknown parent {b.parent}")
+        for sid, s in self.stations.items():
+            if s.body not in self.bodies:
+                raise ValueError(f"station {sid}: unknown body {s.body}")
+            if s.faction is not None and s.faction not in self.factions:
+                raise ValueError(f"station {sid}: unknown faction {s.faction}")
+            for g in s.goods:
+                if g not in self.goods:
+                    raise ValueError(f"station {sid}: unknown good {g}")
+            for u in s.upgrades:
+                if u not in r.upgrades:
+                    raise ValueError(f"station {sid}: unknown upgrade {u}")
+        for eid, e in self.encounters.items():
+            if set(e.regions) - set(REGIONS):
+                raise ValueError(f"encounter {eid}: unknown region")
+            for c in e.choices:
+                for o in (c.success, c.failure):
+                    if o is None:
+                        continue
+                    for g in o.cargo:
+                        if g not in self.goods:
+                            raise ValueError(f"encounter {eid}: unknown good {g}")
+                    for f in o.rep:
+                        if f != "@faction" and f not in self.factions:
+                            raise ValueError(f"encounter {eid}: unknown faction {f}")
+        for i, a in enumerate(self.arc):
+            for s in (a.offer, a.site):
+                if s not in self.stations:
+                    raise ValueError(f"arc stage {i}: unknown station {s}")
+            for f in (a.client, a.target):
+                if f is not None and f not in self.factions:
+                    raise ValueError(f"arc stage {i}: unknown faction {f}")
+        for role in r.crew_names:
+            if not r.crew_names[role]:
+                raise ValueError(f"no names for role {role}")
+        for m in self.start_crew:
+            if m.role not in r.crew_names:
+                raise ValueError(f"no names for role {m.role}")
+        return self
+
+
+def campaign_from_texts(texts: dict[str, str], cfg: Config | None = None) -> CampaignConfig:
+    """Build the config from the text of each file in FILES (the browser passes texts).
+    Roles and the founding crew come from the tactical config, so they are defined once."""
+    cfg = cfg or default_config()
+    data: dict = {
+        "roles": {k: tuple(r.abilities) for k, r in cfg.roles.items()},
+        "start_crew": [
+            {
+                "id": m.id,
+                "role": m.role,
+                "item": m.item,
+                "grenades": cfg.roles[m.role].grenades,
+                "slow_grenades": cfg.roles[m.role].slow_grenades,
+                "decoys": cfg.roles[m.role].decoys,
+                "charges": cfg.roles[m.role].charges,
+            }
+            for m in cfg.crew
+        ],
+    }
+    for name in FILES:
+        part = tomllib.loads(texts[name])
+        if name == "rules":
+            data["rules"] = part
+        elif name == "arc":
+            data["arc"] = part.get("stage", [])
+            for k in ("arc_title", "arc_intro", "arc_win"):
+                if k in part:
+                    data[k] = part[k]
+        else:
+            data.update(part)
+    return CampaignConfig.model_validate(data)
+
+
+def campaign_texts(directory: str | Path = CAMPAIGN_DIR) -> dict[str, str]:
+    d = Path(directory)
+    return {name: (d / f"{name}.toml").read_text(encoding="utf-8") for name in FILES}
+
+
+def load_campaign(directory: str | Path = CAMPAIGN_DIR, cfg: Config | None = None) -> CampaignConfig:
+    return campaign_from_texts(campaign_texts(directory), cfg)
+
+
+ITEM_NAMES = ITEMS
+Outcome.model_rebuild()
