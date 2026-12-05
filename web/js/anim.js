@@ -11,7 +11,7 @@ export const BEAT_MS = 2300;
 
 // Game feel (see feel.js): how hard each kind of impact shakes the screen (trauma, 0..1),
 // and how long a hit freezes playback (hit-stop, real milliseconds).
-const SHAKE = { shot: 0.14, watch: 0.2, hitGuard: 0.3, crewHurt: 0.45, killed: 0.55, blast: 0.8, ignite: 0.9, window: 0.5 };
+const SHAKE = { shot: 0.18, watch: 0.24, hitGuard: 0.3, crewHurt: 0.45, killed: 0.55, blast: 0.8, ignite: 0.9, window: 0.5 };
 const STOP_MS = { hit: 60, killed: 110 };
 const FLASH = 0.04;     // beat fraction a hit unit flashes white
 const KNOCK = 0.09;     // beat fraction of the knockback

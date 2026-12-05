@@ -42,8 +42,8 @@ export class Trauma {
     this.level = Math.min(1, this.level + amount);
     if (dir) {
       const len = Math.hypot(dir[0], dir[1]) || 1;
-      this.kick[0] += (dir[0] / len) * amount * 10;
-      this.kick[1] += (dir[1] / len) * amount * 10;
+      this.kick[0] += (dir[0] / len) * amount * 24;
+      this.kick[1] += (dir[1] / len) * amount * 24;
     }
   }
 

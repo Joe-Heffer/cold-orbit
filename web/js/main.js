@@ -8,6 +8,7 @@ import { initMusic } from "./music.js";
 import { sprites, loadSprites, setSpritesEnabled } from "./sprites.js";
 import { initSfx } from "./sfx.js";
 import { initVoice } from "./voice.js";
+import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
 
 const $ = (id) => document.getElementById(id);
 const key = (p) => `${p[0]},${p[1]}`;
@@ -56,6 +57,10 @@ const S = {
   pb: null, showLabels: false, log: [], gait: "run",
 };
 let cam = null;
+// Game feel (feel.js): screen shake, planning ripples, and timings of small reactions.
+const trauma = new Trauma();
+const bursts = new Bursts();
+const FEEL = { hop: null, selAt: 0, denyAt: -1e9, just: null, hoverDraw: null, lastNow: 0 };
 
 const unitById = (uid) => S.view.units.find((u) => u.id === uid);
 const alive = (u) => u && (u.status === "ok" || u.status === "wounded");
@@ -326,9 +331,21 @@ function applyIntent(it) {
   }
 }
 
+// Where on the map an action lands, for the click ripple.
+function actionTarget(uid, idx, a) {
+  if (a.type === "Move") return a.path[a.path.length - 1];
+  if (a.aim) return a.aim;
+  return atFor(uid, idx);
+}
+
 function place(action) {
   if (!S.sel) return;
   S.plan[S.sel][S.beat] = action;
+  const now = performance.now();
+  bursts.spawn({ pos: actionTarget(S.sel, S.beat, action), colour: ROLE_COLOUR[unitById(S.sel).role] });
+  FEEL.hop = { uid: S.sel, at: now };
+  FEEL.just = { key: `${S.sel}:${S.beat}`, at: now };
+  sfx.ui("place");
   const next = S.plan[S.sel].findIndex((a, i) => i > S.beat && !a);
   if (next >= 0 && apLeft(S.sel) > 0) S.beat = next;
   S.tool = null; S.step = null;
@@ -339,6 +356,11 @@ function place(action) {
 function selectUnit(uid) {
   const u = unitById(uid);
   if (!alive(u) || !S.plan[uid]) return;
+  if (S.sel !== uid) {
+    FEEL.selAt = performance.now();
+    FEEL.hop = { uid, at: FEEL.selAt };
+    sfx.ui("select");
+  }
   S.sel = uid;
   const free = S.plan[uid].findIndex((a) => !a);
   S.beat = free >= 0 ? free : 0;
@@ -574,6 +596,7 @@ function drawTimeline() {
       if (a && a.type === "Overwatch") cls.push("watch");
       if (!S.pb && S.sel === u.id && S.beat === i) cls.push("cur");
       if (!a && left <= 0) cls.push("noap");
+      if (FEEL.just && FEEL.just.key === `${u.id}:${i}` && performance.now() - FEEL.just.at < 350) cls.push("just");
       const ff = friendlyFire(u.id, i);
       const bump = a && a.type === "Move" ? bumps[i][u.id] : null;
       const bad = cells.get(`${u.id}:${i}`)
@@ -723,7 +746,16 @@ function entityItems(view) {
 function planningScene() {
   const sc = baseScene(S.view);
   const { units, objects } = entityItems(S.view);
+  const now = performance.now();
+  for (const u of units) {
+    if (FEEL.hop && FEEL.hop.uid === u.id && !reducedMotion()) {
+      const k = (now - FEEL.hop.at) / 320;
+      if (k < 1) u.hop = k;
+    }
+    if (u.selected) u.selK = Math.min(1, (now - FEEL.selAt) / 260);
+  }
   sc.units = units; sc.objects = objects;
+  sc.bursts = bursts.live(now);
   sc.lastKnown = S.view.last_known;
   const mark = (p, fill, stroke, lw) => sc.marks.set(key(p), { fill, stroke, lw });
   if (S.view.outcome) return sc;
@@ -819,6 +851,9 @@ function planningScene() {
     if (reach) for (const p of reach) if (!sc.marks.has(key(p))) mark(p, "rgba(229,72,77,.16)", "rgba(229,72,77,.35)", 1);
   }
   sc.hover = S.hover && S.hover;
+  sc.hoverDraw = FEEL.hoverDraw;
+  const deny = 1 - (now - FEEL.denyAt) / 260;
+  if (deny > 0) sc.hoverDeny = deny;
   sc.hoverColour = it && it.kind !== "none" ? "#ffffff" : "rgba(255,255,255,.35)";
   return sc;
 }
@@ -853,6 +888,7 @@ function resize() {
   if (cam) frameCamera();
 }
 function frameCamera() {
+  cam.zoomTarget = null;
   const wide = innerWidth > 900;
   const left = 10, top = 52, right = wide ? 320 : 10, bottom = wide ? 180 : innerHeight * 0.46 + 120;
   cam.frame(innerWidth - left - right, innerHeight - top - bottom);
@@ -861,12 +897,17 @@ function frameCamera() {
 
 function frame(now) {
   requestAnimationFrame(frame);
+  const dt = Math.min(100, now - (FEEL.lastNow || now));
+  FEEL.lastNow = now;
   if (!S.view || !cam) return;
+  feelCamera(dt, now);
   let sc;
   if (S.pb) {
     const pb = S.pb;
     const anim = pb.anims[pb.i];
-    if (!pb.paused) pb.k += (now - (pb.last || now)) * pb.speed / BEAT_MS;
+    // hit-stop: time nearly freezes for a moment when a hit lands
+    const slow = pb.stopUntil && now < pb.stopUntil ? 0.1 : 1;
+    if (!pb.paused) pb.k += (now - (pb.last || now)) * pb.speed * slow / BEAT_MS;
     pb.last = now;
     if (pb.k >= 1.25 && !pb.paused) {
       if (pb.i < pb.beats.length - 1) { pb.i++; pb.k = 0; }
@@ -877,6 +918,10 @@ function frame(now) {
     if (pb.cueBeat !== pb.i || k < pb.cueK) { pb.cueBeat = pb.i; pb.cueK = -1; }
     if (!pb.paused) for (const c of anim.cues) if (c.t > pb.cueK && c.t <= k) sfx.play(c.clip);
     if (!pb.paused) for (const b of anim.barks) if (b.t > pb.cueK && b.t <= k) voice.play(b.speaker, b.cue);
+    if (!pb.paused) {
+      for (const sh of anim.shakes) if (sh.t > pb.cueK && sh.t <= k) trauma.add(sh.amount, sh.dir && screenDir(sh.dir));
+      if (!reducedMotion()) for (const st of anim.stops) if (st.t > pb.cueK && st.t <= k) pb.stopUntil = Math.max(pb.stopUntil || 0, now + st.ms);
+    }
     pb.cueK = k;
     const f = anim.frame(k);
     sc = baseScene(f.view);
@@ -887,36 +932,80 @@ function frame(now) {
     sc.objects = f.objects;
     sc.lastKnown = f.view.last_known.filter((l) => !sc.units.some((u) => u.id === l.id));
     sc.fx = f.fx;
-    cam.shake = f.shake;
   } else {
     sc = planningScene();
-    cam.shake = 0;
   }
+  trauma.update(dt, now);
+  cam.shakeX = trauma.x; cam.shakeY = trauma.y; cam.shakeRot = trauma.rot;
+  // the hover cursor glides to the square under the pointer
+  if (!S.hover) FEEL.hoverDraw = null;
+  else if (!FEEL.hoverDraw || reducedMotion()) FEEL.hoverDraw = [...S.hover];
+  else FEEL.hoverDraw = [approach(FEEL.hoverDraw[0], S.hover[0], 28, dt), approach(FEEL.hoverDraw[1], S.hover[1], 28, dt)];
   const hint = hintFor();
   if (hint !== lastHint) { $("hint").innerHTML = hint; lastHint = hint; }
   draw(ctx2d, cam, sc, innerWidth, innerHeight, now);
+}
+
+// A map direction as a screen direction, for shake kicks along a shot.
+function screenDir(d) {
+  const [ax, ay] = cam.toScreen(0, 0, 0), [bx, by] = cam.toScreen(d[0], d[1], 0);
+  return [bx - ax, by - ay];
+}
+
+// Camera feel: zoom eases to its target about the pointer, a released drag coasts to a stop,
+// and a rotation settles in with a small scale.
+function feelCamera(dt, now) {
+  if (cam.zoomTarget && Math.abs(cam.zoomTarget - cam.zoom) > 1e-4) {
+    const z = reducedMotion() ? cam.zoomTarget : approach(cam.zoom, cam.zoomTarget, 18, dt);
+    const k = z / cam.zoom;
+    const [ax, ay] = cam.zoomAnchor;
+    cam.panX = ax - (ax - cam.panX) * k;
+    cam.panY = ay - (ay - cam.panY) * k;
+    cam.zoom = z;
+  }
+  if (!drag && FEEL.coast) {
+    const [vx, vy] = FEEL.coast;
+    cam.panX += vx * dt; cam.panY += vy * dt;
+    const decay = Math.exp(-dt / 140);
+    FEEL.coast = Math.hypot(vx, vy) * decay < 0.02 ? null : [vx * decay, vy * decay];
+  }
+  const sk = (now - (FEEL.rotAt || -1e9)) / 160;
+  cam.settle = sk < 1 && !reducedMotion() ? 0.97 + 0.03 * (1 - (1 - sk) * (1 - sk)) : 1;
 }
 
 // ---- input ------------------------------------------------------------------------------
 let drag = null;
 canvas.addEventListener("mousemove", (ev) => {
   if (drag) {
-    cam.panX = drag.px + ev.clientX - drag.x;
-    cam.panY = drag.py + ev.clientY - drag.y;
+    const t = performance.now();
+    const nx = drag.px + ev.clientX - drag.x, ny = drag.py + ev.clientY - drag.y;
+    const dt = Math.max(1, t - (drag.t || t - 16));
+    drag.v = [(nx - cam.panX) / dt, (ny - cam.panY) / dt];
+    drag.t = t;
+    cam.panX = nx; cam.panY = ny;
     drag.moved = true;
     return;
   }
   S.shift = ev.shiftKey;
+  const was = S.hover;
   S.hover = cam ? cam.pick(ev.clientX, ev.clientY) : null;
-  canvas.style.cursor = intentAt(S.hover) ? "pointer" : "default";
+  const it = intentAt(S.hover);
+  canvas.style.cursor = it ? "pointer" : "default";
+  if (it && !same(was, S.hover)) sfx.ui("hover");
 });
 canvas.addEventListener("mouseleave", () => { S.hover = null; });
 canvas.addEventListener("mousedown", (ev) => {
-  if (ev.button === 2 || ev.button === 1) drag = { x: ev.clientX, y: ev.clientY, px: cam.panX, py: cam.panY, moved: false };
+  if (ev.button === 2 || ev.button === 1) {
+    FEEL.coast = null;
+    cam.zoomTarget = null;
+    drag = { x: ev.clientX, y: ev.clientY, px: cam.panX, py: cam.panY, moved: false };
+  }
 });
 window.addEventListener("mouseup", (ev) => {
   if (drag && (ev.button === 2 || ev.button === 1)) {
     if (!drag.moved) cancel();
+    // let the map coast on if it was flung, unless the pointer had stopped
+    else if (drag.v && performance.now() - drag.t < 60 && !reducedMotion()) FEEL.coast = drag.v;
     drag = null;
   }
 });
@@ -927,16 +1016,18 @@ canvas.addEventListener("click", (ev) => {
   const p = cam.pick(ev.clientX, ev.clientY);
   const it = intentAt(p);
   if (it) applyIntent(it);
-  else if (S.tool) setStatus("You can’t target that square with this action.");
+  else if (S.tool) {
+    setStatus("You can’t target that square with this action.");
+    FEEL.denyAt = performance.now();
+    sfx.ui("deny");
+  }
 });
 canvas.addEventListener("wheel", (ev) => {
   ev.preventDefault();
   const f = Math.exp(-ev.deltaY * 0.0015);
-  const z = Math.max(0.4, Math.min(2.5, cam.zoom * f));
-  const k = z / cam.zoom;
-  cam.panX = ev.clientX - (ev.clientX - cam.panX) * k;
-  cam.panY = ev.clientY - (ev.clientY - cam.panY) * k;
-  cam.zoom = z;
+  // zoom eases towards its target about the pointer (feelCamera)
+  cam.zoomTarget = Math.max(0.4, Math.min(2.5, (cam.zoomTarget || cam.zoom) * f));
+  cam.zoomAnchor = [ev.clientX, ev.clientY];
 }, { passive: false });
 
 function cancel() {
@@ -945,6 +1036,9 @@ function cancel() {
 
 function rotate(d) {
   cam.rot = (cam.rot + d + 4) % 4;
+  FEEL.rotAt = performance.now();
+  FEEL.coast = null;
+  cam.zoomTarget = null;
   frameCamera();
 }
 
@@ -1069,7 +1163,7 @@ function stepBeat() {
 function replayTurn() {
   const pb = S.pb;
   if (!pb) return;
-  Object.assign(pb, { i: 0, k: 0, paused: false, ended: false, last: null });
+  Object.assign(pb, { i: 0, k: 0, paused: false, ended: false, last: null, stopUntil: 0 });
   lastBeatShown = -1;
   drawPlayback();
 }
@@ -1196,4 +1290,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__cold_orbit = { S, sprites, voice, get cam() { return cam; } };
+window.__cold_orbit = { S, sprites, voice, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
