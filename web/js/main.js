@@ -5,6 +5,7 @@ import { Camera } from "./iso.js";
 import { draw, ROLE_COLOUR, ROLE_LETTER } from "./render.js";
 import { BeatAnim, BEAT_MS } from "./anim.js";
 import { initMusic } from "./music.js";
+import { initSfx } from "./sfx.js";
 
 const $ = (id) => document.getElementById(id);
 const key = (p) => `${p[0]},${p[1]}`;
@@ -803,7 +804,11 @@ function frame(now) {
       else { pb.k = 1; pb.paused = true; pb.ended = true; drawPlayback(); }
     }
     if (pb.i !== lastBeatShown) { lastBeatShown = pb.i; drawPlayback(); drawTimeline(); }
-    const f = anim.frame(Math.min(1, pb.k));
+    const k = Math.min(1, pb.k);
+    if (pb.cueBeat !== pb.i || k < pb.cueK) { pb.cueBeat = pb.i; pb.cueK = -1; }
+    if (!pb.paused) for (const c of anim.cues) if (c.t > pb.cueK && c.t <= k) sfx.play(c.clip);
+    pb.cueK = k;
+    const f = anim.frame(k);
     sc = baseScene(f.view);
     sc.units = f.units.map((u) => {
       const crew = f.view.units.find((c) => c.id === u.id);
@@ -874,11 +879,13 @@ function rotate(d) {
 }
 
 const music = initMusic({ button: $("music"), slider: $("volume") });
+const sfx = initSfx({ button: $("sfx") });
 
 window.addEventListener("keydown", (ev) => {
   if (ev.target.closest("input, select, dialog[open]")) return;
   if (ev.key === "Shift") S.shift = true;
   if (ev.key.toLowerCase() === "p" && !ev.ctrlKey && !ev.metaKey) return music.toggle();
+  if (ev.key.toLowerCase() === "m" && !ev.ctrlKey && !ev.metaKey) return sfx.toggle();
   if (S.pb) {
     if (ev.key === " ") { ev.preventDefault(); togglePause(); }
     else if (ev.key === "ArrowRight") stepBeat();
