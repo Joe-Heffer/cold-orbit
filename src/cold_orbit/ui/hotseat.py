@@ -11,6 +11,7 @@ from ..ai.paths import find_path
 from ..ai.policy import Policy, make_policy
 from ..config import Config
 from ..engine.actions import (
+    Aim,
     Bank,
     Command,
     Interact,
@@ -39,7 +40,9 @@ from .render import LEGEND, env_line, render, status_lines, unit_glyph
 HELP = """Commands (beats are 1 to {beats}; squares are x,y):
   <unit> <beat> move x,y           walk to a square up to 3 away (path found for you)
   <unit> <beat> move n e se        walk by directions (n ne e se s sw w nw)
-  <unit> <beat> shoot x,y          fire along the line to a square (a guard that moves dodges)
+  <unit> <beat> shoot x,y          fire along the line to a square (a guard that moves dodges;
+                                   each guard reached rolls to hit, worse at long range)
+  <unit> <beat> aim                steady your next shot this turn (lost if you move first)
   <unit> <beat> watch x,y          overwatch: fire at the first guard that walks into the line
   <unit> <beat> bank wx,wy x,y     gunner: ricochet off wall square wx,wy towards x,y
   <unit> <beat> throw x,y [slow]   throw a grenade (gunner: slow grenades go off a beat later)
@@ -341,6 +344,8 @@ class HotSeat:
                 return uid, beat, Move(tuple(path))
             case "shoot":
                 return uid, beat, Shoot(parse_pos(args[0]))
+            case "aim":
+                return uid, beat, Aim()
             case "watch" | "overwatch":
                 return uid, beat, Overwatch(parse_pos(args[0]))
             case "bank":
@@ -436,6 +441,8 @@ def _short(a) -> str:
             return f"move→{p[-1][0]},{p[-1][1]}" if p else "move"
         case Shoot(aim=x):
             return f"shoot {x[0]},{x[1]}"
+        case Aim():
+            return "aim"
         case Overwatch(aim=x):
             return f"watch {x[0]},{x[1]}"
         case Bank(bounce=b, aim=x):

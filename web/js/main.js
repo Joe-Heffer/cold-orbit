@@ -78,7 +78,7 @@ const apUsed = (uid) => S.plan[uid].filter((a) => a && a.type !== "Wait").length
 const apLeft = (uid) => unitById(uid).ap - apUsed(uid);
 
 const ACTION_INFO = {
-  Move: { ic: "➜", name: "Move" }, Shoot: { ic: "⌖", name: "Shoot" }, Overwatch: { ic: "◎", name: "Overwatch" },
+  Move: { ic: "➜", name: "Move" }, Shoot: { ic: "⌖", name: "Shoot" }, Aim: { ic: "⊕", name: "Aim" }, Overwatch: { ic: "◎", name: "Overwatch" },
   Bank: { ic: "↯", name: "Bank shot" }, Throw: { ic: "●", name: "Grenade" }, Interact: { ic: "⚙", name: "Use" },
   Shove: { ic: "✋", name: "Shove" }, Listen: { ic: "◉", name: "Listen" }, Tag: { ic: "⌑", name: "Tag" },
   PlantDecoy: { ic: "◈", name: "Decoy" }, UseItem: { ic: "✚", name: "Item" }, Command: { ic: "★", name: "Order" },
@@ -91,6 +91,7 @@ function describe(a) {
   switch (a.type) {
     case "Move": return `Move → ${p(a.path[a.path.length - 1])}`;
     case "Shoot": return `Shoot ${p(a.aim)}`;
+    case "Aim": return "Aim";
     case "Overwatch": return `Overwatch → ${p(a.aim)}`;
     case "Bank": return `Bank via ${p(a.bounce)}`;
     case "Throw": return `${a.slow ? "Slow gren." : "Grenade"} ${p(a.aim)}`;
@@ -232,10 +233,13 @@ function intentAt(p) {
       if (cheb(at, p) === 0 || cheb(at, p) > r.shot_range) return null;
       const pv = preview("shot", S.sel, at, p);
       let what = "";
+      const pct = (c) => `${Math.round(100 * c)}%`;
+      const odds = pv && pv.chance != null
+        ? ` (<b>${pct(pv.chance)}</b> to hit, ${pct(pv.aimed_chance)} after Aim)` : "";
       if (pv && pv.stop) {
         const s = pv.stop;
         what = s.kind === "unit" ? (s.ref.startsWith("g")
-          ? (pv.cover ? ` – <b>guard ${s.ref.slice(1)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound. Flank it to wound` : ` – hits <b>guard ${s.ref.slice(1)}</b> if it stays put`)
+          ? (pv.cover ? ` – <b>guard ${s.ref.slice(1)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – hits <b>guard ${s.ref.slice(1)}</b> if it stays put${odds}`)
           : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
           : s.kind === "wall" ? " – stops at a wall" : ` – hits the ${s.kind}`;
       }
@@ -323,6 +327,7 @@ function setTool(name) {
   S.step = null;
   const u = unitById(S.sel);
   if (S.tool === "listen") return place({ type: "Listen" });
+  if (S.tool === "aim") return place({ type: "Aim" });
   if (S.tool === "wait") return place({ type: "Wait" });
   if (S.tool === "item" && u && (u.item === "tether")) return place({ type: "UseItem", aim: null });
   drawSide();
@@ -331,7 +336,8 @@ function setTool(name) {
 // ---- HUD ------------------------------------------------------------------------------
 const TOOLS = [
   ["move", "Move", "➜", "M", "Walk up to 3 squares. Running 3 is loud."],
-  ["shoot", "Shoot", "⌖", "F", "Fire at a square. A guard that moves on the same beat dodges."],
+  ["shoot", "Shoot", "⌖", "F", "Fire at a square. A guard that moves on the same beat dodges; long shots often miss."],
+  ["aim", "Aim", "⊕", "A", "Steady your next shot this turn: better odds. Lost if you move first."],
   ["watch", "Overwatch", "◎", "O", "Cover a line for one beat: shoot the first guard that walks into it."],
   ["bank", "Bank shot", "↯", "B", "Ricochet a shot off a wall (gunner)."],
   ["throw", "Grenade", "●", "G", "Blast everything around where it lands."],
@@ -350,6 +356,7 @@ function toolAvailable(u, t) {
   const ab = u.abilities;
   switch (t) {
     case "watch": return S.info.rules.overwatch !== false;
+    case "aim": return !!S.info.rules.accuracy;
     case "bank": return ab.includes("bank_shot");
     case "throw": return u.grenades > 0;
     case "slow": return u.slow_grenades > 0;

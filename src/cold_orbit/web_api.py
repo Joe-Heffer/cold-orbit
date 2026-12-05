@@ -26,7 +26,7 @@ from .engine.actions import (
     unit_ap,
     validate_plan,
 )
-from .engine.combat import bank_segments, blast_squares, cover_for, trace_line
+from .engine.combat import bank_segments, blast_squares, cover_for, hit_chance, trace_line
 from .engine.grid import DIRECTIONS, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
@@ -97,6 +97,7 @@ class Session:
                 "blast_radius": r.blast_radius,
                 "overwatch": r.overwatch,
                 "cover": r.cover,
+                "accuracy": r.accuracy,
                 "pinned_ap_loss": r.pinned_ap_loss,
                 "sight_range": r.sight_range,
                 "max_turns": r.max_turns,
@@ -248,11 +249,16 @@ class Session:
             segs = [(here, a)]
         squares, stop = trace_line(s, uid, segs, self.cfg.rules.shot_range)
         cover = cover_for(s, self.cfg.rules, segs, squares) if stop and stop[0] == "unit" else None
+        r = self.cfg.rules
+        reached = r.accuracy and stop is not None and stop[0] == "unit"
         return {
             "squares": [_pos(p) for p in squares],
             "end": _pos(squares[-1]) if squares else _pos(here),
             "stop": {"kind": stop[0], "ref": stop[1] if isinstance(stop[1], str) else _pos(stop[1])} if stop else None,
             "cover": _pos(cover) if cover else None,  # K4: the unit hit would be pinned, not wounded
+            # A2: hit chance at the first unit on the line, plain and after Aim (A4).
+            "chance": hit_chance(r, len(squares)) if reached else None,
+            "aimed_chance": hit_chance(r, len(squares), aimed=True) if reached else None,
         }
 
     def preview_throw(self, at: list[int], aim: list[int]) -> dict[str, Any]:
