@@ -461,7 +461,7 @@ function commandForm(u, pr) {
 function drawCrew() {
   const el = $("crew");
   el.innerHTML = "";
-  for (const u of S.view.units) {
+  S.view.units.forEach((u, i) => {
     const ok = alive(u);
     const d = document.createElement("div");
     d.className = "card" + (S.sel === u.id && !S.pb ? " sel" : "") + (ok ? "" : " dead");
@@ -477,10 +477,10 @@ function drawCrew() {
     d.innerHTML = `<span class="badge" style="border-color:${ROLE_COLOUR[u.role]};color:${ROLE_COLOUR[u.role]}">${ROLE_LETTER[u.role]}</span>`
       + `<span class="name">${ROLE_NAME[u.role]} ${ok ? "" : `<span style="color:#ff8a80">(${u.status})</span>`}<span class="pips" title="health · actions left">${ok ? pips : ""}</span></span>`
       + `<span class="meta" title="${ROLE_ABOUT[u.role]}">${ok ? kit.join(" · ") || ROLE_ABOUT[u.role] : ""}</span>`;
-    d.title = ROLE_ABOUT[u.role];
+    d.title = `${ROLE_ABOUT[u.role]} (F${i + 1} or Shift+${i + 1})`;
     if (ok) d.onclick = () => !S.pb && selectUnit(u.id);
     el.appendChild(d);
-  }
+  });
 }
 
 function problemsByCell() {
@@ -879,6 +879,14 @@ window.addEventListener("keydown", (ev) => {
     if (ev.key === " ") { ev.preventDefault(); togglePause(); }
     else if (ev.key === "ArrowRight") stepBeat();
     else if (ev.key === "Enter" && S.pb.ended) finishPlayback();
+    return;
+  }
+  const crewKey = /^F([1-9])$/.exec(ev.key) || (ev.shiftKey && /^Digit([1-9])$/.exec(ev.code));
+  if (crewKey) {
+    // F1–F4 (or Shift+1–4) pick a crew member by roster position; plain digits pick a beat.
+    ev.preventDefault();
+    const u = S.view && !S.view.outcome && S.view.units[+crewKey[1] - 1];
+    if (u) selectUnit(u.id);
     return;
   }
   const k = ev.key.toLowerCase();
