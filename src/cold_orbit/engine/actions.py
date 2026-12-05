@@ -12,7 +12,7 @@ from typing import Any
 from ..config import CONDITIONS, Config
 from .abilities import ability_for, has_ability
 from .grid import DIRS8, Pos, cheb
-from .state import CONSOLES, GAITS, STANCES, UNIT, GameState
+from .state import CHARGE, CONSOLES, GAITS, STANCES, UNIT, WALL, GameState
 
 
 @dataclass(frozen=True)
@@ -84,6 +84,13 @@ class PlantDecoy:
 
 
 @dataclass(frozen=True)
+class PlantCharge:
+    """X1: stick a fused breach charge on a wall square orthogonally next to you."""
+
+    wall: Pos
+
+
+@dataclass(frozen=True)
 class UseItem:
     aim: Pos | None = None
 
@@ -102,10 +109,10 @@ class Wait:
     pass
 
 
-Action = Move | Stance | Shoot | Aim | Overwatch | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | UseItem | Command | Wait
+Action = Move | Stance | Shoot | Aim | Overwatch | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | PlantCharge | UseItem | Command | Wait
 ACTION_TYPES: dict[str, type] = {
     c.__name__: c
-    for c in (Move, Stance, Shoot, Aim, Overwatch, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, UseItem, Command, Wait)
+    for c in (Move, Stance, Shoot, Aim, Overwatch, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, PlantCharge, UseItem, Command, Wait)
 }
 Plan = dict[str, tuple[Any, ...]]
 
@@ -145,7 +152,7 @@ def action_from_dict(d: dict[str, Any] | None) -> Any:
         v = d[f.name]
         if f.name == "path":
             v = tuple(_pos(p) for p in v)
-        elif f.name in ("aim", "bounce", "dir"):
+        elif f.name in ("aim", "bounce", "dir", "wall"):
             v = _pos(v)
         kw[f.name] = v
     return cls(**kw)
@@ -239,6 +246,7 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
             errs.append(f"{uid}: {used} actions but only {unit_ap(e, cfg)} AP")
         at = e.pos
         grenades, slow, decoys, items = e.grenades, e.slow_grenades, e.decoys, 0
+        charges: set[Pos] = set()
         for i, a in enumerate(slots):
             beat = i + 1
             if a is None or isinstance(a, Wait):
@@ -331,6 +339,13 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                         errs.append(f"{tag}: no decoys left")
                     if cheb(at, aim) > r.decoy_range:
                         errs.append(f"{tag}: {aim} is beyond decoy range {r.decoy_range}")
+                case PlantCharge(wall=w):
+                    charges.add(w)
+                    if len(charges) > e.charges:
+                        errs.append(f"{tag}: no breach charges left")
+                    err = charge_requirement(state, w, at)
+                    if err:
+                        errs.append(f"{tag}: {err}")
                 case UseItem(aim=aim):
                     items += 1
                     if e.item is None or items > 1:
@@ -342,6 +357,19 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                 case _:
                     errs.append(f"{tag}: unknown action {a!r}")
     return errs
+
+
+def charge_requirement(state: GameState, wall: Pos, at: Pos) -> str | None:
+    """X1: why a breach charge cannot go on `wall` from `at`, or None."""
+    if abs(wall[0] - at[0]) + abs(wall[1] - at[1]) != 1:
+        return "a breach charge goes on a wall square straight next to you (not diagonal)"
+    if not state.map.in_bounds(wall) or state.map.char(wall) != WALL:
+        return "a breach charge only goes on a plain wall"
+    if wall in state.holes:
+        return "that wall is already blown open"
+    if any(x.kind == CHARGE and x.present and x.pos == wall for x in state.entities.values()):
+        return "that wall already has a charge on it"
+    return None
 
 
 def _item_errors(state: GameState, e: Any, aim: Pos | None, at: Pos, cfg: Config) -> list[str]:

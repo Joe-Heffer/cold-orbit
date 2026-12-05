@@ -12,12 +12,12 @@ All rules are provisional. The guiding principle: a player looking at the plan s
 
 Every beat runs these phases in order. Within a phase, everything happens simultaneously against the state at the start of that phase.
 
-1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, leader commands, grenade throws (launch), then stance changes (B3), aiming (A4) and setting overwatch (W1).
+1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, breach charges (X2), leader commands, grenade throws (launch), then stance changes (B3), aiming (A4) and setting overwatch (W1).
 2. **Movement**: movers take their gait’s stance (B2), then walkers advance one square per sub-step, up to 3 sub-steps; ice slides happen here.
 3. **Shots**: all shots and banked shots, traced from post-movement positions; each unit reached rolls to hit (A1).
 4. **Shoves**.
 5. **Physics**: drift, venting pull and thrown objects in flight, in sub-steps.
-6. **Detonations and ignition**: grenades due this beat, ice dust ignition.
+6. **Detonations and ignition**: grenades and breach charges due this beat (X3, X4), ice dust ignition.
 7. **Environment update**: air zones and pressure, fog spread, darkness.
 8. **Senses**: vision, noise markers, last known positions.
 9. **Mission check**: objectives, deaths, win or loss.
@@ -123,6 +123,18 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 * G3. Blasts hit every entity within `blast_radius` with line of effect from the grenade, using positions at detonation. Blasts break windows, pipes and canisters in range and ignite ice dust if air is present.
 * G4. Grenades are objects: they can be shoved, pulled by venting and blown out of a breach before detonating.
 
+## Breach charges
+
+Added at the designer’s request: the engineer can blow a hole in a wall. Config: `charges` per role (engineer 1), `charge_fuse`, and the ability `breach_charge`.
+
+* X1. `PlantCharge(wall)` costs 1 AP and needs the `breach_charge` ability and a charge left. The target is a plain wall square (`#`, not a door, window, pipe, console or low wall) straight next to the unit, not diagonal, that is not already blown open or carrying a charge. Validated against the side’s view.
+* X2. The charge is planted in phase 1 and sits on the wall square. It is never shoved, pulled by venting or moved by drift.
+* X3. It blows in phase 6, `charge_fuse` beats after the beat it was planted (default 1, so a charge planted on beat 3 blows on beat 1 of the next turn). It blows even if the planter is dead.
+* X4. When it blows, the wall square becomes a hole first, then a blast of `blast_radius` centred on that square hits both sides of the wall as G3 (prone units next to it are pinned, B7; windows, pipes and canisters break; dust ignites). A grenade blast or another charge that reaches a planted charge sets it off at once. The blast is loud (`blast` noise, heard from the air beside it).
+* X5. A hole in an interior wall is floor from then on: units walk through it, air zones join, and sight, shots and sound pass. It takes the highest pressure of the air squares beside it and phase 7 equalises.
+* X6. A hole in a wall on the map edge is a hull breach and behaves as a broken window: it vents the zone (V2, V3), ejects whatever reaches it, blocks sight and shots and gives cover. It cannot be sealed: the breach seal fits only a window frame. (Flagged for playtest.)
+* X7. Holes are structural and loud, so both sides know every hole wherever it is.
+
 ## Air and venting
 
 * V1. An air zone is the set of squares connected through open doors. Zones are recomputed in phase 1 after door changes and again in phase 7.
@@ -165,5 +177,6 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 * Cover (K1 to K5): whether pins make firefights stall, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
+* Breach charges (X1 to X7): whether a hull breach that cannot be sealed is too strong against guard rooms, and whether one charge per mission is right. The crew bots never plant one yet.
 * Stance (B1 to B7): whether prone is too strong at range (seen only within 3 squares, shrugs off blasts) given that crawling covers one square. No current map has a low wall, so screening (B5) is untested in play.
 * Whether coarse noise cells give too much or too little information; the predictability metric should tell.

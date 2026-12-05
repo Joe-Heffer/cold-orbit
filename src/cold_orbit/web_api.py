@@ -19,6 +19,7 @@ from .ai.policy import make_policy
 from .config import Config
 from .engine.actions import (
     Plan,
+    charge_requirement,
     empty_plan,
     interact_requirement,
     plan_from_dict,
@@ -27,13 +28,14 @@ from .engine.actions import (
     validate_plan,
 )
 from .engine.combat import bank_segments, blast_squares, cover_for, hit_chance, trace_line
-from .engine.grid import DIRECTIONS, cheb
+from .engine.grid import DIRECTIONS, DIRS4, add, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
 from .engine.physics import throw_path
 from .engine.resolve import iter_turn
 from .engine.state import (
     CANISTER,
+    CHARGE,
     CRATE,
     CREW,
     DECOY,
@@ -111,6 +113,7 @@ class Session:
                 "throw_range": r.throw_range,
                 "decoy_range": r.decoy_range,
                 "blast_radius": r.blast_radius,
+                "charge_fuse": r.charge_fuse,
                 "overwatch": r.overwatch,
                 "cover": r.cover,
                 "accuracy": r.accuracy,
@@ -132,7 +135,7 @@ class Session:
         vis = v.visible
 
         def glyph(p):
-            if p in vis:
+            if p in vis or p in s.holes:  # X7: every hole is known
                 return tile_glyph(s, p)
             c = m.char(p)
             return {"+": "+", "W": "W"}.get(c, c)
@@ -146,11 +149,14 @@ class Session:
                 "kind": e.kind,
                 "pos": _pos(e.pos),
                 "side": e.side,
-                "glyph": unit_glyph(e) if e.kind == UNIT else {CRATE: "o", CANISTER: "*", GRENADE: "!", DECOY: "d"}.get(e.kind, "?"),
+                "glyph": unit_glyph(e) if e.kind == UNIT else {CRATE: "o", CANISTER: "*", GRENADE: "!", DECOY: "d", CHARGE: "c"}.get(e.kind, "?"),
                 "status": e.status,
                 "pinned": e.pinned,
                 "stance": e.stance,
             }
+            if e.kind == CHARGE:
+                d["blows"] = self._when(e.fuse)
+                d["owner"] = e.owner
             if e.kind == UNIT and e.side != CREW:
                 d["seen"] = e.id in k.visible
                 d["tagged"] = e.id in k.tags
@@ -170,6 +176,7 @@ class Session:
                     "grenades": u.grenades,
                     "slow_grenades": u.slow_grenades,
                     "decoys": u.decoys,
+                    "charges": u.charges,
                     "item": u.item,
                     "tether": u.tether,
                     "drifting": list(u.vel) if u.vel != (0, 0) else None,
@@ -203,6 +210,7 @@ class Session:
                 "doors": doors,
                 "windows": windows,
                 "pipes": pipes,
+                "holes": [{"pos": _pos(h), "hull": m.is_hull(h)} for h in sorted(s.holes)],
                 "objective_done": s.objective_done,
             },
         }
@@ -231,7 +239,14 @@ class Session:
                 if interact_requirement(s, e, f, val, here, self.cfg) is None:
                     interacts.append({"feature": f, "value": val})
         allies = [u.id for u in s.units(CREW) if u.id != uid]
+        charges = []
+        if e.charges and "breach_charge" in self.cfg.roles[e.role].abilities:
+            for d in DIRS4:
+                w = add(here, d)
+                if charge_requirement(s, w, here) is None:
+                    charges.append(self._charge_info(s, w, d))
         return {
+            "charges": charges,
             "moves": moves,
             "banks": banks,
             "interacts": interacts,
@@ -295,6 +310,28 @@ class Session:
             "path": [_pos(p) for p in path],
             "land": _pos(land),
             "blast": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.blast_radius)],
+        }
+
+    def _when(self, fuse: int) -> dict[str, int]:
+        """Turn and beat of an absolute beat number (see `Ctx.abs_beat`)."""
+        beats = self.cfg.rules.beats
+        return {"turn": (fuse - 1) // beats, "beat": (fuse - 1) % beats + 1}
+
+    def _charge_info(self, s: GameState, wall, d) -> dict[str, Any]:
+        """X4 to X6: what blowing `wall` would do, as far as the crew know. `d` points
+        from the planter into the wall."""
+        m = s.map
+        hull = m.is_hull(wall)
+        near = m.room_of.get((wall[0] - d[0], wall[1] - d[1]))
+        far = None if hull else m.room_of.get(add(wall, d))
+        probe = s.clone()
+        probe.holes.add(wall)
+        return {
+            "wall": _pos(wall),
+            "hull": hull,
+            "room": near,
+            "into": far,
+            "blast": [_pos(p) for p in blast_squares(probe, wall, self.cfg.rules.blast_radius)],
         }
 
     def reach(self, pos: list[int]) -> list[list[int]]:

@@ -138,6 +138,25 @@ function drawFloor(ctx, cam, scene, x, y) {
     }
     ctx.restore();
   }
+  if (g === "^") {               // X5: blown wall: scorched floor and rubble
+    ctx.save();
+    poly(ctx, d);
+    ctx.clip();
+    const [cx, cy] = cam.toScreen(x, y, 0);
+    const sc = ctx.createRadialGradient(cx, cy, 2, cx, cy, 30 * cam.zoom);
+    sc.addColorStop(0, "rgba(20,14,10,.75)");
+    sc.addColorStop(1, "rgba(20,14,10,0)");
+    ctx.fillStyle = sc;
+    ctx.fillRect(cx - 40 * cam.zoom, cy - 30 * cam.zoom, 80 * cam.zoom, 60 * cam.zoom);
+    ctx.restore();
+    for (let i = 0; i < 9; i++) {
+      const h = Math.sin((x * 31 + y * 17 + i * 7.3) * 12.9898) * 43758.5453;
+      const fx = h - Math.floor(h), fy = (h * 7.1) - Math.floor(h * 7.1);
+      const [px, py] = cam.toScreen(x + (fx - 0.5) * 0.8, y + (fy - 0.5) * 0.8, 0);
+      ctx.fillStyle = shade("#8a93a6", seen ? -0.1 - fx * 0.3 : -0.6);
+      ctx.fillRect(px - 2 * cam.zoom, py - 1.5 * cam.zoom, (2 + 3 * fy) * cam.zoom, (2 + 2 * fx) * cam.zoom);
+    }
+  }
   if (!seen) return;
   if (g === ":") {               // ice
     ctx.fillStyle = "rgba(190,240,255,.55)";
@@ -245,8 +264,16 @@ function drawTile(ctx, cam, scene, x, y, t) {
     if (drawSprite(ctx, cam, name, x, y, { orient: runsAlong(scene, x, y), dim: dark })) return;
     if (g === "=") block(ctx, cam, x, y, h, shade("#9aa7b4", dim), shade("#6c7884", dim), shade("#5a646e", dim));
     else block(ctx, cam, x, y, h, shade("#9fe6ff", dim), shade("#3d9fc9", dim), shade("#2a7aa0", dim), 0.75);
+  } else if (g === "^") {
+    // X5: jagged stubs of the blown wall on either side of the gap
+    const along = runsAlong(scene, x, y);
+    const h = wallHeight(scene, cam, x, y) === WALL_H ? 26 : 12;
+    for (const sgn of [-1, 1]) {
+      const sx = x + (along === 0 ? sgn * 0.38 : 0), sy = y + (along === 1 ? sgn * 0.38 : 0);
+      blockAt(ctx, cam, sx, sy, 0.22, h * (sgn < 0 ? 1 : 0.7), shade("#8a93a6", dim), shade("#5b6274", dim), shade("#454b5b", dim));
+    }
   } else if (g === "X") {
-    // broken window: a hole to space, with a red rim and stars
+    // broken window or blown hull: a hole to space, with a red rim and stars
     const d = diamond(cam, x, y, 2);
     ctx.fillStyle = "#02030a";
     poly(ctx, d);
@@ -256,7 +283,21 @@ function drawTile(ctx, cam, scene, x, y, t) {
     ctx.stroke();
     ctx.fillStyle = "#fff";
     for (let i = 0; i < 4; i++) ctx.fillRect(d[0][0] - 10 * s + i * 6 * s, d[0][1] + 6 * s + (i % 2) * 5 * s, 1.5, 1.5);
-    drawSprite(ctx, cam, "window_broken", x, y, { orient: runsAlong(scene, x, y), dim: dark });
+    if (scene.windowAt && scene.windowAt.has(`${x},${y}`)) drawSprite(ctx, cam, "window_broken", x, y, { orient: runsAlong(scene, x, y), dim: dark });
+    else {
+      // X6: torn hull plating around the hole
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.4;
+        const [px, py] = cam.toScreen(x + 0.42 * Math.cos(a), y + 0.42 * Math.sin(a), 2);
+        ctx.fillStyle = shade("#8a93a6", dim - 0.15);
+        ctx.beginPath();
+        ctx.moveTo(px, py - 10 * s);
+        ctx.lineTo(px + 5 * s, py);
+        ctx.lineTo(px - 4 * s, py + 2 * s);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
   } else if (g === "~") {
     const h = wallHeight(scene, cam, x, y);
     const p = scene.pipeAt.get(`${x},${y}`);
@@ -357,6 +398,8 @@ function drawObject(ctx, cam, scene, o, t) {
     ctx.beginPath();
     ctx.arc(cx, cy - 4 * s, 2 * s, 0, Math.PI * 2);
     ctx.fill();
+  } else if (o.kind === "charge") {
+    drawCharge(ctx, cam, x, y, t, o.urgent);
   } else if (o.kind === "decoy") {
     const [cx, cy] = cam.toScreen(x, y, 4);
     ctx.fillStyle = "#c9a0ff";
@@ -368,6 +411,36 @@ function drawObject(ctx, cam, scene, o, t) {
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+}
+
+// X2: a breach charge stuck on a wall, high enough to show over the wall top.
+function drawCharge(ctx, cam, x, y, t, urgent) {
+  const s = cam.zoom;
+  const [cx, cy] = cam.toScreen(x, y, 30);
+  const p = (t / (urgent ? 380 : 900)) % 1;
+  ctx.strokeStyle = `rgba(255,120,40,${0.9 * (1 - p)})`;
+  ctx.lineWidth = 2 * s;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 4 * s, (8 + 26 * p) * s, (4 + 13 * p) * s, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#2b2b2b";
+  roundRect(ctx, cx - 9 * s, cy - 7 * s, 18 * s, 13 * s, 2.5 * s);
+  ctx.fill();
+  ctx.fillStyle = "#ffab40";
+  ctx.fillRect(cx - 7 * s, cy - 5 * s, 14 * s, 4 * s);
+  ctx.fillStyle = "#c62828";
+  ctx.fillRect(cx - 7 * s, cy + 1 * s, 14 * s, 3 * s);
+  const on = Math.sin(t / (urgent ? 70 : 160)) > 0;
+  ctx.fillStyle = on ? "#ff3b3b" : "#4a0000";
+  ctx.beginPath();
+  ctx.arc(cx + 5 * s, cy - 10 * s, 2.4 * s, 0, Math.PI * 2);
+  ctx.fill();
+  if (on) {
+    ctx.fillStyle = "rgba(255,60,60,.35)";
+    ctx.beginPath();
+    ctx.arc(cx + 5 * s, cy - 10 * s, 6 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 // A smaller block centred on (x, y), `frac` of a square wide.
@@ -701,7 +774,7 @@ export function draw(ctx, cam, scene, w, h, t) {
   const items = [];
   for (const [x, y, d] of order) {
     const g = view.grid[y][x];
-    if (TALL.has(g) || "'CVPK_".includes(g)) items.push([d, 0, () => drawTile(ctx, cam, scene, x, y, t)]);
+    if (TALL.has(g) || "'CVPK_^".includes(g)) items.push([d, 0, () => drawTile(ctx, cam, scene, x, y, t)]);
     if (view.visible[y][x] === "1" && (g === "%" || g === ",")) {
       items.push([d + 0.4, 2, () => puffs(ctx, cam, x, y, g === "%" ? "rgba(230,240,255,.28)" : "rgba(210,180,130,.30)", t)]);
     }
@@ -817,6 +890,26 @@ function drawFx(ctx, cam, fx) {
     ctx.beginPath();
     ctx.ellipse(fx0, fy0, rr, rr / 2, 0, 0, Math.PI * 2);
     ctx.stroke();
+  }
+  for (const b of fx.blasts) {
+    if (!b.debris || b.a <= 0) continue;
+    // chunks of wall thrown out both sides
+    for (let i = 0; i < 14; i++) {
+      const h = Math.sin((b.seed + i * 3.7) * 12.9898) * 43758.5453;
+      const f = h - Math.floor(h);
+      const ang = i * 2.399 + f;
+      const dist = (0.3 + 1.2 * f) * b.k;
+      const [px, py] = cam.toScreen(b.pos[0] + dist * Math.cos(ang), b.pos[1] + dist * Math.sin(ang), 24 + 50 * Math.sin(Math.PI * b.k) * (0.4 + f) - 20 * b.k);
+      ctx.globalAlpha = b.a;
+      ctx.fillStyle = i % 3 ? "#8a93a6" : "#5b6274";
+      ctx.fillRect(px - 2.5 * s, py - 2.5 * s, (3 + 3 * f) * s, (3 + 2 * f) * s);
+    }
+    ctx.globalAlpha = 1;
+    const [cx, cy] = cam.toScreen(b.pos[0], b.pos[1], 18 + 30 * b.k);
+    ctx.fillStyle = `rgba(110,100,90,${0.45 * b.a})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, (20 + 40 * b.k) * s, (12 + 22 * b.k) * s, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
   for (const r of fx.rings) {
     if (r.a <= 0) continue;

@@ -35,6 +35,8 @@ CREW_CHOICES = {
     "command_fired": "leader: command",
     "shoved": "shove",
     "window_sealed": "item: breach seal",
+    "charge_planted": "engineer: breach charge",
+    "wall_breached": "engineer: wall blown open",
     "tethered": "item: tether",
     "smoke": "item: smoke",
     "crew_treated": "item: medical foam",

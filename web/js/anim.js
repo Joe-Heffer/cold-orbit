@@ -24,7 +24,7 @@ const CLIP_OF = {
   gravity_changed: "gravity_changed", power_changed: "power_changed", window_broken: "window_broken",
   vacuum: "vacuum", pipe_broken: "pipe_broken", ignited: "ignited", ice_slid: "ice_slid",
   collided: "collided", moved: "moved", spotted: "spotted", noise: "noise", heard: "noise",
-  objective: "objective", mission_end: "mission_end",
+  objective: "objective", mission_end: "mission_end", wall_breached: "detonated",
 };
 
 import { hash01 } from "./feel.js";
@@ -55,6 +55,8 @@ function caption(ev, crewIds) {
     case "door_jammed": return { text: `${ev.target} jams`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
     case "window_broken": return { text: "Window breaks: air venting!", bg: "#b71c1c" };
     case "window_sealed": return { text: "Window sealed", bg: "#455a64" };
+    case "charge_planted": return { text: "Breach charge set", bg: "rgba(255,170,60,.92)", ink: "#1a0d00" };
+    case "wall_breached": return d.hull ? { text: "Hull breached: air venting!", bg: "#b71c1c" } : { text: "Wall blown open", bg: "#e65100" };
     case "pipe_broken": return { text: "Coolant bursts: fog and ice", bg: "#00838f" };
     case "dust_released": return { text: "Ice dust cloud", bg: "#8d6e63" };
     case "ignited": return { text: "Dust ignites!", bg: "#e65100" };
@@ -86,6 +88,7 @@ function caption(ev, crewIds) {
 // guards alternate between two voices by number.
 const ABILITY_KINDS = new Set([
   "gravity_changed", "power_changed", "thrown", "bank_shot", "listened", "tagged", "decoy_placed", "command_fired",
+  "charge_planted",
 ]);
 
 function buildBarks(events, prev) {
@@ -172,6 +175,7 @@ export class BeatAnim {
     this.texts = [];
     this.throws = [];
     this.shakes = [];            // {t, amount, dir}: dir is a map direction or null
+    this.breaches = [];          // walls blown this beat: they stand until the blast
     this.stops = [];             // {t, ms}: hit-stop moments
     this.sparks = [];            // {pos, t, colour, seed, n}
     this.knockDir = new Map();   // id -> map direction the hit pushes it
@@ -252,6 +256,17 @@ export class BeatAnim {
           for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) sq.push([ev.pos[0] + dx, ev.pos[1] + dy]);
           this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a, seed: this.seedOf(ev), r });
           this.shakes.push({ t: a, amount: SHAKE.blast, dir: null });
+          break;
+        }
+        case "wall_breached": {
+          // X4: the wall goes first, then the blast covers both sides of it.
+          const r = this.info.rules.blast_radius ?? 1;
+          const sq = [];
+          for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) sq.push([ev.pos[0] + dx, ev.pos[1] + dy]);
+          this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a, debris: true, seed: ev.pos[0] * 7 + ev.pos[1] * 13 });
+          this.breaches.push({ pos: ev.pos, t: a });
+          this.shakes.push(a, a + 0.06);
+          say(ev.pos, a + 0.02, caption(ev, crewIds));
           break;
         }
         case "ignited":
@@ -367,7 +382,14 @@ export class BeatAnim {
 
   // The scene parts that change during the beat.
   frame(k) {
-    const view = k < SLOT.interact[1] ? this.prev : this.next;
+    let view = k < SLOT.interact[1] ? this.prev : this.next;
+    const standing = this.breaches.filter((b) => k < b.t);
+    if (view === this.next && standing.length) {
+      // walls blown this beat still stand until their charge goes off
+      const grid = view.grid.map((row) => row.split(""));
+      for (const b of standing) grid[b.pos[1]][b.pos[0]] = "#";
+      view = { ...view, grid: grid.map((row) => row.join("")) };
+    }
     const units = [];
     const objects = [];
     const ids = new Set([...this.start.keys(), ...this.end.keys()]);
@@ -382,7 +404,11 @@ export class BeatAnim {
         const t0 = tr ? tr[0].t0 : SLOT.senses[0];
         alpha = clamp01((k - t0) / 0.08);
       }
-      if (s && !e) alpha = 1 - clamp01((k - 0.45) / 0.1);
+      if (base.kind === "charge") {
+        // planted in phase 1; it stays on the wall until its own blast
+        const b = this.breaches.find((x) => x.pos[0] === base.pos[0] && x.pos[1] === base.pos[1]);
+        alpha = !s ? clamp01((k - 0.04) / 0.05) : e ? 1 : k < (b ? b.t : SLOT.detonate[0]) ? 1 : 0;
+      } else if (s && !e) alpha = 1 - clamp01((k - 0.45) / 0.1);
       if (alpha <= 0) continue;
       const harm = this.harmAt.get(id);
       let status = harm !== undefined && k < harm ? (s ? s.status : base.status) : base.status;

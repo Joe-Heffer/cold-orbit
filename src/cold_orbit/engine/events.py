@@ -48,6 +48,8 @@ class EK(StrEnum):
     INTERACT_FAILED = "interact_failed"
     WINDOW_BROKEN = "window_broken"
     WINDOW_SEALED = "window_sealed"
+    CHARGE_PLANTED = "charge_planted"
+    WALL_BREACHED = "wall_breached"
     PIPE_BROKEN = "pipe_broken"
     DUST_RELEASED = "dust_released"
     IGNITED = "ignited"
@@ -91,6 +93,8 @@ COMBO_KINDS: frozenset[EK] = frozenset(
         EK.POWER_CHANGED,
         EK.WINDOW_BROKEN,
         EK.WINDOW_SEALED,
+        EK.CHARGE_PLANTED,
+        EK.WALL_BREACHED,
         EK.PIPE_BROKEN,
         EK.DUST_RELEASED,
         EK.IGNITED,
@@ -241,6 +245,10 @@ def describe(e: Event) -> str:
             return f"window {t} breaks"
         case EK.WINDOW_SEALED:
             return f"{a} seals window {t}"
+        case EK.CHARGE_PLANTED:
+            return f"{a} plants a breach charge on the wall at {p}"
+        case EK.WALL_BREACHED:
+            return f"the hull at {p} is blown open to space" if d.get("hull") else f"the wall at {p} is blown open"
         case EK.PIPE_BROKEN:
             return f"coolant pipe {t} bursts"
         case EK.DUST_RELEASED:

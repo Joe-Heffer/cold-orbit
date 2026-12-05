@@ -23,6 +23,7 @@ ABILITIES = (
     "tag",  # scout
     "decoy",  # scout
     "command",  # leader
+    "breach_charge",  # engineer: plant a fused charge that blows a hole in a wall
 )
 CONDITIONS = ("enemy_seen", "noise_in_area", "ally_wounded")
 
@@ -77,6 +78,7 @@ class Rules(Strict):
     decoy_beats: int = Field(4, ge=1)
     decoy_range: int = Field(5, ge=1)
     tag_turns: int = Field(2, ge=1)
+    charge_fuse: int = Field(1, ge=0, description="X3: beats from planting a breach charge to its blast (0: same beat)")
     max_turns: int = Field(20, ge=1)
     noise: dict[str, int] = Field(
         default_factory=lambda: {
@@ -107,6 +109,7 @@ class Role(Strict):
     grenades: int = 0
     slow_grenades: int = 0
     decoys: int = 0
+    charges: int = Field(0, ge=0, description="X1: breach charges carried")
 
     @model_validator(mode="after")
     def _known(self) -> Role:

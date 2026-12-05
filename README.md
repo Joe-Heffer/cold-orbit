@@ -90,7 +90,7 @@ uv run cold-orbit simulate --config config/short-shots.toml --games 500 --compar
 
 ## Maps
 
-Maps are TOML files with an ASCII layout; see `maps/repossession.toml`. Key: `#` wall, `.` floor, `+` sealable door, `W` window, `~` coolant pipe, `V` gravity switch, `P` power panel, `K` door control, `C` drill console, `o` crate, `*` ice-dust canister. Rooms are flood-filled from one seed square each. `cold-orbit check-map` validates a map and draws it.
+Maps are TOML files with an ASCII layout; see `maps/repossession.toml`. Key: `#` wall, `.` floor, `+` sealable door, `W` window, `~` coolant pipe, `V` gravity switch, `P` power panel, `K` door control, `C` drill console, `o` crate, `*` ice-dust canister. Rooms are flood-filled from one seed square each. In play, `^` marks a wall blown open by a breach charge and `X` a breach to space. `cold-orbit check-map` validates a map and draws it.
 
 ## How it fits together
 
