@@ -14,6 +14,28 @@ Template:
 * Decision:
 ```
 
+## 2026-12-05: campaign layer added; baseline with bots, and crew recovery (C7)
+
+* Change: new campaign layer (`docs/campaign-rules.md`, `config/campaign/`), with engine support for starting a mission from a roster (resolution rules C1 to C4). No tactical rule changed. During development, rule C7 (a killed crew member is carried out alive if anyone sent came back, `recover_chance`) and C8 (withdraw) were added because the first runs ended every campaign with the whole crew dead. `recover_chance = 0.6` is a first guess.
+* Why: the user asked for the space-travel part of the game. The batch command exists so the campaign can be tuned the same way as missions.
+* Runs compared: `cold-orbit campaign-sim --campaigns 60 --crew greedy --jobs 4`, seeds 0 to 59, one run per campaign bot style (`runs/campaign-r00-mercenary`, `-trader`, `-cautious`). Development runs of 24 campaigns (mercenary bot, greedy crew) compared recovery chances.
+* Result:
+
+  | | Mercenary | Trader | Cautious |
+  | --- | --- | --- | --- |
+  | Campaign win | 0% | 0% | 5% (3 of 60) |
+  | Lost to “whole crew dead” | 55 | 52 | 41 |
+  | Lost to debt or stranding | 5 | 7 | 16 |
+  | Mean arc stage reached (of 4) | 0.67 | 0.62 | 1.32 |
+  | Missions a campaign (bot win rate) | 3.75 (52%) | 3.87 (52%) | 2.68 (49%) |
+  | Crew deaths a campaign | 5.2 | 5.3 | 3.5 |
+  | Encounters a leg | 0.58 | 0.69 | 1.00 |
+  | Income: contracts, arc, trade, encounters | 56/34/0/10% | 48/20/25/6% | 0/90/0/10% |
+
+  Missions by map (mercenary): Relay 86% won, Derelict 58%, Cold Storage 40%, Repossession 29%; 1.5 to 3.1 crew killed a mission before recovery. Recovery during development (24 campaigns, mercenary): `recover_chance` 0 gave 6.7 deaths a campaign and no wins; 0.6 gave 5.6; 0.8 gave 5.1. None changed the win rate, because about 40% of bot missions end with the whole team dead, and nobody comes back to carry anyone out.
+  Fewer guards does not fix it: 24 greedy games per cell with the first 3, 4 or all guards of each map left 1.0 to 1.5 crew dead a game even with 3 guards.
+* Decision: keep `recover_chance = 0.6` and withdraw (C8) for people. Do not tune the campaign further on these numbers: the greedy crew bot plays every mission to win, never retreats and never uses Withdraw, so its losses are probably far worse than a careful player's. Next steps: human playtests of the campaign (how many crew does a person lose a mission?), a crew bot that values survival when its team is at risk, then tune `recover_chance`, contract pay and `danger` against those numbers. Cold Storage is the hardest map for the bots (40%) and is the first story job, which may make the opening too steep.
+
 ## 2026-12-05: rolls to hit and the Aim action (rules A1 to A8)
 
 * Change: new rules A1 to A8 in `docs/resolution-rules.md`; config switch `rules.accuracy = true` with `aim_base = 0.85`, `aim_short_range = 3`, `aim_falloff = 0.06` (0.43 at 10 squares), `aim_bonus = 0.25`, `overwatch_penalty = 0.15`, `aim_min = 0.1`, `aim_max = 0.95`. New action `Aim` (1 AP). `GameState.seed` drives the rolls; views redact it. Crew planners add Aim-then-Shoot candidates at enemies beyond `aim_short_range`; guard AI aims then fires once at a target beyond that range instead of taking two snap shots. This drops the design brief’s “no randomness” pillar, at the designer’s request.

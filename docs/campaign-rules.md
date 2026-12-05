@@ -1,0 +1,72 @@
+# Campaign rules (version 0.1, all provisional)
+
+The campaign joins missions together: the crew fly their ship around the Solar System, take jobs, trade and deal with whatever they meet on the way, and the roster carries its wounds, deaths and kit from one mission to the next.
+
+Every number lives in `config/campaign/rules.toml` (pydantic model `CampaignRules` in `src/cold_orbit/campaign/config.py`). Bodies and stations are in `system.toml`, factions in `factions.toml`, goods in `goods.toml`, encounter cards in `encounters.toml` and the story jobs in `arc.toml`. Roles and the founding crew come from the tactical config (`config/default.toml`), so they are defined once.
+
+Like the tactical engine, the campaign is a pure function: `apply(state, action, cc)` clones the state, never mutates its input, and reports every effect as a `CampaignEvent` with `caused_by` links. The only chance is a hash of the hidden campaign seed with named keys (`campaign/rng.py`), so the same choices from the same state always give the same result. The player and the bots see only `campaign/view.py`, which leaves out the seed.
+
+## Travel (T)
+
+* **T1** Every body moves on a circular orbit around its parent (the Sun if it has none): on day *d* it is at `orbit × (cos, sin)(phase + 360 × d / period)`. Planet orbits and periods are real; moon distances are stretched so short hops take a day or two.
+* **T2** A course is a straight line from where the ship is to where the destination's body **will be** on arrival, found by fixed-point iteration (`intercept_steps`).
+* **T3** Each throttle has a speed in AU per day. A leg takes whole days, at least `min_leg_days`. A hard burn is about twice as fast as cruising.
+* **T4** Fuel is `ceil(AU × fuel_per_au)` for the throttle and is paid on departure. No leg can be started without the fuel for it.
+* **T5** Days pass one at a time in flight (healing, wages and expiry happen each day, see C5, M7 and J6).
+
+## Encounters (E)
+
+* **E1** Every `segment_days` days of a leg (not on the arrival day), one roll decides whether something happens.
+* **E2** The chance depends on where the ship is that day: `danger.faction` within `faction_space` AU of a body with a faction's station, `danger.belt` between `belt_inner` and `belt_outer` AU from the Sun, otherwise `danger.open`. Faction space wins over the belt. The course preview shows these numbers as an expected count of encounters.
+* **E3** The card is picked by weight among those allowed in the region. Patrol cards depend on reputation with the region's faction: inspections at `hostile_rep` or above, gunships below. A choice can need credits, cargo or a fit crew member of a role.
+* **E4** A checked choice succeeds with its base chance, plus `role_bonus` if a fit crew member of its role is aboard, plus the ship's evade bonus if the check allows it. The chance is shown before choosing.
+* **E5** Rolls hash the campaign seed with the leg, segment and choice, so a choice's result is fixed but unknown until made.
+* **E6** An outcome can change credits, fuel, hull, cargo and reputation, cost days, or wound crew. A wound hits a fit crew member; with none fit, a wounded one dies. A hull at 0 loses the campaign.
+* **E7** Some choices board a ship: a tactical mission starts with the roster, and a win pays the card's reward. The flight continues after the debrief.
+
+## Factions and reputation (F)
+
+* **F1** Four factions each hold some stations. Reputation with each runs from `rep_min` to `rep_max` and starts at the faction's `start_rep`.
+* **F2** Below `dock_rep`, a faction's stations refuse to deal: no course can be set to one, and a ship already docked gets no services there.
+* **F3** Below `hostile_rep`, a faction's patrols are hostile (gunship cards replace inspections).
+* **F4** Prices at a faction's stations change by `rep_price` for every 100 points of reputation: better standing, lower prices.
+* **F5** Contracts raise reputation with the client and lower it with the target (J5).
+
+## Money and the ship (M)
+
+* **M1** The campaign starts with `start_credits` and `start_fuel` at `start_station`.
+* **M2** A station with a market trades the goods it lists, at the good's base price times the station's multiplier. The multipliers are a published guide that every player can see.
+* **M3** Each price drifts within ±`price_drift`, changing every `price_period` days. A station buys at `sell_spread` below its selling price.
+* **M4** The hold carries `cargo_max` units of goods.
+* **M5** Repairs cost `repair_price` per hull point; fuel costs the station's `fuel_price` per unit, with drift (M3) and reputation (F4).
+* **M6** An outfitter sells grenades, slow grenades, decoys and breach charges (`kits`: price, most a crew member can carry, the ability a role needs to carry it) and escape items (`item_price`, one per crew member).
+* **M7** Every `wage_days` days, each living crew member is paid `wage`, in flight or docked.
+* **M8** The campaign is lost if debt passes `debt_limit`, or if the ship is docked where it cannot afford fuel to reach any other station and has no job to do there.
+* **M9** A shipyard fits upgrades: more hull, fuel or cargo, a faster drive, or an evade bonus for E4.
+
+## Contracts (J)
+
+* **J1** A station with contracts offers up to `contracts_per_station` jobs, renewed every `contract_period` days, at most one per site. A job's site is another station whose faction is not the client's, and its map is one of that station's maps.
+* **J2** A job must be done by its deadline: the cruise time from offer to site plus `contract_days`. At most `max_jobs` are held at once.
+* **J3** Pay is `contract_pay + AU × contract_pay_per_au`, rounded to 10.
+* **J4** A share `alert_share` of jobs are guarded by alert guards (`ai:alert`) and pay `alert_pay` times more.
+* **J5** A won job pays, adds `contract_rep_gain` with the client and takes `contract_rep_loss` from the target.
+* **J6** A lost or expired job costs `contract_fail_rep` with the client.
+
+## The crew (C)
+
+* **C1** The roster has one post per role, filled at the start from the tactical config's crew with their role's kit. A post's id is the tactical unit id.
+* **C2** Wounded crew start a mission wounded (fewer AP, tactical rule T1); dead crew stay dead.
+* **C3** The player chooses who goes on a mission. By default everyone alive goes.
+* **C4** After a mission, each crew member who went keeps their status, kit and escape item as the mission left them. A unit ejected into space counts as dead.
+* **C5** A wound heals after `heal_days`, or at once in a medbay for `medbay_price`.
+* **C6** A dead crew member's post can be filled at a station that is hiring, for `hire_price`. The new crew member brings no kit and no escape item.
+* **C7** If anyone who went on a mission comes back, each crew member killed in it is carried out alive with chance `recover_chance`, wounded and taking twice as long to heal.
+* **C8** The player can withdraw from a campaign mission at any time. Crew in the extraction room get away as they are; anyone outside it is left behind and counts as dead. The mission is lost, and nobody is carried out (C7 does not apply).
+
+## The arc (Q)
+
+* **Q1** The story is a list of jobs (`arc.toml`), each offered at one station once the previous one is done. It stays on offer until taken and has no deadline.
+* **Q2** Winning the current arc job moves the story on.
+* **Q3** Losing an arc job puts it back on offer.
+* **Q4** Finishing the last arc job wins the campaign. It is lost if the whole crew is dead, the hull breaks, debt passes the limit, the ship is stranded (M8), or `max_days` pass.

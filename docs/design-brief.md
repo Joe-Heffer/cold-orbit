@@ -4,7 +4,7 @@ This is the brief the sandbox was built from, kept up to date as decisions are m
 
 ## Purpose
 
-A mechanics sandbox for Cold Orbit, a turn-based tactics game. Its only job is to let us design, test and tune the core gameplay loop until we are confident it is fun. It is not the game: there is no art, no campaign and no final engine here.
+A mechanics sandbox for Cold Orbit, a turn-based tactics game. Its main job is to let us design, test and tune the core gameplay loop until we are confident it is fun. It is not the game: the art is placeholder and there is no final engine here. A first campaign layer (flying the Solar System between missions) is in scope so that we can test whether missions hold up when their results carry over.
 
 ## The game in brief
 
@@ -85,6 +85,25 @@ A mining station in Saturn’s rings.
 
 The map is defined in `maps/repossession.toml`.
 
+## Campaign layer
+
+Between missions the crew fly their ship, the Kittiwake, around the Solar System. The detailed rules are in [`campaign-rules.md`](campaign-rules.md); every number is in `config/campaign/`.
+
+* **The system map:** real planets, moons and the asteroid belt, moving on their orbits day by day. Twelve stations belong to four factions: the Inner Compact (Earth, Luna, Venus), the Ares Directorate (Mars, Mercury), the Belt Free Ports (Ceres, Vesta, Ganymede) and the Ring Miners’ Union (Callisto, Titan, Saturn’s rings), plus one derelict ship nobody owns.
+* **Flying:** the player plots a straight intercept course to where a station will be on arrival. Cruise is cheap; a hard burn is about twice as fast and burns more than twice the fuel. Planets keep moving while the ship flies.
+* **Encounters:** every few days in flight something may happen, more often in the belt and near patrolled stations. Each encounter is a card with choices (fight, run, pay, help, board) and shows the chance of anything left to luck. Some choices board a ship and start a tactical mission.
+* **Trade and upkeep:** stations buy and sell four goods at drifting prices, sell fuel, repairs, kit, escape items and ship upgrades, and treat or replace crew. Wages are due every ten days.
+* **Reputation:** each faction remembers what you did. Good standing lowers prices; bad standing brings gunships and, eventually, closed ports.
+* **Contracts:** stations offer jobs at other factions’ stations, played as tactical missions on the existing maps. Pay grows with distance and with alert guards.
+* **Carry-over:** wounds, deaths, grenades, charges, decoys and escape items carry over between missions. The player chooses who goes, can withdraw, and can heal, hire and re-equip at ports.
+* **A short story:** four story jobs (“The Long Patience”) lead from a debt-collecting errand at Luna to a fight for a drill station in Saturn’s rings.
+
+Decision record:
+
+* Ship-to-ship fights are resolved in the encounter card (fight, run, pay) rather than as a tactical mode of their own. Boarding uses the existing tactical engine, on a new derelict-ship map.
+* Each crew post is tied to a role, so the tactical game always sees at most one engineer, gunner, scout and leader. A dead crew member is replaced by a new hire in the same post.
+* The campaign uses the same purity and determinism rules as the tactical engine: one seeded hash for all chance, every effect an event, a bot and a batch command (`cold-orbit campaign-sim`) to measure it.
+
 ## What the sketch has to prove
 
 * Players invent combinations we did not plan
@@ -103,6 +122,6 @@ The map is defined in `maps/repossession.toml`.
 ## Out of scope for now
 
 * Art, sound, animation and polish
-* The strategic layer (Solar System map, factions, economy, bases)
-* Story, dialogue and the traitor mechanic, except a stub for the optional transmitter job, which one crew member can offer during the mission
+* Bases, fleets, ship-to-ship tactical combat and a longer campaign than the four-job arc
+* Dialogue and the traitor mechanic, except a stub for the optional transmitter job, which one crew member can offer during the mission. The story is limited to the arc’s short briefings
 * Bond abilities, multiple decks and destructible stations
