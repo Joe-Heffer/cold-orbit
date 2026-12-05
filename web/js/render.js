@@ -253,6 +253,9 @@ function drawTile(ctx, cam, scene, x, y, t) {
     ctx.lineTo(c[0], c[1]);
     ctx.stroke();
     if (broken && seen) puffs(ctx, cam, x, y, "rgba(220,245,255,.35)", t, 3);
+  } else if (g === "_") {
+    // low wall: cover (K1) that shots and sight pass over
+    block(ctx, cam, x, y, 12, shade("#7b8496", dim), shade("#596173", dim), shade("#464c5b", dim));
   } else if (CONSOLE_INFO[g]) {
     const ci = CONSOLE_INFO[g];
     const done = g === "C" && scene.view.env.objective_done;
@@ -542,7 +545,7 @@ export function draw(ctx, cam, scene, w, h, t) {
   const items = [];
   for (const [x, y, d] of order) {
     const g = view.grid[y][x];
-    if (TALL.has(g) || "'CVPK".includes(g)) items.push([d, 0, () => drawTile(ctx, cam, scene, x, y, t)]);
+    if (TALL.has(g) || "'CVPK_".includes(g)) items.push([d, 0, () => drawTile(ctx, cam, scene, x, y, t)]);
     if (view.visible[y][x] === "1" && (g === "%" || g === ",")) {
       items.push([d + 0.4, 2, () => puffs(ctx, cam, x, y, g === "%" ? "rgba(230,240,255,.28)" : "rgba(210,180,130,.30)", t)]);
     }

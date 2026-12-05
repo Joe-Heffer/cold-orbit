@@ -5,7 +5,8 @@ A map is an ASCII layout plus a few named lists. See `maps/repossession.toml`.
 Layout characters:
   #  wall              .  floor            +  sealable door (starts open)
   W  window            ~  coolant pipe (in a wall)
-  G  gravity switch    P  power panel      K  door control    C  drill console
+  _  low wall (cover; blocks movement, not sight or shots)
+  V  gravity switch    P  power panel      K  door control    C  drill console
   o  crate (floor)     *  ice-dust canister (floor)
 """
 
@@ -18,7 +19,18 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from .grid import DIRS4, Pos, add
-from .state import CONSOLES, DOOR, FLOOR, PIPE, WALL, WINDOW, Console, GuardSpawn, StaticMap
+from .state import (
+    CONSOLES,
+    DOOR,
+    FLOOR,
+    LOW_WALL,
+    PIPE,
+    WALL,
+    WINDOW,
+    Console,
+    GuardSpawn,
+    StaticMap,
+)
 
 OBJECT_CHARS = {"o": "crate", "*": "canister"}
 
@@ -84,7 +96,7 @@ def parse_map(text: str) -> StaticMap:
                 counters[kind] = counters.get(kind, 0) + 1
                 objects.append((f"{kind}{counters[kind]}", kind, (x, y)))
                 ch = FLOOR
-            if ch not in (WALL, FLOOR, DOOR, WINDOW, PIPE) and ch not in CONSOLES:
+            if ch not in (WALL, FLOOR, DOOR, WINDOW, PIPE, LOW_WALL) and ch not in CONSOLES:
                 raise MapError(f"unknown layout character {ch!r} at {(x, y)}")
             out.append(ch)
         clean_rows.append("".join(out))
@@ -99,11 +111,11 @@ def parse_map(text: str) -> StaticMap:
     # Edges must be closed.
     for x in range(width):
         for y in (0, height - 1):
-            if char((x, y)) in (FLOOR, DOOR) or char((x, y)) in CONSOLES:
+            if char((x, y)) in (FLOOR, DOOR, LOW_WALL) or char((x, y)) in CONSOLES:
                 raise MapError(f"open square on the map edge at {(x, y)}")
     for y in range(height):
         for x in (0, width - 1):
-            if char((x, y)) in (FLOOR, DOOR) or char((x, y)) in CONSOLES:
+            if char((x, y)) in (FLOOR, DOOR, LOW_WALL) or char((x, y)) in CONSOLES:
                 raise MapError(f"open square on the map edge at {(x, y)}")
 
     # Named features, numbered in reading order.
@@ -123,7 +135,7 @@ def parse_map(text: str) -> StaticMap:
             elif c in CONSOLES:
                 console_list.append((CONSOLES[c], (x, y)))
 
-    # Rooms: flood fill from each seed over floor and consoles, stopping at walls and doors.
+    # Rooms: flood fill from each seed over floor, low walls and consoles, stopping at walls and doors.
     room_of: dict[Pos, str] = {}
     rooms: dict[str, frozenset[Pos]] = {}
     for name, seed in data.rooms.items():
@@ -139,7 +151,7 @@ def parse_map(text: str) -> StaticMap:
             c = q.popleft()
             for d in DIRS4:
                 n = add(c, d)
-                if n not in comp and (char(n) == FLOOR or char(n) in CONSOLES):
+                if n not in comp and (char(n) in (FLOOR, LOW_WALL) or char(n) in CONSOLES):
                     comp.add(n)
                     q.append(n)
         for p in comp:
@@ -149,7 +161,7 @@ def parse_map(text: str) -> StaticMap:
         (x, y)
         for y in range(height)
         for x in range(width)
-        if (tiles[y][x] == FLOOR or tiles[y][x] in CONSOLES) and (x, y) not in room_of
+        if (tiles[y][x] in (FLOOR, LOW_WALL) or tiles[y][x] in CONSOLES) and (x, y) not in room_of
     ]
     if orphans:
         raise MapError(f"floor squares outside any room (add a room seed): {orphans[:5]}")

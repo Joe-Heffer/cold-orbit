@@ -23,6 +23,7 @@ class Ctx:
         self.phase = "start"
         self.retimed: dict[tuple[str, int], int] = {}  # (unit, beat) -> COMMAND_FIRED event id
         self.hits: list[tuple[str, tuple[int, ...], Pos]] = []
+        self.pins: list[tuple[str, tuple[int, ...], Pos]] = []  # K4: covered hits
         self.noises: list[tuple[Pos, str, str | None, int | None]] = []
         self.sparks: list[tuple[frozenset[Pos], int]] = []
         self.listening: set[str] = set()
@@ -96,3 +97,8 @@ class Ctx:
         mc = e.motion_cause
         hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=tuple(causes) + (mc,))
         self.hits.append((target, (hit_id,), pos))
+
+    def pin(self, target: str, causes: tuple[int | None, ...], pos: Pos, cover: Pos) -> None:
+        """K4: a hit that cover turns into a pin."""
+        hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=tuple(causes), cover=cover)
+        self.pins.append((target, (hit_id,), cover))
