@@ -52,6 +52,40 @@ export function initSfx({ button }) {
     src.start();
   }
 
+  // Interface ticks, synthesised (no clip files): short enough to read as touch, not sound.
+  let lastHover = 0;
+  const UI = {
+    hover: [[2000, 0.035, 0.012, "triangle"]],
+    place: [[620, 0.12, 0.05, "square", 0], [930, 0.09, 0.06, "square", 0.035]],
+    select: [[440, 0.08, 0.08, "sine", 0, 660]],
+    deny: [[140, 0.12, 0.12, "sawtooth"], [110, 0.1, 0.1, "sawtooth", 0.06]],
+    button: [[1200, 0.05, 0.02, "triangle"]],
+  };
+  function ui(kind) {
+    if (!on || !ctx || !UI[kind]) return;
+    if (kind === "hover") {
+      const t = performance.now();
+      if (t - lastHover < 40) return;
+      lastHover = t;
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    for (const [freq, vol, dur, type, delay = 0, glide] of UI[kind]) {
+      const t0 = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      if (glide) osc.frequency.exponentialRampToValueAtTime(glide, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g);
+      g.connect(master);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+  }
+
   function paint() {
     button.setAttribute("aria-pressed", String(on));
     button.classList.toggle("on", on);
@@ -70,6 +104,11 @@ export function initSfx({ button }) {
     if (on) prepare();
   };
   for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, gesture, { passive: true });
+  // a muted click on every HUD button press
+  window.addEventListener("pointerdown", (ev) => {
+    const b = ev.target.closest && ev.target.closest("button:not(:disabled)");
+    if (b && b !== button) ui("button");
+  }, { passive: true });
   paint();
-  return { play, toggle };
+  return { play, toggle, ui };
 }
