@@ -149,6 +149,8 @@ def status_lines(s: GameState, side: str) -> list[str]:
             kit.append(f"tethered {u.tether}")
         if u.vel != (0, 0):
             kit.append(f"drifting {u.vel}")
+        if u.stance != "stand" and u.alive:
+            kit.insert(0, {"crouch": "crouching", "prone": "prone"}.get(u.stance, u.stance))
         out.append(
             f"  {unit_glyph(u)} {u.id:<4} {u.role or '':<9} {u.status:<8} at {u.pos}  " + ", ".join(kit)
         )

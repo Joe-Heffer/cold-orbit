@@ -12,12 +12,20 @@ from typing import Any
 from ..config import CONDITIONS, Config
 from .abilities import ability_for, has_ability
 from .grid import DIRS8, Pos, cheb
-from .state import CONSOLES, UNIT, GameState
+from .state import CONSOLES, GAITS, STANCES, UNIT, GameState
 
 
 @dataclass(frozen=True)
 class Move:
     path: tuple[Pos, ...]
+    gait: str = "run"  # B2: run | sneak | crawl; sets the stance for the move
+
+
+@dataclass(frozen=True)
+class Stance:
+    """B3: take a stance on the spot (stand, crouch or prone)."""
+
+    stance: str
 
 
 @dataclass(frozen=True)
@@ -89,10 +97,10 @@ class Wait:
     pass
 
 
-Action = Move | Shoot | Overwatch | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | UseItem | Command | Wait
+Action = Move | Stance | Shoot | Overwatch | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | UseItem | Command | Wait
 ACTION_TYPES: dict[str, type] = {
     c.__name__: c
-    for c in (Move, Shoot, Overwatch, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, UseItem, Command, Wait)
+    for c in (Move, Stance, Shoot, Overwatch, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, UseItem, Command, Wait)
 }
 Plan = dict[str, tuple[Any, ...]]
 
@@ -153,6 +161,12 @@ def unit_ap(e: Any, cfg: Config) -> int:
     if getattr(e, "pinned", False):
         ap -= cfg.rules.pinned_ap_loss
     return max(0, ap)
+
+
+def gait_range(gait: str, cfg: Config) -> int:
+    """B2: the most squares a move with this gait may cover."""
+    r = cfg.rules
+    return {"run": r.move_range, "sneak": r.sneak_range, "crawl": r.crawl_range}.get(gait, r.move_range)
 
 
 def interact_requirement(state: GameState, e: Any, feature: str, value: str, at: Pos, cfg: Config) -> str | None:
@@ -230,12 +244,19 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                 errs.append(f"{tag}: {type(a).__name__} needs the {need} ability")
                 continue
             match a:
-                case Move(path=path):
+                case Move(path=path, gait=gait):
                     if not path:
                         errs.append(f"{tag}: empty path")
                         continue
-                    if len(path) > r.move_range:
-                        errs.append(f"{tag}: path longer than {r.move_range}")
+                    if gait not in GAITS:
+                        errs.append(f"{tag}: gait must be one of {GAITS}")
+                        continue
+                    if gait != "run" and not r.stance:
+                        errs.append(f"{tag}: stances are switched off in this config")
+                        continue
+                    reach = gait_range(gait, cfg)
+                    if len(path) > reach:
+                        errs.append(f"{tag}: a {gait} covers at most {reach} squares")
                     prev = at
                     ok = True
                     for p in path:
@@ -251,6 +272,11 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                         prev = p
                     if ok and (state.gravity or e.tether > 0):
                         at = path[-1]
+                case Stance(stance=st):
+                    if not r.stance:
+                        errs.append(f"{tag}: stances are switched off in this config")
+                    elif st not in STANCES:
+                        errs.append(f"{tag}: stance must be one of {STANCES}")
                 case Shoot(aim=aim):
                     if aim == at:
                         errs.append(f"{tag}: cannot aim at your own square")

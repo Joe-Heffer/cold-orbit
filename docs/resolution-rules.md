@@ -12,8 +12,8 @@ All rules are provisional. The guiding principle: a player looking at the plan s
 
 Every beat runs these phases in order. Within a phase, everything happens simultaneously against the state at the start of that phase.
 
-1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, leader commands, grenade throws (launch).
-2. **Movement**: walkers advance one square per sub-step, up to 3 sub-steps; ice slides happen here.
+1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, leader commands, grenade throws (launch), then stance changes (B3).
+2. **Movement**: movers take their gait’s stance (B2), then walkers advance one square per sub-step, up to 3 sub-steps; ice slides happen here.
 3. **Shots**: all shots and banked shots, traced from post-movement positions.
 4. **Shoves**.
 5. **Physics**: drift, venting pull and thrown objects in flight, in sub-steps.
@@ -43,7 +43,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 
 ## Shooting
 
-* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, object, closed door, window or pipe on the line is hit. Friendly fire applies.
+* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, object, closed door, window or pipe on the line is hit. Friendly fire applies. A low wall can take a shot meant for, or fired by, a unit keeping low behind it (B5).
 * S2. A target that moves away in phase 2 is not hit. A unit is only hit where it stands after movement, never mid-path.
 * S3. Shots between shooters on the same beat all resolve, so mutual kills are possible.
 * S4. A door sealed in phase 1 blocks a shot in phase 3.
@@ -61,6 +61,7 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 * W3. Units that do not move in phase 2 never trigger overwatch, even if they stand on the line. A plain shot handles those, so the choice is: shoot the still, cover the mover.
 * W4. Each watcher fires at most once a beat. Watchers that trigger on the same sub-step fire simultaneously. The shot is a normal shot for S7, S8 and harm (H1, H2), and its harm is applied at the end of phase 2. An enemy behind a friendly unit on the line does not trigger it.
 * W5. No trigger: no shot and no noise. Drift and venting in phase 5 are not walking and do not trigger overwatch.
+* W6. A mover screened by a low wall from the watcher (B5) does not trigger it: the low wall is the first thing on the line.
 
 ## Cover
 
@@ -71,6 +72,18 @@ Added so units can hide behind low walls, consoles and corners, as in X-COM. Rul
 * K3. Cover is judged from the start of the shot’s last segment: the shooter’s square, or the bounce square of a banked shot (S6), so a bank can flank. It uses the state when the shot is traced: after movement for phase 3, at the sub-step for overwatch (W2). An overwatch shot that pins still stops the mover.
 * K4. A covered hit pins: no wound, and the unit has `pinned_ap_loss` fewer AP next turn (T1, T3). Several covered hits in one phase give one pin, and covered hits do not count towards H2. Blasts (G rules), collisions (H3) and vacuum (V3) ignore cover.
 * K5. A low wall blocks movement and thrown objects, like a console. It does not block sight, shots or air, and belongs to its room.
+
+## Stance
+
+Added so units can trade speed for stealth and protection: stand and run, crouch and sneak, go prone and crawl. Switch: `stance` in `[rules]`. Stance belongs to the body, never to a side.
+
+* B1. Every unit has a stance: `stand` (at spawn), `crouch` or `prone`. It lasts until changed, across beats and turns.
+* B2. A move has a gait: `run` (stand, up to `move_range`), `sneak` (crouch, up to `sneak_range`) or `crawl` (prone, up to `crawl_range`). The mover takes the gait’s stance at the start of phase 2, before the first sub-step, so it holds for the whole move and for overwatch checks (W2). A gravity-off push-off (P5) also takes it.
+* B3. A Stance action (1 AP) sets the stance in phase 1 without moving, so the same beat’s shots use it. Like D1 it sets, never toggles.
+* B4. Only a run makes running noise (I3, `run_threshold`). Sneaking and crawling are silent; bumps (M2, M6) still make noise.
+* B5. Screening: a crouched or prone unit with a low wall orthogonally next to it, in the K2 cone facing a square at least 2 away, is screened from that square. Neither can see the other, and a shot whose last segment starts there stops on the low wall (nothing breaks; a `screened` event is emitted). The same holds outwards: a screened unit cannot see or shoot past its low wall that way, so it must stand first. Only low walls screen.
+* B6. A prone unit is seen only within `prone_sight_range` (and never beyond the normal or dark range). It sees normally, so for units I1 is no longer symmetric; squares still are.
+* B7. Blasts (G3) and ignition (C2) pin a prone unit (K4) instead of hitting it, unless it is on the blast’s centre square. Collisions (H3) and vacuum (V3) are unchanged.
 
 ## Harm
 
@@ -112,7 +125,7 @@ Added so units can hide behind low walls, consoles and corners, as in X-COM. Rul
 
 ## Senses and information
 
-* I1. Line of sight is symmetric: if A can see B’s square, B can see A’s. Walls, closed doors, fog and dust block it. Sight range is `sight_range` in lit rooms and `dark_sight_range` in unlit rooms.
+* I1. Line of sight between squares is symmetric: if A can see B’s square, B can see A’s. Walls, closed doors, fog and dust block it. Sight range is `sight_range` in lit rooms and `dark_sight_range` in unlit rooms. Stance can hide a unit on a square that is in sight (B5, B6).
 * I2. Views update in phase 8 of each beat and are recorded for the replay. Planning uses the view at the end of the previous turn.
 * I3. Noise creates a marker covering the coarse `noise_cell` block (for example 3 × 3, aligned to a fixed grid) containing the source. Deterministic, never the exact square. A side receives the marker if any of its units is within `hearing_radius` path distance through air. Vacuum carries no sound.
 * I4. Listen doubles the scout’s hearing radius for that beat and halves the noise cell size for markers it hears.
@@ -138,4 +151,5 @@ Added so units can hide behind low walls, consoles and corners, as in X-COM. Rul
 * Cover (K1 to K5): whether pins make firefights stall, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
+* Stance (B1 to B7): whether prone is too strong at range (seen only within 3 squares, shrugs off blasts) given that crawling covers one square. No current map has a low wall, so screening (B5) is untested in play.
 * Whether coarse noise cells give too much or too little information; the predictability metric should tell.

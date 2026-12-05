@@ -48,6 +48,7 @@ uv run python scripts/build_web.py        # then serve web/ for the browser buil
 * Vacuum harm wounds every beat (V3). Probably too lethal; watch vacuum in the usage table.
 * Cover (K1 to K5): a covered hit pins (−1 AP next turn) instead of wounding. Corner peeking (see and shoot from beside a wall end) is the planned next round. Do pins stall firefights?
 * Noise cells are 3 × 3. The predictability lift in reports says how readable clues are.
+* Stance (B1 to B7): run, sneak (crouch) or crawl (prone). Is prone too strong at range? No map has a low wall yet, so screening (B5) is untested in play.
 * Torches (brief: combine with power cuts) are not implemented.
 * The transmitter job is a stub event (`job_offered`) with no effect.
 * Chains count causes within one turn only; an environment change made on an earlier turn is not part of the chain.
