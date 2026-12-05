@@ -29,7 +29,13 @@ async function init() {
   for (const m of manifest.maps) {
     texts.maps[m] = await (await fetch(m)).text();
   }
+  const campaign = {};
+  for (const [name, path] of Object.entries(manifest.campaign || {})) {
+    campaign[name] = await (await fetch(path)).text();
+  }
   api = py.pyimport("cold_orbit.web_api");
+  const byName = Object.fromEntries(Object.entries(texts.maps).map(([p, t]) => [p.replace(/^.*\//, "").replace(/\.toml$/, ""), t]));
+  api.set_data(JSON.stringify({ config: texts.config, maps: byName, campaign }));
   postMessage({ ready: true, maps: Object.keys(texts.maps) });
 }
 

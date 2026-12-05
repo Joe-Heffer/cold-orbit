@@ -349,8 +349,8 @@ def _depart(ctx: Ctx, a: Travel) -> None:
     p = plot(s, a.dest, a.throttle, cc)
     s.ship.fuel -= p["fuel"]
     s.legs += 1
-    s.transit = Transit(a.dest, a.throttle, tuple(p["from"]), tuple(p["to"]), s.day, p["days"], s.legs)
     origin = s.station
+    s.transit = Transit(a.dest, a.throttle, tuple(p["from"]), tuple(p["to"]), s.day, p["days"], s.legs, 0, origin)
     s.station = None
     ctx.stat("legs")
     ctx.stat("fuel_burned", p["fuel"])

@@ -191,3 +191,37 @@ def test_breach_charge_options_and_hole_view():
     v = s.view_dict()
     assert v["grid"][10][6] == "^"
     assert v["env"]["holes"] == [{"pos": [6, 10], "hull": False}]
+
+
+def campaign_data() -> dict:
+    from cold_orbit.campaign.config import campaign_texts
+
+    maps = {p.stem: p.read_text() for p in (ROOT / "maps").glob("*.toml")}
+    return {"config": CFG, "maps": maps, "campaign": campaign_texts()}
+
+
+def test_campaign_session_flies_launches_and_debriefs():
+    web_api.set_data(json.dumps(campaign_data()))
+    out = json.loads(web_api.campaign_new(5))
+    assert out["view"]["station"] == "tycho" and out["info"]["stations"]["tycho"]["name"]
+    assert "seed" not in json.dumps(out["view"])
+    p = json.loads(web_api.campaign_plot("hollow", "cruise"))
+    assert p["days"] > 0 and p["problems"] == []
+    assert "error" in json.loads(web_api.campaign_act(json.dumps({"type": "Travel", "dest": "nowhere"})))
+    json.loads(web_api.campaign_act(json.dumps({"type": "Take", "contract": "arc-0"})))
+    r = json.loads(web_api.campaign_act(json.dumps({"type": "Travel", "dest": "hollow"})))
+    while r["view"]["encounter"]:
+        e = r["view"]["encounter"]
+        i = next(i for i, c in enumerate(e["choices"]) if not c["blocked"] and not c["boards"])
+        r = json.loads(web_api.campaign_act(json.dumps({"type": "Choose", "choice": i})))
+    assert r["view"]["station"] == "hollow"
+    r = json.loads(web_api.campaign_act(json.dumps({"type": "Launch", "contract": "arc-0"})))
+    assert r["view"]["mission"]["map"] == "cold-storage"
+    m = json.loads(web_api.campaign_launch())
+    assert len(m["view"]["units"]) == 4
+    s = web_api._session
+    s.resolve(s.auto_plan())
+    d = json.loads(web_api.campaign_debrief())
+    assert d["view"]["mission"] is None and any(e["kind"] == "mission_ended" for e in d["events"])
+    again = json.loads(web_api.campaign_load(json.dumps(d["save"])))
+    assert again["view"]["day"] == d["view"]["day"] and again["log"]

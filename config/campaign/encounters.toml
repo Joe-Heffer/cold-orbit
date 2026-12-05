@@ -36,7 +36,7 @@ success = { text = "Their boarding party is coming through the airlock. Your cre
 
 [encounters.customs]
 title = "Inspection"
-text = "A {faction} cutter hails you: heave to for inspection."
+text = "A patrol cutter of the {faction} hails you: heave to for inspection."
 regions = ["faction"]
 weight = 3
 rep_min = -20
@@ -58,7 +58,7 @@ failure = { text = "A warning shot clips the radiators. You heave to and pay the
 
 [encounters.gunship]
 title = "Hostile patrol"
-text = "A {faction} gunship has your name on its list. It orders you to cut your drive and prepare to be seized."
+text = "A gunship of the {faction} has your name on its list. It orders you to cut your drive and prepare to be seized."
 regions = ["faction"]
 weight = 4
 rep_max = -20

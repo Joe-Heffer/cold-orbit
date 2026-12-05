@@ -55,6 +55,7 @@ class Transit:
     days: int
     leg: int
     progress: int = 0  # days flown
+    origin_station: str | None = None
 
     def position(self, k: float | None = None) -> Vec:
         f = (self.progress / self.days if k is None else k) if self.days else 1.0

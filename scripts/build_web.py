@@ -2,8 +2,8 @@
 
 Usage: uv run python scripts/build_web.py
 
-Writes web/py/cold_orbit/** (only what the session wrapper imports), web/data/*.toml
-and web/manifest.json. The generated folders are not committed.
+Writes web/py/cold_orbit/** (only what the session wrapper imports), web/data/*.toml,
+web/data/campaign/*.toml and web/manifest.json. The generated folders are not committed.
 """
 
 from __future__ import annotations
@@ -48,7 +48,17 @@ def main() -> None:
             continue
         shutil.copy2(p, WEB / "data" / p.name)
         maps.append(p.name)
-    manifest = {"python": py_files, "config": "data/default.toml", "maps": [f"data/{m}" for m in maps]}
+    (WEB / "data" / "campaign").mkdir(parents=True, exist_ok=True)
+    campaign = {}
+    for p in sorted((ROOT / "config" / "campaign").glob("*.toml")):
+        shutil.copy2(p, WEB / "data" / "campaign" / p.name)
+        campaign[p.stem] = f"data/campaign/{p.name}"
+    manifest = {
+        "python": py_files,
+        "config": "data/default.toml",
+        "maps": [f"data/{m}" for m in maps],
+        "campaign": campaign,
+    }
     (WEB / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     print(f"web/: {len(py_files)} Python files, {len(maps)} maps")
 

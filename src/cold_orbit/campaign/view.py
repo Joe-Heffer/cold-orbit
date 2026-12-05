@@ -156,6 +156,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "depart_day": t.depart_day,
             "days": t.days,
             "progress": t.progress,
+            "origin": t.origin_station,
         }
     if s.encounter is not None:
         e = s.encounter

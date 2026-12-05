@@ -9,6 +9,7 @@ import { sprites, loadSprites, setSpritesEnabled } from "./sprites.js";
 import { initSfx } from "./sfx.js";
 import { initVoice } from "./voice.js";
 import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
+import { initSpace } from "./system.js";
 
 const $ = (id) => document.getElementById(id);
 const key = (p) => `${p[0]},${p[1]}`;
@@ -725,10 +726,16 @@ function drawHud() {
   if (over) {
     const win = S.view.outcome === "crew_win";
     $("banner").className = S.view.outcome;
-    $("banner").innerHTML = `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
-      + `<button class="primary" id="again">Play again</button> <button id="next-seed">New station layout seed</button> <button id="dl">Download replay</button>`;
-    $("again").onclick = () => newGame();
-    $("next-seed").onclick = () => { $("seed").value = (+$("seed").value || 0) + 1; newGame(); };
+    if (S.campaign) {
+      $("banner").innerHTML = `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
+        + `<button class="primary" id="to-ship">Return to the ship ▶</button> <button id="dl">Download replay</button>`;
+      $("to-ship").onclick = returnToShip;
+    } else {
+      $("banner").innerHTML = `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
+        + `<button class="primary" id="again">Play again</button> <button id="next-seed">New station layout seed</button> <button id="dl">Download replay</button>`;
+      $("again").onclick = () => newGame();
+      $("next-seed").onclick = () => { $("seed").value = (+$("seed").value || 0) + 1; newGame(); };
+    }
     $("dl").onclick = downloadReplay;
   }
 }
@@ -1157,6 +1164,7 @@ const sfx = initSfx({ button: $("sfx") });
 const voice = initVoice({ button: $("voice") });
 
 window.addEventListener("keydown", (ev) => {
+  if (space.isOpen()) return;
   if (ev.target.closest("input, select, dialog[open]")) return;
   if (ev.key === "Shift") S.shift = true;
   if (ev.key.toLowerCase() === "p" && !ev.ctrlKey && !ev.metaKey) return music.toggle();
@@ -1210,13 +1218,37 @@ async function newGame() {
   Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
   $("playback").hidden = true;
   const out = await callJson("start", $("map").value, Number($("seed").value) || 0);
+  S.campaign = null;
+  begin(out);
+}
+
+// Campaign missions start here too (system.js launches them with the roster).
+function beginCampaignMission(out) {
+  S.busy = true;
+  $("log").innerHTML = "";
+  Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
+  $("playback").hidden = true;
+  S.campaign = { title: out.title };
+  begin(out);
+}
+
+function campaignControls() {
+  const on = !!S.campaign;
+  for (const id of ["map", "new"]) $(id).hidden = on;
+  $("seed").parentElement.hidden = on;
+  $("withdraw").hidden = !on;
+  $("campaign-btn").hidden = on;
+}
+
+function begin(out) {
+  campaignControls();
   S.info = out.info; S.view = out.view;
   cam = new Camera(S.info.width, S.info.height);
   frameCamera();
   emptyPlan();
   S.busy = false;
   $("loading").hidden = true;
-  setStatus(`${S.info.name} · seed ${S.info.seed}`);
+  setStatus(S.campaign ? `Campaign · ${S.campaign.title}` : `${S.info.name} · seed ${S.info.seed}`);
   selectUnit(livingUnits()[0].id);
   planChanged();
   coachStart();
@@ -1337,6 +1369,30 @@ $("auto").onclick = async () => {
   planChanged();
 };
 $("new").onclick = () => newGame().catch((e) => setStatus(String(e)));
+
+// ---- campaign ------------------------------------------------------------------------------
+const space = initSpace({
+  callJson,
+  setStatus,
+  onLaunch: beginCampaignMission,
+  onExit: () => { S.campaign = null; newGame().catch((e) => setStatus(String(e))); },
+});
+async function returnToShip() {
+  if (S.busy) return;
+  S.busy = true;
+  try {
+    const out = await callJson("campaign_debrief");
+    S.campaign = null;
+    campaignControls();
+    $("banner").hidden = true;
+    await space.afterMission(out);
+  } finally { S.busy = false; }
+}
+$("withdraw").onclick = () => {
+  if (S.pb || S.busy) return;
+  if (confirm("Withdraw now? Crew standing in the dock get away; anyone outside it is left behind and lost.")) returnToShip();
+};
+$("campaign-btn").onclick = () => space.start().catch((e) => setStatus(String(e)));
 $("help-btn").onclick = () => $("help").showModal();
 $("rot-l").onclick = () => rotate(-1);
 $("rot-r").onclick = () => rotate(1);
@@ -1400,4 +1456,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__cold_orbit = { S, sprites, voice, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, sprites, voice, space, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
