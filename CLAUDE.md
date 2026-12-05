@@ -1,11 +1,11 @@
 # Working notes for Claude Code
 
-Perihelion mechanics sandbox: a deterministic rules engine, bots and analysis for tuning a simultaneous-turn tactics game. See README.md for purpose and commands, `docs/design-brief.md` for rules, `docs/resolution-rules.md` for resolution order.
+Cold Orbit mechanics sandbox: a deterministic rules engine, bots and analysis for tuning a simultaneous-turn tactics game. See README.md for purpose and commands, `docs/design-brief.md` for rules, `docs/resolution-rules.md` for resolution order.
 
 ## Conventions
 
 * British English in all prose: docs, comments, commit messages, CLI text.
-* Every rule number lives in `config/default.toml` and `src/perihelion/config.py` (`Rules`). Never hard-code a rule value in the engine.
+* Every rule number lives in `config/default.toml` and `src/cold_orbit/config.py` (`Rules`). Never hard-code a rule value in the engine.
 * The engine is pure: `resolve_turn` clones the state and never mutates its input. Tests check this. Engine state uses plain mutable dataclasses internally for speed, and only a clone is ever modified.
 * No randomness in rules. Bots take a seed and use their own `random.Random`.
 * Crew, guards and loose objects share one `Entity` type, and physics never branches on side. If a rule needs to differ by side, question it first (crew/guard/object symmetry is tested in `tests/test_properties.py`).
@@ -20,24 +20,24 @@ Perihelion mechanics sandbox: a deterministic rules engine, bots and analysis fo
 uv sync                                   # install
 uv run pytest                             # all tests (about 10 s)
 uv run ruff check src tests               # lint
-uv run perihelion play                    # hot-seat game against guard AI
-uv run perihelion simulate --games 1000   # batch (about 9 min on 4 cores with the greedy bot)
-uv run perihelion simulate --games 200 --crew advance --no-measure   # fast smoke batch
-uv run perihelion compare runs/A runs/B
-uv run perihelion playtest --out runs/round-NN-x --compare runs/round-MM-y --target <finding id>   # about 15 min
-uv run perihelion playtest --quick 0.25 --no-heldout --no-replays --out runs/scratch                   # about 3 min
-uv run perihelion replay view FILE --side crew
+uv run cold-orbit play                    # hot-seat game against guard AI
+uv run cold-orbit simulate --games 1000   # batch (about 9 min on 4 cores with the greedy bot)
+uv run cold-orbit simulate --games 200 --crew advance --no-measure   # fast smoke batch
+uv run cold-orbit compare runs/A runs/B
+uv run cold-orbit playtest --out runs/round-NN-x --compare runs/round-MM-y --target <finding id>   # about 15 min
+uv run cold-orbit playtest --quick 0.25 --no-heldout --no-replays --out runs/scratch                   # about 3 min
+uv run cold-orbit replay view FILE --side crew
 uv run python scripts/build_web.py        # then serve web/ for the browser build (Pyodide)
 ```
 
 ## Layout
 
-* `engine/`: `state.py` (data), `actions.py` (actions, plans, validation), `resolve.py` (phase pipeline), one module per system (`movement`, `combat`, `physics`, `environment`, `vision`, `sound`, `mission`), `maploader.py`, `view.py`.
+* `engine/`: `state.py` (data), `actions.py` (actions, plans, validation), `resolve.py` (phase pipeline), one module per system (`movement`, `combat`, `cover`, `physics`, `environment`, `vision`, `sound`, `mission`), `maploader.py`, `view.py`.
 * `ai/`: `guards.py`, `crew_random.py`, `crew_greedy.py`, `crew_beam.py`, `belief.py`, `options.py`, `evaluate.py`, `paths.py`.
 * `analysis/`: `batch.py`, `metrics.py`, `chains.py`, `report.py`, `experience.py` (dead time, foreseeable harm, setbacks, confusion), `checks.py` (findings), `panel.py` (rounds and verdicts).
 * Improvement loop: one change per round, judged with `playtest --compare` on the same seeds; round reports in `docs/rounds/`, every experiment (kept or reverted) in `docs/tuning-log.md`. Never read the held-out map (`salvage`) when choosing a change.
-* `web_api.py` and `web/`: the browser build. `web_api.Session` wraps the engine for the page (JSON in and out, crew view only) and changes no rules. Keep the Python side free of terminal I/O. The page is ES modules in `web/js/` (isometric canvas, no build step); `window.__perihelion` exposes state and camera for Playwright checks.
-* `tests/helpers.py` builds scenarios from inline ASCII: `E G S L` are crew (ids `e g s l`), digits are guards (`g1`…).
+* `web_api.py` and `web/`: the browser build. `web_api.Session` wraps the engine for the page (JSON in and out, crew view only) and changes no rules. Keep the Python side free of terminal I/O. The page is ES modules in `web/js/` (isometric canvas, no build step); `window.__cold_orbit` exposes state and camera for Playwright checks.
+* `tests/helpers.py` builds scenarios from inline ASCII: `E G S L` are crew (ids `e g s l`), digits are guards (`g1`…), `_` is a low wall.
 
 ## Open questions
 
@@ -46,6 +46,7 @@ uv run python scripts/build_web.py        # then serve web/ for the browser buil
 * Breach seal before a break does nothing (V5). Too harsh?
 * The dock pipe at (6, 6) is in sight of the crew spawn, and the greedy bot shoots it on turn 1 in nearly every game; it adds roughly 15 to 25 points of crew win rate (see `docs/tuning-log.md`). Is that opening too obvious for human players?
 * Vacuum harm wounds every beat (V3). Probably too lethal; watch vacuum in the usage table.
+* Cover (K1 to K5): a covered hit pins (−1 AP next turn) instead of wounding. Corner peeking (see and shoot from beside a wall end) is the planned next round. Do pins stall firefights?
 * Noise cells are 3 × 3. The predictability lift in reports says how readable clues are.
 * Torches (brief: combine with power cuts) are not implemented.
 * The transmitter job is a stub event (`job_offered`) with no effect.

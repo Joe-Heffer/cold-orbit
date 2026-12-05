@@ -26,7 +26,7 @@ from .engine.actions import (
     unit_ap,
     validate_plan,
 )
-from .engine.combat import bank_segments, blast_squares, trace_line
+from .engine.combat import bank_segments, blast_squares, cover_for, trace_line
 from .engine.grid import DIRECTIONS, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
@@ -96,6 +96,8 @@ class Session:
                 "decoy_range": r.decoy_range,
                 "blast_radius": r.blast_radius,
                 "overwatch": r.overwatch,
+                "cover": r.cover,
+                "pinned_ap_loss": r.pinned_ap_loss,
                 "sight_range": r.sight_range,
                 "max_turns": r.max_turns,
             },
@@ -129,6 +131,7 @@ class Session:
                 "side": e.side,
                 "glyph": unit_glyph(e) if e.kind == UNIT else {CRATE: "o", CANISTER: "*", GRENADE: "!", DECOY: "d"}.get(e.kind, "?"),
                 "status": e.status,
+                "pinned": e.pinned,
             }
             if e.kind == UNIT and e.side != CREW:
                 d["seen"] = e.id in k.visible
@@ -142,6 +145,7 @@ class Session:
                     "role": u.role,
                     "glyph": unit_glyph(u),
                     "status": u.status,
+                    "pinned": u.pinned,
                     "pos": _pos(u.pos),
                     "ap": unit_ap(u, self.cfg) if u.alive else 0,
                     "grenades": u.grenades,
@@ -243,10 +247,12 @@ class Session:
         else:
             segs = [(here, a)]
         squares, stop = trace_line(s, uid, segs, self.cfg.rules.shot_range)
+        cover = cover_for(s, self.cfg.rules, segs, squares) if stop and stop[0] == "unit" else None
         return {
             "squares": [_pos(p) for p in squares],
             "end": _pos(squares[-1]) if squares else _pos(here),
             "stop": {"kind": stop[0], "ref": stop[1] if isinstance(stop[1], str) else _pos(stop[1])} if stop else None,
+            "cover": _pos(cover) if cover else None,  # K4: the unit hit would be pinned, not wounded
         }
 
     def preview_throw(self, at: list[int], aim: list[int]) -> dict[str, Any]:

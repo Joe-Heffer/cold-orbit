@@ -1,4 +1,4 @@
-"""Shots, blasts, ignition and harm (rules S1 to S8, G1 to G4, H1 to H4, C1, C2)."""
+"""Shots, blasts, ignition and harm (rules S1 to S8, G1 to G4, H1 to H4, C1, C2, K1 to K4)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from collections import deque
 
 from .actions import Bank, Overwatch, Shoot
 from .context import Ctx
+from .cover import covered
 from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
 from .state import CANISTER, GRENADE, UNIT, Entity
@@ -13,7 +14,8 @@ from .state import CANISTER, GRENADE, UNIT, Entity
 
 # ----- harm ------------------------------------------------------------
 def apply_hits(ctx: Ctx) -> None:
-    """H1, H2: apply the hits dealt during this phase, in order."""
+    """H1, H2: apply the hits dealt during this phase, in order. K4: then the pins;
+    a covered hit never wounds and does not count towards H2."""
     s = ctx.s
     for target, causes, _pos in ctx.hits:
         e = s.entities[target]
@@ -27,6 +29,33 @@ def apply_hits(ctx: Ctx) -> None:
             e.vel = (0, 0)
             ctx.emit(EK.KILLED, target=target, pos=e.pos, caused_by=causes)
     ctx.hits.clear()
+    pinned: set[str] = set()
+    for target, causes, cover in ctx.pins:
+        e = s.entities[target]
+        if not e.alive or target in pinned:
+            continue
+        pinned.add(target)
+        e.pinned = True
+        ctx.emit(EK.PINNED, target=target, pos=e.pos, caused_by=causes, cover=cover)
+    ctx.pins.clear()
+
+
+def shot_source(segments: list[tuple[Pos, Pos]], n: int) -> Pos:
+    """K3: the start of the segment holding the `n`-th square of a traced shot
+    (1-based). A banked shot that hits after its bounce comes from the bounce."""
+    for a, b in segments:
+        k = len(line(a, b)) - 1
+        if n <= k:
+            return a
+        n -= k
+    return segments[-1][0]
+
+
+def cover_for(s, rules, segments: list[tuple[Pos, Pos]], squares: list[Pos]) -> Pos | None:
+    """K1 to K3: the cover square protecting the unit a traced shot stops on, if any."""
+    if not rules.cover or not squares:
+        return None
+    return covered(s, shot_source(segments, len(squares)), squares[-1])
 
 
 def kill_ejected(ctx: Ctx, e: Entity, cause: int) -> None:
@@ -140,7 +169,11 @@ def _trace(ctx: Ctx, shooter: str, origin: Pos, segments: list[tuple[Pos, Pos]],
         if kind in ("window", "pipe", "canister"):
             effects.append((kind, ref, cause))
         elif kind == "unit":
-            effects.append(("hit", ref, cause, end))
+            cover = cover_for(s, r, segments, squares)
+            if cover is not None:
+                effects.append(("pin", ref, cause, end, cover))
+            else:
+                effects.append(("hit", ref, cause, end))
     return squares[-1] if squares else origin
 
 
@@ -238,6 +271,9 @@ def _apply_effects(ctx: Ctx, effects: list) -> None:
         if kind == "hit":
             _, tid, cause, p = eff
             ctx.hit(tid, (cause,), p)
+        elif kind == "pin":
+            _, tid, cause, p, cover = eff
+            ctx.pin(tid, (cause,), p, cover)
         elif kind == "window":
             break_window(ctx, eff[1], eff[2])
         elif kind == "pipe":

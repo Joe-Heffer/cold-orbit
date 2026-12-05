@@ -1,7 +1,7 @@
 [project]
-name = "perihelion"
+name = "cold-orbit"
 version = "0.1.0"
-description = "Mechanics sandbox for the Perihelion tactics game: deterministic rules engine, bots, metrics and replays"
+description = "Mechanics sandbox for the Cold Orbit tactics game: deterministic rules engine, bots, metrics and replays"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
@@ -13,7 +13,7 @@ dependencies = [
 parquet = ["pyarrow>=15"]
 
 [project.scripts]
-perihelion = "perihelion.cli:main"
+cold-orbit = "cold_orbit.cli:main"
 
 [dependency-groups]
 dev = [
@@ -27,7 +27,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/perihelion"]
+packages = ["src/cold_orbit"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

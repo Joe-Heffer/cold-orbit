@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from perihelion import web_api
-from perihelion.config import DEFAULT_CONFIG_PATH
+from cold_orbit import web_api
+from cold_orbit.config import DEFAULT_CONFIG_PATH
 
 ROOT = DEFAULT_CONFIG_PATH.parents[1]
 MAP = (ROOT / "maps" / "repossession.toml").read_text()
@@ -109,3 +109,25 @@ def test_preview_shot_uses_planned_ally_positions():
     aim = [at[0] + 4, at[1]]
     out = s.preview_shot("eng", at, aim, None, {"sco": [at[0] + 1, at[1]]})
     assert out["stop"] == {"kind": "unit", "ref": "sco"}
+
+
+def test_preview_shot_reports_cover_on_the_unit_hit():
+    s = session()
+    st = s.state
+    # A console with floor on both sides along one axis: the scout behind it, the engineer facing it.
+    for c in st.map.consoles.values():
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            behind = (c.pos[0] + d[0], c.pos[1] + d[1])
+            front = [(c.pos[0] - d[0] * k, c.pos[1] - d[1] * k) for k in (1, 2, 3)]
+            if all(st.map.char(p) == "." for p in [behind, *front]):
+                break
+        else:
+            continue
+        break
+    at = list(front[-1])
+    out = s.preview_shot("eng", at, list(behind), None, {"sco": list(behind)})
+    json.dumps(out)
+    assert out["stop"] == {"kind": "unit", "ref": "sco"}
+    assert out["cover"] == list(c.pos)
+    info = s.info()
+    assert info["rules"]["cover"] is True

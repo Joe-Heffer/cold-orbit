@@ -6,21 +6,21 @@ import json
 
 from helpers import run, scenario
 
-from perihelion import replay
-from perihelion.ai.policy import make_policy
-from perihelion.analysis.batch import run_batch
-from perihelion.analysis.chains import find_chains, is_designed
-from perihelion.analysis.report import compare
-from perihelion.cli import DEFAULT_MAP, main
-from perihelion.config import default_config, load_config
-from perihelion.engine.actions import Shoot, plan_from_dict, plan_to_dict
-from perihelion.engine.maploader import load_map
-from perihelion.game import play_game
-from perihelion.ui.hotseat import HotSeat
+from cold_orbit import replay
+from cold_orbit.ai.policy import make_policy
+from cold_orbit.analysis.batch import run_batch
+from cold_orbit.analysis.chains import find_chains, is_designed
+from cold_orbit.analysis.report import compare
+from cold_orbit.cli import DEFAULT_MAP, main
+from cold_orbit.config import default_config, load_config
+from cold_orbit.engine.actions import Shoot, plan_from_dict, plan_to_dict
+from cold_orbit.engine.maploader import load_map
+from cold_orbit.game import play_game
+from cold_orbit.ui.hotseat import HotSeat
 
 
 def test_plan_round_trip():
-    from perihelion.engine.actions import Bank, Command, Interact, Move, Throw, UseItem
+    from cold_orbit.engine.actions import Bank, Command, Interact, Move, Throw, UseItem
 
     plan = {
         "a": (Move(((1, 2), (2, 2))), Bank((0, 0), (3, 3)), None),

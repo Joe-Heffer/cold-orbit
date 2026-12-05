@@ -32,6 +32,7 @@ class EK(StrEnum):
     DETONATED = "detonated"
     HIT = "hit"
     WOUNDED = "wounded"
+    PINNED = "pinned"
     KILLED = "killed"
     TREATED = "treated"
     # environment
@@ -203,6 +204,8 @@ def describe(e: Event) -> str:
             return f"{t} is hit at {p}"
         case EK.WOUNDED:
             return f"{t} is wounded"
+        case EK.PINNED:
+            return f"{t} is pinned behind cover at {d.get('cover')}"
         case EK.KILLED:
             return f"{t} is killed"
         case EK.TREATED:

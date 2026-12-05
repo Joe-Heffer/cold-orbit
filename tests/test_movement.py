@@ -1,6 +1,6 @@
 from helpers import kinds, run, scenario
 
-from perihelion.engine.actions import Interact, Move
+from cold_orbit.engine.actions import Interact, Move
 
 
 def test_simple_move():

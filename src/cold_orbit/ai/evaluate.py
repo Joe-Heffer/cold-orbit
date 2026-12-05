@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..engine.cover import covered
 from ..engine.events import COMBO_KINDS
 from ..engine.state import CREW, GUARD, GameState
 from ..engine.vision import can_see
@@ -12,12 +13,14 @@ W = {
     "guard_wounded": 4.0,
     "crew_killed": -14.0,
     "crew_wounded": -6.0,
+    "guard_pinned": 1.0,  # K4: a pin costs the unit 1 AP next turn
+    "crew_pinned": -1.5,
     "objective": 40.0,
     "win": 200.0,
     "loss": -200.0,
     "lead_distance": -1.2,
     "mean_distance": -0.3,
-    "exposed": -1.5,
+    "exposed": -1.5,  # halved when the crew member is in cover from every guard that sees it (K2)
     "venting_zone": -3.0,
     "vacuum": -8.0,
     "environment": 0.0,  # per crew-caused environment change or ability (saboteur style)
@@ -68,6 +71,8 @@ def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, e
     v = 0.0
     v += w["guard_killed"] * (gd1 - gd0) + w["guard_wounded"] * (gw1 - gw0 + (gd1 - gd0))
     v += w["crew_killed"] * (cd1 - cd0) + w["crew_wounded"] * (cw1 - cw0 + (cd1 - cd0))
+    v += w["guard_pinned"] * sum(1 for u in after.units(GUARD) if u.pinned)
+    v += w["crew_pinned"] * sum(1 for u in after.units(CREW) if u.pinned)
     if after.objective_done and not before.objective_done:
         v += w["objective"]
     if after.outcome == "crew_win":
@@ -86,8 +91,13 @@ def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, e
             v += w["venting_zone"]
     guards = after.units(GUARD)
     for c in after.units(CREW):
-        if any(can_see(after, g.pos, c.pos, rules) and abs(g.pos[0] - c.pos[0]) + abs(g.pos[1] - c.pos[1]) <= 12 for g in guards):
-            v += w["exposed"]
+        seen_by = [
+            g for g in guards
+            if can_see(after, g.pos, c.pos, rules) and abs(g.pos[0] - c.pos[0]) + abs(g.pos[1] - c.pos[1]) <= 12
+        ]
+        if seen_by:
+            safe = rules.cover and all(covered(after, g.pos, c.pos) is not None for g in seen_by)
+            v += w["exposed"] * (0.5 if safe else 1.0)
     if events and (w["environment"] or (trick and w["trick"])):
         crew_ids = {u.id for u in after.units(CREW, alive=False)}
         for e in events:

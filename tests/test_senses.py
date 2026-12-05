@@ -1,8 +1,8 @@
 from helpers import kinds, run, scenario
 
-from perihelion.engine.actions import Interact, Listen, Move, PlantDecoy, Tag
-from perihelion.engine.view import make_view
-from perihelion.engine.vision import can_see
+from cold_orbit.engine.actions import Interact, Listen, Move, PlantDecoy, Tag
+from cold_orbit.engine.view import make_view
+from cold_orbit.engine.vision import can_see
 
 
 def test_los_symmetric_and_blocked_by_walls():
@@ -95,7 +95,7 @@ def test_power_cut_plus_decoy_scenario():
     )
     # move the engineer next to the panel first by teleporting for the scenario
     s.entities["e"].pos = (11, 2)
-    from perihelion.engine.vision import refresh_knowledge
+    from cold_orbit.engine.vision import refresh_knowledge
 
     refresh_knowledge(s, cfg.rules)
     s2, ev = run(

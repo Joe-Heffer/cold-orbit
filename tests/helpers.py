@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from collections import deque
 
-from perihelion.config import Config, default_config
-from perihelion.engine.actions import Plan
-from perihelion.engine.maploader import parse_map
-from perihelion.engine.mission import new_game
-from perihelion.engine.resolve import resolve_turn
-from perihelion.engine.state import CONSOLES, GameState
+from cold_orbit.config import Config, default_config
+from cold_orbit.engine.actions import Plan
+from cold_orbit.engine.maploader import parse_map
+from cold_orbit.engine.mission import new_game
+from cold_orbit.engine.resolve import resolve_turn
+from cold_orbit.engine.state import CONSOLES, GameState
 
 ROLE_OF = {"E": "engineer", "G": "gunner", "S": "scout", "L": "leader"}
 
@@ -36,7 +36,7 @@ def _rooms(rows: list[str]) -> dict[str, tuple[int, int]]:
                             seen.add((nx, ny))
                             q.append((nx, ny))
                             comp.append((nx, ny))
-            floor = [p for p in comp if rows[p[1]][p[0]] not in CONSOLES]
+            floor = [p for p in comp if rows[p[1]][p[0]] not in CONSOLES and rows[p[1]][p[0]] != "_"]
             seeds[f"r{len(seeds) + 1}"] = floor[0]
     return seeds
 

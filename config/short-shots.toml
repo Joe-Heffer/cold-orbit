@@ -1,6 +1,6 @@
 # Example variant: override only what differs from the default rules.
 # Compare against a default run with:
-#   uv run perihelion simulate --config config/short-shots.toml --games 200 --compare runs/<default run>
+#   uv run cold-orbit simulate --config config/short-shots.toml --games 200 --compare runs/<default run>
 extends = "default.toml"
 name = "short-shots"
 

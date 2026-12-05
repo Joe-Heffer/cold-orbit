@@ -1,4 +1,4 @@
-// Perihelion browser front end. All rules run in Python inside worker.js; this module
+// Cold Orbit browser front end. All rules run in Python inside worker.js; this module
 // draws what the crew can see, builds the crew's plan and plays back each turn.
 
 import { Camera } from "./iso.js";
@@ -233,7 +233,9 @@ function intentAt(p) {
       let what = "";
       if (pv && pv.stop) {
         const s = pv.stop;
-        what = s.kind === "unit" ? (s.ref.startsWith("g") ? ` – hits <b>guard ${s.ref.slice(1)}</b> if it stays put` : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
+        what = s.kind === "unit" ? (s.ref.startsWith("g")
+          ? (pv.cover ? ` – <b>guard ${s.ref.slice(1)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound. Flank it to wound` : ` – hits <b>guard ${s.ref.slice(1)}</b> if it stays put`)
+          : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
           : s.kind === "wall" ? " – stops at a wall" : ` – hits the ${s.kind}`;
       }
       if (tool === "watch") return { kind: "watch", aim: p, pv, text: `<b>Overwatch</b> this line ${beatTxt}: fires at the first guard that walks into it` };
@@ -477,7 +479,7 @@ function drawCrew() {
     if (u.decoys) kit.push(`${u.decoys} decoy${u.decoys > 1 ? "s" : ""}`);
     if (u.item) kit.push(u.item.replace("_", " "));
     d.innerHTML = `<span class="badge" style="border-color:${ROLE_COLOUR[u.role]};color:${ROLE_COLOUR[u.role]}">${ROLE_LETTER[u.role]}</span>`
-      + `<span class="name">${ROLE_NAME[u.role]} ${ok ? "" : `<span style="color:#ff8a80">(${u.status})</span>`}<span class="pips" title="health · actions left">${ok ? pips : ""}</span></span>`
+      + `<span class="name">${ROLE_NAME[u.role]} ${ok ? (u.pinned ? `<span style="color:#ffcc4d" title="Pinned by fire from behind cover: fewer actions this turn">(pinned)</span>` : "") : `<span style="color:#ff8a80">(${u.status})</span>`}<span class="pips" title="health · actions left">${ok ? pips : ""}</span></span>`
       + `<span class="meta" title="${ROLE_ABOUT[u.role]}">${ok ? kit.join(" · ") || ROLE_ABOUT[u.role] : ""}</span>`;
     d.title = `${ROLE_ABOUT[u.role]} (F${i + 1} or Shift+${i + 1})`;
     if (ok) d.onclick = () => !S.pb && selectUnit(u.id);
@@ -763,7 +765,7 @@ function hintFor() {
   const it = intentAt(S.hover);
   if (it) return it.text;
   const g = S.hover && guardsInSight().find((e) => same(e.pos, S.hover));
-  if (g) return `Guard ${g.id.slice(1)}${g.status === "wounded" ? " (wounded)" : ""}. Red squares: where it could walk this beat.`;
+  if (g) return `Guard ${g.id.slice(1)}${g.status === "wounded" ? " (wounded)" : ""}${g.pinned ? " (pinned)" : ""}. Red squares: where it could walk this beat.`;
   const lk = S.hover && S.view.last_known.find((l) => same(l.pos, S.hover));
   if (lk) return `Guard ${lk.id.slice(1)} was last seen here on turn ${lk.turn}. It has probably moved.`;
   if (!S.sel) return "Click a crew member to plan their actions.";
@@ -1018,7 +1020,7 @@ async function downloadReplay() {
   const json = await call("replay_json");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-  a.download = `perihelion-${S.info.name.toLowerCase()}-${S.info.seed}.json`;
+  a.download = `cold-orbit-${S.info.name.toLowerCase()}-${S.info.seed}.json`;
   a.click();
 }
 
@@ -1048,7 +1050,7 @@ $("coach-again").onclick = () => { localStorage.removeItem(COACH_KEY); $("help")
 window.addEventListener("resize", resize);
 
 // ---- first-game tips --------------------------------------------------------------------
-const COACH_KEY = "perihelion.coach.v1";
+const COACH_KEY = "cold-orbit.coach.v1";
 const TIPS = [
   { at: "crew", text: "<b>Your crew.</b> Four mercenaries, each with a role. Click one, or press <kbd>Tab</kbd>. Green pips are health, blue dots are actions left this turn." },
   { at: "timeline", text: "<b>The timeline.</b> A turn has <b>3 beats</b>. Each crew member places <b>2 actions</b> on them. On each beat, everyone (guards too) acts <b>at the same time</b>." },
@@ -1101,4 +1103,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__perihelion = { S, get cam() { return cam; } };
+window.__cold_orbit = { S, get cam() { return cam; } };
