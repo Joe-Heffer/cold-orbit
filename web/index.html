@@ -37,6 +37,7 @@
   <div id="turn-buttons">
     <button id="auto" title="Let the bot suggest a plan">Suggest plan</button>
     <button id="clear">Clear plan</button>
+    <button id="replay-last" title="Watch the last turn again (R)" disabled>↺ Replay last turn</button>
     <button id="end" class="primary" title="End turn (Enter)">End turn ▶</button>
   </div>
   <details id="logbox" open><summary>What happened</summary><div id="log"></div></details>
@@ -53,7 +54,7 @@
   <button id="pb-pause" title="Pause (Space)">⏸</button>
   <button id="pb-step" title="Next beat (→)">Next beat ▶</button>
   <select id="pb-speed" title="Speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-  <button id="pb-done" class="primary">Plan next turn ▶</button>
+  <button id="pb-done" title="Skip to planning (Enter)">Skip ▶</button>
 </div>
 
 <div id="banner" hidden></div>
@@ -69,7 +70,7 @@
   <ol>
     <li><b>Plan.</b> Each crew member has <b>2 actions</b> (1 if wounded) to place on <b>3 beats</b>. The timeline at the bottom shows who does what on which beat.</li>
     <li><b>End turn.</b> The guards plan in secret too. Then each beat plays out with <b>everyone acting at the same time</b>.</li>
-    <li><b>Watch.</b> Moves, shots and blasts are animated, with captions. Replay the turn if you missed something.</li>
+    <li><b>Watch.</b> Moves, shots and blasts are animated, with captions. Planning resumes when it ends; press <b>Replay last turn</b> (<kbd>R</kbd>) if you missed something.</li>
   </ol>
   <h3>Controls</h3>
   <ul>
