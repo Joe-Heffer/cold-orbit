@@ -9,6 +9,16 @@ const SLOT = {
 };
 export const BEAT_MS = 2300;
 
+// Events that make a sound, as clip names (see sfx.js).
+const CLIP_OF = {
+  shot: "shot", bank_shot: "shot", overwatch_fired: "overwatch_fired", detonated: "detonated",
+  hit: "hit", killed: "killed", door_changed: "door_changed", door_jammed: "door_jammed",
+  gravity_changed: "gravity_changed", power_changed: "power_changed", window_broken: "window_broken",
+  vacuum: "vacuum", pipe_broken: "pipe_broken", ignited: "ignited", ice_slid: "ice_slid",
+  collided: "collided", moved: "moved", spotted: "spotted", noise: "noise", heard: "noise",
+  objective: "objective", mission_end: "mission_end",
+};
+
 const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp01 = (k) => (k < 0 ? 0 : k > 1 ? 1 : k);
@@ -89,6 +99,20 @@ export class BeatAnim {
       textSlot.set(k, n + 1);
       this.texts.push({ pos, t: t + n * 0.06, ...c, lift: n });
     };
+
+    // Sound cues: when in the beat each clip starts. Identical clips at the same moment
+    // (several units walking at once) play once.
+    this.cues = [];
+    const cued = new Set();
+    for (const ev of this.events) {
+      const clip = CLIP_OF[ev.kind];
+      if (!clip) continue;
+      const t = slotOf(ev)[0];
+      const key = `${clip}@${Math.round(t * 20)}`;
+      if (cued.has(key)) continue;
+      cued.add(key);
+      this.cues.push({ t, clip });
+    }
 
     for (const ev of this.events) {
       const [a, b] = slotOf(ev);
