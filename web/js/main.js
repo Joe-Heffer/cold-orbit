@@ -383,6 +383,7 @@ function drawSide() {
   drawPrompt(u, planning);
   const lock = S.busy || !!S.pb || !!S.view.outcome;
   $("end").disabled = $("auto").disabled = $("clear").disabled = lock;
+  $("replay-last").disabled = S.busy || !!S.pb || !S.lastPb;
 }
 
 function drawPrompt(u, planning) {
@@ -803,7 +804,7 @@ function frame(now) {
     pb.last = now;
     if (pb.k >= 1.25 && !pb.paused) {
       if (pb.i < pb.beats.length - 1) { pb.i++; pb.k = 0; }
-      else { pb.k = 1; pb.paused = true; pb.ended = true; drawPlayback(); }
+      else { finishPlayback(); return; }
     }
     if (pb.i !== lastBeatShown) { lastBeatShown = pb.i; drawPlayback(); drawTimeline(); }
     const k = Math.min(1, pb.k);
@@ -891,7 +892,7 @@ window.addEventListener("keydown", (ev) => {
   if (S.pb) {
     if (ev.key === " ") { ev.preventDefault(); togglePause(); }
     else if (ev.key === "ArrowRight") stepBeat();
-    else if (ev.key === "Enter" && S.pb.ended) finishPlayback();
+    else if (ev.key === "Enter") finishPlayback();
     return;
   }
   const crewKey = /^F([1-9])$/.exec(ev.key) || (ev.shiftKey && /^Digit([1-9])$/.exec(ev.code));
@@ -906,6 +907,7 @@ window.addEventListener("keydown", (ev) => {
   if (k === "q") return rotate(-1);
   if (k === "e" && !ev.ctrlKey) return rotate(1);
   if (k === "?") return $("help").showModal();
+  if (k === "r" && !ev.ctrlKey && !ev.metaKey) return replayLast();
   if (!S.view || S.view.outcome) return;
   if (k === "escape") return cancel();
   if (k === "enter") return endTurn();
@@ -931,7 +933,7 @@ async function newGame() {
   $("loading").hidden = false;
   setStatus("Starting a game…");
   $("log").innerHTML = "";
-  Object.assign(S, { pb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
+  Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
   $("playback").hidden = true;
   const out = await callJson("start", $("map").value, Number($("seed").value) || 0);
   S.info = out.info; S.view = out.view;
@@ -961,6 +963,7 @@ async function endTurn() {
     let prev = S.view;
     for (const b of out.beats) { anims.push(new BeatAnim(prev, b, S.info)); prev = b.view; }
     S.pb = { turn: out.turn, beats: out.beats, anims, i: 0, k: 0, paused: false, speed: +$("pb-speed").value, last: null, ended: false };
+    S.lastPb = { turn: out.turn, beats: out.beats, anims, plan: S.plan };
     S.opts = new Map(); S.previews = new Map(); S.reach = new Map();
     S.tool = null;
     lastBeatShown = -1;
@@ -979,8 +982,6 @@ function drawPlayback() {
   $("pb-pause").textContent = pb.paused && !pb.ended ? "▶" : "⏸";
   $("pb-pause").disabled = pb.ended;
   $("pb-step").disabled = pb.ended;
-  $("pb-done").textContent = S.pb.beats[S.pb.beats.length - 1].view.outcome ? "See result ▶" : "Plan next turn ▶";
-  $("pb-done").className = pb.ended ? "primary" : "";
   drawSide();
 }
 function togglePause() {
@@ -992,7 +993,7 @@ function stepBeat() {
   const pb = S.pb;
   if (!pb) return;
   if (pb.i < pb.beats.length - 1) { pb.i++; pb.k = 0; pb.paused = true; }
-  else { pb.k = 1; pb.paused = true; pb.ended = true; }
+  else return finishPlayback();
   drawPlayback();
 }
 function replayTurn() {
@@ -1008,12 +1009,31 @@ function finishPlayback() {
   S.view = pb.beats[pb.beats.length - 1].view;
   S.pb = null;
   $("playback").hidden = true;
+  if (pb.restore) {
+    // a replay of the last turn: go back to the plan being made, untouched
+    Object.assign(S, pb.restore);
+    setStatus(S.view.outcome ? "Mission over" : `Turn ${S.view.turn}: plan your moves`);
+    drawHud(); planChanged();
+    return;
+  }
   emptyPlan();
   const keep = livingUnits().find((u) => u.id === S.sel) || livingUnits()[0];
   S.sel = keep ? keep.id : null;
   setStatus(S.view.outcome ? "Mission over" : `Turn ${S.view.turn}: plan your moves`);
   if (S.sel && !S.view.outcome) selectUnit(S.sel); else drawHud();
   planChanged();
+}
+
+function replayLast() {
+  const last = S.lastPb;
+  if (!last || S.pb || S.busy) return;
+  const restore = { plan: S.plan, sel: S.sel, beat: S.beat, tool: S.tool, step: S.step };
+  S.tool = null; S.step = null; S.plan = last.plan;
+  S.pb = { ...last, i: 0, k: 0, paused: false, speed: +$("pb-speed").value, last: null, ended: false, restore };
+  lastBeatShown = -1;
+  $("playback").hidden = false;
+  setStatus(`Replaying turn ${last.turn}`);
+  drawHud(); drawPlayback();
 }
 
 async function downloadReplay() {
@@ -1028,6 +1048,7 @@ $("pb-pause").onclick = togglePause;
 $("pb-step").onclick = stepBeat;
 $("pb-replay").onclick = replayTurn;
 $("pb-done").onclick = finishPlayback;
+$("replay-last").onclick = replayLast;
 $("pb-speed").onchange = () => { if (S.pb) S.pb.speed = +$("pb-speed").value; };
 $("end").onclick = endTurn;
 $("clear").onclick = () => { emptyPlan(); S.problems = []; S.tool = null; planChanged(); };
