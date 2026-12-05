@@ -43,6 +43,7 @@ from .engine.state import (
     GUARD,
     STANCES,
     UNIT,
+    CrewStart,
     GameState,
     StaticMap,
 )
@@ -65,16 +66,24 @@ def _rows(m: StaticMap, fn) -> list[str]:
 class Session:
     """One mission with the crew played by a person."""
 
-    def __init__(self, map_text: str, cfg_text: str, seed: int = 0, guard_policy: str = "ai") -> None:
+    def __init__(
+        self,
+        map_text: str,
+        cfg_text: str,
+        seed: int = 0,
+        guard_policy: str = "ai",
+        crew_start: list[CrewStart] | None = None,
+    ) -> None:
         self.cfg: Config = Config.model_validate(tomllib.loads(cfg_text))
         self.smap: StaticMap = parse_map(map_text)
         self.seed = seed
         self.guard = make_policy(guard_policy, GUARD, seed + GUARD_SEED_OFFSET, self.cfg)
         self.auto = make_policy("greedy", CREW, seed, self.cfg)
-        self.state, setup = new_game(self.smap, self.cfg, seed)
+        self.state, setup = new_game(self.smap, self.cfg, seed, crew_start)
         self.rec = GameRecord(
             self.smap.name, self.smap.source, self.cfg, {CREW: "human", GUARD: self.guard.name}, seed, setup
         )
+        self.rec.crew_start = crew_start
         self.rec.unit_sides = {u.id: u.side for u in self.state.units(alive=False)}
 
     # ----- what the page may know ---------------------------------------------------
@@ -96,8 +105,8 @@ class Session:
             "consoles": {k: {"kind": c.kind, "pos": _pos(c.pos)} for k, c in m.consoles.items()},
             "circuits": sorted(m.circuits),
             "crew_roles": {
-                c.id: {"role": c.role, "abilities": list(self.cfg.roles[c.role].abilities)}
-                for c in self.cfg.crew
+                u.id: {"role": u.role, "abilities": list(self.cfg.roles[u.role].abilities)}
+                for u in self.state.units(CREW, alive=False)
             },
             "rules": {
                 "beats": r.beats,

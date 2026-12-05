@@ -122,6 +122,29 @@ class StaticMap:
         return [p for p in self.all_positions() if self.char(p) == FLOOR]
 
 
+@dataclass(frozen=True, slots=True)
+class CrewStart:
+    """C1 to C3: one crew member as a campaign roster sends them into a mission.
+
+    Kit counts of None take the role's defaults; status is ok or wounded."""
+
+    id: str
+    role: str
+    item: str | None = None
+    status: str = "ok"
+    grenades: int | None = None
+    slow_grenades: int | None = None
+    decoys: int | None = None
+    charges: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {f: getattr(self, f) for f in self.__slots__}
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> CrewStart:
+        return CrewStart(**d)
+
+
 @dataclass(slots=True)
 class Entity:
     id: str

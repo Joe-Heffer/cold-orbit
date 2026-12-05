@@ -20,7 +20,7 @@ from .engine.events import Event
 from .engine.maploader import parse_map
 from .engine.mission import new_game
 from .engine.resolve import iter_turn
-from .engine.state import GameState
+from .engine.state import CrewStart, GameState
 from .game import GameRecord
 
 FORMAT = 1
@@ -48,6 +48,7 @@ def record_to_dict(rec: GameRecord) -> dict[str, Any]:
         ],
         "outcome": rec.outcome,
         "outcome_reason": rec.outcome_reason,
+        **({"crew_start": [c.to_dict() for c in rec.crew_start]} if rec.crew_start is not None else {}),
     }
 
 
@@ -93,6 +94,7 @@ def record_from_dict(data: dict[str, Any]) -> GameRecord:
         engine_version=data["engine_version"],
     )
     rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
+    rec.crew_start = crew_start_of(data)
     for t in data["turns"]:
         rec.turns.append(
             TurnRecord(
@@ -117,8 +119,14 @@ def replay_config(data: dict[str, Any]) -> Config:
 def start_state(data: dict[str, Any]) -> tuple[GameState, Config]:
     cfg = replay_config(data)
     smap = parse_map(data["map_source"])
-    state, _ = new_game(smap, cfg, int(data.get("seed", 0)))
+    state, _ = new_game(smap, cfg, int(data.get("seed", 0)), crew_start_of(data))
     return state, cfg
+
+
+def crew_start_of(data: dict[str, Any]) -> list[CrewStart] | None:
+    """C1: the campaign roster a replay started from, if any."""
+    cs = data.get("crew_start")
+    return None if cs is None else [CrewStart.from_dict(c) for c in cs]
 
 
 def iter_beats(data: dict[str, Any]) -> Iterator[tuple[int, int, GameState, list[Event]]]:
