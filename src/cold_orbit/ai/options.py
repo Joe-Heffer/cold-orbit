@@ -16,6 +16,7 @@ from ..engine.actions import (
     PlantDecoy,
     Shoot,
     Shove,
+    Stance,
     Tag,
     Throw,
     UseItem,
@@ -25,6 +26,7 @@ from ..engine.actions import (
 from ..engine.combat import bank_segments
 from ..engine.cover import covered
 from ..engine.grid import DIRS8, Pos, add, cheb, line
+from ..engine.stance import screen_square
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
 from .paths import bfs, distance_field, goal_squares, path_to
@@ -82,12 +84,14 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
         chosen.extend(rest[: max(0, max_moves - len(chosen))])
         for d in dict.fromkeys(chosen):
             opts.append(Move(tuple(path_to(parent, d))))
+        if r.stance:
+            opts.extend(_sneak_options(view, e, parent, dests, goal, targets))
 
     # Shots at enemies and at environment features in range.
     targets = enemy_targets(view)
     for t in targets:
-        if cheb(at, t) <= r.shot_range:
-            opts.append(Shoot(t))
+        if cheb(at, t) <= r.shot_range and not (r.stance and at == e.pos and screen_square(s, e, t)):
+            opts.append(Shoot(t))  # B5: a screened unit must stand before it can shoot that way
     for p in list(s.map.windows.values()) + list(s.map.pipes.values()):
         if cheb(at, p) <= r.shot_range and _line_clear(s, at, p):
             if (p in s.map.window_at and s.window_state_at(p) == "intact") or (
@@ -134,6 +138,9 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
         if o is not None and o.id != uid and (o.kind != UNIT or o.side != e.side):
             opts.append(Shove(d))
 
+    if r.stance:
+        opts.extend(_stance_options(view, e, at, targets))
+
     if has_ability(e, "listen", cfg):
         opts.append(Listen())
     if has_ability(e, "tag", cfg):
@@ -154,6 +161,47 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
             if cheb(at, wp) <= 1 and s.window_state_at(wp) == "broken":
                 opts.append(UseItem(wp))
     return opts
+
+
+def _screened_at(s, e, p: Pos, threat: Pos) -> bool:
+    """B5: would `e`, crouched at `p`, be screened from `threat`?"""
+    probe = type(e)(e.id, e.kind, p, stance="crouch")
+    return screen_square(s, probe, threat) is not None
+
+
+def _sneak_options(view: SideView, e, parent: dict, dests: list[Pos], goal: dict, targets: list[Pos]) -> list:
+    """B2, B4: a silent goal-ward sneak, and a sneak to a square screened from the
+    nearest enemy by a low wall."""
+    s = view.state
+    reach = view.cfg.rules.sneak_range
+    near = [p for p in dests if len(path_to(parent, p)) <= reach]
+    if not near:
+        return []
+    out = [min(near, key=lambda p: (goal.get(p, 999), p))]
+    if targets:
+        t = min(targets, key=lambda p: cheb(p, e.pos))
+        hide = [p for p in near if _screened_at(s, e, p, t)]
+        if hide:
+            out.append(min(hide, key=lambda p: (goal.get(p, 999), p)))
+    return [Move(tuple(path_to(parent, p)), "sneak") for p in dict.fromkeys(out)]
+
+
+def _stance_options(view: SideView, e, at: Pos, targets: list[Pos]) -> list:
+    """B3: stand up to shoot, crouch behind a low wall facing an enemy, or go prone
+    when the nearest enemy is beyond `prone_sight_range` (B6)."""
+    s = view.state
+    r = view.cfg.rules
+    out: list = []
+    if e.stance != "stand":
+        out.append(Stance("stand"))
+    if not targets:
+        return out
+    t = min(targets, key=lambda p: cheb(p, at))
+    if e.stance != "crouch" and _screened_at(s, e, at, t):
+        out.append(Stance("crouch"))
+    if e.stance != "prone" and cheb(at, t) > r.prone_sight_range:
+        out.append(Stance("prone"))
+    return out
 
 
 def _overwatch_options(view: SideView, at: Pos, targets: list[Pos], limit: int = 4) -> list:
