@@ -1,0 +1,149 @@
+{
+ "engineer": {
+  "spotted": [
+   "engineer_spotted_1",
+   "engineer_spotted_2"
+  ],
+  "wounded": [
+   "engineer_wounded_1",
+   "engineer_wounded_2"
+  ],
+  "killed": [
+   "engineer_killed_1"
+  ],
+  "kill": [
+   "engineer_kill_1",
+   "engineer_kill_2"
+  ],
+  "ability": [
+   "engineer_ability_1",
+   "engineer_ability_2",
+   "engineer_ability_3"
+  ],
+  "objective": [
+   "engineer_objective_1"
+  ]
+ },
+ "gunner": {
+  "spotted": [
+   "gunner_spotted_1",
+   "gunner_spotted_2"
+  ],
+  "wounded": [
+   "gunner_wounded_1",
+   "gunner_wounded_2"
+  ],
+  "killed": [
+   "gunner_killed_1"
+  ],
+  "kill": [
+   "gunner_kill_1",
+   "gunner_kill_2"
+  ],
+  "ability": [
+   "gunner_ability_1",
+   "gunner_ability_2",
+   "gunner_ability_3"
+  ],
+  "objective": [
+   "gunner_objective_1"
+  ]
+ },
+ "scout": {
+  "spotted": [
+   "scout_spotted_1",
+   "scout_spotted_2"
+  ],
+  "wounded": [
+   "scout_wounded_1",
+   "scout_wounded_2"
+  ],
+  "killed": [
+   "scout_killed_1"
+  ],
+  "kill": [
+   "scout_kill_1",
+   "scout_kill_2"
+  ],
+  "ability": [
+   "scout_ability_1",
+   "scout_ability_2",
+   "scout_ability_3"
+  ],
+  "objective": [
+   "scout_objective_1"
+  ]
+ },
+ "leader": {
+  "spotted": [
+   "leader_spotted_1",
+   "leader_spotted_2"
+  ],
+  "wounded": [
+   "leader_wounded_1",
+   "leader_wounded_2"
+  ],
+  "killed": [
+   "leader_killed_1"
+  ],
+  "kill": [
+   "leader_kill_1",
+   "leader_kill_2"
+  ],
+  "ability": [
+   "leader_ability_1",
+   "leader_ability_2"
+  ],
+  "objective": [
+   "leader_objective_1"
+  ]
+ },
+ "guard_a": {
+  "spotted": [
+   "guard_a_spotted_1",
+   "guard_a_spotted_2",
+   "guard_a_spotted_3"
+  ],
+  "heard": [
+   "guard_a_heard_1",
+   "guard_a_heard_2",
+   "guard_a_heard_3"
+  ],
+  "wounded": [
+   "guard_a_wounded_1",
+   "guard_a_wounded_2"
+  ],
+  "killed": [
+   "guard_a_killed_1",
+   "guard_a_killed_2"
+  ],
+  "alarm": [
+   "guard_a_alarm_1",
+   "guard_a_alarm_2"
+  ]
+ },
+ "guard_b": {
+  "spotted": [
+   "guard_b_spotted_1",
+   "guard_b_spotted_2",
+   "guard_b_spotted_3"
+  ],
+  "heard": [
+   "guard_b_heard_1",
+   "guard_b_heard_2",
+   "guard_b_heard_3"
+  ],
+  "wounded": [
+   "guard_b_wounded_1",
+   "guard_b_wounded_2"
+  ],
+  "killed": [
+   "guard_b_killed_1",
+   "guard_b_killed_2"
+  ],
+  "alarm": [
+   "guard_b_alarm_1",
+   "guard_b_alarm_2"
+  ]
+ }
+}
