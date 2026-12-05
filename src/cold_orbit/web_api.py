@@ -32,7 +32,18 @@ from .engine.maploader import parse_map
 from .engine.mission import new_game
 from .engine.physics import throw_path
 from .engine.resolve import iter_turn
-from .engine.state import CANISTER, CRATE, CREW, DECOY, GRENADE, GUARD, STANCES, UNIT, GameState, StaticMap
+from .engine.state import (
+    CANISTER,
+    CRATE,
+    CREW,
+    DECOY,
+    GRENADE,
+    GUARD,
+    STANCES,
+    UNIT,
+    GameState,
+    StaticMap,
+)
 from .engine.view import SideView, make_view
 from .game import GameRecord, TurnRecord
 from .ui.eventlog import side_text, visible_to
