@@ -108,6 +108,8 @@ def render(
                 col = "yellow"
             elif ch in "X=":
                 col = "red"
+            elif ch == "_":
+                col = "yellow"
             if p in ents:
                 ch, col = ents[p]
             elif p in lkp:
