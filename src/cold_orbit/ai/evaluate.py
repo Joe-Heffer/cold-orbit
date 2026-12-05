@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from ..engine.cover import covered
 from ..engine.events import COMBO_KINDS
+from ..engine.stance import unit_sees_unit
 from ..engine.state import CREW, GUARD, GameState
-from ..engine.vision import can_see
 from .paths import distance_field, goal_squares
 
 W = {
@@ -93,7 +93,7 @@ def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, e
     for c in after.units(CREW):
         seen_by = [
             g for g in guards
-            if can_see(after, g.pos, c.pos, rules) and abs(g.pos[0] - c.pos[0]) + abs(g.pos[1] - c.pos[1]) <= 12
+            if unit_sees_unit(after, g, c, rules) and abs(g.pos[0] - c.pos[0]) + abs(g.pos[1] - c.pos[1]) <= 12
         ]
         if seen_by:
             safe = rules.cover and all(covered(after, g.pos, c.pos) is not None for g in seen_by)

@@ -1,4 +1,4 @@
-"""Shots, blasts, ignition and harm (rules S1 to S8, G1 to G4, H1 to H4, C1, C2, K1 to K4)."""
+"""Shots, blasts, ignition and harm (rules S1 to S8, G1 to G4, H1 to H4, C1, C2, K1 to K4, B5, B7)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ from .context import Ctx
 from .cover import covered
 from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
-from .state import CANISTER, GRENADE, UNIT, Entity
+from .stance import screen_square
+from .state import CANISTER, GRENADE, PRONE, UNIT, Entity
 
 
 # ----- harm ------------------------------------------------------------
@@ -128,12 +129,21 @@ def release_dust(ctx: Ctx, can: Entity, cause: int | None) -> None:
 
 
 # ----- shots -------------------------------------------------------------
-def trace_line(s, shooter: str | None, segments: list[tuple[Pos, Pos]], shot_range: int) -> tuple[list[Pos], tuple | None]:
+def trace_line(
+    s, shooter: str | None, segments: list[tuple[Pos, Pos]], shot_range: int, screens: bool = False
+) -> tuple[list[Pos], tuple | None]:
     """S1: walk a shot along `segments` and return the squares it passes through
     (ending on the square where it stops) and what stops it, if anything:
-    ("window", id), ("pipe", id), ("wall", pos), ("unit", id), ("canister", id).
+    ("window", id), ("pipe", id), ("wall", pos), ("unit", id), ("canister", id),
+    or, with `screens` (B5), ("screen", unit id, low wall pos) when a low wall
+    takes a shot meant for a crouched or prone unit, or fired by one.
     Dust sparks are not reported here; see `_trace`. Pure: reads `s` only."""
     squares: list[Pos] = []
+    me = s.entities.get(shooter) if shooter else None
+    if screens and me is not None and segments:
+        wall = screen_square(s, me, segments[0][1])
+        if wall is not None:
+            return [wall], ("screen", shooter, wall)
     for a, b in segments:
         for p in line(a, b)[1:]:
             if len(squares) >= shot_range:
@@ -149,6 +159,13 @@ def trace_line(s, shooter: str | None, segments: list[tuple[Pos, Pos]], shot_ran
                 if e.id == shooter or not e.solid:
                     continue
                 if e.kind == UNIT:
+                    wall = screen_square(s, e, a) if screens else None
+                    if wall is not None:
+                        if wall in squares:
+                            squares = squares[: squares.index(wall) + 1]
+                        else:
+                            squares[-1] = wall
+                        return squares, ("screen", e.id, wall)
                     return squares, ("unit", e.id)
                 if e.kind == CANISTER:
                     return squares, ("canister", e.id)
@@ -159,15 +176,17 @@ def trace_line(s, shooter: str | None, segments: list[tuple[Pos, Pos]], shot_ran
 def _trace(ctx: Ctx, shooter: str, origin: Pos, segments: list[tuple[Pos, Pos]], cause: int, effects: list) -> Pos | None:
     """Queue the effects of one shot; return the square where it stopped."""
     s, r = ctx.s, ctx.r
-    squares, stop = trace_line(s, shooter, segments, r.shot_range)
+    squares, stop = trace_line(s, shooter, segments, r.shot_range, screens=r.stance)
     for p in squares:
         if p in s.dust and s.has_air(p) and not s.blocks_effect(p):
             effects.append(("spark", p, cause))
     if stop is not None:
-        kind, ref = stop
+        kind, ref = stop[0], stop[1]
         end = squares[-1]
         if kind in ("window", "pipe", "canister"):
             effects.append((kind, ref, cause))
+        elif kind == "screen":
+            effects.append(("screen", ref, cause, stop[2]))
         elif kind == "unit":
             cover = cover_for(s, r, segments, squares)
             if cover is not None:
@@ -204,7 +223,7 @@ def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list)
         w = s.entities[uid]
         if not w.alive:
             continue
-        _, stop = trace_line(s, uid, [(w.pos, aim)], ctx.r.shot_range)
+        _, stop = trace_line(s, uid, [(w.pos, aim)], ctx.r.shot_range, screens=ctx.r.stance)
         if stop is None or stop[0] != "unit" or stop[1] not in entered:
             continue
         target = s.entities[stop[1]]
@@ -274,6 +293,9 @@ def _apply_effects(ctx: Ctx, effects: list) -> None:
         elif kind == "pin":
             _, tid, cause, p, cover = eff
             ctx.pin(tid, (cause,), p, cover)
+        elif kind == "screen":
+            _, tid, cause, wall = eff
+            ctx.emit(EK.SCREENED, target=tid, pos=wall, caused_by=(cause,))
         elif kind == "window":
             break_window(ctx, eff[1], eff[2])
         elif kind == "pipe":
@@ -333,7 +355,10 @@ def phase_detonate(ctx: Ctx) -> None:
                 effects.append(("spark", p, ev))
             for e in sorted(s.entities_at(p), key=lambda x: x.id):
                 if e.kind == UNIT and e.alive:
-                    effects.append(("hit", e.id, ev, p))
+                    if r.stance and e.stance == PRONE and p != g.pos:
+                        effects.append(("pin", e.id, ev, p, None))  # B7
+                    else:
+                        effects.append(("hit", e.id, ev, p))
                 elif e.kind == CANISTER:
                     effects.append(("canister", e.id, ev))
                 elif e.kind == GRENADE and e.present and e.id not in sympathetic:
@@ -375,7 +400,10 @@ def _ignite(ctx: Ctx) -> None:
             cs = set(cloud)
             for e in sorted(s.entities.values(), key=lambda x: x.id):
                 if e.alive and e.pos in cs:
-                    ctx.hit(e.id, (ev,), e.pos)
+                    if ctx.r.stance and e.stance == PRONE:
+                        ctx.pin(e.id, (ev,), e.pos, None)  # B7
+                    else:
+                        ctx.hit(e.id, (ev,), e.pos)
             for c in cloud:
                 s.dust.pop(c, None)
     ctx.sparks.clear()

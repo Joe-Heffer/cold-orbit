@@ -440,35 +440,72 @@ export function drawUnit(ctx, cam, scene, u, t) {
   ctx.fill();
   const body = guard ? GUARD_BODY : CREW_BODY;
   const by = cy - bob;
-  if (!(look && drawSprite(ctx, cam, look, x, y, { z: bob / s }))) {
-    // legs
+  // B1: stance. Crouching squashes the figure; prone lays it flat along the floor.
+  const stance = u.stance || "stand";
+  let top = 56;
+  if (stance === "prone") {
+    top = 24;
+    const lean = -0.42;
+    ctx.save();
+    ctx.translate(cx, by - 5 * s);
+    ctx.rotate(lean);
     ctx.fillStyle = shade(body, -0.55);
-    ctx.fillRect(cx - 6 * s, by - 12 * s, 5 * s, 12 * s);
-    ctx.fillRect(cx + 1 * s, by - 12 * s, 5 * s, 12 * s);
-    // torso
+    ctx.fillRect(4 * s, -3 * s, 12 * s, 6 * s); // legs
     ctx.fillStyle = body;
-    roundRect(ctx, cx - 9 * s, by - 31 * s, 18 * s, 21 * s, 5 * s);
+    roundRect(ctx, -10 * s, -5 * s, 16 * s, 10 * s, 4 * s); // torso
     ctx.fill();
-    ctx.fillStyle = shade(body, -0.3);
-    ctx.fillRect(cx - 9 * s, by - 16 * s, 18 * s, 3 * s);
-    // head / helmet
     ctx.fillStyle = guard ? "#3a2224" : "#e8d2b8";
     ctx.beginPath();
-    ctx.arc(cx, by - 37 * s, 7 * s, 0, Math.PI * 2);
+    ctx.arc(-14 * s, -1 * s, 5.5 * s, 0, Math.PI * 2); // head
     ctx.fill();
     ctx.fillStyle = guard ? "#ff8f6b" : "rgba(160,230,255,.9)";
-    ctx.fillRect(cx - 5 * s, by - 39 * s, 10 * s, 3.5 * s);
-  }
-  if (u.status === "wounded") {
-    ctx.strokeStyle = `rgba(255,60,60,${0.55 + 0.45 * Math.sin(t / 160)})`;
-    ctx.lineWidth = 2 * s;
-    roundRect(ctx, cx - 10 * s, by - 46 * s, 20 * s, 46 * s, 7 * s);
-    ctx.stroke();
+    ctx.fillRect(-19 * s, -3 * s, 5 * s, 3 * s);
+    if (u.status === "wounded") {
+      ctx.strokeStyle = `rgba(255,60,60,${0.55 + 0.45 * Math.sin(t / 160)})`;
+      ctx.lineWidth = 2 * s;
+      roundRect(ctx, -21 * s, -8 * s, 39 * s, 16 * s, 6 * s);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else {
+    const f = stance === "crouch" ? 0.7 : 1;
+    top = 56 * f + (f < 1 ? 4 : 0);
+    ctx.save();
+    ctx.translate(cx, by);
+    ctx.scale(f < 1 ? 1.08 : 1, f);
+    ctx.translate(-cx, -by);
+    // the sprite takes the same squash as the drawn figure
+    if (!(look && drawSprite(ctx, cam, look, x, y, { z: bob / s }))) {
+      // legs
+      ctx.fillStyle = shade(body, -0.55);
+      ctx.fillRect(cx - 6 * s, by - 12 * s, 5 * s, 12 * s);
+      ctx.fillRect(cx + 1 * s, by - 12 * s, 5 * s, 12 * s);
+      // torso
+      ctx.fillStyle = body;
+      roundRect(ctx, cx - 9 * s, by - 31 * s, 18 * s, 21 * s, 5 * s);
+      ctx.fill();
+      ctx.fillStyle = shade(body, -0.3);
+      ctx.fillRect(cx - 9 * s, by - 16 * s, 18 * s, 3 * s);
+      // head / helmet
+      ctx.fillStyle = guard ? "#3a2224" : "#e8d2b8";
+      ctx.beginPath();
+      ctx.arc(cx, by - 37 * s, 7 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = guard ? "#ff8f6b" : "rgba(160,230,255,.9)";
+      ctx.fillRect(cx - 5 * s, by - 39 * s, 10 * s, 3.5 * s);
+    }
+    if (u.status === "wounded") {
+      ctx.strokeStyle = `rgba(255,60,60,${0.55 + 0.45 * Math.sin(t / 160)})`;
+      ctx.lineWidth = 2 * s;
+      roundRect(ctx, cx - 10 * s, by - 46 * s, 20 * s, 46 * s, 7 * s);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   // badge above the head
   const badge = guard ? u.label : ROLE_LETTER[u.role] || u.glyph;
   const bc = guard ? "#ffb3b3" : ROLE_COLOUR[u.role] || "#fff";
-  const [lx, ly] = [cx, by - 56 * s];
+  const [lx, ly] = [cx, by - top * s];
   ctx.fillStyle = "rgba(10,14,24,.85)";
   ctx.beginPath();
   ctx.arc(lx, ly, 8.5 * Math.max(1, s), 0, Math.PI * 2);

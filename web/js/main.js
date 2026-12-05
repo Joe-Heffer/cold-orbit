@@ -53,7 +53,7 @@ const S = {
   info: null, view: null, plan: {}, sel: null, beat: 0, tool: null, step: null,
   opts: new Map(), previews: new Map(), reach: new Map(),
   hover: null, shift: false, problems: [], validateToken: 0, busy: false,
-  pb: null, showLabels: false, log: [],
+  pb: null, showLabels: false, log: [], gait: "run",
 };
 let cam = null;
 
@@ -75,6 +75,26 @@ function atFor(uid, idx) {
   }
   return at;
 }
+// B1 to B3: the stance a unit will have at the start of beat `idx`, by the plan.
+const GAIT_STANCE = { run: "stand", sneak: "crouch", crawl: "prone" };
+const STANCE_NAME = { stand: "standing", crouch: "crouching", prone: "prone" };
+function stanceFor(uid, idx) {
+  let st = unitById(uid).stance || "stand";
+  for (let i = 0; i < idx; i++) {
+    const a = S.plan[uid][i];
+    if (a && a.type === "Move") st = GAIT_STANCE[a.gait || "run"];
+    else if (a && a.type === "Stance") st = a.stance;
+  }
+  return st;
+}
+// Stance during beat `idx` (after phase 1 and 2): what shots on that beat use.
+function stanceDuring(uid, idx) {
+  const a = S.plan[uid][idx];
+  if (a && a.type === "Move") return GAIT_STANCE[a.gait || "run"];
+  if (a && a.type === "Stance") return a.stance;
+  return stanceFor(uid, idx);
+}
+const gaitRange = (g) => ({ run: S.info.rules.move_range, sneak: S.info.rules.sneak_range, crawl: S.info.rules.crawl_range }[g] ?? S.info.rules.move_range);
 const apUsed = (uid) => S.plan[uid].filter((a) => a && a.type !== "Wait").length;
 const apLeft = (uid) => unitById(uid).ap - apUsed(uid);
 
@@ -83,14 +103,15 @@ const ACTION_INFO = {
   Bank: { ic: "↯", name: "Bank shot" }, Throw: { ic: "●", name: "Grenade" }, Interact: { ic: "⚙", name: "Use" },
   Shove: { ic: "✋", name: "Shove" }, Listen: { ic: "◉", name: "Listen" }, Tag: { ic: "⌑", name: "Tag" },
   PlantDecoy: { ic: "◈", name: "Decoy" }, UseItem: { ic: "✚", name: "Item" }, Command: { ic: "★", name: "Order" },
-  Wait: { ic: "…", name: "Wait" },
+  Wait: { ic: "…", name: "Wait" }, Stance: { ic: "▾", name: "Stance" },
 };
 
 function describe(a) {
   if (!a) return "";
   const p = (q) => (q ? `${q[0]},${q[1]}` : "");
   switch (a.type) {
-    case "Move": return `Move → ${p(a.path[a.path.length - 1])}`;
+    case "Move": return `${{ run: "Move", sneak: "Sneak", crawl: "Crawl" }[a.gait || "run"]} → ${p(a.path[a.path.length - 1])}`;
+    case "Stance": return { stand: "Stand up", crouch: "Crouch", prone: "Go prone" }[a.stance] || a.stance;
     case "Shoot": return `Shoot ${p(a.aim)}`;
     case "Overwatch": return `Overwatch → ${p(a.aim)}`;
     case "Bank": return `Bank via ${p(a.bounce)}`;
@@ -132,12 +153,13 @@ function crewPositionsAt(idx) {
 }
 function preview(kind, uid, at, aim, bounce = null, idx = S.beat) {
   const pos = kind === "throw" ? null : crewPositionsAt(idx);
-  const k = `${kind}|${uid}|${key(at)}|${key(aim)}|${bounce ? key(bounce) : ""}|${pos ? JSON.stringify(pos) : ""}`;
+  const st = kind === "throw" ? null : Object.fromEntries(Object.keys(S.plan).map((u) => [u, stanceDuring(u, idx)]));
+  const k = `${kind}|${uid}|${key(at)}|${key(aim)}|${bounce ? key(bounce) : ""}|${pos ? JSON.stringify(pos) : ""}|${st ? JSON.stringify(st) : ""}`;
   if (S.previews.has(k)) return S.previews.get(k);
   S.previews.set(k, null);
   const req = kind === "throw"
     ? callJson("preview_throw", JSON.stringify(at), JSON.stringify(aim))
-    : callJson("preview_shot", uid, JSON.stringify(at), JSON.stringify(aim), JSON.stringify(bounce), JSON.stringify(pos));
+    : callJson("preview_shot", uid, JSON.stringify(at), JSON.stringify(aim), JSON.stringify(bounce), JSON.stringify(pos), JSON.stringify(st));
   req.then((r) => { S.previews.set(k, r); if (!S.pb) drawTimeline(); }).catch(() => {});
   return null;
 }
@@ -226,8 +248,10 @@ function intentAt(p) {
       const o = optsNow();
       if (!o) return null;
       const path = o.moves[key(p)];
-      if (!path) return null;
-      return { kind: "move", path, text: `Move here ${beatTxt}` + (path.length >= 3 ? " (running is loud)" : "") };
+      const gait = S.gait || "run";
+      if (!path || path.length > gaitRange(gait)) return null;
+      const verb = { run: "Run", sneak: "Sneak (crouched, silent)", crawl: "Crawl (prone, silent)" }[gait];
+      return { kind: "move", path, gait, text: `${verb} here ${beatTxt}` + (gait === "run" && path.length >= r.run_threshold ? " (running is loud)" : "") };
     }
     case "shoot": case "watch": {
       if (cheb(at, p) === 0 || cheb(at, p) > r.shot_range) return null;
@@ -238,6 +262,7 @@ function intentAt(p) {
         what = s.kind === "unit" ? (s.ref.startsWith("g")
           ? (pv.cover ? ` – <b>guard ${s.ref.slice(1)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound. Flank it to wound` : ` – hits <b>guard ${s.ref.slice(1)}</b> if it stays put`)
           : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
+          : s.kind === "screen" ? (s.ref === S.sel ? " – <b style=\"color:#ff8a80\">your own low wall takes the shot: stand up first</b>" : " – stops on the low wall: whoever is there is keeping low")
           : s.kind === "wall" ? " – stops at a wall" : ` – hits the ${s.kind}`;
       }
       if (tool === "watch") return { kind: "watch", aim: p, pv, text: `<b>Overwatch</b> this line ${beatTxt}: fires at the first guard that walks into it` };
@@ -280,7 +305,7 @@ function applyIntent(it) {
   if (!it) return;
   switch (it.kind) {
     case "select": selectUnit(it.uid); return;
-    case "move": place({ type: "Move", path: it.path }); return;
+    case "move": place(it.gait && it.gait !== "run" ? { type: "Move", path: it.path, gait: it.gait } : { type: "Move", path: it.path }); return;
     case "shoot": place({ type: "Shoot", aim: it.aim }); return;
     case "watch": place({ type: "Overwatch", aim: it.aim }); return;
     case "bank1": S.tool = "bank2"; S.step = it.bounce; drawSide(); return;
@@ -331,7 +356,8 @@ function setTool(name) {
 
 // ---- HUD ------------------------------------------------------------------------------
 const TOOLS = [
-  ["move", "Move", "➜", "M", "Walk up to 3 squares. Running 3 is loud."],
+  ["move", "Move", "➜", "M", "Run up to 3 squares (loud), sneak 2 crouched or crawl 1 prone (silent)."],
+  ["stance", "Stance", "▾", "K", "Stand, crouch or go prone on the spot. Crouched or prone behind a low wall, you are hidden from that side."],
   ["shoot", "Shoot", "⌖", "F", "Fire at a square. A guard that moves on the same beat dodges."],
   ["watch", "Overwatch", "◎", "O", "Cover a line for one beat: shoot the first guard that walks into it."],
   ["bank", "Bank shot", "↯", "B", "Ricochet a shot off a wall (gunner)."],
@@ -351,6 +377,7 @@ function toolAvailable(u, t) {
   const ab = u.abilities;
   switch (t) {
     case "watch": return S.info.rules.overwatch !== false;
+    case "stance": return S.info.rules.stance !== false;
     case "bank": return ab.includes("bank_shot");
     case "throw": return u.grenades > 0;
     case "slow": return u.slow_grenades > 0;
@@ -405,7 +432,7 @@ function drawPrompt(u, planning) {
     pr.appendChild(row);
   };
   const text = {
-    move: "Click a lit square to walk there.",
+    move: "Pick a gait, then click a lit square.",
     shoot: `Click a square up to ${r.shot_range} away. Hover to see what the shot hits.`,
     watch: "Click a square to cover the line to it for this beat.",
     bank: "Click a highlighted wall square to bounce off.",
@@ -417,11 +444,32 @@ function drawPrompt(u, planning) {
     tag: "Click a guard in sight.",
     item: u.item === "breach_seal" ? "Click a window next to you to seal it." : u.item === "smoke" ? "Click a square for smoke." : "Click yourself or an adjacent ally.",
   }[S.tool];
+  const gaitRow = () => {
+    if (r.stance === false) return;
+    const row = document.createElement("div");
+    row.className = "choices gaits";
+    for (const [g, label, tip] of [["run", "Run", `stand, up to ${r.move_range}, loud`], ["sneak", "Sneak", `crouch, up to ${r.sneak_range}, silent`], ["crawl", "Crawl", `prone, up to ${r.crawl_range}, silent`]]) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.title = tip;
+      b.dataset.gait = g;
+      if ((S.gait || "run") === g) b.className = "on";
+      b.onclick = () => { S.gait = g; drawSide(); };
+      row.appendChild(b);
+    }
+    pr.appendChild(row);
+  };
   if (!S.tool) {
-    pr.innerHTML = "Click a lit square to move, a guard to shoot, or <kbd>Shift</kbd>-click for overwatch. Or pick an action.";
+    pr.innerHTML = `${STANCE_NAME[stanceFor(u.id, S.beat)] ? `<i>${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}.</i> ` : ""}Click a lit square to move, a guard to shoot, or <kbd>Shift</kbd>-click for overwatch. Or pick an action.`;
+    gaitRow();
     return;
   }
   if (text) pr.textContent = text;
+  if (S.tool === "move") gaitRow();
+  if (S.tool === "stance") {
+    pr.textContent = `${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}. Set a stance (1 action):`;
+    choice([["Stand", () => place({ type: "Stance", stance: "stand" })], ["Crouch", () => place({ type: "Stance", stance: "crouch" })], ["Prone", () => place({ type: "Stance", stance: "prone" })]]);
+  }
   if (S.tool === "interact") {
     getOpts().then((o) => {
       if (S.tool !== "interact") return;
@@ -481,6 +529,7 @@ function drawCrew() {
     if (u.slow_grenades) kit.push(`${u.slow_grenades} slow`);
     if (u.decoys) kit.push(`${u.decoys} decoy${u.decoys > 1 ? "s" : ""}`);
     if (u.item) kit.push(u.item.replace("_", " "));
+    if (ok && u.stance && u.stance !== "stand") kit.unshift(STANCE_NAME[u.stance]);
     d.innerHTML = `<span class="badge" style="border-color:${ROLE_COLOUR[u.role]};color:${ROLE_COLOUR[u.role]}">${ROLE_LETTER[u.role]}</span>`
       + `<span class="name">${ROLE_NAME[u.role]} ${ok ? (u.pinned ? `<span style="color:#ffcc4d" title="Pinned by fire from behind cover: fewer actions this turn">(pinned)</span>` : "") : `<span style="color:#ff8a80">(${u.status})</span>`}<span class="pips" title="health · actions left">${ok ? pips : ""}</span></span>`
       + `<span class="meta" title="${ROLE_ABOUT[u.role]}">${ok ? kit.join(" · ") || ROLE_ABOUT[u.role] : ""}</span>`;
@@ -726,7 +775,8 @@ function planningScene() {
     const tool = S.tool || (S.shift ? "watch" : "move");
     if (tool === "move" && apLeft(S.sel) + (S.plan[S.sel][S.beat] ? 1 : 0) > 0) {
       const o = optsNow();
-      if (o) for (const k of Object.keys(o.moves)) mark(k.split(",").map(Number), "rgba(95,224,160,.22)", "rgba(95,224,160,.6)", 1.2);
+      const reach = gaitRange(S.gait || "run");
+      if (o) for (const [k, path] of Object.entries(o.moves)) if (path.length <= reach) mark(k.split(",").map(Number), "rgba(95,224,160,.22)", "rgba(95,224,160,.6)", 1.2);
     } else if (tool === "bank") {
       const o = optsNow();
       if (o) for (const b of o.banks) mark(b, "rgba(177,140,255,.25)", "rgba(177,140,255,.8)", 1.5);
@@ -775,7 +825,7 @@ function hintFor() {
   const it = intentAt(S.hover);
   if (it) return it.text;
   const g = S.hover && guardsInSight().find((e) => same(e.pos, S.hover));
-  if (g) return `Guard ${g.id.slice(1)}${g.status === "wounded" ? " (wounded)" : ""}${g.pinned ? " (pinned)" : ""}. Red squares: where it could walk this beat.`;
+  if (g) return `Guard ${g.id.slice(1)}${g.status === "wounded" ? " (wounded)" : ""}${g.pinned ? " (pinned)" : ""}${g.stance && g.stance !== "stand" ? ` (${STANCE_NAME[g.stance]})` : ""}. Red squares: where it could walk this beat.`;
   const lk = S.hover && S.view.last_known.find((l) => same(l.pos, S.hover));
   if (lk) return `Guard ${lk.id.slice(1)} was last seen here on turn ${lk.turn}. It has probably moved.`;
   if (!S.sel) return "Click a crew member to plan their actions.";
