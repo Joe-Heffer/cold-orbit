@@ -1,0 +1,15 @@
+# Experiment: four beats a turn instead of three (see docs/rounds/round-03-beats.md).
+# Beat-counted durations and the vent rate are scaled by 4/3 so that effects last
+# about as many turns as in the default; only timing granularity changes.
+# drift_speed and vacuum_harm stay per beat (drift_speed must be a whole number).
+extends = "default.toml"
+name = "beats-4"
+
+[rules]
+beats = 4
+fog_beats = 8
+dust_beats = 12
+smoke_beats = 4
+tether_beats = 8
+decoy_beats = 5
+vent_rate = 9.0

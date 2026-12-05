@@ -36,7 +36,7 @@ from ..game import GameRecord, TurnRecord
 from .eventlog import side_text, visible_to
 from .render import LEGEND, env_line, render, status_lines, unit_glyph
 
-HELP = """Commands (beats are 1 to 3; squares are x,y):
+HELP = """Commands (beats are 1 to {beats}; squares are x,y):
   <unit> <beat> move x,y           walk to a square up to 3 away (path found for you)
   <unit> <beat> move n e se        walk by directions (n ne e se s sw w nw)
   <unit> <beat> shoot x,y          fire along the line to a square (a guard that moves dodges)
@@ -233,7 +233,7 @@ class HotSeat:
             if head in ("quit", "q"):
                 raise Quit
             if head == "help":
-                self.out(HELP)
+                self.out(HELP.format(beats=self.cfg.rules.beats))
                 continue
             if head == "legend":
                 self.out(LEGEND)
