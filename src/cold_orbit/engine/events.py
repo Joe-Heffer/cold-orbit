@@ -22,6 +22,7 @@ class EK(StrEnum):
     SHOVED = "shoved"
     VENT_PULLED = "vent_pulled"
     EJECTED = "ejected"
+    STANCE_CHANGED = "stance_changed"
     # combat and harm
     SHOT = "shot"
     BANK_SHOT = "bank_shot"
@@ -33,6 +34,7 @@ class EK(StrEnum):
     HIT = "hit"
     WOUNDED = "wounded"
     PINNED = "pinned"
+    SCREENED = "screened"
     KILLED = "killed"
     TREATED = "treated"
     # environment
