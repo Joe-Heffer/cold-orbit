@@ -62,6 +62,8 @@ function caption(ev, crewIds) {
     case "treated": return { text: "Treated", bg: "#2e7d32" };
     case "ice_slid": return { text: "Slides on ice", bg: "rgba(0,131,143,.85)" };
     case "collided": return { text: "Crash!", bg: "#6d4c41" };
+    case "screened": return { text: "Low wall takes the shot", bg: "rgba(96,125,139,.9)" };
+    case "stance_changed": return { text: { stand: "Stands", crouch: "Crouches", prone: "Goes prone" }[d.to] || "Stance", bg: "rgba(60,70,90,.85)" };
     case "smoke": return { text: "Smoke", bg: "rgba(120,120,120,.9)" };
     case "tethered": return { text: "Tethered", bg: "#455a64" };
     default: return null;
