@@ -21,7 +21,7 @@ The campaign's ambience is generated in the browser by `web/js/ambience.js`, and
 
 Generated with the ElevenLabs sound-effects API by `scripts/generate_sfx.py` (see `web/audio/sfx/`).
 
-Later additions, trimmed and re-encoded with ffmpeg from supplied ElevenLabs clips: `shot_missed` (ricochet), `wounded` (grunt), `overwatch_burst` (burst of rounds, played for overwatch fire), `aimed` (soft electronic targeting tone). `web/audio/mission_bed.mp3` is a looping station-corridor ambience that plays under missions.
+Later additions, trimmed and re-encoded with ffmpeg from supplied ElevenLabs clips: `shot_missed` (ricochet), `wounded` (grunt), `overwatch_burst` (burst of rounds, played for overwatch fire), `aimed` (soft electronic targeting tone), `stance_changed` (kit rustle), `treated` (injector hiss), `thrown` (arm-throw whoosh), `charge_planted` (magnetic clamp and rising beeps). The later clips are mono, 48 kbps, with leading and trailing silence cropped. `web/audio/mission_bed.mp3` is a looping station-corridor ambience that plays under missions.
 
 # Voices
 
