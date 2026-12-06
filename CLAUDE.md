@@ -13,6 +13,7 @@ Cold Orbit mechanics sandbox: a deterministic rules engine, bots and analysis fo
 * Policies see only a `SideView` (`engine/view.py`). Never pass the full state to a bot.
 * Rule changes: update `docs/resolution-rules.md`, add a scenario test, and log the reason and numbers in `docs/tuning-log.md`. Do not quietly change a rule that looks unfun or exploitable; log the evidence first.
 * Commit small, with clear messages.
+* Never read, edit, print or inspect `.env` or `.env.*` files (other than `.env.example`). Pass API tokens via environment variables instead.
 
 ## Commands
 
