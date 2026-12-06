@@ -13,6 +13,7 @@ import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
 import { initSpace } from "./system.js";
 import { openManifest } from "./manifest.js";
 import { initVista } from "./vista.js";
+import { ask } from "./ask.js";
 import { portraitHtml, paintAll } from "./portrait.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1269,7 +1270,7 @@ function begin(out) {
 async function endTurn() {
   if (S.busy || S.pb || S.view.outcome) return;
   const planned = Object.values(S.plan).some((sl) => sl.some((a) => a));
-  if (!planned && !confirm("No one has an action planned. End the turn anyway?")) return;
+  if (!planned && !(await ask("No one has an action planned. End the turn anyway?", { yes: "End turn" }))) return;
   S.busy = true; drawSide();
   setStatus("The guards are planning…");
   try {
@@ -1403,9 +1404,9 @@ async function returnToShip() {
     await space.afterMission(out);
   } finally { S.busy = false; }
 }
-$("withdraw").onclick = () => {
+$("withdraw").onclick = async () => {
   if (S.pb || S.busy) return;
-  if (confirm("Withdraw now? Crew standing in the dock get away; anyone outside it is left behind and lost.")) returnToShip();
+  if (await ask("Withdraw now? Crew standing in the dock get away; anyone outside it is left behind and lost.", { yes: "Withdraw" })) returnToShip();
 };
 $("campaign-btn").onclick = () => space.start().catch((e) => setStatus(String(e)));
 $("help-btn").onclick = () => $("help").showModal();
@@ -1489,8 +1490,8 @@ async function newCampaign() {
   if (!identity) { showTitle(); return; }
   await space.start(true, identity);
 }
-$("t-new").onclick = () => {
-  if (space.hasSave() && !confirm("Start a new campaign? The current one is lost.")) return;
+$("t-new").onclick = async () => {
+  if (space.hasSave() && !(await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" }))) return;
   leaveTitle(newCampaign);
 };
 $("t-skirmish").onclick = () => leaveTitle(newGame);

@@ -114,8 +114,22 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 #coach .row .n { margin-right: auto; color: var(--muted); font-size: 12px; }
 
 #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #070b18; z-index: 20; color: var(--muted); }
-.spinner { width: 42px; height: 42px; border: 4px solid rgba(79,195,247,.2); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+/* Loading: a small moon on a tilted orbit round an icy planet. The scene is 3D so the moon
+   and the far side of its orbit pass behind the planet. */
+.orbit-loader { position: relative; width: 112px; height: 112px; perspective: 480px; transform-style: preserve-3d; }
+.ol-planet { position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #f4fbff 0, #bfe6f7 18%, #5fb3d6 48%, #1d4a6b 78%, #0b1d33 100%);
+  box-shadow: inset -7px -5px 10px rgba(2,6,16,.75), 0 0 18px rgba(79,195,247,.28); }
+.ol-plane { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateZ(-20deg) rotateX(74deg); }
+.ol-ring { position: absolute; inset: 0; border-radius: 50%; border: 1px dashed rgba(79,195,247,.4); }
+.ol-arm { position: absolute; inset: 0; transform-style: preserve-3d; animation: ol-orbit 2.6s linear infinite; }
+.ol-moon { position: absolute; left: 50%; top: 0; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff, #cfe9f5 55%, #7aa6bd);
+  box-shadow: 0 0 8px 2px rgba(180,230,255,.55); animation: ol-face 2.6s linear infinite; }
+@keyframes ol-orbit { to { transform: rotateZ(360deg); } }
+/* Undo the arm's turn and the plane's tilt so the moon stays a round dot facing the viewer. */
+@keyframes ol-face { from { transform: rotateZ(0deg) rotateX(-74deg); } to { transform: rotateZ(-360deg) rotateX(-74deg); } }
+@media (prefers-reduced-motion: reduce) { .ol-arm, .ol-moon { animation-duration: 8s; } }
 
 #title { position: fixed; inset: 0; z-index: 21; display: grid; overflow: hidden; place-items: center; padding: 24px; text-align: center;
   background:
@@ -255,6 +269,8 @@ table.mkt button { padding: 2px 6px; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { #space-course, #space-course .engage { animation: none; } }
 #space-tip { position: absolute; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; font-size: 12.5px; pointer-events: none; max-width: 270px; }
 #space-flash { position: absolute; top: 60px; left: calc(50% - 180px); transform: translateX(-50%); max-width: 560px; background: var(--panel-solid); border: 1px solid var(--warn); border-radius: 10px; padding: 8px 14px; font-size: 13px; }
+#ask { max-width: 420px; }
+#ask p { margin: 4px 0 12px; }
 #space-dialog { max-width: 520px; }
 #space-dialog h2 { margin: 4px 0 8px; }
 #space-dialog .row.end { flex-direction: column; align-items: stretch; }
