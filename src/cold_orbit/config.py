@@ -65,6 +65,8 @@ class Rules(Strict):
     vent_reach: int = Field(5, ge=0, description="Venting pulls only entities within this path distance of a breach")
     vent_rate: float = Field(12.0, gt=0, description="Squares of air lost per beat per breach; pressure falls by vent_rate / zone size")
     vacuum_harm: bool = True
+    suit_air: int = Field(2, ge=0, description="V3: beats of suit air a unit has in vacuum before taking harm")
+    remote_control: bool = Field(True, description="D4: engineer can trigger gravity, power and door consoles within line of sight")
     fog_radius: int = Field(2, ge=0)
     fog_beats: int = Field(6, ge=1)
     ice_radius: int = Field(2, ge=0)

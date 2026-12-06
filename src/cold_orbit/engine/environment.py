@@ -246,16 +246,22 @@ def phase_environment(ctx: Ctx) -> None:
         if mean <= 0:
             c = [ctx.env_cause(s.breach_cause_key(w)) for w in breaches] or [None]
             vacuum_cause.update(dict.fromkeys(zone, c))
-    if r.vacuum_harm and vacuum_cause:
-        for u in sorted(s.units(), key=lambda x: x.id):
-            if pressure.get(u.pos, 1.0) <= 0:
-                c = vacuum_cause.get(u.pos, [None])
+    for u in sorted(s.units(), key=lambda x: x.id):
+        if pressure.get(u.pos, 1.0) > 0:
+            u.vacuum_beats = 0
+        elif r.vacuum_harm:
+            c = vacuum_cause.get(u.pos, [None])
+            if u.vacuum_beats < r.suit_air:
+                u.vacuum_beats += 1
+                ctx.emit(
+                    EK.SUIT_AIR,
+                    target=u.id,
+                    pos=u.pos,
+                    caused_by=tuple(c),
+                    remaining=r.suit_air - u.vacuum_beats,
+                )
+            else:
                 ev = ctx.emit(EK.VACUUM, target=u.id, pos=u.pos, caused_by=tuple(c))
-                ctx.hit(u.id, (ev,), u.pos)
-    elif r.vacuum_harm:
-        for u in sorted(s.units(), key=lambda x: x.id):
-            if pressure.get(u.pos, 1.0) <= 0:
-                ev = ctx.emit(EK.VACUUM, target=u.id, pos=u.pos, caused_by=(None,))
                 ctx.hit(u.id, (ev,), u.pos)
     for d in (s.fog, s.dust):
         if not d:

@@ -4,7 +4,7 @@ import { cheb, same } from "./util.js";
 
 export const ROLE_NAME = { engineer: "Engineer", gunner: "Gunner", scout: "Scout", leader: "Leader" };
 export const ROLE_ABOUT = {
-  engineer: "Works gravity, power and doors at consoles; blows holes in walls",
+  engineer: "Works gravity, power and door consoles adjacent or in sight; blows holes in walls",
   gunner: "Bank shots off walls, slow grenades",
   scout: "Listen, tag guards, plant decoys",
   leader: "Orders: shift an ally’s action to another beat",

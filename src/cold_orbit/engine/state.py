@@ -199,6 +199,7 @@ class Entity:
     patrol: tuple[Pos, ...] = ()
     pinned: bool = False  # K4: loses AP next turn
     stance: str = STAND  # B1: stand | crouch | prone
+    vacuum_beats: int = 0  # V3: consecutive beats spent in vacuum (buffer up to rules.suit_air)
 
     def clone(self) -> Entity:
         return Entity(
@@ -223,6 +224,7 @@ class Entity:
             self.patrol,
             self.pinned,
             self.stance,
+            self.vacuum_beats,
         )
 
     @property

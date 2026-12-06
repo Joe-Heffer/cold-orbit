@@ -196,6 +196,8 @@ class Session:
                     "charges": u.charges,
                     "item": u.item,
                     "tether": u.tether,
+                    "suit_air": max(0, self.cfg.rules.suit_air - u.vacuum_beats),
+                    "suit_air_max": self.cfg.rules.suit_air,
                     "drifting": list(u.vel) if u.vel != (0, 0) else None,
                     "abilities": list(self.cfg.roles[u.role].abilities) if u.role else [],
                 }

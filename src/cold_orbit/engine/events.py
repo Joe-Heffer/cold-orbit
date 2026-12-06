@@ -54,6 +54,7 @@ class EK(StrEnum):
     DUST_RELEASED = "dust_released"
     IGNITED = "ignited"
     SMOKE = "smoke"
+    SUIT_AIR = "suit_air"
     VACUUM = "vacuum"
     TETHERED = "tethered"
     # information
@@ -259,6 +260,12 @@ def describe(e: Event) -> str:
             return f"ice dust ignites around {p}"
         case EK.SMOKE:
             return f"{a} pops smoke at {p}"
+        case EK.SUIT_AIR:
+            rem = d.get("remaining", 0)
+            if rem > 0:
+                unit = "beat" if rem == 1 else "beats"
+                return f"{t} draws on suit air ({rem} {unit} left)"
+            return f"{t}'s suit air runs dry"
         case EK.VACUUM:
             return f"{t} is exposed to vacuum"
         case EK.TETHERED:
