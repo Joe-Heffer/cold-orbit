@@ -1,17 +1,18 @@
 """Scripted guards. Deterministic given the guard side's view and a seed.
 
-Behaviour per guard, in priority order:
-1. Crew in sight: shoot where they stand now (beat 1), then where they are
-   likely to be next, one step towards their goal (beat 3). Crew out of cover
-   from this guard's square are preferred (K1 to K4). A guard beside a low wall
-   facing them crouches on beat 3 instead of the follow-up shot (B5). A target
-   beyond `aim_short_range` gets one steadier shot instead: aim (beat 1), then
-   fire where it stood (beat 2) (A4).
-2. Crew seen by another guard: close in (beat 1), ending in cover facing them
-   if a covered square is no further away, then fire at their square (beat 2).
-3. Clues (a recent last known position or noise marker): move to investigate.
-4. Otherwise: walk the patrol route quietly.
-A guard in a venting room moves away from the breach first.
+Three readable archetypes (falling back to Patroller for legacy `guard` roles):
+- Patroller (`patroller`, `guard`): standard tactics. Aims before long shots
+  (A4), fires follow-up shots, seeks cover (K2) when closing in, and ducks
+  behind low walls (B5).
+- Suppressor (`suppressor`): lane denial. Sets visible Overwatch lanes (W1 to
+  W5) down corridors and approaches towards crew or clues, backing Beat 1
+  overwatch with a Beat 2 shot against targets that stand still in sight.
+- Breacher (`breacher`): aggressive rusher. Charges at full speed when alerted,
+  flushes covered targets with a grenade when safe, and presses close-range
+  follow-ups instead of stopping to aim.
+
+Every guard still seals containment doors beside a breach and flees venting
+rooms first.
 """
 
 from __future__ import annotations
@@ -19,9 +20,21 @@ from __future__ import annotations
 import random
 
 from ..config import Config
-from ..engine.actions import Aim, Interact, Move, Plan, Shoot, Stance, unit_ap
+from ..engine.actions import (
+    Aim,
+    Interact,
+    Move,
+    Overwatch,
+    Plan,
+    Shoot,
+    Shove,
+    Stance,
+    Throw,
+    unit_ap,
+)
 from ..engine.cover import covered
 from ..engine.grid import Pos, cheb, line
+from ..engine.physics import throw_path
 from ..engine.stance import screen_square, unit_sees_unit
 from ..engine.state import CREW, GameState
 from ..engine.view import SideView
@@ -47,12 +60,13 @@ class GuardAI:
         r = self.cfg.rules
         beats = r.beats
         crew = sorted(s.units(CREW), key=lambda e: e.id)
+        guards = sorted(s.units("guard"), key=lambda e: e.id)
         out: Plan = {}
         claimed: set[Pos] = set()
         breached = breached_rooms(s)
         doors_to_seal = containment_doors(s, breached)
         sealing: set[str] = set()
-        for g in sorted(s.units("guard"), key=lambda e: e.id):
+        for g in guards:
             slots: list = [None] * beats
             ap = unit_ap(g, self.cfg)
             if ap <= 0:
@@ -77,50 +91,188 @@ class GuardAI:
                 if away:
                     slots[0] = Move(tuple(away))
                     claimed.add(away[-1])
-            elif in_sight:
-                t = min(in_sight, key=lambda c: (r.cover and covered(s, g.pos, c.pos) is not None, cheb(g.pos, c.pos), c.id))
-                if r.accuracy and ap > 1 and cheb(g.pos, t.pos) > r.aim_short_range:
-                    slots[0] = Aim()
-                    slots[1] = Shoot(t.pos)
-                    out[g.id] = tuple(slots)
-                    continue
-                slots[0] = Shoot(t.pos)
-                if ap > 1:
-                    nxt = _predict(s, t.pos)
-                    slots[1 if self.alert else min(2, beats - 1)] = Shoot(nxt if nxt != g.pos else t.pos)
-                if r.stance and ap > 1 and _low_wall_facing(s, g, t.pos):
-                    # B5: fire standing, then duck behind the low wall for the crew's reply.
-                    slots[min(2, beats - 1)] = Stance("crouch")
-            elif crew:
-                t = min(crew, key=lambda c: (cheb(g.pos, c.pos), c.id))
-                path = find_path(s, g.pos, t.pos, near=True)[: r.move_range]
-                path = _avoid(path, claimed)
-                if r.cover:
-                    path = _cover_path(view, g.pos, t.pos, path, claimed) or path
-                if path:
-                    slots[0] = Move(tuple(path))
-                    claimed.add(path[-1])
-                if ap > 1 and cheb(path[-1] if path else g.pos, t.pos) <= r.shot_range:
-                    slots[1] = Shoot(t.pos)
             else:
-                clue = _clue(view, g.pos, 6 if self.alert else 3)
-                if clue is not None:
-                    path = find_path(s, g.pos, clue, near=True)
-                    p1 = _avoid(path[: r.move_range], claimed)
-                    if p1:
-                        slots[0] = Move(tuple(p1))
-                        rest = path[len(p1) : len(p1) + r.move_range]
-                        if ap > 1 and rest:
-                            slots[1] = Move(tuple(rest))
-                            claimed.add(rest[-1])
-                        else:
-                            claimed.add(p1[-1])
+                role = g.role or self.cfg.guard_role
+                if role == "suppressor":
+                    self._plan_suppressor(view, g, ap, in_sight, crew, slots, claimed)
+                elif role == "breacher":
+                    self._plan_breacher(view, g, ap, in_sight, crew, guards, slots, claimed)
                 else:
-                    step = self._patrol(s, g)
-                    if step:
-                        slots[0] = Move(tuple(step))
+                    self._plan_patroller(view, g, ap, in_sight, crew, slots, claimed)
             out[g.id] = tuple(slots)
         return _hold_fire(s, out, beats)
+
+    def _plan_patroller(self, view: SideView, g, ap: int, in_sight: list, crew: list, slots: list, claimed: set[Pos]) -> None:
+        s, r = view.state, self.cfg.rules
+        beats = r.beats
+        if in_sight:
+            t = min(in_sight, key=lambda c: (r.cover and covered(s, g.pos, c.pos) is not None, cheb(g.pos, c.pos), c.id))
+            if r.accuracy and ap > 1 and cheb(g.pos, t.pos) > r.aim_short_range:
+                slots[0] = Aim()
+                slots[1] = Shoot(t.pos)
+                return
+            slots[0] = Shoot(t.pos)
+            if ap > 1:
+                nxt = _predict(s, t.pos)
+                slots[1 if self.alert else min(2, beats - 1)] = Shoot(nxt if nxt != g.pos else t.pos)
+            if r.stance and ap > 1 and _low_wall_facing(s, g, t.pos):
+                # B5: fire standing, then duck behind the low wall for the crew's reply.
+                slots[min(2, beats - 1)] = Stance("crouch")
+        elif crew:
+            t = min(crew, key=lambda c: (cheb(g.pos, c.pos), c.id))
+            path = find_path(s, g.pos, t.pos, near=True)[: r.move_range]
+            path = _avoid(path, claimed)
+            if r.cover:
+                path = _cover_path(view, g.pos, t.pos, path, claimed) or path
+            if path:
+                slots[0] = Move(tuple(path))
+                claimed.add(path[-1])
+            if ap > 1 and cheb(path[-1] if path else g.pos, t.pos) <= r.shot_range:
+                slots[1] = Shoot(t.pos)
+        else:
+            clue = _clue(view, g.pos, 6 if self.alert else 3)
+            if clue is not None:
+                path = find_path(s, g.pos, clue, near=True)
+                p1 = _avoid(path[: r.move_range], claimed)
+                if p1:
+                    slots[0] = Move(tuple(p1))
+                    rest = path[len(p1) : len(p1) + r.move_range]
+                    if ap > 1 and rest:
+                        slots[1] = Move(tuple(rest))
+                        claimed.add(rest[-1])
+                    else:
+                        claimed.add(p1[-1])
+            else:
+                step = self._patrol(s, g)
+                if step:
+                    slots[0] = Move(tuple(step))
+
+    def _plan_suppressor(self, view: SideView, g, ap: int, in_sight: list, crew: list, slots: list, claimed: set[Pos]) -> None:
+        """Heavy / Suppressor: locks down corridors with Overwatch lanes."""
+        s, r = view.state, self.cfg.rules
+        if in_sight:
+            t = min(in_sight, key=lambda c: (r.cover and covered(s, g.pos, c.pos) is not None, cheb(g.pos, c.pos), c.id))
+            lane = _overwatch_aim(s, g.pos, t.pos, r.shot_range)
+            if r.overwatch and lane is not None:
+                # Lock down the lane on beat 1 (catches movers); punish standing still on beat 2.
+                slots[0] = Overwatch(lane)
+                if ap > 1:
+                    slots[1] = Shoot(t.pos)
+            else:
+                slots[0] = Shoot(t.pos)
+                if ap > 1:
+                    slots[1] = Shoot(t.pos)
+            return
+        target = min(crew, key=lambda c: (cheb(g.pos, c.pos), c.id)).pos if crew else _clue(view, g.pos, 6 if self.alert else 4)
+        if target is not None:
+            path = find_path(s, g.pos, target, near=True)
+            watch_sq = _vantage_target(s, g.pos, path, target, r.shot_range)
+            if r.overwatch and watch_sq is not None:
+                lane = _overwatch_aim(s, g.pos, watch_sq, r.shot_range)
+                if lane is not None:
+                    slots[0] = Overwatch(lane)
+                    if ap > 1:
+                        slots[1] = Overwatch(lane)
+                    return
+            p1 = _avoid(path[: r.move_range], claimed)
+            if p1:
+                slots[0] = Move(tuple(p1))
+                at = p1[-1]
+                claimed.add(at)
+                if ap > 1 and r.overwatch:
+                    watch_sq = _vantage_target(s, at, path[len(p1) :], target, r.shot_range)
+                    lane = _overwatch_aim(s, at, watch_sq, r.shot_range) if watch_sq is not None else None
+                    if lane is not None:
+                        slots[1] = Overwatch(lane)
+                        return
+                rest = _avoid(path[len(p1) : len(p1) + r.move_range], claimed)
+                if ap > 1 and rest:
+                    slots[1] = Move(tuple(rest))
+                    claimed.add(rest[-1])
+        else:
+            step = self._patrol(s, g)
+            if step:
+                slots[0] = Move(tuple(step))
+
+    def _plan_breacher(
+        self, view: SideView, g, ap: int, in_sight: list, crew: list, guards: list, slots: list, claimed: set[Pos]
+    ) -> None:
+        """Breacher: rushes aggressively when alerted and flushes cover with a grenade."""
+        s, r = view.state, self.cfg.rules
+        role_cfg = self.cfg.roles.get(g.role or self.cfg.guard_role)
+        can_throw = role_cfg is not None and "grenade" in role_cfg.abilities and g.grenades > 0
+        if in_sight:
+            t = min(in_sight, key=lambda c: (cheb(g.pos, c.pos), c.id))
+            dist = cheb(g.pos, t.pos)
+            # Flush a covered target with a grenade if the blast reaches them and spares allies.
+            if can_throw and r.cover and covered(s, g.pos, t.pos) is not None and 1 < dist <= r.throw_range:
+                land = throw_path(s, g.pos, t.pos)[-1]
+                if cheb(land, t.pos) <= r.blast_radius and _safe_blast(s, land, r.blast_radius, guards):
+                    slots[0] = Throw(t.pos, slow=False)
+                    if ap > 1:
+                        path = _avoid(find_path(s, g.pos, t.pos, near=True)[: r.move_range], claimed)
+                        if path:
+                            slots[1] = Move(tuple(path), "run")
+                            claimed.add(path[-1])
+                    return
+            if dist > r.aim_short_range:
+                path = _avoid(find_path(s, g.pos, t.pos, near=True)[: r.move_range], claimed)
+                if path:
+                    slots[0] = Move(tuple(path), "run")
+                    claimed.add(path[-1])
+                    if ap > 1 and cheb(path[-1], t.pos) <= r.shot_range:
+                        slots[1] = Shoot(t.pos)
+                    return
+            slots[0] = Shoot(t.pos)
+            if ap > 1:
+                if dist == 1 and not s.gravity:
+                    slots[1] = Shove((t.pos[0] - g.pos[0], t.pos[1] - g.pos[1]))
+                else:
+                    nxt = _predict(s, t.pos)
+                    slots[1] = Shoot(nxt if nxt != g.pos else t.pos)
+            return
+        if crew:
+            t = min(crew, key=lambda c: (cheb(g.pos, c.pos), c.id))
+            path = find_path(s, g.pos, t.pos, near=True)
+            p1 = _avoid(path[: r.move_range], claimed)
+            if p1:
+                slots[0] = Move(tuple(p1), "run")
+                at = p1[-1]
+                if ap > 1:
+                    if cheb(at, t.pos) <= r.aim_short_range:
+                        slots[1] = Shoot(t.pos)
+                        claimed.add(at)
+                    else:
+                        p2 = _avoid(path[len(p1) : len(p1) + r.move_range], claimed)
+                        if p2:
+                            slots[1] = Move(tuple(p2), "run")
+                            claimed.add(p2[-1])
+                        elif cheb(at, t.pos) <= r.shot_range:
+                            slots[1] = Shoot(t.pos)
+                            claimed.add(at)
+                        else:
+                            claimed.add(at)
+                else:
+                    claimed.add(at)
+            elif ap > 0 and cheb(g.pos, t.pos) <= r.shot_range:
+                slots[0] = Shoot(t.pos)
+            return
+        clue = _clue(view, g.pos, 6 if self.alert else 5)
+        if clue is not None:
+            path = find_path(s, g.pos, clue, near=True)
+            p1 = _avoid(path[: r.move_range], claimed)
+            if p1:
+                slots[0] = Move(tuple(p1), "run")
+                rest = _avoid(path[len(p1) : len(p1) + r.move_range], claimed)
+                if ap > 1 and rest:
+                    slots[1] = Move(tuple(rest), "run")
+                    claimed.add(rest[-1])
+                else:
+                    claimed.add(p1[-1])
+        else:
+            step = self._patrol(s, g)
+            if step:
+                slots[0] = Move(tuple(step))
 
     def _patrol(self, s: GameState, g) -> list[Pos]:
         if not g.patrol:
@@ -264,6 +416,60 @@ def _flee(view: SideView, at: Pos, claimed: set[Pos]) -> list[Pos]:
         if best is None or score > best[0]:
             best = (score, p)
     return path_to(parent, best[1]) if best else []
+
+
+def _overwatch_aim(s: GameState, origin: Pos, target: Pos, shot_range: int) -> Pos | None:
+    """Extend the line from `origin` through `target` as far as `shot_range` before a wall,
+    so a Suppressor's Overwatch lane covers the corridor through the target."""
+    if origin == target or not s.map.in_bounds(target):
+        return None
+    dx, dy = target[0] - origin[0], target[1] - origin[1]
+    span = max(abs(dx), abs(dy))
+    if span == 0:
+        return None
+    scale = shot_range / span
+    far = (
+        max(0, min(s.map.width - 1, origin[0] + round(dx * scale))),
+        max(0, min(s.map.height - 1, origin[1] + round(dy * scale))),
+    )
+    pts = line(origin, far)[1:]
+    best: Pos | None = None
+    for p in pts:
+        if cheb(origin, p) > shot_range or not s.map.in_bounds(p) or s.blocks_effect(p):
+            break
+        best = p
+    if best is not None:
+        return best
+    if cheb(origin, target) <= shot_range:
+        return target
+    return None
+
+
+def _clear_lane(s: GameState, a: Pos, b: Pos) -> bool:
+    """True when no wall or closed door blocks the shot line from `a` to `b`."""
+    if a == b:
+        return False
+    return not any(s.blocks_effect(p) for p in line(a, b)[1:])
+
+
+def _vantage_target(s: GameState, origin: Pos, path: list[Pos], fallback: Pos, shot_range: int) -> Pos | None:
+    """Furthest square along `path` (at least 2 away, within `shot_range`) that `origin`
+    has a clear shot line to, for a Suppressor watching an approach lane."""
+    best: Pos | None = None
+    for p in path:
+        d = cheb(origin, p)
+        if 2 <= d <= shot_range and _clear_lane(s, origin, p):
+            best = p
+    if best is not None:
+        return best
+    if 2 <= cheb(origin, fallback) <= shot_range and _clear_lane(s, origin, fallback):
+        return fallback
+    return None
+
+
+def _safe_blast(s: GameState, centre: Pos, radius: int, guards: list) -> bool:
+    """True when no living guard stands within `radius` of `centre`."""
+    return all(cheb(g.pos, centre) > radius for g in guards if g.alive)
 
 
 class RandomGuard:

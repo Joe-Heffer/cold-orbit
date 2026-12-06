@@ -91,17 +91,16 @@ def determinise(view: SideView, rng: random.Random) -> GameState:
     b = belief(view)
     taken = {e.pos for e in s.entities.values() if e.solid}
     enemy_side = other(view.side)
-    if enemy_side == "guard":
-        role = cfg.guard_role
-    else:
-        role = cfg.crew[0].role if cfg.crew else cfg.guard_role
-    kit = cfg.roles[role]
+    spawn_roles = {g.id: g.role or cfg.guard_role for g in s.map.guard_spawns} if enemy_side == "guard" else {}
+    default_role = cfg.guard_role if enemy_side == "guard" else (cfg.crew[0].role if cfg.crew else cfg.guard_role)
     for eid, dist in sorted(b.items()):
         items = [(p, w) for p, w in sorted(dist.items()) if p not in taken]
         if not items:
             continue
         pos = rng.choices([p for p, _ in items], weights=[w for _, w in items], k=1)[0]
         taken.add(pos)
+        role = spawn_roles.get(eid, default_role)
+        kit = cfg.roles.get(role, cfg.roles[default_role])
         s.entities[eid] = Entity(
             eid, UNIT, pos, side=enemy_side, role=role, grenades=kit.grenades, slow_grenades=kit.slow_grenades
         )

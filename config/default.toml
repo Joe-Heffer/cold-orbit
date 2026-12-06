@@ -66,6 +66,7 @@ decoy_beats = 4
 decoy_range = 5
 tag_turns = 2
 charge_fuse = 1    # X3: a breach charge blows this many beats after it is planted
+telegraph = true   # I8: visible enemies telegraph key commitments before planning
 max_turns = 20
 
 [rules.noise]   # hearing radius in path squares through air
@@ -99,6 +100,18 @@ abilities = ["command"]
 [roles.guard]
 abilities = []
 grenades = 0
+
+[roles.patroller]
+abilities = []
+grenades = 0
+
+[roles.suppressor]
+abilities = []
+grenades = 0
+
+[roles.breacher]
+abilities = ["grenade"]
+grenades = 1
 
 [[crew]]
 id = "eng"
