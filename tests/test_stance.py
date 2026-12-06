@@ -135,18 +135,15 @@ def test_b5_shot_from_the_wall_side_is_screened():
     assert "screened" in kinds(ev)
 
 
-def test_b5_screened_unit_cannot_shoot_over_its_own_low_wall():
+def test_b5_screened_unit_shoots_over_its_own_low_wall():
     s, cfg = scenario("""
         #########
         #G_...1.#
         #########
     """)
     s2, ev = run(s, cfg, crew={"g": (Stance("crouch"), Shoot((6, 1)), None)})
-    assert s2.entities["g1"].status == "ok"
-    scr = next(e for e in ev if e.kind.value == "screened")
-    assert scr.target == "g" and scr.pos == (2, 1)
-    s3, _ = run(s, cfg, crew={"g": (Shoot((6, 1)), None, None)})
-    assert s3.entities["g1"].status == "wounded"
+    assert s2.entities["g1"].status == "wounded"
+    assert "screened" not in kinds(ev)
 
 
 def test_b6_prone_unit_is_seen_only_close():

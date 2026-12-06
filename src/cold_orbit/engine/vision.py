@@ -5,7 +5,7 @@ from __future__ import annotations
 from ..config import Rules
 from .events import EK
 from .grid import Pos, cheb, line
-from .stance import screen_square, unit_sees_unit
+from .stance import unit_sees_unit
 from .state import SIDES, GameState, other
 
 
@@ -48,8 +48,6 @@ def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
                 if p in out:
                     continue
                 if can_see(state, u.pos, p, rules):
-                    if rules.stance and screen_square(state, u, p) is not None:
-                        continue  # B5: a screened unit cannot see past its low wall
                     out.add(p)
     return frozenset(out)
 

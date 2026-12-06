@@ -142,15 +142,10 @@ def trace_line(
     (ending on the square where it stops) and what stops it, if anything:
     ("window", id), ("pipe", id), ("wall", pos), ("unit", id), ("canister", id),
     or, with `screens` (B5), ("screen", unit id, low wall pos) when a low wall
-    takes a shot meant for a crouched or prone unit, or fired by one.
+    takes a shot meant for a crouched or prone unit. A shooter keeping low shoots over its wall.
     Units in `skip` were missed (A3) and the shot passes through them.
     Dust sparks are not reported here; see `_trace`. Pure: reads `s` only."""
     squares: list[Pos] = []
-    me = s.entities.get(shooter) if shooter else None
-    if screens and me is not None and segments:
-        wall = screen_square(s, me, segments[0][1])
-        if wall is not None:
-            return [wall], ("screen", shooter, wall)
     for a, b in segments:
         for p in line(a, b)[1:]:
             if len(squares) >= shot_range:

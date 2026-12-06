@@ -40,8 +40,6 @@ def unit_sees_unit(state: GameState, viewer: Entity, target: Entity, rules: Rule
         return True
     if target.stance == PRONE and cheb(viewer.pos, target.pos) > rules.prone_sight_range:
         return False
-    if screen_square(state, viewer, target.pos) is not None:
-        return False
     return screen_square(state, target, viewer.pos) is None
 
 
