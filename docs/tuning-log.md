@@ -11,6 +11,7 @@ Template:
 * Why:
 * Runs compared: runs/<before> vs runs/<after> (games, crew policy, guard policy, seed)
 * Result: win rate, mean turns, usage and chain shifts
+* Feedback: issue numbers that prompted it, if any (docs/feedback-loop.md)
 * Decision:
 ```
 
