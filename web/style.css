@@ -247,6 +247,8 @@ table.mkt button { padding: 2px 6px; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { #space-course, #space-course .engage { animation: none; } }
 #space-tip { position: absolute; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; font-size: 12.5px; pointer-events: none; max-width: 270px; }
 #space-flash { position: absolute; top: 60px; left: calc(50% - 180px); transform: translateX(-50%); max-width: 560px; background: var(--panel-solid); border: 1px solid var(--warn); border-radius: 10px; padding: 8px 14px; font-size: 13px; }
+#ask { max-width: 420px; }
+#ask p { margin: 4px 0 12px; }
 #space-dialog { max-width: 520px; }
 #space-dialog h2 { margin: 4px 0 8px; }
 #space-dialog .row.end { flex-direction: column; align-items: stretch; }
