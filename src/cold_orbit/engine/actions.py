@@ -181,6 +181,17 @@ def gait_range(gait: str, cfg: Config) -> int:
     return {"run": r.move_range, "sneak": r.sneak_range, "crawl": r.crawl_range}.get(gait, r.move_range)
 
 
+def _can_reach_console(state: GameState, at: Pos, console_pos: Pos, cfg: Config) -> bool:
+    """D4: adjacent to a console, or in line of sight when remote_control is enabled."""
+    if cheb(at, console_pos) <= 1:
+        return True
+    if not cfg.rules.remote_control:
+        return False
+    from .vision import can_see
+
+    return can_see(state, at, console_pos, cfg.rules)
+
+
 def interact_requirement(state: GameState, e: Any, feature: str, value: str, at: Pos, cfg: Config) -> str | None:
     """Return an error message if unit `e` standing at `at` cannot set `feature` to `value`."""
     m = state.map
@@ -190,9 +201,9 @@ def interact_requirement(state: GameState, e: Any, feature: str, value: str, at:
         if cheb(at, m.doors[feature]) <= 1:
             return None
         k = m.consoles.get("doors")
-        if k and has_ability(e, "control", cfg) and cheb(at, k.pos) <= 1:
+        if k and has_ability(e, "control", cfg) and _can_reach_console(state, at, k.pos, cfg):
             return None
-        return f"must stand next to {feature} (or, as engineer, next to the door control)"
+        return f"must stand next to {feature} (or, as engineer, reach the door control)"
     if feature == "gravity":
         if value not in ("on", "off"):
             return "gravity takes on or off"
@@ -201,7 +212,9 @@ def interact_requirement(state: GameState, e: Any, feature: str, value: str, at:
             return "no gravity switch on this map"
         if not has_ability(e, "control", cfg):
             return "only the engineer can work the gravity switch"
-        return None if cheb(at, g.pos) <= 1 else "must stand next to the gravity switch"
+        if _can_reach_console(state, at, g.pos, cfg):
+            return None
+        return "must stand next to or see the gravity switch" if cfg.rules.remote_control else "must stand next to the gravity switch"
     if feature.startswith("power:"):
         if value not in ("on", "off"):
             return "power takes on or off"
@@ -210,7 +223,9 @@ def interact_requirement(state: GameState, e: Any, feature: str, value: str, at:
             return f"no console {feature}"
         if not has_ability(e, "control", cfg):
             return "only the engineer can work the power panel"
-        return None if cheb(at, c.pos) <= 1 else "must stand next to the power panel"
+        if _can_reach_console(state, at, c.pos, cfg):
+            return None
+        return "must stand next to or see the power panel" if cfg.rules.remote_control else "must stand next to the power panel"
     if feature == "drill":
         if value != "start":
             return "drill takes start"

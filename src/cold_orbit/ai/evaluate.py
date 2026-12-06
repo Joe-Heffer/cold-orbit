@@ -92,7 +92,8 @@ def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, e
                 breached |= zone
     for c in crew:
         if after.pressure.get(c.pos, 1.0) <= 0:
-            v += w["vacuum"]
+            buffered = rules.suit_air > 0 and c.vacuum_beats < rules.suit_air
+            v += w["vacuum"] * (0.5 if buffered else 1.0)
         elif breached and c.pos in breached:
             v += w["venting_zone"]
     for c in crew:

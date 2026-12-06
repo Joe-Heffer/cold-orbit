@@ -40,6 +40,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 * D1. Interactions set a state (`seal`, `open`, `gravity off`), they do not toggle. Two interactions setting different states on the same feature in the same beat cancel: nothing changes, a `Contested` event is emitted. Identical settings apply once.
 * D2. A door cannot seal while a unit or object stands in its square: it jams, stays open, and emits noise.
 * D3. Power cuts take effect in phase 1, so the same beat’s shots and senses use dark sight ranges.
+* D4. When `remote_control` is enabled, an engineer can trigger a gravity switch, power panel or door control either from an adjacent square or from any square with line of sight to that console (I1). The drill console still requires standing next to it (O1).
 
 ## Shooting
 
@@ -147,7 +148,7 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 
 * V1. An air zone is the set of squares connected through open doors. Zones are recomputed in phase 1 after door changes and again in phase 7.
 * V2. A broken window in a zone with air vents it. In phase 5 every untethered entity in the zone within `vent_reach` path squares of a breach moves `vent_pull` squares along the shortest path towards the nearest breach, gravity or not. Entities reaching a breach square are ejected (units killed, objects removed).
-* V3. Pressure falls each beat by `vent_rate` × breaches ÷ squares in the zone, so a sealed-off small room empties fast and a whole open station slowly. At zero the zone is a vacuum: the pull stops, sound does not carry, nothing ignites, and units inside without a seal are wounded each beat (`vacuum_harm`, provisional).
+* V3. Pressure falls each beat by `vent_rate` × breaches ÷ squares in the zone, so a sealed-off small room empties fast and a whole open station slowly. At zero the zone is a vacuum: the pull stops, sound does not carry, and nothing ignites. Each living unit’s suit holds `suit_air` beats of air (default 2): each beat spent in vacuum uses one beat of suit air (`suit_air` event) without harm, and only later beats in vacuum wound the unit (`vacuum_harm`). Stepping back into pressurised air refills the suit’s air immediately.
 * V4. Sealing a door splits the zone immediately; the side without a breach keeps its air.
 * V5. A breach seal used in phase 1 on an unbroken window does nothing. A window broken later in that beat stays broken. (Harsh; flagged for playtest.)
 

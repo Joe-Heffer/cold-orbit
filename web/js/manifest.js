@@ -7,7 +7,7 @@ import { BIOS, SHIP_NAMES, bioFor, defaultLook, lookFromSeed, paint, randomName 
 import { ROLE_NAME } from "./plan.js";
 import { $ } from "./util.js";
 const ROLE_ABOUT = {
-  engineer: "Works gravity, power and doors at consoles; blows holes in walls.",
+  engineer: "Works gravity, power and door consoles adjacent or in sight; blows holes in walls.",
   gunner: "Bank shots off walls; slow grenades.",
   scout: "Listens, tags guards, plants decoys.",
   leader: "Gives orders: moves an ally’s action to another beat.",

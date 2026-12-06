@@ -69,6 +69,7 @@ function caption(ev, crewIds) {
     case "pipe_broken": return { text: "Coolant bursts: fog and ice", bg: "#00838f" };
     case "dust_released": return { text: "Ice dust cloud", bg: "#8d6e63" };
     case "ignited": return { text: "Dust ignites!", bg: "#e65100" };
+    case "suit_air": return { text: d.remaining > 0 ? `${who(ev.target)}: suit air ${d.remaining}` : `${who(ev.target)}: suit air dry!`, bg: "#37474f" };
     case "vacuum": return { text: `${who(ev.target)}: no air!`, bg: "#4a148c" };
     case "ejected": return { text: `${who(ev.target)} blown into space`, bg: "#311b92" };
     case "spotted": return d.side === "crew" ? { text: `Spotted ${who(ev.target)}`, bg: "rgba(229,72,77,.9)" } : null;
