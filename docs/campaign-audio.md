@@ -41,7 +41,7 @@ Synthesised, softer and more metallic than the mission ticks.
 
 ## Music brief
 
-Status: `map`, `inner`, `ares`, `belt` and `ring` are in `web/audio/campaign/`. `hulk` has no source yet, so the *Long Patience* plays `map` until it does.
+Status: all six pieces are in `web/audio/campaign/`. `hulk` (Forty Years Quiet) runs about 3.5 minutes, longer than the brief's 1 to 2.
 
 Six pieces complete the set. They should share a home key, minor or modal, so that cross-fades blend. Aim for 2 to 4 minutes each, slow (50 to 70 bpm or free time), with long decays and space between phrases, and a seamless loop. Leave room under the ambience and effects: the encoder normalises loudness, so master them quietly and with little low end.
 
