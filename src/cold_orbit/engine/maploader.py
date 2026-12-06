@@ -44,6 +44,7 @@ class _Guard(BaseModel):
     id: str
     pos: tuple[int, int]
     patrol: list[tuple[int, int]] = Field(default_factory=list)
+    role: str | None = None
 
 
 class _Circuit(BaseModel):
@@ -211,7 +212,7 @@ def parse_map(text: str) -> StaticMap:
         for p in g.patrol:
             if char(tuple(p)) != FLOOR:
                 raise MapError(f"guard {g.id} patrol point {p} is not floor")
-        guards.append(GuardSpawn(g.id, tuple(g.pos), tuple(tuple(p) for p in g.patrol)))
+        guards.append(GuardSpawn(g.id, tuple(g.pos), tuple(tuple(p) for p in g.patrol), g.role))
     occupied = [p for p in crew_spawns] + [g.pos for g in guards] + [o[2] for o in objects]
     if len(set(occupied)) != len(occupied):
         raise MapError("two spawns or objects share a square")

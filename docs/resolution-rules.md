@@ -165,6 +165,7 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 * I5. A decoy is an object that emits a running-strength noise each beat for `decoy_beats` beats. Markers from decoys look identical to real ones.
 * I6. Tag marks a visible enemy; its exact square is shown to the tagging side for `tag_turns` turns.
 * I7. When an enemy leaves sight, its last known position is the last square seen, stamped with the turn and beat.
+* I8. Telegraphed intent (switch `telegraph`): before planning, each enemy unit currently in direct sight reveals its key commitments for the coming turn on the viewer’s `SideView`: Overwatch lanes (beat and covered squares), aimed shots (`Aim` followed by `Shoot` or `Bank`, firing beat and target), aggressive rushes (a `run` move of at least `run_threshold` squares, or any `run` by a breacher), and primed grenade throws (`Throw`, landing square and blast area). Hidden enemies, tagged enemies out of sight, quiet patrols, plain snap shots, stances and interactions are never telegraphed.
 
 ## Leader command (conditional trigger)
 

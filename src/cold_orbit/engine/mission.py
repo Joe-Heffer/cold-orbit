@@ -43,14 +43,17 @@ def new_game(
             decoys=role.decoys if m.decoys is None else m.decoys,
             charges=role.charges if m.charges is None else m.charges,
         )
-    grole = cfg.roles[cfg.guard_role]
     for g in smap.guard_spawns:
+        rname = g.role or cfg.guard_role
+        if rname not in cfg.roles:
+            raise ValueError(f"guard {g.id!r} has unknown role {rname!r}")
+        grole = cfg.roles[rname]
         ents[g.id] = Entity(
             g.id,
             UNIT,
             g.pos,
             side=GUARD,
-            role=cfg.guard_role,
+            role=rname,
             grenades=grole.grenades,
             slow_grenades=grole.slow_grenades,
             decoys=grole.decoys,

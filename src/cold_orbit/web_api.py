@@ -92,6 +92,17 @@ class Session:
         )
         self.rec.crew_start = crew_start
         self.rec.unit_sides = {u.id: u.side for u in self.state.units(alive=False)}
+        self._guard_plan: Plan | None = None
+        self._plan_guards()
+
+    def _plan_guards(self) -> None:
+        if self.state.outcome:
+            self._guard_plan = None
+            return
+        gv = make_view(self.state, GUARD, self.cfg)
+        gp = self.guard.plan(gv)
+        self._drop_invalid(gv, GUARD, gp)
+        self._guard_plan = gp
 
     # ----- what the page may know ---------------------------------------------------
     def info(self) -> dict[str, Any]:
@@ -134,6 +145,7 @@ class Session:
                 "cover": r.cover,
                 "accuracy": r.accuracy,
                 "lean": r.lean,
+                "telegraph": r.telegraph,
                 "pinned_ap_loss": r.pinned_ap_loss,
                 "sight_range": r.sight_range,
                 "max_turns": r.max_turns,
@@ -145,8 +157,10 @@ class Session:
     def view_dict(self, state: GameState | None = None) -> dict[str, Any]:
         """The crew's view of `state` (default: now). Positional environment is
         masked on squares the crew cannot see; global switches are always shown."""
+        planning = state is None
         state = state or self.state
-        v = make_view(state, CREW, self.cfg)
+        enemy_plan = self._guard_plan if planning and self.cfg.rules.telegraph and not state.outcome else None
+        v = make_view(state, CREW, self.cfg, enemy_plan=enemy_plan)
         s, m = v.state, state.map
         k = v.knowledge
         vis = v.visible
@@ -171,6 +185,8 @@ class Session:
                 "pinned": e.pinned,
                 "stance": e.stance,
             }
+            if e.kind == UNIT:
+                d["role"] = e.role
             if e.kind == CHARGE:
                 d["blows"] = self._when(e.fuse)
                 d["owner"] = e.owner
@@ -213,6 +229,7 @@ class Session:
             "noise": _rows(m, lambda p: "1" if any(mk.contains(p) for mk in k.markers) else "0"),
             "entities": ents,
             "units": units,
+            "telegraphs": [t.to_dict() for t in v.telegraphs],
             "last_known": [
                 {"id": eid, "pos": _pos(pos), "turn": t, "beat": b}
                 for eid, (pos, t, b) in sorted(k.last_known.items())
@@ -372,7 +389,8 @@ class Session:
         return validate_plan(v.state, CREW, self._full_plan(plan_d), self.cfg)
 
     def auto_plan(self) -> dict[str, list]:
-        v = make_view(self.state, CREW, self.cfg)
+        enemy_plan = self._guard_plan if self.cfg.rules.telegraph and not self.state.outcome else None
+        v = make_view(self.state, CREW, self.cfg, enemy_plan=enemy_plan)
         plan = self.auto.plan(v)
         self._drop_invalid(v, CREW, plan)
         return plan_to_dict(plan)
@@ -396,11 +414,11 @@ class Session:
         if self.state.outcome:
             return {"error": "the mission is over"}
         cv = make_view(self.state, CREW, self.cfg)
-        gv = make_view(self.state, GUARD, self.cfg)
         cp = self._full_plan(plan_d)
         errs = self._drop_invalid(cv, CREW, cp)
-        gp = self.guard.plan(gv)
-        self._drop_invalid(gv, GUARD, gp)
+        if self._guard_plan is None:
+            self._plan_guards()
+        gp = self._guard_plan or {}
         turn = self.state.turn
         beats, events_all, last = [], [], self.state
         for beat, s, evs in iter_turn(self.state, {CREW: cp, GUARD: gp}, self.cfg):
@@ -420,12 +438,13 @@ class Session:
             events_all.extend(evs)
             last = snap
         self.state = last
+        self._plan_guards()
         meta: dict[str, Any] = {}
         if plan_seconds is not None:
             meta["plan_seconds"] = {CREW: round(float(plan_seconds), 1)}
         self.rec.turns.append(TurnRecord(turn, {CREW: cp, GUARD: gp}, events_all, meta))
         self.rec.outcome, self.rec.outcome_reason = last.outcome, last.outcome_reason
-        return {"turn": turn, "dropped": errs, "beats": beats}
+        return {"turn": turn, "dropped": errs, "beats": beats, "view": self.view_dict()}
 
     def replay_json(self) -> str:
         return json.dumps(replay.record_to_dict(self.rec), separators=(",", ":"))

@@ -158,8 +158,11 @@ class HotSeat:
             while not state.outcome:
                 plans: dict[str, Plan] = {}
                 meta: dict = {"plan_seconds": {}}
-                for side in (CREW, GUARD):
-                    view = make_view(state, side, self.cfg)
+                # Plan bot sides first so human planners see telegraphed commitments (I8).
+                order = [s for s in (GUARD, CREW) if s in self.bots] + [s for s in (CREW, GUARD) if s not in self.bots]
+                for side in order:
+                    enemy_plan = plans.get(other(side)) if self.cfg.rules.telegraph else None
+                    view = make_view(state, side, self.cfg, enemy_plan=enemy_plan)
                     t0 = time.perf_counter()
                     if side in self.bots:
                         plans[side] = self.bots[side].plan(view)
@@ -208,7 +211,20 @@ class HotSeat:
         k = view.knowledge
         enemies = [e for e in s.units(other(view.side))]
         if enemies:
-            self.out("In sight or tagged: " + ", ".join(f"{e.id} at {e.pos} ({e.status})" for e in sorted(enemies, key=lambda e: e.id)))
+            self.out(
+                "In sight or tagged: "
+                + ", ".join(
+                    f"{e.id}{f' [{e.role}]' if e.role else ''} at {e.pos} ({e.status})"
+                    for e in sorted(enemies, key=lambda e: e.id)
+                )
+            )
+        if view.telegraphs:
+            parts = []
+            for tg in view.telegraphs:
+                btxt = ",".join(str(b) for b in (tg.beats or (tg.beat,)))
+                verb = {"overwatch": "overwatch", "aim": "aimed shot", "rush": "rushing", "throw": "grenade"}.get(tg.kind, tg.kind)
+                parts.append(f"{tg.unit} ({tg.role or 'guard'}) {verb} → {tg.target} [beat {btxt}]")
+            self.out("Telegraphed intent: " + "; ".join(parts))
         lkp = [(eid, v) for eid, v in sorted(k.last_known.items()) if eid not in s.entities]
         if lkp:
             self.out("Last known: " + ", ".join(f"{eid} at {p} (turn {t})" for eid, (p, t, _b) in lkp))

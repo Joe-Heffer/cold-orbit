@@ -62,6 +62,7 @@ class GuardSpawn:
     id: str
     pos: Pos
     patrol: tuple[Pos, ...] = ()
+    role: str | None = None
 
 
 @dataclass(frozen=True)
