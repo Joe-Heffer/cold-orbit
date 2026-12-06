@@ -14,7 +14,7 @@ Campaign pieces (`web/audio/campaign/`), re-encoded the same way:
 * `belt`: Lived-In, jheffer
 * `ring`: Cold Plant, jheffer
 * `hulk`: Forty Years Quiet, jheffer
-* `intro` (the prologue, made with Suno): not yet added; the page plays `map` until it is
+* `intro` (the prologue, made with Suno): Long Patience (Deeper Sub-Bass), jheffer
 
 The campaign's ambience is generated in the browser by `web/js/ambience.js`, and its interface and travel cues are synthesised in `web/js/sfx.js`.
 

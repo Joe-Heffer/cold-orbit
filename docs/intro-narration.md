@@ -51,6 +51,8 @@ By hand in the ElevenLabs app: paste one numbered paragraph at a time, use the s
 
 ## Music brief (Suno)
 
+Status: `web/audio/campaign/intro.ogg` and `.m4a` (*Long Patience (Deeper Sub-Bass)*, about 2 minutes 39 seconds) are in place.
+
 One instrumental piece, `intro`, to sit under the narration.
 
 * **Length:** about 2 minutes 15 seconds, so it outlasts the voice. It loops if a player lingers, so let the end fall back to the opening drone.

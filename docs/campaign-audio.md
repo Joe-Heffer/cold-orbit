@@ -42,7 +42,7 @@ Synthesised, softer and more metallic than the mission ticks.
 
 ## Music brief
 
-Status: all six pieces are in `web/audio/campaign/`. `hulk` (Forty Years Quiet) runs about 3.5 minutes, longer than the brief's 1 to 2.
+Status: all seven pieces (including `intro`) are in `web/audio/campaign/`. `hulk` (Forty Years Quiet) runs about 3.5 minutes, longer than the brief's 1 to 2.
 
 Six pieces complete the set. A seventh, `intro`, plays under the prologue narration; its brief is in [`intro-narration.md`](intro-narration.md). They should share a home key, minor or modal, so that cross-fades blend. Aim for 2 to 4 minutes each, slow (50 to 70 bpm or free time), with long decays and space between phrases, and a seamless loop. Leave room under the ambience and effects: the encoder normalises loudness, so master them quietly and with little low end.
 
@@ -59,4 +59,4 @@ Encode them with:
 uv run python scripts/encode_music.py --campaign DIR_OF_SOURCES
 ```
 
-The script matches each source by a file name containing the piece's name (`map`, `inner`, `ares`, `belt`, `ring`, `hulk`) and writes `web/audio/campaign/<piece>.ogg` and `.m4a`. Add the credits to `web/audio/CREDITS.md`.
+The script matches each source by a file name containing the piece's name (`map`, `inner`, `ares`, `belt`, `ring`, `hulk`, `intro`) and writes `web/audio/campaign/<piece>.ogg` and `.m4a`. Add the credits to `web/audio/CREDITS.md`.
