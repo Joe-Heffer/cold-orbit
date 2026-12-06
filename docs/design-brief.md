@@ -18,6 +18,18 @@ Core loop for one turn:
 4. **Watch:** the chain resolves
 5. **Adapt:** deal with damage, new openings and new clues
 
+## Setting
+
+A post-Singularity Solar System, about a century after machine minds woke up. Nobody agrees on what happened then, and the minds still run the reactors, the banks and the trade lanes without explaining themselves. People kept up by augmenting: bionic limbs, wired reflexes, neural lattices. Upgrades are common and almost always bought on credit, so debt is the system’s real currency. The tone is cyberpunk in cold, dark places: chrome and old money, worn-out ships, people a long way from help.
+
+* **Inner Compact** (Earth, Luna, Venus): old money run by minds older than any human board; holds most of the system’s debt.
+* **Ares Directorate** (Mars, Mercury): builds the ships everyone flies; secretive about its fleet.
+* **Belt Free Ports** (Ceres, Vesta, the Jovian stations): trade with anyone, including black-market chrome and pirated minds.
+* **Ring Miners’ Union** (Callisto, Titan, Saturn’s rings): cuts the system’s ice; poor, proud, tired of being bought.
+* **The *Long Patience***: a colony ship with eleven thousand sleepers and a mind to watch them, silent for forty years.
+
+The prologue narration ([`intro-narration.md`](intro-narration.md)) is the player’s first sight of this. Bionic and neural upgrades for crew are planned but have no rules yet; when they arrive they belong in the campaign layer (bought at stations, carried between missions) and their numbers in `config/`.
+
 ## Rules (version 0.1, all provisional)
 
 ### Turns and timing
@@ -125,3 +137,4 @@ Decision record:
 * Bases, fleets, ship-to-ship tactical combat and a longer campaign than the four-job arc
 * Dialogue and the traitor mechanic, except a stub for the optional transmitter job, which one crew member can offer during the mission. The story is limited to the arc’s short briefings
 * Bond abilities, multiple decks and destructible stations
+* Bionic and neural crew upgrades (lore only so far: see Setting)
