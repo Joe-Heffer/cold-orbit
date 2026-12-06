@@ -1,0 +1,21 @@
+name: Rule or design idea
+description: Propose a change, a new map, or a view on one of the open questions.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Replays, batch numbers or a play experience that motivates it. Rule changes are judged on evidence (see CONTRIBUTING.md).
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help build it?
+      options:
+        - label: I would like to try the implementation myself.

@@ -10,6 +10,10 @@ A sandbox for designing, testing and tuning the core loop of Cold Orbit, a simul
 * Every tuning change and why: [`docs/tuning-log.md`](docs/tuning-log.md)
 * Human playtests: [`docs/playtest-template.md`](docs/playtest-template.md); player feedback from the browser build and how it becomes a change: [`docs/feedback-loop.md`](docs/feedback-loop.md)
 
+## Contributing
+
+Playtesters, rules arguers, map makers and coders are all welcome. The quickest way to help is to play the browser build and press **Feedback** at the end. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for ways to help, first steps and how rule changes are judged. Open issues labelled `good first issue` are a good place to start.
+
 ## What the sketch has to prove
 
 Each analysis tool serves at least one of these.

@@ -1,0 +1,21 @@
+name: Bug or exploit
+description: Something broke, a rule contradicts the docs, or a trick wins every time.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected and what you saw. For a rules problem, say which rule (for example A3 or K2).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: Map, side, turn and the plan you gave. Attach a replay file if you have one (download it from the end-of-mission banner).
+  - type: input
+    id: build
+    attributes:
+      label: Build or commit
+      description: Shown in the browser build, or the output of `git rev-parse --short HEAD`.

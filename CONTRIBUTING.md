@@ -1,0 +1,55 @@
+# Contributing to Cold Orbit
+
+Thank you for taking an interest. This is a small sandbox for tuning a simultaneous-turn tactics game, and it improves fastest when more people play it, break it and argue with it. You do not need to write code to help.
+
+## Ways to help
+
+* **Play it.** Open the browser build, play a mission or a short campaign, and press **Feedback** when you finish. The form takes about two minutes and attaches your replay. Nothing else tells us as much about whether the game is fun.
+* **Break it.** Look for a trick that wins every time, a rule that contradicts the docs, or a turn that resolves in a way you cannot explain. Open an issue with the replay file.
+* **Argue with the rules.** The open questions at the end of `CLAUDE.md` are real. If you have an opinion on cover, stance, overwatch or campaign carry-over, say so in an issue.
+* **Add a map.** Maps are ASCII files in `maps/`. A new map with a different shape of problem is one of the most useful contributions.
+* **Add a bot or a check.** Bots live in `src/cold_orbit/ai/`, analysis checks in `src/cold_orbit/analysis/checks.py`.
+* **Improve the docs.** Typos, unclear rules and missing examples are all welcome.
+* **Art and sound.** Sprites are modelled in `art/`. Audio notes are in `docs/campaign-audio.md`. Please say where assets come from and under what licence.
+
+## First steps for code
+
+You need Python 3.12 or later and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+uv run pytest
+uv run ruff check src tests
+```
+
+The tests take about ten seconds. `uv run cold-orbit play` starts a hot-seat game in the terminal.
+
+## Conventions
+
+The full list is in `CLAUDE.md`. The ones that matter most for a first pull request:
+
+* British English in prose, comments and commit messages.
+* Every rule number lives in `config/default.toml` and `src/cold_orbit/config.py`. Do not hard-code a rule value in the engine.
+* The engine is pure: `resolve_turn` never mutates its input.
+* Every effect emits an event, and metrics, replays and the UI read only events.
+* Bots see only a `SideView`, never the full state.
+
+## Changing a rule
+
+Rule changes are judged on evidence, one at a time.
+
+1. Open an issue first, describing the problem and any replays or numbers that show it.
+2. Make one change.
+3. Update `docs/resolution-rules.md` and add a scenario test (`tests/helpers.py` builds scenarios from ASCII).
+4. Run `uv run cold-orbit playtest --compare` against a baseline on the same seeds, and log the reason and numbers in `docs/tuning-log.md`, whether the change is kept or reverted.
+
+Do not read the held-out map (`salvage`) when choosing a change.
+
+## Pull requests
+
+* Keep them small and focused. One idea per pull request is easier to review and easier to revert.
+* Say what changed and why, and link the issue or feedback it came from.
+* Make sure `pytest` and `ruff` pass.
+* If you are unsure whether something fits, open an issue or a draft pull request and ask. Early questions are welcome.
+
+Contributions are released under the [MIT licence](LICENSE).
