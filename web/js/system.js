@@ -39,45 +39,126 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   const canvas = $("space-canvas");
   const g = canvas.getContext("2d");
+  const ZOOM_MIN = 0.36;
+  const ZOOM_MAX = 18;
   const C = {
-    open: false, info: null, view: null, routes: [], log: [], sel: null, throttle: "cruise", hover: null,
-    tab: "jobs", busy: false, anim: null, zoom: 1, panX: 0, panY: 0, drag: null, report: null, launchCrew: null,
-    trail: [], burst: null,
+    open: false, info: null, view: null, routes: [], log: [], sel: null, throttle: "cruise",
+    hover: null, hoverBody: null, tab: "jobs", busy: false, anim: null,
+    zoom: 1, panX: 0, panY: 0, tzoom: 1, tpanX: 0, tpanY: 0, follow: null,
+    drag: null, justDragged: false, lastFrame: 0,
+    report: null, launchCrew: null, trail: [], burst: null,
   };
+  const keys = new Set();
   const reduced = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const stars = [...Array(260)].map((_, i) => [(Math.sin(i * 12.9898) * 43758.5453) % 1, (Math.sin(i * 78.233) * 12543.123) % 1, ((i * 37) % 10) / 10]);
+  // Three-layer parallax starfield with subtle spectral colours.
+  const STAR_COLS = ["210,225,255", "240,244,255", "255,240,210", "255,215,180"];
+  const stars = [...Array(380)].map((_, i) => {
+    const h1 = Math.abs((Math.sin(i * 12.9898 + 1.3) * 43758.5453) % 1);
+    const h2 = Math.abs((Math.sin(i * 78.233 + 2.7) * 12543.123) % 1);
+    const b = ((i * 37) % 10) / 10;
+    const depth = i < 200 ? 0.03 : i < 320 ? 0.08 : 0.15;
+    return [h1, h2, b, depth, STAR_COLS[i % STAR_COLS.length]];
+  });
+  // Deterministic procedural asteroid belt, Jupiter Trojans and Kuiper belt particles.
+  const BELT_ROCKS = [...Array(680)].map((_, i) => ({
+    u: (i * 0.6180339887) % 1,
+    a0: i * 2.39996323,
+    ecc: 0.03 + ((i * 29) % 100) * 0.0012,
+    w: ((i * 73) % 360) * Math.PI / 180,
+    rate: 0.00045 + ((i * 17) % 10) * 0.00004,
+    sz: (i % 19 === 0) ? 1.8 : (i % 5 === 0) ? 1.3 : 0.9,
+    alpha: 0.16 + ((i * 41) % 10) * 0.024,
+  }));
+  const TROJANS = [...Array(120)].map((_, i) => ({
+    side: i % 2 === 0 ? 1 : -1, // L4 (+60 deg) and L5 (-60 deg)
+    da: (((Math.sin(i * 31.7) * 43758.5453) % 1) * 0.34),
+    dr: (((Math.sin(i * 91.3) * 19384.123) % 1) * 0.42),
+    sz: i % 7 === 0 ? 1.5 : 1.0,
+    alpha: 0.2 + ((i * 13) % 10) * 0.025,
+  }));
+  const KUIPER_ROCKS = [...Array(460)].map((_, i) => ({
+    u: (i * 0.6180339887) % 1,
+    a0: i * 2.39996323 + 1.1,
+    ecc: 0.04 + ((i * 53) % 100) * 0.0018,
+    w: ((i * 137) % 360) * Math.PI / 180,
+    rate: 0.00006 + ((i * 11) % 10) * 0.000008,
+    sz: (i % 17 === 0) ? 1.6 : 1.0,
+    alpha: 0.14 + ((i * 23) % 10) * 0.02,
+  }));
 
-  // ---- geometry: orbits (rule T1, mirrored for drawing) and the screen mapping ----------
+  // ---- geometry: Keplerian elliptical orbits (rule T1, mirrored for drawing) ------------
   const body = (id) => C.info.bodies.find((b) => b.id === id);
+  const childrenOf = (id) => C.info.bodies.filter((b) => b.parent === id);
+  function solveKepler(M, e) {
+    const tau = Math.PI * 2;
+    let m = ((M + Math.PI) % tau + tau) % tau - Math.PI;
+    if (!e) return m;
+    let E = m + 0.85 * e * (Math.sin(m) >= 0 ? 1 : -1);
+    for (let i = 0; i < 12; i++) {
+      const s = Math.sin(E), c = Math.cos(E);
+      const f = E - e * s - m;
+      const fp = 1 - e * c;
+      const step = -f / (fp - 0.5 * f * e * s / fp);
+      E += step;
+      if (Math.abs(step) < 1e-11) break;
+    }
+    return E;
+  }
+  function ellipseLocal(b, E) {
+    const e = b.eccentricity || 0;
+    const x0 = b.orbit * (Math.cos(E) - e);
+    const y0 = b.orbit * Math.sqrt(1 - e * e) * Math.sin(E);
+    if (!b.periapsis) return [x0, y0];
+    const w = b.periapsis * Math.PI / 180;
+    const cw = Math.cos(w), sw = Math.sin(w);
+    return [x0 * cw - y0 * sw, x0 * sw + y0 * cw];
+  }
+  function bodyAnomaly(b, day) {
+    const dir = b.retrograde ? -1 : 1;
+    const M = (b.phase + dir * 360 * day / b.period) * Math.PI / 180;
+    return solveKepler(M, b.eccentricity || 0);
+  }
   function auPos(id, day) {
     const b = body(id);
     const [px, py] = b.parent ? auPos(b.parent, day) : [0, 0];
     if (!b.orbit) return [px, py];
-    const a = (b.phase + 360 * day / b.period) * Math.PI / 180;
-    return [px + b.orbit * Math.cos(a), py + b.orbit * Math.sin(a)];
+    const [dx, dy] = ellipseLocal(b, bodyAnomaly(b, day));
+    return [px + dx, py + dy];
   }
   const W = () => innerWidth, H = () => innerHeight;
   const sideW = () => (innerWidth > 900 ? 360 : 0);
   // the part of the screen the map shows, clear of the top bar and the side panel
   const mapBox = () => [10, 56, W() - sideW() - 10, sideW() ? H() - 10 : H() * 0.54 - 20];
-  function centre() { return [(W() - sideW()) / 2 + C.panX, (H() + 50) / 2 + C.panY]; }
-  function maxR() { return Math.min(W() - sideW(), H() - 60) * 0.47 * C.zoom; }
-  const R = (au) => maxR() * Math.log(1 + au / 0.3) / Math.log(1 + 10.2 / 0.3);
+  const viewCentre = () => [(W() - sideW()) / 2, (H() + 50) / 2];
+  function centre() { const [vx, vy] = viewCentre(); return [vx + C.panX, vy + C.panY]; }
+  const LOG_S = 0.25;
+  const LOG_REF = Math.log(1 + 10.0 / LOG_S);
+  function baseR(z = C.zoom) { return Math.min(W() - sideW(), H() - 60) * 0.58 * z; }
+  const R = (au, z = C.zoom) => baseR(z) * Math.log(1 + au / LOG_S) / LOG_REF;
+  function auOffset(p, z = C.zoom) {
+    const r = Math.hypot(p[0], p[1]);
+    if (r < 1e-9) return [0, 0];
+    const k = R(r, z) / r;
+    return [p[0] * k, p[1] * k];
+  }
   function toScreen(p) {
     const [cx, cy] = centre();
-    const r = Math.hypot(p[0], p[1]);
-    if (r < 1e-9) return [cx, cy];
-    const k = R(r) / r;
-    return [cx + p[0] * k, cy + p[1] * k];
+    const [ox, oy] = auOffset(p);
+    return [cx + ox, cy + oy];
   }
-  const moonPx = (orbit) => (10 + orbit * 120) * Math.sqrt(C.zoom);
-  function bodyScreen(id, day) {
+  const moonPx = (orbit, z = C.zoom) => (10 + orbit * 145) * Math.pow(z, 0.72);
+  function bodyOffset(id, day, z = C.zoom) {
     const b = body(id);
-    if (!b.parent) return toScreen(auPos(id, day));
-    const ps = bodyScreen(b.parent, day);
-    const a = (b.phase + 360 * day / b.period) * Math.PI / 180;
-    const d = moonPx(b.orbit);
-    return [ps[0] + d * Math.cos(a), ps[1] + d * Math.sin(a)];
+    if (!b.parent) return auOffset(auPos(id, day), z);
+    const po = bodyOffset(b.parent, day, z);
+    const [dx, dy] = ellipseLocal(b, bodyAnomaly(b, day));
+    const s = moonPx(b.orbit, z) / b.orbit;
+    return [po[0] + dx * s, po[1] + dy * s];
+  }
+  function bodyScreen(id, day) {
+    const [cx, cy] = centre();
+    const [ox, oy] = bodyOffset(id, day);
+    return [cx + ox, cy + oy];
   }
   const stationAt = (bid) => Object.entries(C.info.stations).find(([, s]) => s.body === bid);
   const stationScreen = (sid, day) => bodyScreen(C.info.stations[sid].body, day);
@@ -88,6 +169,80 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const s0 = origin ? stationScreen(origin, day0) : toScreen(from), t0 = toScreen(from);
     const s1 = dest ? stationScreen(dest, arrive) : toScreen(to), t1 = toScreen(to);
     return [s[0] + (1 - k) * (s0[0] - t0[0]) + k * (s1[0] - t1[0]), s[1] + (1 - k) * (s0[1] - t0[1]) + k * (s1[1] - t1[1])];
+  }
+
+  // ---- camera & navigation helpers ------------------------------------------------------
+  function snapCamera(zoom, panX, panY) {
+    C.zoom = C.tzoom = zoom;
+    C.panX = C.tpanX = panX;
+    C.panY = C.tpanY = panY;
+  }
+  function focusBody(id, zoom) {
+    if (!C.view || !C.info) return;
+    const b = body(id);
+    if (!b) return;
+    const z = clamp(zoom ?? (b.kind === "planet" ? 3.2 : b.kind === "moon" ? 4.8 : b.kind === "star" ? 1.0 : 2.2), ZOOM_MIN, ZOOM_MAX);
+    const [ox, oy] = bodyOffset(id, C.view.day, z);
+    C.tzoom = z;
+    C.tpanX = -ox;
+    C.tpanY = -oy;
+    C.follow = id;
+    if (reduced()) snapCamera(C.tzoom, C.tpanX, C.tpanY);
+    updateNavUi();
+  }
+  function focusShip(zoom = 2.4) {
+    if (!C.view || !C.info) return;
+    if (C.view.station) {
+      focusBody(C.info.stations[C.view.station].body, zoom);
+      C.follow = "ship";
+      updateNavUi();
+      return;
+    }
+    const z = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
+    const [ox, oy] = auOffset(C.view.position, z);
+    C.tzoom = z; C.tpanX = -ox; C.tpanY = -oy;
+    C.follow = "ship";
+    if (reduced()) snapCamera(C.tzoom, C.tpanX, C.tpanY);
+    updateNavUi();
+  }
+  function setPreset(name) {
+    C.follow = null;
+    if (name === "ship") return focusShip(2.4);
+    const presets = { inner: 1.85, belt: 1.2, giants: 0.92, outer: 0.62, full: 0.48 };
+    C.tzoom = clamp(presets[name] || 1, ZOOM_MIN, ZOOM_MAX);
+    C.tpanX = 0; C.tpanY = 0;
+    if (reduced()) snapCamera(C.tzoom, C.tpanX, C.tpanY);
+    updateNavUi();
+  }
+  function zoomBy(factor, sx, sy) {
+    const nz = clamp(C.tzoom * factor, ZOOM_MIN, ZOOM_MAX);
+    if (sx !== undefined && sy !== undefined) {
+      const [vx, vy] = viewCentre();
+      const cx = vx + C.tpanX, cy = vy + C.tpanY;
+      const f = nz / C.tzoom;
+      C.tpanX += (sx - cx) * (1 - f);
+      C.tpanY += (sy - cy) * (1 - f);
+      C.follow = null;
+    } else if (C.follow) {
+      // Keep the followed target centred at the new zoom level.
+      const day = C.view ? C.view.day : 0;
+      const targetId = C.follow === "ship" ? (C.view && C.view.station ? C.info.stations[C.view.station].body : null) : C.follow;
+      if (targetId) {
+        const [ox, oy] = bodyOffset(targetId, day, nz);
+        C.tpanX = -ox; C.tpanY = -oy;
+      }
+    }
+    C.tzoom = nz;
+    if (reduced()) snapCamera(C.tzoom, C.tpanX, C.tpanY);
+    updateNavUi();
+  }
+  function updateNavUi() {
+    const sc = $("sp-scale");
+    if (sc) sc.textContent = `${C.tzoom.toFixed(C.tzoom < 1 ? 2 : 1)}×`;
+    document.querySelectorAll("#space-nav [data-view]").forEach((btn) => {
+      const v = btn.dataset.view;
+      btn.classList.toggle("on", v === "ship" && C.follow === "ship");
+    });
   }
 
   // ---- drawing --------------------------------------------------------------------------
@@ -107,42 +262,210 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     return a.fromDay + (a.toDay - a.fromDay) * k;
   }
 
+  function stepCamera(now, day) {
+    const dt = C.lastFrame ? Math.min(0.05, (now - C.lastFrame) / 1000) : 0.016;
+    C.lastFrame = now;
+    // Smooth keyboard panning & zooming.
+    const panStep = 520 * dt;
+    let dx = 0, dy = 0;
+    if (keys.has("ArrowLeft") || keys.has("a")) dx += panStep;
+    if (keys.has("ArrowRight") || keys.has("d")) dx -= panStep;
+    if (keys.has("ArrowUp") || keys.has("w")) dy += panStep;
+    if (keys.has("ArrowDown") || keys.has("s")) dy -= panStep;
+    if (dx || dy) { C.follow = null; C.tpanX += dx; C.tpanY += dy; }
+    if (keys.has("=") || keys.has("+")) zoomBy(Math.pow(2.2, dt));
+    if (keys.has("-") || keys.has("_")) zoomBy(Math.pow(1 / 2.2, dt));
+
+    if (C.follow && C.view && C.info) {
+      let ox = 0, oy = 0;
+      if (C.follow === "ship") {
+        if (C.anim) {
+          const t = C.anim.transit;
+          const k = C.anim.k0 + (C.anim.k1 - C.anim.k0) * ease((now - C.anim.start) / C.anim.ms);
+          const p = [t.from[0] + (t.to[0] - t.from[0]) * k, t.from[1] + (t.to[1] - t.from[1]) * k];
+          [ox, oy] = auOffset(p, C.tzoom);
+        } else if (C.view.station) {
+          [ox, oy] = bodyOffset(C.info.stations[C.view.station].body, day, C.tzoom);
+        } else {
+          [ox, oy] = auOffset(C.view.position, C.tzoom);
+        }
+      } else if (body(C.follow)) {
+        [ox, oy] = bodyOffset(C.follow, day, C.tzoom);
+      }
+      C.tpanX = -ox; C.tpanY = -oy;
+    }
+
+    if (C.drag && C.drag[4]) {
+      C.panX = C.tpanX; C.panY = C.tpanY;
+    } else {
+      const f = reduced() ? 1 : 1 - Math.exp(-dt * 12);
+      C.zoom = Math.exp(Math.log(C.zoom) + (Math.log(C.tzoom) - Math.log(C.zoom)) * f);
+      C.panX += (C.tpanX - C.panX) * f;
+      C.panY += (C.tpanY - C.panY) * f;
+    }
+  }
+
+  function drawBelts(cx, cy, day) {
+    // Main asteroid belt (2.1 to 3.3 AU)
+    const [bi, bo] = C.info.belt;
+    g.save();
+    g.beginPath(); g.arc(cx, cy, R(bo), 0, Math.PI * 2); g.arc(cx, cy, R(bi), 0, Math.PI * 2, true);
+    g.fillStyle = "rgba(255,190,90,.045)"; g.fill();
+    for (const rk of BELT_ROCKS) {
+      const a = bi + (bo - bi) * rk.u;
+      const th = rk.a0 + day * rk.rate;
+      const r = a * (1 - rk.ecc * rk.ecc) / (1 + rk.ecc * Math.cos(th - rk.w));
+      const rr = R(r);
+      g.fillStyle = `rgba(220,192,145,${rk.alpha})`;
+      g.fillRect(cx + rr * Math.cos(th), cy + rr * Math.sin(th), rk.sz, rk.sz);
+    }
+    // Jupiter Trojans (L4 and L5 Lagrange clouds, 60 deg ahead and behind Jupiter)
+    const jup = body("jupiter");
+    if (jup) {
+      const jp = auPos("jupiter", day);
+      const ja = Math.atan2(jp[1], jp[0]);
+      const jr = Math.hypot(jp[0], jp[1]);
+      for (const tr of TROJANS) {
+        const th = ja + tr.side * (Math.PI / 3) + tr.da;
+        const rr = R(jr + tr.dr);
+        g.fillStyle = `rgba(205,180,145,${tr.alpha})`;
+        g.fillRect(cx + rr * Math.cos(th), cy + rr * Math.sin(th), tr.sz, tr.sz);
+      }
+    }
+    // Kuiper belt (30 to 50 AU)
+    const [ki, ko] = C.info.kuiper || [30, 50];
+    g.beginPath(); g.arc(cx, cy, R(ko), 0, Math.PI * 2); g.arc(cx, cy, R(ki), 0, Math.PI * 2, true);
+    g.fillStyle = "rgba(130,175,235,.04)"; g.fill();
+    for (const rk of KUIPER_ROCKS) {
+      const a = ki + (ko - ki) * rk.u;
+      const th = rk.a0 + day * rk.rate;
+      const r = a * (1 - rk.ecc * rk.ecc) / (1 + rk.ecc * Math.cos(th - rk.w));
+      const rr = R(r);
+      g.fillStyle = `rgba(165,205,245,${rk.alpha})`;
+      g.fillRect(cx + rr * Math.cos(th), cy + rr * Math.sin(th), rk.sz, rk.sz);
+    }
+    g.restore();
+  }
+
+  function traceEllipticalOrbit(b, day) {
+    const steps = b.parent ? 48 : b.kind === "comet" ? 160 : 96;
+    const pOff = b.parent ? bodyScreen(b.parent, day) : null;
+    const s = b.parent ? moonPx(b.orbit) / b.orbit : 0;
+    g.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const E = (i / steps) * Math.PI * 2;
+      const [dx, dy] = ellipseLocal(b, E);
+      const pt = b.parent ? [pOff[0] + dx * s, pOff[1] + dy * s] : toScreen([dx, dy]);
+      if (i === 0) g.moveTo(pt[0], pt[1]);
+      else g.lineTo(pt[0], pt[1]);
+    }
+    g.closePath();
+  }
+
+  function drawOrbitWake(b, day) {
+    if (b.parent || !b.orbit) return;
+    const dir = b.retrograde ? -1 : 1;
+    const E0 = bodyAnomaly(b, day);
+    const span = b.kind === "comet" ? 0.35 : 0.6;
+    const segs = 16;
+    for (let i = 0; i < segs; i++) {
+      const k0 = i / segs, k1 = (i + 1) / segs;
+      const p0 = toScreen(ellipseLocal(b, E0 - dir * span * k0));
+      const p1 = toScreen(ellipseLocal(b, E0 - dir * span * k1));
+      g.strokeStyle = hexA(b.colour, 0.34 * (1 - k0));
+      g.lineWidth = 1.6 * (1 - k0 * 0.5);
+      g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke();
+    }
+  }
+
+  function drawScaleBar() {
+    const [x0, , x1, y1] = mapBox();
+    // Pick a clean AU length whose screen width near 1 AU sits nicely around 60–140 px.
+    const pxPerAu = R(1.5) - R(0.5);
+    const candidates = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20];
+    let au = 1;
+    for (const c of candidates) {
+      if (c * pxPerAu >= 54) { au = c; break; }
+    }
+    const px = clamp(au * pxPerAu, 36, 150);
+    const bx = x1 - px - 18, by = y1 - 18;
+    g.save();
+    g.strokeStyle = "rgba(180,205,240,.55)"; g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(bx, by - 4); g.lineTo(bx, by); g.lineTo(bx + px, by); g.lineTo(bx + px, by - 4);
+    g.stroke();
+    g.font = "500 10.5px system-ui, sans-serif"; g.textAlign = "center"; g.fillStyle = "rgba(195,215,245,.75)";
+    g.fillText(`~${au} AU (log scale)`, bx + px / 2, by - 6);
+    g.restore();
+  }
+
   function draw(now) {
     if (!C.open) return;
     requestAnimationFrame(draw);
     if (!C.info || !C.view) return;
     if (C.anim && now - C.anim.start >= C.anim.ms) { const done = C.anim.done; C.anim = null; if (done) done(); }
     const day = dayNow(now);
+    stepCamera(now, day);
     const w = W(), h = H();
     g.clearRect(0, 0, w, h);
-    const bg = g.createRadialGradient(...centre(), 10, ...centre(), Math.max(w, h));
-    bg.addColorStop(0, "#0d1428"); bg.addColorStop(1, "#03050c");
-    g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    for (const [x, y, b] of stars) {
-      g.fillStyle = `rgba(200,215,255,${0.15 + b * 0.45})`;
-      g.fillRect(Math.abs(x) * w, Math.abs(y) * h, b > 0.8 ? 2 : 1, b > 0.8 ? 2 : 1);
-    }
     const [cx, cy] = centre();
-    // the belt
-    const [bi, bo] = C.info.belt;
-    g.save();
-    g.beginPath(); g.arc(cx, cy, R(bo), 0, Math.PI * 2); g.arc(cx, cy, R(bi), 0, Math.PI * 2, true);
-    g.fillStyle = "rgba(255,190,90,.05)"; g.fill();
-    for (let i = 0; i < 420; i++) {
-      const a = i * 2.39996 + day * 0.0006, rr = R(bi + (bo - bi) * ((i * 0.618) % 1));
-      g.fillStyle = "rgba(220,190,140,.28)"; g.fillRect(cx + rr * Math.cos(a), cy + rr * Math.sin(a), 1.2, 1.2);
+    const bg = g.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 1.2);
+    bg.addColorStop(0, "#0f1730"); bg.addColorStop(0.55, "#070c1a"); bg.addColorStop(1, "#02040a");
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    for (const [sx, sy, b, depth, col] of stars) {
+      const px = ((sx * w + C.panX * depth) % w + w) % w;
+      const py = ((sy * h + C.panY * depth) % h + h) % h;
+      g.fillStyle = `rgba(${col},${0.16 + b * 0.52})`;
+      const sz = b > 0.85 ? 2 : 1.1;
+      g.fillRect(px, py, sz, sz);
     }
-    g.restore();
-    // orbits
+
+    drawBelts(cx, cy, day);
+
+    // elliptical orbits
+    const activeBody = C.hoverBody || (C.sel && C.info.stations[C.sel].body);
     for (const b of C.info.bodies) {
       if (!b.orbit) continue;
-      g.beginPath();
-      if (b.parent) { const p = bodyScreen(b.parent, day); g.arc(p[0], p[1], moonPx(b.orbit), 0, Math.PI * 2); }
-      else g.arc(cx, cy, R(b.orbit), 0, Math.PI * 2);
-      g.strokeStyle = b.kind === "hulk" ? "rgba(160,170,190,.12)" : "rgba(140,170,220,.16)";
-      g.setLineDash(b.kind === "hulk" ? [3, 5] : []);
-      g.lineWidth = 1; g.stroke(); g.setLineDash([]);
+      const hasStation = !!stationAt(b.id);
+      if (b.parent && !hasStation && C.zoom < 0.85 && activeBody !== b.id && activeBody !== b.parent) continue;
+      const hot = activeBody === b.id;
+      traceEllipticalOrbit(b, day);
+      if (hot) {
+        g.strokeStyle = hexA(b.colour, 0.72);
+        g.lineWidth = 1.6;
+      } else if (b.kind === "hulk") {
+        g.strokeStyle = "rgba(160,170,190,.16)";
+        g.lineWidth = 1;
+      } else if (b.kind === "comet") {
+        g.strokeStyle = "rgba(140,215,255,.16)";
+        g.lineWidth = 1;
+      } else if (b.kind === "dwarf") {
+        g.strokeStyle = "rgba(155,175,210,.13)";
+        g.lineWidth = 0.9;
+      } else if (b.parent) {
+        const a = clamp((C.zoom - 0.6) * 0.28, 0.08, 0.24);
+        g.strokeStyle = `rgba(150,180,225,${hasStation ? Math.max(0.16, a) : a})`;
+        g.lineWidth = 0.85;
+      } else {
+        g.strokeStyle = "rgba(145,178,230,.2)";
+        g.lineWidth = 1;
+      }
+      g.setLineDash(b.kind === "hulk" ? [3, 5] : b.kind === "comet" ? [2, 4] : []);
+      g.stroke();
+      g.setLineDash([]);
+      if (hot && !b.parent && (b.eccentricity || 0) >= 0.06) {
+        // Mark perihelion (P) and aphelion (A) on highlighted eccentric orbits.
+        for (const [E, tag] of [[0, "P"], [Math.PI, "A"]]) {
+          const pt = toScreen(ellipseLocal(b, E));
+          g.fillStyle = hexA(b.colour, 0.9);
+          g.beginPath(); g.arc(pt[0], pt[1], 2.5, 0, Math.PI * 2); g.fill();
+          g.font = "600 9.5px system-ui, sans-serif"; g.textAlign = "left";
+          g.fillText(tag, pt[0] + 5, pt[1] + 3);
+        }
+      }
+      if (!b.parent && (b.kind === "planet" || b.kind === "comet" || hot)) drawOrbitWake(b, day);
     }
+
     // faction space
     for (const [, s] of Object.entries(C.info.stations)) {
       if (!s.faction) continue;
@@ -152,10 +475,16 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       gr.addColorStop(0, hexA(f.colour, 0.16)); gr.addColorStop(1, hexA(f.colour, 0));
       g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], rad, 0, Math.PI * 2); g.fill();
     }
+
     // the Sun
-    const sun = g.createRadialGradient(cx, cy, 0, cx, cy, 26 * Math.sqrt(C.zoom));
-    sun.addColorStop(0, "#fff6d0"); sun.addColorStop(0.3, "#ffd36b"); sun.addColorStop(1, "rgba(255,170,60,0)");
-    g.fillStyle = sun; g.beginPath(); g.arc(cx, cy, 26 * Math.sqrt(C.zoom), 0, Math.PI * 2); g.fill();
+    const sunR = 28 * Math.pow(C.zoom, 0.45);
+    const corona = g.createRadialGradient(cx, cy, 0, cx, cy, sunR * 2.1);
+    corona.addColorStop(0, "rgba(255,246,208,.95)");
+    corona.addColorStop(0.22, "rgba(255,211,107,.85)");
+    corona.addColorStop(0.45, "rgba(255,165,60,.24)");
+    corona.addColorStop(1, "rgba(255,140,40,0)");
+    g.fillStyle = corona; g.beginPath(); g.arc(cx, cy, sunR * 2.1, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#fff8dc"; g.beginPath(); g.arc(cx, cy, sunR * 0.42, 0, Math.PI * 2); g.fill();
 
     drawCourse(day, now);
 
@@ -165,29 +494,75 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const arcTarget = v.arc ? (v.arc.held ? v.arc.site : v.arc.offer) : null;
     for (const b of C.info.bodies) {
       if (b.kind === "star") continue;
+      const st = stationAt(b.id);
+      if (b.parent && !st && C.zoom < 0.85 && activeBody !== b.id && activeBody !== b.parent) continue;
       const p = bodyScreen(b.id, day);
-      const r = b.size * 1.15 * Math.sqrt(C.zoom);
-      if (b.rings) {
-        g.save(); g.translate(p[0], p[1]); g.rotate(-0.35);
-        g.strokeStyle = "rgba(230,215,170,.55)"; g.lineWidth = 2;
-        g.beginPath(); g.ellipse(0, 0, r * 2.1, r * 0.7, 0, 0, Math.PI * 2); g.stroke();
-        g.restore();
-      }
+      const r = b.size * 1.15 * Math.pow(C.zoom, 0.45);
+      // Vector toward Sun for realistic sunlit hemisphere shading.
+      const toSunX = cx - p[0], toSunY = cy - p[1];
+      const toSunD = Math.hypot(toSunX, toSunY) || 1;
+      const lx = (toSunX / toSunD) * r * 0.45, ly = (toSunY / toSunD) * r * 0.45;
+
+      // Back half of planetary rings (Saturn golden multi-band, Uranus delicate steep tilt)
+      if (b.rings) drawRings(p, r, b.id === "uranus", true);
+
       if (b.kind === "hulk") {
         g.save(); g.translate(p[0], p[1]); g.rotate(day * 0.05);
         g.fillStyle = b.colour; g.fillRect(-r * 1.6, -r * 0.5, r * 3.2, r);
         g.fillRect(-r * 0.4, -r * 1.3, r * 0.8, r * 2.6);
         g.restore();
+      } else if (b.kind === "comet") {
+        // Comet tail pointing away from the Sun, longer when nearer perihelion.
+        const distAu = Math.hypot(...auPos(b.id, day));
+        const tailLen = clamp(42 / Math.sqrt(Math.max(0.4, distAu)), 10, 48) * Math.pow(C.zoom, 0.4);
+        const ax = -toSunX / toSunD, ay = -toSunY / toSunD;
+        const tl = g.createLinearGradient(p[0], p[1], p[0] + ax * tailLen, p[1] + ay * tailLen);
+        tl.addColorStop(0, "rgba(184,236,255,.75)"); tl.addColorStop(1, "rgba(184,236,255,0)");
+        g.strokeStyle = tl; g.lineWidth = r * 1.4; g.lineCap = "round";
+        g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0] + ax * tailLen, p[1] + ay * tailLen); g.stroke();
+        g.fillStyle = "#e6faff"; g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.fill();
       } else {
-        const sp = g.createRadialGradient(p[0] - r * 0.4, p[1] - r * 0.4, r * 0.1, p[0], p[1], r);
-        sp.addColorStop(0, lighten(b.colour)); sp.addColorStop(1, b.colour);
+        const sp = g.createRadialGradient(p[0] + lx, p[1] + ly, r * 0.08, p[0], p[1], r * 1.12);
+        sp.addColorStop(0, lighten(b.colour, 0.48));
+        sp.addColorStop(0.65, b.colour);
+        sp.addColorStop(1, darken(b.colour, 0.55));
         g.fillStyle = sp; g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.fill();
+        // Subtle atmospheric bands on Jupiter and Saturn.
+        if (b.id === "jupiter" || b.id === "saturn") {
+          g.save();
+          g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.clip();
+          g.fillStyle = b.id === "jupiter" ? "rgba(155,82,42,.26)" : "rgba(185,155,95,.2)";
+          g.fillRect(p[0] - r, p[1] - r * 0.42, r * 2, r * 0.22);
+          g.fillRect(p[0] - r, p[1] + r * 0.14, r * 2, r * 0.24);
+          g.restore();
+        }
       }
-      const st = stationAt(b.id);
+
+      // Front half of planetary rings
+      if (b.rings) drawRings(p, r, b.id === "uranus", false);
+
       if (!st) {
-        if (b.kind === "planet") {
-          g.font = "500 11px system-ui, sans-serif"; g.textAlign = "right"; g.fillStyle = "rgba(170,185,210,.7)";
-          g.fillText(b.name, p[0] - r * (b.rings ? 2.2 : 1) - 8, p[1] + 4);
+        const hotBody = C.hoverBody === b.id;
+        const showUnstationed = hotBody
+          || b.kind === "planet"
+          || (b.kind === "dwarf" && (C.zoom <= 1.15 || C.zoom >= 1.8))
+          || (b.kind === "comet" && C.zoom <= 1.6)
+          || (b.kind === "moon" && C.zoom >= 2.3);
+        if (showUnstationed) {
+          g.font = `${hotBody ? 600 : 500} ${b.kind === "moon" ? 10 : 11}px system-ui, sans-serif`;
+          g.fillStyle = hotBody ? "#fff" : b.kind === "planet" ? "rgba(185,202,228,.82)" : "rgba(155,175,205,.68)";
+          if (b.parent) {
+            const pp = bodyScreen(b.parent, day);
+            const dx = p[0] - pp[0], dy = p[1] - pp[1], n = Math.hypot(dx, dy) || 1;
+            const ux = dx / n, uy = dy / n;
+            g.textAlign = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
+            g.fillText(b.name, p[0] + ux * (r + 5), p[1] + uy * (r + 7) + 3);
+          } else {
+            g.textAlign = b.kind === "planet" ? "right" : "center";
+            const xLbl = b.kind === "planet" ? p[0] - r * (b.rings ? 2.2 : 1) - 8 : p[0];
+            const yLbl = b.kind === "planet" ? p[1] + 4 : p[1] + r + 12;
+            g.fillText(b.name, xLbl, yLbl);
+          }
         }
         continue;
       }
@@ -202,7 +577,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         g.strokeStyle = `rgba(255,215,90,${0.4 + 0.5 * pulse})`; g.lineWidth = 2;
         g.beginPath(); g.arc(p[0], p[1], d + 6 + pulse * 3, 0, Math.PI * 2); g.stroke();
       }
-      const showLabel = hot || C.zoom > 1.6 || !b.parent || sid === arcTarget || jobSites.has(sid) || sid === v.station;
+      const showLabel = hot || C.zoom > 1.35 || !b.parent || sid === arcTarget || jobSites.has(sid) || sid === v.station;
       if (showLabel) {
         g.font = `${hot ? 600 : 500} 11px system-ui, sans-serif`;
         g.textAlign = "center";
@@ -220,7 +595,26 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     drawShip(day, now);
     drawBurst(now);
+    drawScaleBar();
     placeCard(now);
+  }
+
+  function drawRings(p, r, isUranus, backHalf) {
+    g.save();
+    g.translate(p[0], p[1]);
+    g.rotate(isUranus ? 1.38 : -0.35);
+    const a0 = backHalf ? Math.PI : 0;
+    const a1 = backHalf ? Math.PI * 2 : Math.PI;
+    if (isUranus) {
+      g.strokeStyle = "rgba(170,225,240,.34)"; g.lineWidth = Math.max(1, r * 0.12);
+      g.beginPath(); g.ellipse(0, 0, r * 1.75, r * 0.42, 0, a0, a1); g.stroke();
+    } else {
+      g.strokeStyle = "rgba(232,214,165,.52)"; g.lineWidth = Math.max(1.5, r * 0.24);
+      g.beginPath(); g.ellipse(0, 0, r * 2.25, r * 0.72, 0, a0, a1); g.stroke();
+      g.strokeStyle = "rgba(210,190,145,.34)"; g.lineWidth = Math.max(1, r * 0.16);
+      g.beginPath(); g.ellipse(0, 0, r * 1.72, r * 0.55, 0, a0, a1); g.stroke();
+    }
+    g.restore();
   }
 
   function drawCourse(day, now) {
@@ -330,63 +724,156 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const p = stationScreen(sid, C.view.day);
       const b = body(s.body);
       const d = Math.hypot(p[0] - x, p[1] - y);
-      if (d < b.size * 1.2 * Math.sqrt(C.zoom) + 10 && (!best || d < best[1])) best = [sid, d];
+      if (d < b.size * 1.2 * Math.pow(C.zoom, 0.45) + 11 && (!best || d < best[1])) best = [sid, d];
+    }
+    return best && best[0];
+  }
+  function bodyUnder(x, y) {
+    if (!C.view || !C.info) return null;
+    let best = null;
+    for (const b of C.info.bodies) {
+      const st = stationAt(b.id);
+      if (b.parent && !st && C.zoom < 0.85) continue;
+      const p = bodyScreen(b.id, C.view.day);
+      const hitR = b.kind === "star" ? 18 * Math.pow(C.zoom, 0.45) : b.size * 1.25 * Math.pow(C.zoom, 0.45) + 9;
+      const d = Math.hypot(p[0] - x, p[1] - y);
+      if (d < hitR && (!best || d < best[1])) best = [b.id, d];
     }
     return best && best[0];
   }
   canvas.addEventListener("mousemove", (ev) => {
-    if (C.drag) { C.panX = C.drag[2] + ev.clientX - C.drag[0]; C.panY = C.drag[3] + ev.clientY - C.drag[1]; return; }
+    if (C.drag) {
+      const dx = ev.clientX - C.drag[0], dy = ev.clientY - C.drag[1];
+      if (!C.drag[4] && Math.hypot(dx, dy) > 4) {
+        C.drag[4] = true;
+        C.follow = null;
+        canvas.style.cursor = "grabbing";
+        tip(null);
+      }
+      if (C.drag[4]) {
+        C.tpanX = C.drag[2] + dx;
+        C.tpanY = C.drag[3] + dy;
+      }
+      return;
+    }
     const sid = stationUnder(ev.clientX, ev.clientY);
+    const bid = sid ? C.info.stations[sid].body : bodyUnder(ev.clientX, ev.clientY);
     if (sid && sid !== C.hover) sfx.campaign("map_hover");
     C.hover = sid;
-    canvas.style.cursor = sid ? "pointer" : "default";
-    tip(sid, ev.clientX, ev.clientY);
+    C.hoverBody = bid;
+    canvas.style.cursor = sid || bid ? "pointer" : "grab";
+    tip(sid, bid, ev.clientX, ev.clientY);
   });
-  canvas.addEventListener("mouseleave", () => { C.hover = null; tip(null); });
-  canvas.addEventListener("mousedown", (ev) => { if (ev.button === 2 || ev.button === 1) C.drag = [ev.clientX, ev.clientY, C.panX, C.panY]; });
-  window.addEventListener("mouseup", () => { C.drag = null; });
+  canvas.addEventListener("mouseleave", () => { C.hover = null; C.hoverBody = null; tip(null); });
+  canvas.addEventListener("mousedown", (ev) => {
+    if (ev.button === 0 || ev.button === 1 || ev.button === 2) {
+      C.drag = [ev.clientX, ev.clientY, C.tpanX, C.tpanY, false];
+    }
+  });
+  window.addEventListener("mouseup", () => {
+    if (C.drag && C.drag[4]) C.justDragged = true;
+    C.drag = null;
+    if (C.open) canvas.style.cursor = C.hover || C.hoverBody ? "pointer" : "grab";
+  });
   canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
   canvas.addEventListener("click", (ev) => {
+    if (C.justDragged) { C.justDragged = false; return; }
     const sid = stationUnder(ev.clientX, ev.clientY);
-    if (!sid || C.anim || C.busy || !C.view.station) return;
-    if (sid === C.sel) return engage(); // click the chosen station again to go
-    selectDest(sid === C.view.station ? null : sid);
+    if (sid) {
+      if (C.anim || C.busy || !C.view.station) return;
+      if (sid === C.sel) return engage(); // click the chosen station again to go
+      selectDest(sid === C.view.station ? null : sid);
+      return;
+    }
+    const bid = bodyUnder(ev.clientX, ev.clientY);
+    if (bid) {
+      const b = body(bid);
+      if (b.kind !== "star") focusBody(bid, Math.max(C.tzoom, b.kind === "planet" ? 2.4 : b.kind === "moon" ? 3.8 : 1.4));
+    }
+  });
+  canvas.addEventListener("dblclick", (ev) => {
+    const sid = stationUnder(ev.clientX, ev.clientY);
+    const bid = sid ? C.info.stations[sid].body : bodyUnder(ev.clientX, ev.clientY);
+    if (bid) {
+      focusBody(bid);
+    } else {
+      zoomBy(1.75, ev.clientX, ev.clientY);
+    }
   });
   canvas.addEventListener("wheel", (ev) => {
     ev.preventDefault();
-    const z = clamp(C.zoom * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), 0.7, 6);
-    const [cx, cy] = centre();
-    const f = z / C.zoom;
-    C.panX += (ev.clientX - cx) * (1 - f); C.panY += (ev.clientY - cy) * (1 - f);
-    C.zoom = z;
+    zoomBy(ev.deltaY < 0 ? 1.18 : 1 / 1.18, ev.clientX, ev.clientY);
   }, { passive: false });
   window.addEventListener("keydown", (ev) => {
     if (!C.open || ev.target.closest("input, select, dialog[open]")) return;
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "=", "+", "-", "_"].includes(ev.key)) {
+      keys.add(ev.key);
+      if (ev.key.startsWith("Arrow")) ev.preventDefault();
+    }
     if (ev.key === "Escape") selectDest(null);
     if (ev.key === "Enter" && C.sel) { ev.preventDefault(); engage(); }
     if ((ev.key === "b" || ev.key === "B") && C.sel) setThrottle(C.throttle === "burn" ? "cruise" : "burn");
-    if (ev.key === "0") { C.zoom = 1; C.panX = 0; C.panY = 0; }
+    if (ev.key === "0") setPreset("full");
+    if (ev.key === "1") setPreset("inner");
+    if (ev.key === "2") setPreset("belt");
+    if (ev.key === "3") setPreset("giants");
+    if (ev.key === "4") setPreset("outer");
+    if (ev.key === "f" || ev.key === "F" || ev.key === "Home") focusShip();
   });
+  window.addEventListener("keyup", (ev) => keys.delete(ev.key));
+  window.addEventListener("blur", () => keys.clear());
 
-  function tip(sid, x, y) {
+  document.querySelectorAll("#space-nav [data-view]").forEach((btn) => {
+    btn.onclick = () => { ui("select"); setPreset(btn.dataset.view); };
+  });
+  const zInBtn = $("sp-zin"), zOutBtn = $("sp-zout");
+  if (zInBtn) zInBtn.onclick = () => zoomBy(1.4);
+  if (zOutBtn) zOutBtn.onclick = () => zoomBy(1 / 1.4);
+
+  function fmtPeriod(days) {
+    if (days >= 730) return `${(days / 365.256).toFixed(1)} yr`;
+    if (days < 2) return `${(days * 24).toFixed(1)} hr`;
+    return `${days.toFixed(days < 30 ? 1 : 0)} d`;
+  }
+  const KIND_LABEL = { star: "Star", planet: "Planet", moon: "Moon", dwarf: "Dwarf planet", comet: "Comet", hulk: "Derelict" };
+  function tip(sid, bid, x, y) {
     const el = $("space-tip");
-    if (!sid) { el.hidden = true; return; }
-    const s = C.info.stations[sid];
-    const f = s.faction ? C.info.factions[s.faction] : null;
-    const rc = C.routes.find((r) => r.dest === sid && r.throttle === "cruise");
-    const rb = C.routes.find((r) => r.dest === sid && r.throttle === "burn");
-    let h = `<b>${esc(s.name)}</b> <span style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span><br><span class="muted">${esc(body(s.body).name)}</span>`;
-    h += `<br>${s.services.length ? s.services.map((x) => SERVICE_NAME[x]).join(" · ") : "No services"}`;
-    if (sid === C.view.station) h += "<br><i>You are docked here.</i>";
-    else if (sid === C.sel) { el.hidden = true; return; } // the course card already says it all
-    else if (rc) {
-      h += `<br>Cruise ${rc.days} d, ${rc.fuel} fuel · Burn ${rb.days} d, ${rb.fuel} fuel`;
-      h += `<br>Risk ${riskWord(rc.expected_encounters)}${rc.refused ? " · <b style='color:#ff8a80'>refuses docking</b>" : ""}`;
+    if (!sid && !bid) { el.hidden = true; return; }
+    let h = "";
+    if (sid) {
+      const s = C.info.stations[sid];
+      const b = body(s.body);
+      const f = s.faction ? C.info.factions[s.faction] : null;
+      const rc = C.routes.find((r) => r.dest === sid && r.throttle === "cruise");
+      const rb = C.routes.find((r) => r.dest === sid && r.throttle === "burn");
+      h = `<b>${esc(s.name)}</b> <span style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span><br><span class="muted">${esc(b.name)}${b.parent ? ` (${esc(body(b.parent).name)})` : ""} · ${Math.hypot(...auPos(b.id, C.view.day)).toFixed(2)} AU</span>`;
+      h += `<br>${s.services.length ? s.services.map((x) => SERVICE_NAME[x]).join(" · ") : "No services"}`;
+      if (sid === C.view.station) h += "<br><i>You are docked here.</i>";
+      else if (sid === C.sel) { el.hidden = true; return; } // the course card already says it all
+      else if (rc) {
+        h += `<br>Cruise ${rc.days} d, ${rc.fuel} fuel · Burn ${rb.days} d, ${rb.fuel} fuel`;
+        h += `<br>Risk ${riskWord(rc.expected_encounters)}${rc.refused ? " · <b style='color:#ff8a80'>refuses docking</b>" : ""}`;
+      }
+    } else {
+      const b = body(bid);
+      const kind = (b.retrograde ? "Retrograde " : "") + (KIND_LABEL[b.kind] || b.kind);
+      h = `<b>${esc(b.name)}</b> <span class="muted">${esc(kind)}</span>`;
+      if (b.orbit > 0) {
+        const curAu = Math.hypot(...auPos(b.id, C.view.day));
+        const orbitLine = b.parent
+          ? `Orbits ${esc(body(b.parent).name)} · period ${fmtPeriod(b.period)}`
+          : `${curAu.toFixed(2)} AU · period ${fmtPeriod(b.period)} · e = ${(b.eccentricity || 0).toFixed(3)}`;
+        h += `<br><span class="muted">${orbitLine}</span>`;
+      }
+      const moons = childrenOf(b.id);
+      if (moons.length) h += `<br><span class="muted">Moons: ${moons.map((m) => esc(m.name)).join(", ")}</span>`;
+      if (b.note) h += `<br>${esc(b.note)}`;
+      if (b.kind !== "star") h += `<br><span class="muted small">Click or double-click to focus</span>`;
     }
     el.innerHTML = h;
     el.hidden = false;
-    el.style.left = `${Math.min(x + 16, innerWidth - 280)}px`;
-    el.style.top = `${Math.min(y + 12, innerHeight - 120)}px`;
+    el.style.left = `${Math.min(x + 16, innerWidth - 290)}px`;
+    el.style.top = `${Math.min(y + 12, innerHeight - 150)}px`;
   }
   const riskWord = (e) => (e < 0.3 ? "low" : e < 0.9 ? "moderate" : e < 1.6 ? "high" : "very high") + ` (~${e.toFixed(1)} encounters)`;
 
@@ -758,7 +1245,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   // Leaving for a mission or the skirmish: the mission tracks return and the ship falls quiet.
   function close() {
-    $("space").hidden = true; C.open = false; tip(null); $("space-course").hidden = true;
+    $("space").hidden = true; C.open = false; keys.clear(); tip(null); $("space-course").hidden = true;
     music.setScene("mission");
     ambience.set({ active: false });
     sfx.bed(true);
@@ -774,7 +1261,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       out = await callJson("campaign_new", seed, identity ? JSON.stringify(identity) : "");
       C.log = [];
     }
-    C.sel = null; C.tab = "jobs"; C.zoom = 1; C.panX = 0; C.panY = 0;
+    C.sel = null; C.tab = "jobs"; C.follow = null;
+    snapCamera(1, 0, 0);
+    updateNavUi();
     take(out);
     afterAct({ events: out.log && !saved ? out.log : [] });
     if (!saved || fresh) dialog(`<div class="k">${esc(C.info.title)}</div><h2>The ${esc(C.view.ship.name)}</h2><p>${esc((out.log[0] || {}).text || "")}</p><p class="small muted">Click a station to plot a course. Missions use the usual tactical screen; wounds, deaths and kit carry over between them.</p>`, [{ label: "Begin", primary: true }]);
@@ -811,6 +1300,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   return {
     start, open, close, afterMission, isOpen: () => C.open, state: C, hasSave: () => !!storage.get(SAVE_KEY),
     screenOf: (sid) => stationScreen(sid, C.view.day), // for automated checks
+    bodyScreenOf: (bid) => bodyScreen(bid, C.view.day),
+    focusBody, setPreset,
   };
 }
 
@@ -818,8 +1309,13 @@ function hexA(hex, a) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
-function lighten(hex) {
+function lighten(hex, k = 0.45) {
   const n = parseInt(hex.slice(1), 16);
-  const f = (c) => Math.min(255, Math.round(c + (255 - c) * 0.45));
+  const f = (c) => Math.min(255, Math.round(c + (255 - c) * k));
+  return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+function darken(hex, k = 0.5) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c) => Math.max(0, Math.round(c * (1 - k)));
   return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
