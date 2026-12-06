@@ -7,7 +7,8 @@
 // It follows the sound-effects on/off choice (`isOn`, `onChange` from sfx.js), and the audio
 // context is suspended while the campaign screen is closed so missions pay nothing for it.
 
-const LEVEL = 0.9;
+const LEVEL = 0.25; // keep the ship bed beneath the campaign music
+const THRUM = 0.055; // base reactor thrum gain, scaled up in flight and on hard burns
 const FADE = 1.2; // seconds to bring the whole bed in or out
 const PLACES = ["inner", "ares", "belt", "ring", "hulk"];
 
@@ -59,7 +60,7 @@ export function initAmbience({ isOn, onChange }) {
     lfo(ventF.frequency, 0.07, 120);
 
     // Reactor thrum: three detuned partials whose loudness swells slowly.
-    const thrum = gain(0.11);
+    const thrum = gain(THRUM);
     thrum.connect(bed);
     const partials = [[50, "sine", 1], [75.4, "sine", 0.55], [100.3, "triangle", 0.25]].map(([f, type, level]) => {
       const o = osc(type, f);
@@ -193,7 +194,7 @@ export function initAmbience({ isOn, onChange }) {
     const worn = state.hull < 0.4 ? 0.9 + 0.1 * (state.hull / 0.4) : 1; // thrum sags as the hull fails
     const drive = state.flying ? (state.burning ? 1.12 : 1.05) : 1;
     for (const p of n.partials) p.o.frequency.setTargetAtTime(p.base * worn * drive, now, 1.2);
-    n.thrum.gain.setTargetAtTime(0.11 * (state.flying ? (state.burning ? 2.2 : 1.5) : 1), now, 0.8);
+    n.thrum.gain.setTargetAtTime(THRUM * (state.flying ? (state.burning ? 2.2 : 1.5) : 1), now, 0.8);
     n.roar.gain.setTargetAtTime(state.flying ? (state.burning ? 0.22 : 0.05) : 0, now, 0.7);
     n.roarF.frequency.setTargetAtTime(state.burning ? 1400 : 700, now, 0.7);
     n.air.gain.setTargetAtTime(state.fuel < 0.25 ? 0.008 : 0.018, now, 2); // low fuel: the air thins
