@@ -229,6 +229,9 @@ def test_campaign_session_flies_launches_and_debriefs():
 
 def test_campaign_new_takes_the_crew_manifest():
     web_api.set_data(json.dumps(campaign_data()))
+    d = json.loads(web_api.campaign_defaults())
+    assert d["ship_name"] and [c["role"] for c in d["crew"]] == ["engineer", "gunner", "scout", "leader"]
+    assert all(c["name"] == d["crew_names"][c["role"]][0] for c in d["crew"])
     ident = {"ship": "Petrel", "crew": {"scout": {"name": "Wren Ashe", "look": {"face": 2}, "bio": "Born on Ceres."}}}
     out = json.loads(web_api.campaign_new(5, json.dumps(ident)))
     assert out["view"]["ship"]["name"] == "Petrel"

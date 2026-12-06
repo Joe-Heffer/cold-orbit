@@ -117,7 +117,7 @@ def new_campaign(
         names_used=used,
     )
     ctx = Ctx(s, cc)
-    ctx.emit(CK.STARTED, cc.arc_intro, station=s.station)
+    ctx.emit(CK.STARTED, cc.arc_intro.replace("{ship}", s.ship.name), station=s.station)
     _refresh_offers(ctx, s.station)
     return s, ctx.events
 
@@ -829,7 +829,7 @@ def _advance_arc(ctx: Ctx, cause: int) -> None:
     s.arc_stage += 1
     ev = ctx.emit(CK.ARC, stage.done, caused_by=cause, stage=s.arc_stage)
     if s.arc_stage >= len(cc.arc):
-        _over(ctx, "campaign_win", cc.arc_win or "the arc is complete", ev)
+        _over(ctx, "campaign_win", (cc.arc_win or "the arc is complete").replace("{ship}", s.ship.name), ev)
 
 
 # ----- contracts ----------------------------------------------------------------------

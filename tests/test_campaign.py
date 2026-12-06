@@ -313,8 +313,8 @@ def test_manifest_identity_names_the_crew_and_ship(cc):
             "scout": {"name": "X" * 60},
         },
     }
-    s, _ = new_campaign(cc, 1, ident)
-    assert s.ship.name == "Petrel Two"
+    s, evs = new_campaign(cc, 1, ident)
+    assert s.ship.name == "Petrel Two" and "Petrel Two" in evs[0].text and "{ship}" not in evs[0].text
     eng, gun, sco, lea = (s.member(i) for i in ("eng", "gun", "sco", "lea"))
     assert eng.name == "Ada Quell" and eng.look == {"skin": 3, "hair": 1} and eng.bio == "Ice hauler."
     assert gun.name == cc.rules.crew_names["gunner"][0], "a blank name keeps the default"

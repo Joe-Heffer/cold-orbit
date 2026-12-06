@@ -581,6 +581,22 @@ def campaign_new(seed: int = 0, identity_json: str = "") -> str:
     return json.dumps({"info": _campaign.info(), **_campaign.view(), "save": _campaign.save()})
 
 
+def campaign_defaults() -> str:
+    """What the crew manifest starts from: the default ship name, the crew posts and the name pools."""
+    from .campaign.config import campaign_from_texts
+
+    cfg = Config.model_validate(tomllib.loads(_data["config"]))
+    cc = campaign_from_texts(_data["campaign"], cfg)
+    r = cc.rules
+    return json.dumps(
+        {
+            "ship_name": r.ship_name,
+            "crew": [{"id": m.id, "role": m.role, "name": r.crew_names[m.role][0]} for m in cc.start_crew],
+            "crew_names": {k: list(v) for k, v in r.crew_names.items()},
+        }
+    )
+
+
 def campaign_load(save_json: str) -> str:
     global _campaign
     _campaign = CampaignSession(_data, 0, json.loads(save_json))
