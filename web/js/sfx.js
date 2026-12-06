@@ -3,7 +3,10 @@
 // first click or key press, because browsers block audio before a gesture. The on/off
 // choice is remembered between visits.
 
-const STORE = "perihelion.sfx";
+import { storage } from "./util.js";
+
+const STORE = "cold-orbit.sfx";
+const LEGACY_STORE = "perihelion.sfx";
 const GAIN = 0.7;
 const BED_LEVEL = 0.35;
 
@@ -12,17 +15,14 @@ const CLIPS = [
   "shot", "shot_missed", "aimed", "wounded", "overwatch_burst", "overwatch_fired", "detonated", "hit", "killed", "door_changed", "door_jammed",
   "gravity_changed", "power_changed", "window_broken", "vacuum", "pipe_broken", "ignited",
   "ice_slid", "collided", "moved", "spotted", "noise", "objective", "mission_end",
+  "stance_changed", "treated", "thrown", "charge_planted",
   // Optional campaign clips (scripts/generate_sfx.py). Each has a synthesised stand-in below,
   // used while the clip is absent.
   "campaign_ignition", "campaign_arrive", "campaign_load",
 ];
 
-function loadOn() {
-  try { return JSON.parse(localStorage.getItem(STORE) || "{}").on !== false; } catch { return true; }
-}
-function saveOn(on) {
-  try { localStorage.setItem(STORE, JSON.stringify({ on })); } catch { /* private mode */ }
-}
+const loadOn = () => (storage.getJson(STORE) ?? storage.getJson(LEGACY_STORE, {})).on !== false;
+const saveOn = (on) => storage.setJson(STORE, { on });
 
 // Campaign cues, synthesised: [frequency, volume, seconds, wave, delay, glide-to] tones, plus
 // optional noise washes [volume, seconds, filter, from Hz, to Hz, delay, Q]. A cue may name a

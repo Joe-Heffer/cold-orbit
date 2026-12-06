@@ -12,11 +12,34 @@ from .state import GameState
 
 
 class Ctx:
+    __slots__ = (
+        "s",
+        "cfg",
+        "r",
+        "slots",
+        "slot_ids",
+        "events",
+        "turn",
+        "beat",
+        "phase",
+        "retimed",
+        "hits",
+        "pins",
+        "noises",
+        "sparks",
+        "listening",
+        "triggers",
+        "watchers",
+        "aimed",
+        "beat_start_index",
+    )
+
     def __init__(self, state: GameState, cfg: Config, slots: dict[str, list[Any]]):
         self.s = state
         self.cfg = cfg
         self.r = cfg.rules
         self.slots = slots
+        self.slot_ids: tuple[str, ...] = tuple(sorted(slots))
         self.events: list[Event] = []
         self.turn = state.turn
         self.beat = 0
@@ -53,7 +76,13 @@ class Ctx:
         **data: Any,
     ) -> int:
         eid = event_id if event_id is not None else self.reserve()
-        causes = tuple(sorted({c for c in caused_by if c is not None}))
+        if not caused_by:
+            causes: tuple[int, ...] = ()
+        elif len(caused_by) == 1:
+            c0 = caused_by[0]
+            causes = (c0,) if c0 is not None else ()
+        else:
+            causes = tuple(sorted({c for c in caused_by if c is not None}))
         self.events.append(
             Event(eid, self.turn, self.beat, self.phase, kind, actor, target, pos, causes, data)
         )
@@ -68,18 +97,27 @@ class Ctx:
     # ----- actions -------------------------------------------------------
     def action_of(self, uid: str) -> Any:
         sl = self.slots.get(uid)
-        if not sl or self.beat < 1 or self.beat > len(sl):
+        b = self.beat
+        if not sl or b < 1 or b > len(sl):
             return None
-        return sl[self.beat - 1]
+        return sl[b - 1]
 
     def acting(self, *types: type) -> Iterator[tuple[str, Any]]:
         """Living units with an action of one of `types` on this beat, in id order."""
-        for uid in sorted(self.slots):
-            e = self.s.entities.get(uid)
-            if e is None or not e.alive:
+        idx = self.beat - 1
+        if idx < 0:
+            return
+        entities = self.s.entities
+        slots = self.slots
+        for uid in self.slot_ids:
+            sl = slots[uid]
+            if idx >= len(sl):
                 continue
-            act = self.action_of(uid)
-            if act is not None and isinstance(act, types):
+            act = sl[idx]
+            if act is None or not isinstance(act, types):
+                continue
+            e = entities.get(uid)
+            if e is not None and e.alive:
                 yield uid, act
 
     def act_causes(self, uid: str) -> tuple[int, ...]:

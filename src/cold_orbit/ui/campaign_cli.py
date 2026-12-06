@@ -98,7 +98,8 @@ class CampaignCLI:
 
     def command(self, w: list[str]) -> None:
         c = w[0].lower()
-        n = lambda i, default=None: int(w[i]) if len(w) > i else default  # noqa: E731
+        def n(i, default=None):
+            return int(w[i]) if len(w) > i else default
         if c == "help":
             self.out(HELP)
         elif c == "status":

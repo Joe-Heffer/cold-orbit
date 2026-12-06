@@ -33,6 +33,7 @@ const CLIP_OF = {
   vacuum: "vacuum", pipe_broken: "pipe_broken", ignited: "ignited", ice_slid: "ice_slid",
   collided: "collided", moved: "moved", spotted: "spotted", noise: "noise", heard: "noise",
   objective: "objective", mission_end: "mission_end", wall_breached: "detonated",
+  stance_changed: "stance_changed", treated: "treated", thrown: "thrown", charge_planted: "charge_planted",
 };
 
 import { hash01 } from "./feel.js";
@@ -273,7 +274,7 @@ export class BeatAnim {
           break;
         case "shot": case "bank_shot":
           if (ev.pos && d.end) {
-            const pts = d.bounce ? [ev.pos, d.bounce, d.end] : [ev.pos, d.end];
+            const pts = d.bounce ? [ev.pos, d.bounce, d.end] : [d.lean || ev.pos, d.end];
             this.tracers.push({ pts, t: a + 0.02, colour: "shot" });
             const last = pts[pts.length - 2];
             this.shakes.push({ t: a + 0.03, amount: SHAKE.shot, dir: [d.end[0] - last[0], d.end[1] - last[1]] });
@@ -307,9 +308,9 @@ export class BeatAnim {
           const r = this.info.rules.blast_radius ?? 1;
           const sq = [];
           for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) sq.push([ev.pos[0] + dx, ev.pos[1] + dy]);
-          this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a, debris: true, seed: ev.pos[0] * 7 + ev.pos[1] * 13 });
+          this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a, debris: true, seed: this.seedOf(ev), r });
           this.breaches.push({ pos: ev.pos, t: a });
-          this.shakes.push(a, a + 0.06);
+          this.shakes.push({ t: a, amount: SHAKE.blast, dir: null });
           say(ev.pos, a + 0.02, caption(ev, crewIds));
           break;
         }

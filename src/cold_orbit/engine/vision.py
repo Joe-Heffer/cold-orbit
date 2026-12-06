@@ -2,22 +2,87 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from ..config import Rules
 from .events import EK
-from .grid import Pos, cheb, line
+from .grid import Pos, line
 from .stance import unit_sees_unit
-from .state import SIDES, GameState, other
+from .state import DOOR, PIPE, SIDES, WALL, WINDOW, GameState, StaticMap, other
 
 
 def sight_range(state: GameState, a: Pos, b: Pos, rules: Rules) -> int:
-    if state.lit(a) and state.lit(b):
+    if state.all_lit() or (state.lit(a) and state.lit(b)):
         return rules.sight_range
     return rules.dark_sight_range
 
 
-def _clear(state: GameState, pts: tuple[Pos, ...]) -> bool:
+def _ray_clear_static(
+    smap: StaticMap,
+    open_doors: frozenset[Pos],
+    interior_holes: frozenset[Pos],
+    pts: tuple[Pos, ...],
+) -> bool:
+    if len(pts) <= 2:
+        return True
+    tiles = smap.tiles
+    w, h = smap.width, smap.height
     for p in pts[1:-1]:
-        if state.opaque(p):
+        if interior_holes and p in interior_holes:
+            continue
+        x, y = p
+        if not (0 <= x < w and 0 <= y < h):
+            return False
+        c = tiles[y][x]
+        if c == WALL or c == PIPE or c == WINDOW:
+            return False
+        if c == DOOR and p not in open_doors:
+            return False
+    return True
+
+
+@lru_cache(maxsize=65536)
+def _los_clear_cached(
+    smap: StaticMap,
+    doors_key: tuple[bool, ...],
+    holes_key: frozenset[Pos],
+    a: Pos,
+    b: Pos,
+) -> bool:
+    open_doors = frozenset(
+        smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open
+    )
+    interior_holes = frozenset(p for p in holes_key if not smap.is_hull(p)) if holes_key else frozenset()
+    return _ray_clear_static(smap, open_doors, interior_holes, line(a, b)) or _ray_clear_static(
+        smap, open_doors, interior_holes, line(b, a)
+    )
+
+
+def _clear(state: GameState, pts: tuple[Pos, ...]) -> bool:
+    if len(pts) <= 2:
+        return True
+    m = state.map
+    tiles = m.tiles
+    w, h = m.width, m.height
+    holes = state.holes
+    doors = state.doors
+    door_at = m.door_at
+    fog = state.fog
+    dust = state.dust
+    for p in pts[1:-1]:
+        if fog and p in fog:
+            return False
+        if dust and p in dust:
+            return False
+        if holes and p in holes and not m.is_hull(p):
+            continue
+        x, y = p
+        if not (0 <= x < w and 0 <= y < h):
+            return False
+        c = tiles[y][x]
+        if c == WALL or c == PIPE or c == WINDOW:
+            return False
+        if c == DOOR and not doors[door_at[p]]:
             return False
     return True
 
@@ -26,10 +91,24 @@ def can_see(state: GameState, a: Pos, b: Pos, rules: Rules) -> bool:
     """Symmetric line of sight: can_see(a, b) == can_see(b, a)."""
     if a == b:
         return True
-    d = cheb(a, b)
-    if d > sight_range(state, a, b, rules):
+    dx = a[0] - b[0]
+    dy = a[1] - b[1]
+    d = dx if dx >= 0 else -dx
+    ay = dy if dy >= 0 else -dy
+    if ay > d:
+        d = ay
+    limit = rules.sight_range if (state.all_lit() or (state.lit(a) and state.lit(b))) else rules.dark_sight_range
+    if d > limit:
         return False
-    if d > 1 and (a in state.fog or a in state.dust or b in state.fog or b in state.dust):
+    fog = state.fog
+    dust = state.dust
+    if not fog and not dust:
+        if d <= 1:
+            return True
+        if b < a:
+            a, b = b, a
+        return _los_clear_cached(state.map, state.doors_key(), state.holes_key(), a, b)
+    if d > 1 and ((fog and (a in fog or b in fog)) or (dust and (a in dust or b in dust))):
         return False
     return _clear(state, line(a, b)) or _clear(state, line(b, a))
 
@@ -40,14 +119,17 @@ def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
     out: set[Pos] = set()
     r = max(rules.sight_range, rules.dark_sight_range)
     m = state.map
+    w, h = m.width, m.height
     for u in state.units(side):
         ux, uy = u.pos
-        for y in range(max(0, uy - r), min(m.height, uy + r + 1)):
-            for x in range(max(0, ux - r), min(m.width, ux + r + 1)):
+        y0 = max(0, uy - r)
+        y1 = min(h, uy + r + 1)
+        x0 = max(0, ux - r)
+        x1 = min(w, ux + r + 1)
+        for y in range(y0, y1):
+            for x in range(x0, x1):
                 p = (x, y)
-                if p in out:
-                    continue
-                if can_see(state, u.pos, p, rules):
+                if p not in out and can_see(state, u.pos, p, rules):
                     out.add(p)
     return frozenset(out)
 

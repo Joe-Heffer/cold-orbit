@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from .grid import DIRS4, DIRS8, Pos, add
@@ -86,17 +87,44 @@ class StaticMap:
     pipe_at: dict[Pos, str] = field(default_factory=dict)
     console_at: dict[Pos, Console] = field(default_factory=dict)
     circuit_of_room: dict[str, str] = field(default_factory=dict)
+    floor_tiles: tuple[Pos, ...] = ()
+    low_walls: frozenset[Pos] = frozenset()
+    air_seeds: tuple[Pos, ...] = ()
+    door_ids: tuple[str, ...] = ()
+    window_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "door_at", {p: k for k, p in self.doors.items()})
-        object.__setattr__(self, "window_at", {p: k for k, p in self.windows.items()})
-        object.__setattr__(self, "pipe_at", {p: k for k, p in self.pipes.items()})
-        object.__setattr__(self, "console_at", {c.pos: c for c in self.consoles.values()})
+        door_at = {p: k for k, p in self.doors.items()}
+        window_at = {p: k for k, p in self.windows.items()}
+        pipe_at = {p: k for k, p in self.pipes.items()}
+        console_at = {c.pos: c for c in self.consoles.values()}
         cor = {}
         for c, rooms in self.circuits.items():
             for r in rooms:
                 cor[r] = c
+        floors: list[Pos] = []
+        lows: list[Pos] = []
+        seeds: list[Pos] = []
+        for y, row in enumerate(self.tiles):
+            for x, ch in enumerate(row):
+                p = (x, y)
+                if ch == FLOOR:
+                    floors.append(p)
+                    seeds.append(p)
+                elif ch == DOOR or p in console_at:
+                    seeds.append(p)
+                elif ch == LOW_WALL:
+                    lows.append(p)
+        object.__setattr__(self, "door_at", door_at)
+        object.__setattr__(self, "window_at", window_at)
+        object.__setattr__(self, "pipe_at", pipe_at)
+        object.__setattr__(self, "console_at", console_at)
         object.__setattr__(self, "circuit_of_room", cor)
+        object.__setattr__(self, "floor_tiles", tuple(floors))
+        object.__setattr__(self, "low_walls", frozenset(lows))
+        object.__setattr__(self, "air_seeds", tuple(seeds))
+        object.__setattr__(self, "door_ids", tuple(self.doors))
+        object.__setattr__(self, "window_ids", tuple(self.windows))
 
     def __hash__(self) -> int:
         return id(self)
@@ -105,9 +133,10 @@ class StaticMap:
         return 0 <= p[0] < self.width and 0 <= p[1] < self.height
 
     def char(self, p: Pos) -> str:
-        if not self.in_bounds(p):
-            return WALL
-        return self.tiles[p[1]][p[0]]
+        x, y = p
+        if 0 <= x < self.width and 0 <= y < self.height:
+            return self.tiles[y][x]
+        return WALL
 
     def all_positions(self) -> Iterator[Pos]:
         for y in range(self.height):
@@ -116,10 +145,12 @@ class StaticMap:
 
     def is_hull(self, p: Pos) -> bool:
         """X6: a square on the map edge, with space beyond it."""
-        return self.in_bounds(p) and any(not self.in_bounds(add(p, d)) for d in DIRS4)
+        x, y = p
+        w, h = self.width, self.height
+        return 0 <= x < w and 0 <= y < h and (x == 0 or y == 0 or x == w - 1 or y == h - 1)
 
     def floor_positions(self) -> list[Pos]:
-        return [p for p in self.all_positions() if self.char(p) == FLOOR]
+        return list(self.floor_tiles)
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +199,31 @@ class Entity:
     patrol: tuple[Pos, ...] = ()
     pinned: bool = False  # K4: loses AP next turn
     stance: str = STAND  # B1: stand | crouch | prone
+
+    def clone(self) -> Entity:
+        return Entity(
+            self.id,
+            self.kind,
+            self.pos,
+            self.side,
+            self.role,
+            self.status,
+            self.vel,
+            self.tether,
+            self.item,
+            self.grenades,
+            self.slow_grenades,
+            self.decoys,
+            self.charges,
+            self.fuse,
+            self.emit,
+            self.owner,
+            self.flight,
+            self.motion_cause,
+            self.patrol,
+            self.pinned,
+            self.stance,
+        )
 
     @property
     def solid(self) -> bool:
@@ -241,6 +297,87 @@ class Knowledge:
         )
 
 
+@lru_cache(maxsize=512)
+def _air_zones_cached(
+    smap: StaticMap,
+    doors_key: tuple[bool, ...],
+    broken_windows_key: tuple[bool, ...],
+    holes_key: frozenset[Pos],
+) -> tuple[tuple[frozenset[Pos], tuple[str, ...]], ...]:
+    open_doors = {smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open}
+    broken_windows = {
+        smap.windows[wid]: wid for wid, broken in zip(smap.window_ids, broken_windows_key, strict=True) if broken
+    }
+    interior_holes = {p for p in holes_key if not smap.is_hull(p)}
+    hull_holes = holes_key - interior_holes
+    tiles = smap.tiles
+    w, h = smap.width, smap.height
+
+    def is_air(p: Pos) -> bool:
+        x, y = p
+        if not (0 <= x < w and 0 <= y < h):
+            return False
+        if p in interior_holes:
+            return True
+        c = tiles[y][x]
+        if c == FLOOR or c == LOW_WALL or c in CONSOLES:
+            return True
+        return c == DOOR and p in open_doors
+
+    seeds = smap.air_seeds if not interior_holes else (*smap.air_seeds, *sorted(interior_holes))
+    seen: set[Pos] = set()
+    zones: list[tuple[frozenset[Pos], tuple[str, ...]]] = []
+    for p in seeds:
+        if p in seen or not is_air(p):
+            continue
+        comp: list[Pos] = []
+        breaches: set[str] = set()
+        q = deque([p])
+        seen.add(p)
+        while q:
+            cx, cy = q.popleft()
+            comp.append((cx, cy))
+            for dx, dy in DIRS4:
+                n = (cx + dx, cy + dy)
+                if n in seen:
+                    continue
+                if is_air(n):
+                    seen.add(n)
+                    q.append(n)
+                elif n in broken_windows:
+                    breaches.add(broken_windows[n])
+                elif n in hull_holes:
+                    breaches.add(f"hole:{n[0]},{n[1]}")
+        zones.append((frozenset(comp), tuple(sorted(breaches))))
+    return tuple(zones)
+
+
+@lru_cache(maxsize=512)
+def _air_graph_cached(
+    smap: StaticMap,
+    doors_key: tuple[bool, ...],
+    holes_key: frozenset[Pos],
+) -> dict[Pos, tuple[Pos, ...]]:
+    """8-way adjacency over air tiles for sound propagation, cached per door/hole layout."""
+    open_doors = {smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open}
+    interior_holes = {p for p in holes_key if not smap.is_hull(p)}
+    tiles = smap.tiles
+    air: set[Pos] = set(interior_holes)
+    for y, row in enumerate(tiles):
+        for x, c in enumerate(row):
+            if c == FLOOR or c == LOW_WALL or c in CONSOLES or (c == DOOR and (x, y) in open_doors):
+                air.add((x, y))
+    graph: dict[Pos, tuple[Pos, ...]] = {}
+    for cx, cy in air:
+        nbrs = []
+        for dx, dy in DIRS8:
+            n = (cx + dx, cy + dy)
+            if n in air:
+                nbrs.append(n)
+        graph[(cx, cy)] = tuple(nbrs)
+    return graph
+
+
 @dataclass(slots=True)
 class GameState:
     map: StaticMap
@@ -269,7 +406,7 @@ class GameState:
         return GameState(
             map=self.map,
             turn=self.turn,
-            entities={k: replace(v) for k, v in self.entities.items()},
+            entities={k: v.clone() for k, v in self.entities.items()},
             doors=dict(self.doors),
             windows=dict(self.windows),
             pipes=dict(self.pipes),
@@ -288,6 +425,24 @@ class GameState:
             seed=self.seed,
             holes=set(self.holes),
         )
+
+    # ----- cache keys ----------------------------------------------------
+    def doors_key(self) -> tuple[bool, ...]:
+        doors = self.doors
+        return tuple(doors[d] for d in self.map.door_ids)
+
+    def broken_windows_key(self) -> tuple[bool, ...]:
+        wins = self.windows
+        return tuple(wins[w] == "broken" for w in self.map.window_ids)
+
+    def holes_key(self) -> frozenset[Pos]:
+        return frozenset(self.holes) if self.holes else frozenset()
+
+    def has_breaches(self) -> bool:
+        """True if any window is broken or any outer hull wall is blown open."""
+        if any(st == "broken" for st in self.windows.values()):
+            return True
+        return bool(self.holes) and any(self.map.is_hull(h) for h in self.holes)
 
     # ----- queries -------------------------------------------------------
     def units(self, side: str | None = None, alive: bool = True) -> list[Entity]:
@@ -314,7 +469,12 @@ class GameState:
     def occupancy(self) -> dict[Pos, str]:
         return {e.pos: e.id for e in self.entities.values() if e.solid}
 
+    def all_lit(self) -> bool:
+        return all(self.power.values())
+
     def lit(self, p: Pos) -> bool:
+        if all(self.power.values()):
+            return True
         room = self.map.room_of.get(p)
         if room is None:
             return True
@@ -323,13 +483,17 @@ class GameState:
 
     def char(self, p: Pos) -> str:
         """The map character, with interior holes read as floor (X5)."""
-        if p in self.holes and not self.map.is_hull(p):
+        m = self.map
+        if self.holes and p in self.holes and not m.is_hull(p):
             return FLOOR
-        return self.map.char(p)
+        x, y = p
+        if 0 <= x < m.width and 0 <= y < m.height:
+            return m.tiles[y][x]
+        return WALL
 
     def hull_hole(self, p: Pos) -> bool:
         """X6: a blown hole in the outer hull, a breach like a broken window."""
-        return p in self.holes and self.map.is_hull(p)
+        return bool(self.holes) and p in self.holes and self.map.is_hull(p)
 
     def door_open_at(self, p: Pos) -> bool:
         return self.doors[self.map.door_at[p]]
@@ -342,9 +506,9 @@ class GameState:
         if c == FLOOR:
             return False
         if c == DOOR:
-            return not self.door_open_at(p)
+            return not self.doors[self.map.door_at[p]]
         if c == WINDOW:
-            return not (allow_breach and self.window_state_at(p) == "broken")
+            return not (allow_breach and self.windows[self.map.window_at[p]] == "broken")
         if self.hull_hole(p):
             return not allow_breach
         return True  # wall, pipe, console
@@ -352,25 +516,25 @@ class GameState:
     def opaque(self, p: Pos) -> bool:
         """Blocks sight when the square lies between viewer and target."""
         c = self.char(p)
-        if c in (WALL, PIPE, WINDOW):
+        if c == WALL or c == PIPE or c == WINDOW:
             return True
-        if c == DOOR and not self.door_open_at(p):
+        if c == DOOR and not self.doors[self.map.door_at[p]]:
             return True
-        return p in self.fog or p in self.dust
+        return (bool(self.fog) and p in self.fog) or (bool(self.dust) and p in self.dust)
 
     def blocks_effect(self, p: Pos) -> bool:
         """Blocks shots and blasts (fog and dust do not)."""
         c = self.char(p)
-        if c in (WALL, PIPE, WINDOW):
+        if c == WALL or c == PIPE or c == WINDOW:
             return True
-        return c == DOOR and not self.door_open_at(p)
+        return c == DOOR and not self.doors[self.map.door_at[p]]
 
     def air_tile(self, p: Pos) -> bool:
         """Square that holds air (part of an air zone)."""
         c = self.char(p)
         if c == FLOOR or c == LOW_WALL or c in CONSOLES:
             return True
-        return c == DOOR and self.door_open_at(p)
+        return c == DOOR and self.doors[self.map.door_at[p]]
 
     def low_wall(self, p: Pos) -> bool:
         """B5: a low wall square, the only thing that screens a crouched or prone unit."""
@@ -382,13 +546,15 @@ class GameState:
         c = self.char(p)
         if c == LOW_WALL or c in CONSOLES or c in FULL_COVER:
             return True
-        if c == DOOR and not self.door_open_at(p):
+        if c == DOOR and not self.doors[self.map.door_at[p]]:
             return True
         return any(e.kind in (CRATE, CANISTER) and e.solid for e in self.entities_at(p))
 
     def is_breach(self, p: Pos) -> bool:
-        if self.map.char(p) == WINDOW:
-            return self.window_state_at(p) == "broken"
+        m = self.map
+        x, y = p
+        if 0 <= x < m.width and 0 <= y < m.height and m.tiles[y][x] == WINDOW:
+            return self.windows[m.window_at[p]] == "broken"
         return self.hull_hole(p)
 
     def breach_id(self, p: Pos) -> str:
@@ -420,32 +586,14 @@ class GameState:
                 return False
         return True
 
-    # ----- air zones -----------------------------------------------------
-    def air_zones(self) -> list[tuple[frozenset[Pos], list[str]]]:
-        """Connected air squares and the broken windows each zone touches."""
-        seen: set[Pos] = set()
-        zones = []
-        for p in self.pressure:
-            if p in seen or not self.air_tile(p):
-                continue
-            comp = []
-            breaches: set[str] = set()
-            q = deque([p])
-            seen.add(p)
-            while q:
-                c = q.popleft()
-                comp.append(c)
-                for d in DIRS4:
-                    n = add(c, d)
-                    if n in seen:
-                        continue
-                    if self.air_tile(n):
-                        seen.add(n)
-                        q.append(n)
-                    elif self.is_breach(n):
-                        breaches.add(self.breach_id(n))
-            zones.append((frozenset(comp), sorted(breaches)))
-        return zones
+    # ----- air zones & adjacency -----------------------------------------
+    def air_zones(self) -> tuple[tuple[frozenset[Pos], tuple[str, ...]], ...]:
+        """Connected air squares and the breaches each zone touches, cached per door/breach/hole layout."""
+        return _air_zones_cached(self.map, self.doors_key(), self.broken_windows_key(), self.holes_key())
+
+    def air_graph(self) -> dict[Pos, tuple[Pos, ...]]:
+        """8-way adjacency over open air tiles, cached per door/hole layout."""
+        return _air_graph_cached(self.map, self.doors_key(), self.holes_key())
 
     def has_air(self, p: Pos) -> bool:
         return self.pressure.get(p, 0.0) > 0.0

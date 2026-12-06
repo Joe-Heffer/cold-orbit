@@ -244,3 +244,55 @@ def test_campaign_new_takes_the_crew_manifest():
     json.loads(web_api.campaign_act(json.dumps({"type": "Launch", "contract": "arc-0"})))
     m = json.loads(web_api.campaign_launch())
     assert m["crew"]["sco"]["name"] == "Wren Ashe" and m["crew"]["sco"]["look"] == {"face": 2}
+
+
+def test_preview_shot_leans_round_a_corner():
+    """Y1 to Y3 in the page: plain Shoot previews lean round a doorway; Overwatch does not."""
+    s = session()
+    assert s.info()["rules"]["lean"] is True
+    # In Repossession, (5, 8) sits beside the wall (6, 8) just below the open dock door (6, 7).
+    at, aim = [5, 8], [10, 7]
+    pv_direct = s.preview_shot("eng", at, aim, allow_lean=False)
+    pv_lean = s.preview_shot("eng", at, aim, allow_lean=True)
+    json.dumps(pv_lean)
+    assert pv_direct["lean"] is None
+    assert pv_direct["stop"] == {"kind": "wall", "ref": [6, 8]}
+    assert pv_lean["lean"] == [5, 7]
+    assert pv_lean["end"] == aim
+    assert pv_lean["stop"] is None
+
+
+def test_wall_breach_and_charge_events_visible_out_of_sight():
+    """X7: wall breaches are structural and loud, so playback shows them even out of direct sight."""
+    from cold_orbit.engine.events import EK, Event, describe
+    from cold_orbit.ui.eventlog import visible_to
+
+    s = session()
+    breach = Event(1, 1, 1, "detonate", EK.WALL_BREACHED, actor="charge.g1.1", pos=(0, 0), data={"hull": False})
+    own_charge = Event(2, 1, 1, "interact", EK.CHARGE_PLANTED, actor="charge.eng.1", pos=(0, 0))
+    assert visible_to(breach, "crew", s.state, frozenset()) is True
+    assert visible_to(own_charge, "crew", s.state, frozenset()) is True
+
+    lean_shot = Event(3, 1, 1, "shoot", EK.SHOT, actor="eng", pos=(2, 2), data={"aim": [5, 2], "lean": [2, 3]})
+    assert "leans to [2, 3]" in describe(lean_shot)
+
+
+def test_sfx_files_are_wired_in_frontend():
+    """Every SFX clip in web/audio/sfx/ is listed in sfx.js CLIPS, and every anim.js CLIP_OF target exists."""
+    import re
+
+    sfx_js = (ROOT / "web" / "js" / "sfx.js").read_text(encoding="utf-8")
+    anim_js = (ROOT / "web" / "js" / "anim.js").read_text(encoding="utf-8")
+
+    clips_m = re.search(r"const CLIPS = \[(.*?)\];", sfx_js, re.S)
+    assert clips_m is not None
+    clips = set(re.findall(r'"([a-z0-9_]+)"', clips_m.group(1)))
+
+    clip_of_m = re.search(r"const CLIP_OF = \{(.*?)\};", anim_js, re.S)
+    assert clip_of_m is not None
+    mapped = set(re.findall(r':\s*"([a-z0-9_]+)"', clip_of_m.group(1)))
+
+    on_disk = {p.stem for p in (ROOT / "web" / "audio" / "sfx").glob("*.mp3")}
+    assert on_disk <= clips, f"SFX files missing from web/js/sfx.js CLIPS: {sorted(on_disk - clips)}"
+    assert mapped <= clips, f"CLIP_OF targets missing from web/js/sfx.js CLIPS: {sorted(mapped - clips)}"
+    assert mapped <= on_disk, f"CLIP_OF targets missing .mp3 files: {sorted(mapped - on_disk)}"

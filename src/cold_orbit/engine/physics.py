@@ -110,18 +110,19 @@ def phase_physics(ctx: Ctx) -> None:
     # Venting.
     vent_field: dict[str, dict[Pos, int]] = {}
     vent_cause: dict[str, int | None] = {}
-    for zone, breaches in s.air_zones():
-        if not breaches:
-            continue
-        if not any(s.pressure.get(p, 0) > 0 for p in zone):
-            continue
-        targets = [s.breach_pos(w) for w in breaches]
-        dist = _distance_field(s, zone, targets)
-        wcause = max((ctx.env_cause(s.breach_cause_key(w)) or 0) for w in breaches) or None
-        for e in s.entities.values():
-            if e.pos in zone and _movable(e) and r.vent_pull > 0 and dist.get(e.pos, 999) <= r.vent_reach:
-                vent_field[e.id] = dist
-                vent_cause[e.id] = wcause
+    if s.has_breaches():
+        for zone, breaches in s.air_zones():
+            if not breaches:
+                continue
+            if not any(s.pressure.get(p, 0) > 0 for p in zone):
+                continue
+            targets = [s.breach_pos(w) for w in breaches]
+            dist = _distance_field(s, zone, targets)
+            wcause = max((ctx.env_cause(s.breach_cause_key(w)) or 0) for w in breaches) or None
+            for e in s.entities.values():
+                if e.pos in zone and _movable(e) and r.vent_pull > 0 and dist.get(e.pos, 999) <= r.vent_reach:
+                    vent_field[e.id] = dist
+                    vent_cause[e.id] = wcause
     drift: set[str] = set()
     if not s.gravity:
         for e in s.entities.values():
@@ -129,8 +130,8 @@ def phase_physics(ctx: Ctx) -> None:
                 drift.add(e.id)
     if not vent_field and not drift:
         return
-    steps_left = {eid: r.vent_pull for eid in vent_field}
-    steps_left.update({eid: r.drift_speed for eid in drift})
+    steps_left = dict.fromkeys(vent_field, r.vent_pull)
+    steps_left.update(dict.fromkeys(drift, r.drift_speed))
     origin = {eid: s.entities[eid].pos for eid in steps_left}
     last_dir: dict[str, Pos] = {}
     collided: set[str] = set()

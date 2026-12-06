@@ -1,6 +1,6 @@
 ![Cold Orbit: Survive the Void. Title lettering over a blue ringed planet, ice-covered space stations and ships](docs/images/cover.jpg)
 
-[![CI](https://github.com/Joe-Heffer/perihelion/actions/workflows/ci.yml/badge.svg)](https://github.com/Joe-Heffer/perihelion/actions/workflows/ci.yml)
+[![CI](https://github.com/Joe-Heffer/cold-orbit/actions/workflows/ci.yml/badge.svg)](https://github.com/Joe-Heffer/cold-orbit/actions/workflows/ci.yml)
 
 A sandbox for designing, testing and tuning the core loop of Cold Orbit, a simultaneous-turn tactics game set in a colonised Solar System. It is not the game: there is no final engine, and the only art is placeholder sprites for the browser build. It exists to find out whether the core loop is fun, and to find broken strategies before players do. A first campaign layer flies the crew's ship between missions around the Solar System, so that missions can be tested with results that carry over.
 

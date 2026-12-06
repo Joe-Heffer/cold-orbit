@@ -2,12 +2,14 @@
 // sprite by name and falls back to its procedural shapes when the atlas is missing or the
 // player has switched art off.
 
+import { storage } from "./util.js";
+
 const STORE_KEY = "cold-orbit-art";
 
 export const sprites = {
   loaded: false,
   failed: false,
-  enabled: localStorage.getItem(STORE_KEY) !== "shapes",
+  enabled: storage.get(STORE_KEY) !== "shapes",
   meta: null,
   img: null,
   dark: null,     // the atlas at 45% brightness, for squares out of sight (shade(c, -0.55))
@@ -19,7 +21,7 @@ export function spritesOn() {
 
 export function setSpritesEnabled(on) {
   sprites.enabled = on;
-  localStorage.setItem(STORE_KEY, on ? "sprites" : "shapes");
+  storage.set(STORE_KEY, on ? "sprites" : "shapes");
 }
 
 export async function loadSprites(base = "sprites/") {

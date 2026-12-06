@@ -27,7 +27,14 @@ from .engine.actions import (
     unit_ap,
     validate_plan,
 )
-from .engine.combat import bank_segments, blast_squares, cover_for, hit_chance, trace_line
+from .engine.combat import (
+    bank_segments,
+    blast_squares,
+    cover_for,
+    hit_chance,
+    lean_origin,
+    trace_line,
+)
 from .engine.grid import DIRECTIONS, DIRS4, add, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
@@ -126,6 +133,7 @@ class Session:
                 "overwatch": r.overwatch,
                 "cover": r.cover,
                 "accuracy": r.accuracy,
+                "lean": r.lean,
                 "pinned_ap_loss": r.pinned_ap_loss,
                 "sight_range": r.sight_range,
                 "max_turns": r.max_turns,
@@ -272,14 +280,18 @@ class Session:
         bounce: list[int] | None = None,
         positions: dict[str, list[int]] | None = None,
         stances: dict[str, str] | None = None,
+        allow_lean: bool = True,
     ) -> dict[str, Any]:
         """Where a shot from `at` would stop, given only what the crew know (hidden
         guards are not on the crew's board, so a shot may still hit one). `positions`
         places crew members where the plan puts them on that beat, so a shot through
         an ally's planned square shows as hitting that ally. `stances` does the same
-        for the crew's planned stances (B5: a screened shooter hits its own low wall)."""
+        for the crew's planned stances (B5: a screened unit behind a low wall stops
+        the shot on the wall). When `allow_lean` is true (plain Shoot, not Overwatch
+        or Bank), lean (Y1 to Y3) applies."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
+        r = self.cfg.rules
         for cid, p in (positions or {}).items():
             e = s.entities.get(cid)
             if e is not None and e.side == CREW and e.alive:
@@ -291,17 +303,20 @@ class Session:
         if uid in s.entities:
             s.entities[uid].pos = tuple(at)
         here, a = tuple(at), tuple(aim)
+        lean = None
         if bounce:
             segs = bank_segments(s, here, tuple(bounce), a) or [(here, tuple(bounce))]
         else:
-            segs = [(here, a)]
-        squares, stop = trace_line(s, uid, segs, self.cfg.rules.shot_range, screens=self.cfg.rules.stance)
-        cover = cover_for(s, self.cfg.rules, segs, squares) if stop and stop[0] == "unit" else None
-        r = self.cfg.rules
+            if allow_lean and r.lean and uid in s.entities:
+                lean = lean_origin(s, s.entities[uid], a, r.shot_range, r.stance)
+            segs = [(lean or here, a)]
+        squares, stop = trace_line(s, uid, segs, r.shot_range, screens=r.stance)
+        cover = cover_for(s, r, segs, squares) if stop and stop[0] == "unit" else None
         reached = r.accuracy and stop is not None and stop[0] == "unit"
         return {
             "squares": [_pos(p) for p in squares],
-            "end": _pos(squares[-1]) if squares else _pos(here),
+            "end": _pos(squares[-1]) if squares else _pos(lean or here),
+            "lean": _pos(lean) if lean else None,
             "stop": {"kind": stop[0], "ref": stop[1] if isinstance(stop[1], str) else _pos(stop[1])} if stop else None,
             "cover": _pos(cover) if cover else None,  # K4: the unit hit would be pinned, not wounded
             # A2: hit chance at the first unit on the line, plain and after Aim (A4).
@@ -453,13 +468,24 @@ def resolve(plan_json: str, plan_seconds: float | None = None) -> str:
 
 
 def preview_shot(
-    uid: str, at_json: str, aim_json: str, bounce_json: str = "null", positions_json: str = "null", stances_json: str = "null"
+    uid: str,
+    at_json: str,
+    aim_json: str,
+    bounce_json: str = "null",
+    positions_json: str = "null",
+    stances_json: str = "null",
+    allow_lean: bool = True,
 ) -> str:
     s = _need()
     return json.dumps(
         s.preview_shot(
-            uid, json.loads(at_json), json.loads(aim_json), json.loads(bounce_json), json.loads(positions_json),
+            uid,
+            json.loads(at_json),
+            json.loads(aim_json),
+            json.loads(bounce_json),
+            json.loads(positions_json),
             json.loads(stances_json),
+            bool(allow_lean),
         )
     )
 
