@@ -142,3 +142,10 @@ Observations to investigate (not yet changed):
 * Runs compared: 60 games per cell, greedy crew against guard AI, seeds 0 to 59, `simulate --no-measure`, `charges = 1` vs `charges = 0` on the same code.
 * Result: Repossession crew win rate 68.3% → 71.7%, Relay 91.7% → 91.7%; both within noise. The bots planted no charge in any game: the shortcut test rarely passes and the evaluator scores one turn, so a hole that opens on the next beat pays off too late for it. The difference on Repossession comes from the changed candidate lists, not from charges.
 * Decision: keep. Judge with human playtests; teach the bots to value holes (or use a longer evaluation horizon) before any number is tuned from batch runs. Watch whether unsealable hull breaches dominate.
+
+## 2026-12-06: crew manifest (presentation only)
+
+* Change: a new campaign in the browser opens on a crew manifest where the player names the ship and crew, picks generated portraits and background lines, or signs on with the defaults. `new_campaign` takes an optional identity; `CrewMember` gains `look` and `bio`. The story text uses the chosen ship name.
+* Why: requested feature, to build attachment to crew whose deaths carry over. Roles stay fixed, so the screen sets identity only and opens no build choices.
+* Runs compared: none. No rule number changed, and a test checks that a campaign with a manifest equals one without apart from names, portraits and bios.
+* Decision: keep. Open question for playtests: does naming the crew change how players weigh withdrawing (C8) against pushing on?

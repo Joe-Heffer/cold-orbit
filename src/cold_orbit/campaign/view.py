@@ -85,6 +85,9 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
         "segment_days": r.segment_days,
         "max_days": r.max_days,
         "start_day": r.start_day,
+        "ship_name": r.ship_name,
+        "crew_names": {k: list(v) for k, v in r.crew_names.items()},
+        "start_crew": [m.role for m in cc.start_crew],
         "arc": [{"title": a.title, "offer": a.offer, "site": a.site} for a in cc.arc],
     }
 
@@ -117,6 +120,8 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
                 "item": m.item,
                 "kit": {k: getattr(m, k) for k in KITS},
                 "missions": m.missions,
+                "look": dict(m.look),
+                "bio": m.bio,
             }
             for m in s.crew
         ],

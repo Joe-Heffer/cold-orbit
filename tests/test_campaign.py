@@ -304,6 +304,55 @@ def test_save_round_trip(cc):
     assert CampaignState.from_dict(d).to_dict() == s.to_dict()
 
 
+def test_manifest_identity_names_the_crew_and_ship(cc):
+    ident = {
+        "ship": "  Petrel   Two ",
+        "crew": {
+            "engineer": {"name": "Ada  Quell", "look": {"skin": 3, "hair": 1}, "bio": "Ice hauler."},
+            "gunner": {"name": "   "},
+            "scout": {"name": "X" * 60},
+        },
+    }
+    s, evs = new_campaign(cc, 1, ident)
+    assert s.ship.name == "Petrel Two" and "Petrel Two" in evs[0].text and "{ship}" not in evs[0].text
+    eng, gun, sco, lea = (s.member(i) for i in ("eng", "gun", "sco", "lea"))
+    assert eng.name == "Ada Quell" and eng.look == {"skin": 3, "hair": 1} and eng.bio == "Ice hauler."
+    assert gun.name == cc.rules.crew_names["gunner"][0], "a blank name keeps the default"
+    assert len(sco.name) == 24
+    assert lea.name == cc.rules.crew_names["leader"][0] and lea.look == {}
+    assert set(s.names_used) == {m.name for m in s.crew}
+    d = json.loads(json.dumps(s.to_dict()))
+    assert CampaignState.from_dict(d).member("eng").look == {"skin": 3, "hair": 1}
+
+
+def test_manifest_changes_no_rules(cc):
+    plain, _ = new_campaign(cc, 4)
+    named, _ = new_campaign(cc, 4, {"ship": "Petrel", "crew": {"gunner": {"name": "Rook", "look": {"face": 2}}}})
+    a, b = plain.to_dict(), named.to_dict()
+    for d in (a, b):
+        d.pop("ship")["name"]
+        d.pop("names_used")
+        for m in d["crew"]:
+            m.pop("name"), m.pop("look"), m.pop("bio")
+    assert a == b
+    assert new_campaign(cc, 4)[0].to_dict() == plain.to_dict()
+
+
+def test_duplicate_names_on_the_manifest_stay_distinct(cc):
+    same = {"name": "Kit Vale"}
+    s, _ = new_campaign(cc, 0, {"crew": {r: same for r in ("engineer", "gunner", "scout", "leader")}})
+    assert len({m.name for m in s.crew}) == 4
+
+
+def test_hire_after_a_manifest_takes_a_fresh_name_and_face(cc):
+    first = cc.rules.crew_names["scout"][1]
+    s, _ = new_campaign(cc, 0, {"crew": {"scout": {"name": first, "look": {"face": 1}, "bio": "x"}}})
+    s.member("sco").status = "dead"
+    s2, _ = apply(s, Hire("sco"), cc)
+    m = s2.member("sco")
+    assert m.name != first and m.look == {} and m.bio == ""
+
+
 def test_view_is_json_safe_and_hides_the_seed(cc):
     s = start(cc, 987654)
     v = make_view(s, cc)

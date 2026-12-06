@@ -65,11 +65,11 @@
 <div id="banner" hidden></div>
 <dialog id="feedback" aria-label="Feedback"></dialog>
 <div id="coach" hidden></div>
-<div id="loading"><div class="spinner"></div><div id="loading-text">Loading the station…</div></div>
+<div id="loading"><div class="orbit-loader" role="img" aria-label="Loading"><div class="ol-planet"></div><div class="ol-plane"><div class="ol-ring"></div><div class="ol-arm"><div class="ol-moon"></div></div></div></div><div id="loading-text">Loading the station…</div></div>
 
 <div id="title" hidden>
   <div class="title-inner">
-    <h1 class="title-mark">COLD ORBIT</h1>
+    <h1 class="title-mark" data-text="COLD ORBIT">COLD ORBIT</h1>
     <p class="title-tag">You own the <b>Kittiwake</b> and the debts that came with her. Fly the Solar System, take the jobs nobody else will, and bring your crew home.</p>
     <div class="title-menu">
       <button id="t-continue" hidden>Continue campaign</button>
@@ -81,6 +81,9 @@
   </div>
 </div>
 
+<div id="muster" hidden></div>
+
+<dialog id="ask"></dialog>
 <dialog id="help">
   <h2>How to play</h2>
   <p><b>You command four crew</b> (blue, with a letter: <b>E</b>ngineer, <b>G</b>unner, <b>S</b>cout, <b>L</b>eader). Red figures are guards. You only see what your crew can see; amber squares are noises you heard, and dashed red outlines with a <b>?</b> are where you last saw a guard.</p>
@@ -141,7 +144,7 @@
   <dialog id="space-dialog"></dialog>
   <dialog id="space-help">
     <h2>The campaign</h2>
-    <p>You own the <b>Kittiwake</b> and the debts that came with her. Fly between stations, take jobs, trade, and keep your crew alive long enough to finish the story job by job.</p>
+    <p>You own a tired freighter and the debts that came with her. Fly between stations, take jobs, trade, and keep your crew alive long enough to finish the story job by job.</p>
     <h3>Flying</h3>
     <ul>
       <li><b>Click a station</b> to plot a course, then press <b>Engage</b> on the card beside it, click the station again or press <kbd>Enter</kbd>. <kbd>B</kbd> switches between cruise and hard burn. The ship flies straight to where the station <b>will be</b> when you arrive; planets keep moving while you fly.</li>

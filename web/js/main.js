@@ -12,6 +12,9 @@ import { initVoice } from "./voice.js";
 import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
 import { initSpace, SAVE_KEY } from "./system.js";
 import { initFeedback } from "./feedback.js";
+import { openManifest } from "./manifest.js";
+import { ask } from "./ask.js";
+import { portraitHtml, paintAll } from "./portrait.js";
 
 const $ = (id) => document.getElementById(id);
 const key = (p) => `${p[0]},${p[1]}`;
@@ -630,13 +633,17 @@ function drawCrew() {
     if (u.charges) kit.push(`${u.charges} breach charge${u.charges > 1 ? "s" : ""}`);
     if (u.item) kit.push(u.item.replace("_", " "));
     if (ok && u.stance && u.stance !== "stand") kit.unshift(STANCE_NAME[u.stance]);
-    d.innerHTML = `<span class="badge" style="border-color:${ROLE_COLOUR[u.role]};color:${ROLE_COLOUR[u.role]}">${ROLE_LETTER[u.role]}</span>`
-      + `<span class="name">${ROLE_NAME[u.role]} ${ok ? (u.pinned ? `<span style="color:#ffcc4d" title="Pinned by fire from behind cover: fewer actions this turn">(pinned)</span>` : "") : `<span style="color:#ff8a80">(${u.status})</span>`}<span class="pips" title="health · actions left">${ok ? pips : ""}</span></span>`
+    const who = S.campaign && S.campaign.crew[u.id];
+    d.innerHTML = (who
+      ? `<span class="badge face" style="border-color:${ROLE_COLOUR[u.role]}">${portraitHtml({ ...who, role: u.role, status: u.status }, 24)}</span>`
+      : `<span class="badge" style="border-color:${ROLE_COLOUR[u.role]};color:${ROLE_COLOUR[u.role]}">${ROLE_LETTER[u.role]}</span>`)
+      + `<span class="name">${who ? `${esc(who.name.split(" ")[0])} <span class="role-tag" style="color:${ROLE_COLOUR[u.role]}">${ROLE_NAME[u.role]}</span>` : ROLE_NAME[u.role]} ${ok ? (u.pinned ? `<span style="color:#ffcc4d" title="Pinned by fire from behind cover: fewer actions this turn">(pinned)</span>` : "") : `<span style="color:#ff8a80">(${u.status})</span>`}<span class="pips" title="health · actions left">${ok ? pips : ""}</span></span>`
       + `<span class="meta" title="${ROLE_ABOUT[u.role]}">${ok ? kit.join(" · ") || ROLE_ABOUT[u.role] : ""}</span>`;
     d.title = `${ROLE_ABOUT[u.role]} (F${i + 1} or Shift+${i + 1})`;
     if (ok) d.onclick = () => !S.pb && selectUnit(u.id);
     el.appendChild(d);
   });
+  if (S.campaign) paintAll(el);
 }
 
 function problemsByCell() {
@@ -1235,7 +1242,7 @@ function beginCampaignMission(out) {
   $("log").innerHTML = "";
   Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
   $("playback").hidden = true;
-  S.campaign = { title: out.title };
+  S.campaign = { title: out.title, crew: out.crew || {} };
   begin(out);
 }
 
@@ -1280,7 +1287,7 @@ document.addEventListener("visibilitychange", () => {
 async function endTurn() {
   if (S.busy || S.pb || S.view.outcome) return;
   const planned = Object.values(S.plan).some((sl) => sl.some((a) => a));
-  if (!planned && !confirm("No one has an action planned. End the turn anyway?")) return;
+  if (!planned && !(await ask("No one has an action planned. End the turn anyway?", { yes: "End turn" }))) return;
   S.busy = true; drawSide();
   setStatus("The guards are planning…");
   try {
@@ -1403,6 +1410,7 @@ const space = initSpace({
   onLaunch: beginCampaignMission,
   ui: (kind) => sfx.ui(kind),
   onExit: () => { S.campaign = null; newGame().catch((e) => setStatus(String(e))); },
+  onNew: () => { space.close(); newCampaign().catch((e) => { setStatus(String(e)); showTitle(); }); },
   audio: { music, sfx, ambience },
 });
 async function returnToShip() {
@@ -1439,9 +1447,9 @@ const feedback = initFeedback({ callJson, context: feedbackContext, onOpen: cloc
 $("fb-btn").onclick = () => feedback.open();
 $("sp-feedback").onclick = () => feedback.open();
 
-$("withdraw").onclick = () => {
+$("withdraw").onclick = async () => {
   if (S.pb || S.busy) return;
-  if (confirm("Withdraw now? Crew standing in the dock get away; anyone outside it is left behind and lost.")) returnToShip();
+  if (await ask("Withdraw now? Crew standing in the dock get away; anyone outside it is left behind and lost.", { yes: "Withdraw" })) returnToShip();
 };
 $("campaign-btn").onclick = () => space.start().catch((e) => setStatus(String(e)));
 $("help-btn").onclick = () => $("help").showModal();
@@ -1514,9 +1522,16 @@ function leaveTitle(go) {
   go().catch((e) => { setStatus(String(e)); space.close(); showTitle(); });
 }
 $("t-continue").onclick = () => leaveTitle(() => space.start());
-$("t-new").onclick = () => {
-  if (space.hasSave() && !confirm("Start a new campaign? The current one is lost.")) return;
-  leaveTitle(() => space.start(true));
+// A new campaign goes through the crew manifest first; Back returns to the title.
+async function newCampaign() {
+  const defaults = await callJson("campaign_defaults");
+  const identity = await openManifest(defaults);
+  if (!identity) { showTitle(); return; }
+  await space.start(true, identity);
+}
+$("t-new").onclick = async () => {
+  if (space.hasSave() && !(await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" }))) return;
+  leaveTitle(newCampaign);
 };
 $("t-skirmish").onclick = () => leaveTitle(newGame);
 $("t-help").onclick = () => $("space-help").showModal();

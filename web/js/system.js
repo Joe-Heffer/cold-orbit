@@ -2,6 +2,9 @@
 // (src/cold_orbit/campaign) through the worker; this module draws the system, plots
 // courses, animates flights and shows the station, encounter and mission screens.
 
+import { ask } from "./ask.js";
+import { bioFor, paintAll, portraitHtml } from "./portrait.js";
+
 export const SAVE_KEY = "cold-orbit.campaign.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -13,7 +16,8 @@ const KIT_NAME = { grenades: "grenade", slow_grenades: "slow grenade", decoys: "
 const ITEMS = ["breach_seal", "tether", "smoke", "medical_foam"];
 const REGION_COLOUR = { open: "rgba(120,170,255,.75)", belt: "rgba(255,190,90,.9)" };
 
-export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}, audio = {} }) {
+export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = () => {}, audio = {} }) {
+  const newRun = () => (onNew ? onNew() : start(true));
   // Music scenes, the ship's ambience and the campaign cues (docs/campaign-audio.md). All optional.
   const music = audio.music || { setScene() {} };
   const sfx = audio.sfx || { campaign() {}, ui() {} };
@@ -552,7 +556,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     if (v.outcome) {
       el.innerHTML = `<h2>${v.outcome === "campaign_win" ? "Campaign won" : "Campaign lost"}</h2><p class="muted">${esc(v.outcome_reason || "")}</p>
         <button class="primary" id="sp-again">New campaign</button>${logHtml()}`;
-      $("sp-again").onclick = () => start(true);
+      $("sp-again").onclick = newRun;
       return;
     }
     if (flying || !v.station) {
@@ -571,6 +575,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, log: logHtml }[C.tab]()}</div>`;
     h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})</span></div>`;
     el.innerHTML = h;
+    paintAll(el);
     el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { C.tab = b.dataset.tab; side(); }));
     el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(JSON.parse(b.dataset.act))));
     el.querySelectorAll("[data-launch]").forEach((b) => (b.onclick = () => {
@@ -649,7 +654,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     for (const m of v.crew) {
       const st = m.status === "dead" ? "dead" : m.status === "wounded" ? `wounded (heals day ${m.heal_day})` : "fit";
       const kit = Object.entries(m.kit).filter(([, n]) => n).map(([k, n]) => `${n} ${KIT_NAME[k]}${n > 1 ? "s" : ""}`).join(", ");
-      h += `<div class="crew-card ${m.status}"><div class="row"><b>${esc(m.name)}</b><span class="small">${ROLE_NAME[m.role] || m.role}</span></div>
+      h += `<div class="crew-card ${m.status}"><div class="crew-id">${portraitHtml(m, 44)}<div class="grow"><div class="row"><b>${esc(m.name)}</b><span class="small">${ROLE_NAME[m.role] || m.role}</span></div>
+        <div class="small bio">${esc(m.bio || bioFor(m.name))}</div></div></div>
         <div class="small ${m.status === "ok" ? "muted" : "warn"}">${st}${m.missions ? ` · ${m.missions} mission${m.missions > 1 ? "s" : ""}` : ""}</div>
         <div class="small muted">${m.status === "dead" ? "" : `${kit || "no kit"} · ${m.item ? m.item.replace(/_/g, " ") : "no escape item"}`}</div>`;
       if (m.status === "wounded" && d.medbay_price !== undefined) h += `<button data-act='${JSON.stringify({ type: "Heal", crew: m.id })}'>Treat (${d.medbay_price} cr)</button>`;
@@ -684,6 +690,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     d.innerHTML = html + `<div class="row end">${buttons.map((b, i) => `<button data-i="${i}" class="${b.primary ? "primary" : ""}" ${b.disabled ? "disabled" : ""} title="${esc(b.title || "")}">${b.label}</button>`).join("")}</div>`;
     d.querySelectorAll("[data-i]").forEach((el) => (el.onclick = () => { const b = buttons[+el.dataset.i]; if (b.keep) return b.run(); d.close(); b.run && b.run(); }));
     if (!d.open) d.showModal();
+    paintAll(d);
   }
   function showEncounter(out) {
     const e = C.view.encounter;
@@ -702,9 +709,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
   function showMission(out) {
     const m = C.view.mission;
     const recent = (out.events || []).filter((x) => x.kind === "choice_made" && x.data.outcome).map((x) => `<p class="outcome">${esc(x.text)}</p>`).join("");
-    const crew = m.crew.map((c) => `${esc(C.view.crew.find((x) => x.id === c.id).name)}${c.status === "wounded" ? " (wounded)" : ""}`).join(", ");
+    const crew = m.crew.map((c) => {
+      const who = C.view.crew.find((x) => x.id === c.id);
+      return `<span class="going">${portraitHtml(who, 52)}<span>${esc(who.name.split(" ")[0])}${c.status === "wounded" ? "<br><i>wounded</i>" : ""}</span></span>`;
+    }).join("");
     dialog(
-      `${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2><p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green, start it, and get everyone back to the dock."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}.</p><p class="small">Going in: ${crew}.</p><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
+      `${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2><p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green, start it, and get everyone back to the dock."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}.</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
       [{ label: "Begin ▶", primary: true, run: launch }],
     );
     $("space-dialog").oncancel = (ev) => ev.preventDefault();
@@ -728,7 +738,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     const arcDone = C.log.filter((e) => e.kind === "arc_advanced").map((e) => `<p class="outcome">${esc(e.text)}</p>`).join("");
     dialog(
       `<div class="k">Day ${v.day}</div><h2>${win ? "CAMPAIGN WON" : "CAMPAIGN LOST"}</h2><p>${esc(v.outcome_reason || "")}</p>${win ? arcDone : ""}`,
-      [{ label: "New campaign", primary: true, run: () => start(true) }, { label: "Skirmish", run: exit }],
+      [{ label: "New campaign", primary: true, run: newRun }, { label: "Skirmish", run: exit }],
     );
   }
   let flashTimer = null;
@@ -753,14 +763,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     ambience.set({ active: false });
   }
   function exit() { close(); onExit(); }
-  async function start(fresh = false) {
+  async function start(fresh = false, identity = null) {
     open();
     setStatus("Loading the campaign…");
     const saved = !fresh && localStorage.getItem(SAVE_KEY);
     let out = saved ? await callJson("campaign_load", saved).catch(() => null) : null;
     if (!out) {
       const seed = Math.floor(Math.random() * 1e6);
-      out = await callJson("campaign_new", seed);
+      out = await callJson("campaign_new", seed, identity ? JSON.stringify(identity) : "");
       C.log = [];
     }
     C.sel = null; C.tab = "jobs"; C.zoom = 1; C.panX = 0; C.panY = 0;
@@ -793,7 +803,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
   }
 
   $("sp-skirmish").onclick = exit;
-  $("sp-new").onclick = () => { if (confirm("Start a new campaign? The current one is lost.")) start(true); };
+  $("sp-new").onclick = async () => { if (await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" })) newRun(); };
   $("sp-help").onclick = () => $("space-help").showModal();
   document.addEventListener("click", (ev) => { if (ev.target.closest("[data-close]")) selectDest(null); });
 
