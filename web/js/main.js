@@ -3,10 +3,11 @@
 
 import { Camera } from "./iso.js";
 import { draw, ROLE_COLOUR, ROLE_LETTER } from "./render.js";
-import { BeatAnim, BEAT_MS } from "./anim.js";
+import { BeatAnim, BEAT_MS, END_HOLD } from "./anim.js";
 import { initMusic } from "./music.js";
 import { sprites, loadSprites, setSpritesEnabled } from "./sprites.js";
 import { initSfx } from "./sfx.js";
+import { initAmbience } from "./ambience.js";
 import { initVoice } from "./voice.js";
 import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
 import { initSpace } from "./system.js";
@@ -1030,9 +1031,9 @@ function frame(now) {
     const anim = pb.anims[pb.i];
     // hit-stop: time nearly freezes for a moment when a hit lands
     const slow = pb.stopUntil && now < pb.stopUntil ? 0.1 : 1;
-    if (!pb.paused) pb.k += (now - (pb.last || now)) * pb.speed * slow / BEAT_MS;
+    if (!pb.paused) pb.k += (now - (pb.last || now)) * pb.speed * slow * anim.rate(pb.k) / BEAT_MS;
     pb.last = now;
-    if (pb.k >= 1.25 && !pb.paused) {
+    if (pb.k >= anim.done + END_HOLD && !pb.paused) {
       if (pb.i < pb.beats.length - 1) { pb.i++; pb.k = 0; }
       else { finishPlayback(); return; }
     }
@@ -1165,16 +1166,20 @@ function rotate(d) {
   frameCamera();
 }
 
-const music = initMusic({ button: $("music"), slider: $("volume") });
-const sfx = initSfx({ button: $("sfx") });
+// The campaign screen covers the header, so it has its own copies of the music and sound switches.
+const music = initMusic({ buttons: [$("music"), $("sp-music")], sliders: [$("volume"), $("sp-volume")] });
+const sfx = initSfx({ buttons: [$("sfx"), $("sp-sfx")] });
+const ambience = initAmbience({ isOn: sfx.isOn, onChange: sfx.onChange });
 const voice = initVoice({ button: $("voice") });
 
 window.addEventListener("keydown", (ev) => {
-  if (space.isOpen() || !$("title").hidden) return;
+  if (!$("title").hidden) return;
   if (ev.target.closest("input, select, dialog[open]")) return;
-  if (ev.key === "Shift") S.shift = true;
+  // Music and sound switches also work on the campaign screen; the rest are for missions.
   if (ev.key.toLowerCase() === "p" && !ev.ctrlKey && !ev.metaKey) return music.toggle();
   if (ev.key.toLowerCase() === "m" && !ev.ctrlKey && !ev.metaKey) return sfx.toggle();
+  if (space.isOpen()) return;
+  if (ev.key === "Shift") S.shift = true;
   if (ev.key.toLowerCase() === "v" && !ev.ctrlKey && !ev.metaKey) return voice.toggle();
   if (S.pb) {
     if (ev.key === " ") { ev.preventDefault(); togglePause(); }
@@ -1381,8 +1386,10 @@ const space = initSpace({
   callJson,
   setStatus,
   onLaunch: beginCampaignMission,
+  ui: (kind) => sfx.ui(kind),
   onExit: () => { S.campaign = null; newGame().catch((e) => setStatus(String(e))); },
   onNew: () => { space.close(); newCampaign().catch((e) => { setStatus(String(e)); showTitle(); }); },
+  audio: { music, sfx, ambience },
 });
 async function returnToShip() {
   if (S.busy) return;
@@ -1495,4 +1502,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__cold_orbit = { S, sprites, voice, space, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };

@@ -8,6 +8,13 @@ const SLOT = {
   physics: [0.66, 0.8], detonate: [0.8, 0.88], environment: [0.86, 0.94], senses: [0.9, 0.98], mission: [0.95, 1],
 };
 export const BEAT_MS = 2300;
+// Pacing: beat time runs GAP_RATE times faster where nothing is on screen; a caption holds
+// full speed for TEXT_READ of a beat; a beat lasts at least MIN_BEAT; after the last thing in
+// a beat, playback waits END_HOLD of a beat before the next beat (or planning).
+const GAP_RATE = 5;
+const TEXT_READ = 0.3;
+const MIN_BEAT = 0.15;
+export const END_HOLD = 0.08;
 
 // Game feel (see feel.js): how hard each kind of impact shakes the screen (trauma, 0..1),
 // and how long a hit freezes playback (hit-stop, real milliseconds).
@@ -336,6 +343,35 @@ export class BeatAnim {
     this.leaving = [...start.values()].filter((e) => e.kind === "unit" && !end.has(e.id) && !crewIds.has(e.id));
     this.start = start;
     this.end = end;
+    this.findActive();
+  }
+
+  // The stretches of the beat where something is on screen (a unit walking, a tracer, a
+  // blast, a caption being read). Playback runs quickly through the gaps between them and
+  // ends the beat once the last one is over, so a quiet beat does not sit still.
+  findActive() {
+    const spans = [];
+    const add = (a, b) => spans.push([a, b]);
+    for (const tr of this.tracks.values()) for (const s of tr) add(s.t0, s.t1);
+    for (const t of this.tracers) add(t.t, t.t + 0.22);
+    for (const b of this.blasts) add(b.t, b.t + 0.3);
+    for (const r of this.rings) add(r.t, r.t + 0.18);
+    for (const s of this.sparks) add(s.t, s.t + 0.07);
+    for (const th of this.throws) add(th.t0, th.t1);
+    for (const tx of this.texts) add(tx.t, tx.t + TEXT_READ);
+    for (const t of this.killAt.values()) add(t, t + TOPPLE);
+    for (const t of this.harmAt.values()) add(t, t + KNOCK);
+    for (const c of [...this.cues, ...this.barks]) add(c.t, c.t + 0.05);
+    if (this.leaving.length) add(0.45, 0.55);
+    if ([...this.end.keys()].some((id) => !this.start.has(id) && !this.crewIds.has(id))) add(SLOT.senses[0], SLOT.senses[0] + 0.08);
+    spans.sort((x, y) => x[0] - y[0]);
+    this.active = spans;
+    this.done = Math.min(1, Math.max(MIN_BEAT, ...spans.map((s) => s[1])));
+  }
+
+  // How fast beat time runs at k: full speed while something is happening, faster between.
+  rate(k) {
+    return this.active.some(([a, b]) => k >= a && k < b) ? 1 : GAP_RATE;
   }
 
   // A stable number per event, so particle sprays look the same on every replay.

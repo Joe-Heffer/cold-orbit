@@ -124,12 +124,17 @@
     <span class="brand">COLD ORBIT</span>
     <span id="sp-stats"></span>
     <span class="sep"></span>
+    <button id="sp-music" class="icon" title="Music on/off (P)" aria-pressed="true">♪</button>
+    <button id="sp-sfx" class="icon" title="Sound effects and ship ambience on/off (M)" aria-pressed="true">🔊</button>
+    <input id="sp-volume" type="range" min="0" max="100" step="5" value="40" title="Music volume" aria-label="Music volume">
+    <span class="sep"></span>
     <button id="sp-help">How it works</button>
     <button id="sp-new">New campaign</button>
     <button id="sp-skirmish" title="Leave the campaign (it is saved) for a single mission">Skirmish</button>
   </header>
   <aside id="space-side"></aside>
   <div id="space-story"></div>
+  <div id="space-course" hidden></div>
   <div id="space-tip" hidden></div>
   <div id="space-flash" hidden></div>
   <dialog id="space-dialog"></dialog>
@@ -138,7 +143,7 @@
     <p>You own a tired freighter and the debts that came with her. Fly between stations, take jobs, trade, and keep your crew alive long enough to finish the story job by job.</p>
     <h3>Flying</h3>
     <ul>
-      <li><b>Click a station</b> to plot a course. The ship flies straight to where the station <b>will be</b> when you arrive; planets keep moving while you fly.</li>
+      <li><b>Click a station</b> to plot a course, then press <b>Engage</b> on the card beside it, click the station again or press <kbd>Enter</kbd>. <kbd>B</kbd> switches between cruise and hard burn. The ship flies straight to where the station <b>will be</b> when you arrive; planets keep moving while you fly.</li>
       <li><b>Cruise</b> is cheap on fuel; a <b>hard burn</b> is about twice as fast and burns more than twice the fuel. Fuel is paid when you leave.</li>
       <li>The course is coloured by region: blue open space, amber the asteroid belt, and a faction’s colour near its stations. The belt is the most dangerous; patrols watch faction space.</li>
       <li>Every few days in flight something may happen. Each choice shows its chance where luck is involved; crew roles and ship upgrades improve the odds.</li>
@@ -155,7 +160,7 @@
       <li>Wounds heal with time, or at once in a medbay. A dead crew member can be replaced at a port that is hiring. Buy kit at an outfitter.</li>
       <li>If anyone comes back from a mission, a fallen crew member may be carried out alive. Withdrawing leaves behind anyone outside the dock.</li>
     </ul>
-    <p class="small muted">Mouse wheel zooms the map, right-drag pans, <kbd>0</kbd> resets the view. The campaign saves itself in this browser.</p>
+    <p class="small muted">Mouse wheel zooms the map, right-drag pans, <kbd>0</kbd> resets the view. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
 </div>

@@ -50,6 +50,10 @@ EFFECTS: dict[str, tuple[str, float]] = {
     "noise": ("Distant clang of metal in a quiet corridor, subtle reverb", 1.2),
     "objective": ("Short hopeful electronic chime, data download complete", 1.5),
     "mission_end": ("Low cinematic sting with a slow fading synth tail", 3.0),
+    # Optional campaign clips. The page synthesises a stand-in for each until the clip exists.
+    "campaign_ignition": ("Small spaceship main engine igniting, a deep rumbling roar that swells and settles", 3.0),
+    "campaign_arrive": ("Spaceship docking at a station: soft thud, then two heavy metal clamps locking", 2.5),
+    "campaign_load": ("Heavy cargo crate set down in a ship hold, a deep metal thunk", 1.0),
 }
 
 
