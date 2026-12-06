@@ -43,9 +43,9 @@ PROFILES: dict[str, dict[str, float]] = {
 }
 
 
-def _harm(state: GameState, side: str) -> tuple[int, int]:
+def _harm(units) -> tuple[int, int]:
     dead = wounded = 0
-    for u in state.units(side, alive=False):
+    for u in units:
         if u.status in ("dead", "gone"):
             dead += 1
         elif u.status == "wounded":
@@ -53,8 +53,8 @@ def _harm(state: GameState, side: str) -> tuple[int, int]:
     return dead, wounded
 
 
-def progress(state: GameState, w: dict[str, float] = W) -> float:
-    crew = state.units(CREW)
+def progress(state: GameState, w: dict[str, float] = W, crew=None) -> float:
+    crew = state.units(CREW) if crew is None else crew
     if not crew:
         return 0.0
     field = distance_field(state, goal_squares(state))
@@ -64,45 +64,51 @@ def progress(state: GameState, w: dict[str, float] = W) -> float:
 
 
 def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, events=None, trick: str | None = None) -> float:
-    gd0, gw0 = _harm(before, GUARD)
-    gd1, gw1 = _harm(after, GUARD)
-    cd0, cw0 = _harm(before, CREW)
-    cd1, cw1 = _harm(after, CREW)
+    gd0, gw0 = _harm(before.units(GUARD, alive=False))
+    cd0, cw0 = _harm(before.units(CREW, alive=False))
+    guards_all = after.units(GUARD, alive=False)
+    crew_all = after.units(CREW, alive=False)
+    gd1, gw1 = _harm(guards_all)
+    cd1, cw1 = _harm(crew_all)
+    guards = [u for u in guards_all if u.alive]
+    crew = [u for u in crew_all if u.alive]
+
     v = 0.0
     v += w["guard_killed"] * (gd1 - gd0) + w["guard_wounded"] * (gw1 - gw0 + (gd1 - gd0))
     v += w["crew_killed"] * (cd1 - cd0) + w["crew_wounded"] * (cw1 - cw0 + (cd1 - cd0))
-    v += w["guard_pinned"] * sum(1 for u in after.units(GUARD) if u.pinned)
-    v += w["crew_pinned"] * sum(1 for u in after.units(CREW) if u.pinned)
+    v += w["guard_pinned"] * sum(1 for u in guards if u.pinned)
+    v += w["crew_pinned"] * sum(1 for u in crew if u.pinned)
     if after.objective_done and not before.objective_done:
         v += w["objective"]
     if after.outcome == "crew_win":
         v += w["win"]
     elif after.outcome == "guard_win":
         v += w["loss"]
-    v += progress(after, w)
-    breached = set()
-    for zone, breaches in after.air_zones():
-        if breaches:
-            breached |= zone
-    for c in after.units(CREW):
+    v += progress(after, w, crew)
+    breached: set = set()
+    if after.has_breaches():
+        for zone, breaches in after.air_zones():
+            if breaches:
+                breached |= zone
+    for c in crew:
         if after.pressure.get(c.pos, 1.0) <= 0:
             v += w["vacuum"]
-        elif c.pos in breached:
+        elif breached and c.pos in breached:
             v += w["venting_zone"]
-    guards = after.units(GUARD)
-    for c in after.units(CREW):
+    for c in crew:
+        cx, cy = c.pos
         seen_by = [
             g for g in guards
-            if unit_sees_unit(after, g, c, rules) and abs(g.pos[0] - c.pos[0]) + abs(g.pos[1] - c.pos[1]) <= 12
+            if abs(g.pos[0] - cx) + abs(g.pos[1] - cy) <= 12 and unit_sees_unit(after, g, c, rules)
         ]
         if seen_by:
             safe = rules.cover and all(covered(after, g.pos, c.pos) is not None for g in seen_by)
             v += w["exposed"] * (0.5 if safe else 1.0)
     if events and (w["environment"] or (trick and w["trick"])):
-        crew_ids = {u.id for u in after.units(CREW, alive=False)}
+        crew_ids = {u.id for u in crew_all}
         for e in events:
             actor = e.actor
-            if e.actor and (e.actor.startswith("grenade.") or e.actor.startswith("decoy.")):
+            if e.actor and (e.actor.startswith("grenade.") or e.actor.startswith("decoy.") or e.actor.startswith("charge.")):
                 actor = e.actor.split(".")[1]
             if actor not in crew_ids:
                 continue

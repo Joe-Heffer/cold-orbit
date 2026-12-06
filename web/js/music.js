@@ -6,6 +6,8 @@
 // audio/campaign/. A missing campaign file falls back to the map piece, then to the mission
 // playlist, so the page is never silent for want of a file. See docs/campaign-audio.md.
 
+import { storage } from "./util.js";
+
 const TRACKS = ["ice-and-static", "red-grit", "linked-moves"];
 const CAMPAIGN = "audio/campaign/";
 const SCENES = {
@@ -23,13 +25,8 @@ const DEFAULT_VOLUME = 0.4;
 const FADE_MS = 1500; // fade in at the start, and out on mute
 const CROSS_MS = 3000; // cross-fade between scenes
 
-function load() {
-  try { return { muted: false, volume: DEFAULT_VOLUME, ...JSON.parse(localStorage.getItem(STORE) || "{}") }; }
-  catch { return { muted: false, volume: DEFAULT_VOLUME }; }
-}
-function save(s) {
-  try { localStorage.setItem(STORE, JSON.stringify({ muted: s.muted, volume: s.volume })); } catch { /* private mode */ }
-}
+const load = () => ({ muted: false, volume: DEFAULT_VOLUME, ...storage.getJson(STORE, {}) });
+const save = (s) => storage.setJson(STORE, { muted: s.muted, volume: s.volume });
 function shuffled(list) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {

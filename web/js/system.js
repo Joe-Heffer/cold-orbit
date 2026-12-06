@@ -4,13 +4,12 @@
 
 import { ask } from "./ask.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
+import { ROLE_NAME } from "./plan.js";
+import { $, esc, storage } from "./util.js";
 
 export const SAVE_KEY = "cold-orbit.campaign.v1";
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
-const ROLE_NAME = { engineer: "Engineer", gunner: "Gunner", scout: "Scout", leader: "Leader" };
 const SERVICE_NAME = { fuel: "Fuel", repair: "Repairs", market: "Market", outfitter: "Outfitter", medbay: "Medbay", hire: "Hiring", shipyard: "Shipyard", contracts: "Contracts" };
 const KIT_NAME = { grenades: "grenade", slow_grenades: "slow grenade", decoys: "decoy", charges: "breach charge" };
 const ITEMS = ["breach_seal", "tether", "smoke", "medical_foam"];
@@ -472,7 +471,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   function take(out) {
     C.view = out.view; C.routes = out.routes || []; C.log = out.log || C.log;
     if (out.info) C.info = out.info;
-    if (out.save) localStorage.setItem(SAVE_KEY, JSON.stringify(out.save));
+    if (out.save) storage.setJson(SAVE_KEY, out.save);
     syncAudio();
   }
   async function act(action) {
@@ -768,7 +767,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   async function start(fresh = false, identity = null) {
     open();
     setStatus("Loading the campaign…");
-    const saved = !fresh && localStorage.getItem(SAVE_KEY);
+    const saved = !fresh && storage.get(SAVE_KEY);
     let out = saved ? await callJson("campaign_load", saved).catch(() => null) : null;
     if (!out) {
       const seed = Math.floor(Math.random() * 1e6);
@@ -810,7 +809,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   document.addEventListener("click", (ev) => { if (ev.target.closest("[data-close]")) selectDest(null); });
 
   return {
-    start, open, close, afterMission, isOpen: () => C.open, state: C, hasSave: () => !!localStorage.getItem(SAVE_KEY),
+    start, open, close, afterMission, isOpen: () => C.open, state: C, hasSave: () => !!storage.get(SAVE_KEY),
     screenOf: (sid) => stationScreen(sid, C.view.day), // for automated checks
   };
 }

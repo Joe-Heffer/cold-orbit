@@ -3,11 +3,11 @@
 // (src/cold_orbit/feedback.py), so the page and `cold-orbit feedback` agree on them.
 // docs/feedback-loop.md describes what happens to the feedback next.
 
+import { esc, storage } from "./util.js";
+
 export const FEEDBACK_REPO = "Joe-Heffer/cold-orbit";
 const DRAFT_KEY = "cold-orbit.feedback.draft";
 const PLAYER_KEY = "cold-orbit.feedback.player";
-
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // callJson: the worker bridge. context(): async, what the player was doing
 // ({mode, map, seed, turn, outcome, ..., replay, campaign_save}).
@@ -20,17 +20,15 @@ export function initFeedback({ callJson, context, onOpen = () => {}, onClose = (
   fetch("manifest.json").then((r) => r.json()).then((m) => { build = m.build || ""; }).catch(() => {});
   dlg.addEventListener("close", () => { saveDraft(); onClose(); });
 
-  function draft() {
-    try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}"); } catch { return {}; }
-  }
+  const draft = () => storage.getJson(DRAFT_KEY, {});
   function saveDraft() {
     const f = dlg.querySelector("form.fb");
     if (!f) return;
     const d = { answers: {}, enjoyment: val("enjoyment"), again: val("again") };
     for (const ta of f.querySelectorAll("textarea")) if (ta.value.trim()) d.answers[ta.name] = ta.value;
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    storage.setJson(DRAFT_KEY, d);
     const p = f.querySelector("[name=player]");
-    if (p) localStorage.setItem(PLAYER_KEY, p.value.trim());
+    if (p) storage.set(PLAYER_KEY, p.value.trim());
   }
   function val(name) {
     const el = dlg.querySelector(`[name=${name}]:checked`);
@@ -45,7 +43,7 @@ export function initFeedback({ callJson, context, onOpen = () => {}, onClose = (
 
   function render() {
     const d = draft();
-    const player = localStorage.getItem(PLAYER_KEY) || "";
+    const player = storage.get(PLAYER_KEY, "");
     const radios = (name, opts, chosen) => opts.map(([v, label]) =>
       `<label class="pick"><input type="radio" name="${name}" value="${v}"${String(chosen) === String(v) ? " checked" : ""}><span>${esc(label)}</span></label>`).join("");
     const enj = Object.entries(form.enjoyment).map(([k, t]) => [k, `${k} · ${t}`]);
@@ -124,7 +122,7 @@ export function initFeedback({ callJson, context, onOpen = () => {}, onClose = (
   }
 
   function finish() {
-    localStorage.removeItem(DRAFT_KEY);
+    storage.remove(DRAFT_KEY);
     for (const ta of dlg.querySelectorAll("textarea")) ta.value = "";
     for (const r of dlg.querySelectorAll("input[type=radio]")) r.checked = false;
   }

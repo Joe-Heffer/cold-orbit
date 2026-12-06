@@ -17,45 +17,25 @@ import { playIntro } from "./intro.js";
 import { initVista } from "./vista.js";
 import { ask } from "./ask.js";
 import { portraitHtml, paintAll } from "./portrait.js";
+import { $, esc, key, same, cheb, storage } from "./util.js";
+import { initWorker } from "./worker_client.js";
+import { initCoach } from "./coach.js";
+import {
+  ROLE_NAME, ROLE_ABOUT, STANCE_NAME, ACTION_INFO, TOOLS,
+  alive, unitById as unitByIdOf, livingUnits as livingUnitsOf, guardsInSight as guardsInSightOf,
+  atFor as atForOf, stanceFor as stanceForOf, stanceDuring as stanceDuringOf,
+  gaitRange as gaitRangeOf, apUsed as apUsedOf, apLeft as apLeftOf,
+  crewPositionsAt as crewPositionsAtOf, crewBumps as crewBumpsOf,
+  chargeBlows as chargeBlowsOf, chargeVictims as chargeVictimsOf, chargesLeft as chargesLeftOf,
+  roomName, nameList as nameListOf, describeAction, squaresWithin as squaresWithinOf,
+  toolAvailable as toolAvailableOf,
+} from "./plan.js";
 
-const $ = (id) => document.getElementById(id);
-const key = (p) => `${p[0]},${p[1]}`;
-const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
-const cheb = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const ROLE_NAME = { engineer: "Engineer", gunner: "Gunner", scout: "Scout", leader: "Leader" };
-const ROLE_ABOUT = {
-  engineer: "Works gravity, power and doors at consoles; blows holes in walls",
-  gunner: "Bank shots off walls, slow grenades",
-  scout: "Listen, tag guards, plant decoys",
-  leader: "Orders: shift an ally’s action to another beat",
-};
-
-// ---- worker bridge ------------------------------------------------------------------
-const worker = new Worker(new URL("../worker.js", import.meta.url));
-const pending = new Map();
-let nextId = 1;
-let readyRes, readyRej;
-const ready = new Promise((res, rej) => { readyRes = res; readyRej = rej; });
-worker.onmessage = ({ data }) => {
-  if (data.progress) { setStatus(data.progress); $("loading-text").textContent = data.progress; }
-  else if (data.ready) readyRes(data.maps);
-  else if (data.fatal) { setStatus("Could not start: " + data.fatal); $("loading-text").textContent = "Could not start: " + data.fatal; readyRej(data.fatal); }
-  else if (pending.has(data.id)) {
-    const { res, rej } = pending.get(data.id);
-    pending.delete(data.id);
-    data.error ? rej(new Error(data.error)) : res(data.result);
-  }
-};
-function call(fn, ...args) {
-  return new Promise((res, rej) => {
-    const id = nextId++;
-    pending.set(id, { res, rej });
-    worker.postMessage({ id, fn, args });
-  });
-}
-const callJson = async (fn, ...args) => JSON.parse(await call(fn, ...args));
 const setStatus = (t) => ($("status").textContent = t);
+const { ready, call, callJson } = initWorker({
+  onProgress: (msg) => { setStatus(msg); $("loading-text").textContent = msg; },
+  onFatal: (msg) => { setStatus("Could not start: " + msg); $("loading-text").textContent = "Could not start: " + msg; },
+});
 
 // ---- state --------------------------------------------------------------------------
 const S = {
@@ -70,68 +50,30 @@ const trauma = new Trauma();
 const bursts = new Bursts();
 const FEEL = { hop: null, selAt: 0, denyAt: -1e9, just: null, hoverDraw: null, lastNow: 0 };
 
-const unitById = (uid) => S.view.units.find((u) => u.id === uid);
-const alive = (u) => u && (u.status === "ok" || u.status === "wounded");
-const livingUnits = () => S.view.units.filter(alive);
-const guardsInSight = () => S.view.entities.filter((e) => e.kind === "unit" && e.side === "guard" && e.status !== "dead");
+const unitById = (uid) => unitByIdOf(S, uid);
+const livingUnits = () => livingUnitsOf(S);
+const guardsInSight = () => guardsInSightOf(S);
+const atFor = (uid, idx) => atForOf(S, uid, idx);
+const stanceFor = (uid, idx) => stanceForOf(S, uid, idx);
+const stanceDuring = (uid, idx) => stanceDuringOf(S, uid, idx);
+const gaitRange = (g) => gaitRangeOf(S, g);
+const apUsed = (uid) => apUsedOf(S, uid);
+const apLeft = (uid) => apLeftOf(S, uid);
+const crewPositionsAt = (idx) => crewPositionsAtOf(S, idx);
+const crewBumps = (idx) => crewBumpsOf(S, idx);
+const chargeBlows = (i) => chargeBlowsOf(S, i);
+const chargeVictims = (blast, i) => chargeVictimsOf(S, blast, i);
+const chargesLeft = (u) => chargesLeftOf(S, u);
+const nameList = (ids) => nameListOf(S, ids);
+const describe = (a, i = null) => describeAction(S, a, i);
+const squaresWithin = (at, range) => squaresWithinOf(S, at, range);
+const toolAvailable = (u, t) => toolAvailableOf(S, u, t);
 
 function emptyPlan() {
   S.plan = {};
   for (const u of livingUnits()) S.plan[u.id] = Array(S.info.rules.beats).fill(null);
 }
 
-function atFor(uid, idx) {
-  let at = unitById(uid).pos;
-  for (let i = 0; i < idx; i++) {
-    const a = S.plan[uid][i];
-    if (a && a.type === "Move" && S.view.env.gravity) at = a.path[a.path.length - 1];
-  }
-  return at;
-}
-// B1 to B3: the stance a unit will have at the start of beat `idx`, by the plan.
-const GAIT_STANCE = { run: "stand", sneak: "crouch", crawl: "prone" };
-const STANCE_NAME = { stand: "standing", crouch: "crouching", prone: "prone" };
-function stanceFor(uid, idx) {
-  let st = unitById(uid).stance || "stand";
-  for (let i = 0; i < idx; i++) {
-    const a = S.plan[uid][i];
-    if (a && a.type === "Move") st = GAIT_STANCE[a.gait || "run"];
-    else if (a && a.type === "Stance") st = a.stance;
-  }
-  return st;
-}
-// Stance during beat `idx` (after phase 1 and 2): what shots on that beat use.
-function stanceDuring(uid, idx) {
-  const a = S.plan[uid][idx];
-  if (a && a.type === "Move") return GAIT_STANCE[a.gait || "run"];
-  if (a && a.type === "Stance") return a.stance;
-  return stanceFor(uid, idx);
-}
-const gaitRange = (g) => ({ run: S.info.rules.move_range, sneak: S.info.rules.sneak_range, crawl: S.info.rules.crawl_range }[g] ?? S.info.rules.move_range);
-const apUsed = (uid) => S.plan[uid].filter((a) => a && a.type !== "Wait").length;
-const apLeft = (uid) => unitById(uid).ap - apUsed(uid);
-
-const ACTION_INFO = {
-  Move: { ic: "➜", name: "Move" }, Shoot: { ic: "⌖", name: "Shoot" }, Aim: { ic: "⊕", name: "Aim" }, Overwatch: { ic: "◎", name: "Overwatch" },
-  Bank: { ic: "↯", name: "Bank shot" }, Throw: { ic: "●", name: "Grenade" }, Interact: { ic: "⚙", name: "Use" },
-  Shove: { ic: "✋", name: "Shove" }, Listen: { ic: "◉", name: "Listen" }, Tag: { ic: "⌑", name: "Tag" },
-  PlantDecoy: { ic: "◈", name: "Decoy" }, PlantCharge: { ic: "✸", name: "Breach charge" }, UseItem: { ic: "✚", name: "Item" }, Command: { ic: "★", name: "Order" },
-  Wait: { ic: "…", name: "Wait" }, Stance: { ic: "▾", name: "Stance" },
-};
-
-// X3: when a charge planted on beat index `i` goes off.
-function chargeBlows(i) {
-  const n = S.info.rules.beats, at = i + 1 + (S.info.rules.charge_fuse ?? 1);
-  return at <= n ? { idx: at - 1, text: `beat ${at}` } : { idx: null, text: at - n === 1 ? "next turn, beat 1" : `next turn, beat ${at - n}` };
-}
-// Crew members the plan puts inside the blast of a charge planted on beat index `i`.
-function chargeVictims(blast, i) {
-  const det = chargeBlows(i).idx;
-  const pos = det === null
-    ? Object.fromEntries(Object.keys(S.plan).map((u) => [u, atFor(u, S.info.rules.beats)]))
-    : crewPositionsAt(det);
-  return Object.entries(pos).filter(([, p]) => blast.some((b) => same(b, p))).map(([u]) => u);
-}
 function chargeInfo(uid, i, wall) {
   const o = optsNow(uid, i);
   return o && o.charges ? o.charges.find((c) => same(c.wall, wall)) : null;
@@ -141,36 +83,6 @@ function chargeDanger(uid, i) {
   if (!a || a.type !== "PlantCharge") return [];
   const c = chargeInfo(uid, i, a.wall);
   return c ? chargeVictims(c.blast, i) : [];
-}
-function chargesLeft(u) {
-  const planned = S.plan[u.id] ? S.plan[u.id].filter((a) => a && a.type === "PlantCharge").length : 0;
-  return (u.charges || 0) - planned;
-}
-const roomName = (r) => (r ? r.replace(/_/g, " ") : "the next room");
-const nameList = (ids) => ids.map((id) => ROLE_NAME[unitById(id).role]).join(" and ");
-
-function describe(a, i = null) {
-  if (!a) return "";
-  const p = (q) => (q ? `${q[0]},${q[1]}` : "");
-  switch (a.type) {
-    case "Move": return `${{ run: "Move", sneak: "Sneak", crawl: "Crawl" }[a.gait || "run"]} → ${p(a.path[a.path.length - 1])}`;
-    case "Stance": return { stand: "Stand up", crouch: "Crouch", prone: "Go prone" }[a.stance] || a.stance;
-    case "Shoot": return `Shoot ${p(a.aim)}`;
-    case "Aim": return "Aim";
-    case "Overwatch": return `Overwatch → ${p(a.aim)}`;
-    case "Bank": return `Bank via ${p(a.bounce)}`;
-    case "Throw": return `${a.slow ? "Slow gren." : "Grenade"} ${p(a.aim)}`;
-    case "Interact": return `${a.feature.replace("power:", "power ")} ${a.value}`;
-    case "Shove": return `Shove ${a.dirName || p(a.dir)}`;
-    case "Listen": return "Listen";
-    case "Tag": return `Tag ${a.target}`;
-    case "PlantDecoy": return `Decoy ${p(a.aim)}`;
-    case "PlantCharge": return i === null ? `Charge ${p(a.wall)}` : `Charge ${p(a.wall)} · blows ${chargeBlows(i).text.replace("next turn, ", "next turn ")}`;
-    case "UseItem": return "Use item";
-    case "Command": return `Order ${a.ally}: ${a.from_beat}→${a.to_beat}`;
-    case "Wait": return "Wait";
-  }
-  return a.type;
 }
 
 // ---- async helpers with caches -------------------------------------------------------
@@ -186,71 +98,25 @@ function optsNow(uid = S.sel, idx = S.beat) {
   if (!S.opts.has(k)) { getOpts(uid, idx).catch(() => {}); return null; }
   return S.opts.get(k);
 }
-// Where each crew member stands after the movement phase of beat `idx`, by the plan.
-// Shots are traced from there (S1), so this is what a preview must assume.
-function crewPositionsAt(idx) {
-  const out = {};
-  for (const uid of Object.keys(S.plan)) {
-    const a = S.plan[uid][idx];
-    out[uid] = a && a.type === "Move" && S.view.env.gravity ? a.path[a.path.length - 1] : atFor(uid, idx);
-  }
-  return out;
-}
-function preview(kind, uid, at, aim, bounce = null, idx = S.beat) {
+function preview(kind, uid, at, aim, bounce = null, idx = S.beat, allowLean = true) {
   const pos = kind === "throw" ? null : crewPositionsAt(idx);
   const st = kind === "throw" ? null : Object.fromEntries(Object.keys(S.plan).map((u) => [u, stanceDuring(u, idx)]));
-  const k = `${kind}|${uid}|${key(at)}|${key(aim)}|${bounce ? key(bounce) : ""}|${pos ? JSON.stringify(pos) : ""}|${st ? JSON.stringify(st) : ""}`;
+  const leanFlag = kind === "throw" ? false : (!bounce && !!allowLean);
+  const k = `${kind}|${uid}|${key(at)}|${key(aim)}|${bounce ? key(bounce) : ""}|${leanFlag ? "1" : "0"}|${pos ? JSON.stringify(pos) : ""}|${st ? JSON.stringify(st) : ""}`;
   if (S.previews.has(k)) return S.previews.get(k);
   S.previews.set(k, null);
   const req = kind === "throw"
     ? callJson("preview_throw", JSON.stringify(at), JSON.stringify(aim))
-    : callJson("preview_shot", uid, JSON.stringify(at), JSON.stringify(aim), JSON.stringify(bounce), JSON.stringify(pos), JSON.stringify(st));
+    : callJson("preview_shot", uid, JSON.stringify(at), JSON.stringify(aim), JSON.stringify(bounce), JSON.stringify(pos), JSON.stringify(st), leanFlag);
   req.then((r) => { S.previews.set(k, r); if (!S.pb) drawTimeline(); }).catch(() => {});
   return null;
-}
-// M2, M3, M6 among the crew's own planned moves on beat `idx`: who will be blocked by whom.
-// Guards can block too, but their plans are secret; this only checks what the player controls.
-function crewBumps(idx) {
-  const pos = {}, path = {};
-  for (const uid of Object.keys(S.plan)) {
-    pos[uid] = atFor(uid, idx);
-    const a = S.plan[uid][idx];
-    path[uid] = a && a.type === "Move" && S.view.env.gravity ? a.path.slice(0, S.info.rules.move_range) : [];
-  }
-  const stopped = {};
-  for (let k = 0; k < S.info.rules.move_range; k++) {
-    const want = {};
-    for (const u of Object.keys(pos)) if (!stopped[u] && path[u][k]) want[u] = path[u][k];
-    let blocked = {};
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const u of Object.keys(want)) {
-        if (blocked[u]) continue;
-        const w = want[u];
-        for (const v of Object.keys(pos)) {
-          if (v === u) continue;
-          const vMoving = want[v] && !blocked[v];
-          const clash = (want[v] && same(want[v], w))                              // M2
-            || (vMoving && same(want[v], pos[u]) && same(pos[v], w))               // M3
-            || (same(pos[v], w) && !vMoving);                                       // M6
-          if (clash) { blocked[u] = v; changed = true; break; }
-        }
-      }
-    }
-    for (const u of Object.keys(want)) {
-      if (blocked[u]) { stopped[u] = blocked[u]; continue; }
-      pos[u] = want[u];
-    }
-  }
-  return stopped;   // uid -> ally it bumps into
 }
 
 // A planned shot that would hit one of our own, given the plan: the ally's id, or null.
 function friendlyFire(uid, i) {
   const a = S.plan[uid][i];
   if (!a || !["Shoot", "Bank", "Overwatch"].includes(a.type)) return null;
-  const pv = preview("shot", uid, atFor(uid, i), a.aim, a.bounce || null, i);
+  const pv = preview("shot", uid, atFor(uid, i), a.aim, a.bounce || null, i, a.type === "Shoot");
   if (!pv || !pv.stop || pv.stop.kind !== "unit") return null;
   return S.plan[pv.stop.ref] ? pv.stop.ref : null;
 }
@@ -263,15 +129,6 @@ function guardReach(pos) {
 }
 
 // ---- targeting -------------------------------------------------------------------------
-function squaresWithin(at, range) {
-  const out = [];
-  for (let y = 0; y < S.info.height; y++)
-    for (let x = 0; x < S.info.width; x++) {
-      const d = cheb(at, [x, y]);
-      if (d > 0 && d <= range) out.push([x, y]);
-    }
-  return out;
-}
 
 // What clicking `p` would do right now, for the hint and the click handler.
 function intentAt(p) {
@@ -300,7 +157,7 @@ function intentAt(p) {
     }
     case "shoot": case "watch": {
       if (cheb(at, p) === 0 || cheb(at, p) > r.shot_range) return null;
-      const pv = preview("shot", S.sel, at, p);
+      const pv = preview("shot", S.sel, at, p, null, S.beat, tool === "shoot");
       let what = "";
       const pct = (c) => `${Math.round(100 * c)}%`;
       const odds = pv && pv.chance != null
@@ -310,11 +167,12 @@ function intentAt(p) {
         what = s.kind === "unit" ? (s.ref.startsWith("g")
           ? (pv.cover ? ` – <b>guard ${s.ref.slice(1)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – hits <b>guard ${s.ref.slice(1)}</b> if it stays put${odds}`)
           : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
-          : s.kind === "screen" ? (s.ref === S.sel ? " – <b style=\"color:#ff8a80\">your own low wall takes the shot: stand up first</b>" : " – stops on the low wall: whoever is there is keeping low")
+          : s.kind === "screen" ? " – stops on the low wall: whoever is there is keeping low"
           : s.kind === "wall" ? " – stops at a wall" : ` – hits the ${s.kind}`;
       }
+      const leanNote = pv && pv.lean ? " (leaning round the corner)" : "";
       if (tool === "watch") return { kind: "watch", aim: p, pv, text: `<b>Overwatch</b> this line ${beatTxt}: fires at the first guard that walks into it` };
-      return { kind: "shoot", aim: p, pv, text: `<b>Shoot</b> ${beatTxt}${what}${guard ? ". Guards that move on this beat dodge – Shift-click for overwatch" : ""}` };
+      return { kind: "shoot", aim: p, pv, text: `<b>Shoot</b> ${beatTxt}${leanNote}${what}${guard ? ". Guards that move on this beat dodge – Shift-click for overwatch" : ""}` };
     }
     case "bank": {
       const o = optsNow();
@@ -324,7 +182,7 @@ function intentAt(p) {
     case "bank2": {
       const b = S.step;
       if (!b || same(p, b) || cheb(at, b) + cheb(b, p) > r.shot_range) return null;
-      return { kind: "bank", bounce: b, aim: p, pv: preview("shot", S.sel, at, p, b), text: `Bank shot via ${key(b)}` };
+      return { kind: "bank", bounce: b, aim: p, pv: preview("shot", S.sel, at, p, b, S.beat, false), text: `Bank shot via ${key(b)}` };
     }
     case "throw": case "slow": {
       if (cheb(at, p) === 0 || cheb(at, p) > r.throw_range) return null;
@@ -436,44 +294,6 @@ function setTool(name) {
 }
 
 // ---- HUD ------------------------------------------------------------------------------
-const TOOLS = [
-  ["move", "Move", "➜", "M", "Run up to 3 squares (loud), sneak 2 crouched or crawl 1 prone (silent)."],
-  ["stance", "Stance", "▾", "K", "Stand, crouch or go prone on the spot. Crouched or prone behind a low wall, you are hidden from that side."],
-  ["shoot", "Shoot", "⌖", "F", "Fire at a square. A guard that moves on the same beat dodges; long shots often miss."],
-  ["aim", "Aim", "⊕", "A", "Steady your next shot this turn: better odds. Lost if you move first."],
-  ["watch", "Overwatch", "◎", "O", "Cover a line for one beat: shoot the first guard that walks into it."],
-  ["bank", "Bank shot", "↯", "B", "Ricochet a shot off a wall (gunner)."],
-  ["throw", "Grenade", "●", "G", "Blast everything around where it lands."],
-  ["slow", "Slow grenade", "◐", "H", "Goes off a beat later (gunner)."],
-  ["interact", "Use", "⚙", "I", "Doors, consoles and the drill, from the next square."],
-  ["shove", "Shove", "✋", "X", "Push a crate or unit next to you."],
-  ["listen", "Listen", "◉", "L", "Hear further and more precisely this beat (scout)."],
-  ["tag", "Tag", "⌑", "T", "Mark a guard in sight; you see it for 2 turns (scout)."],
-  ["decoy", "Decoy", "◈", "D", "Fake noise to pull guards away (scout)."],
-  ["charge", "Breach charge", "✸", "N", "Stick a charge on a wall straight next to you. It blows on the next beat: a gap into the next room, or a hull breach that vents the room (engineer)."],
-  ["item", "Item", "✚", "U", "Use the escape item."],
-  ["command", "Order", "★", "C", "If something happens, move an ally’s action to another beat (leader)."],
-  ["wait", "Wait", "…", "W", "Do nothing on this beat (free)."],
-];
-
-function toolAvailable(u, t) {
-  const ab = u.abilities;
-  switch (t) {
-    case "watch": return S.info.rules.overwatch !== false;
-    case "aim": return !!S.info.rules.accuracy;
-    case "stance": return S.info.rules.stance !== false;
-    case "bank": return ab.includes("bank_shot");
-    case "throw": return u.grenades > 0;
-    case "slow": return u.slow_grenades > 0;
-    case "listen": return ab.includes("listen");
-    case "tag": return ab.includes("tag");
-    case "decoy": return ab.includes("decoy") && u.decoys > 0;
-    case "charge": return ab.includes("breach_charge") && (chargesLeft(u) > 0 || (S.plan[u.id] && S.plan[u.id][S.beat] && S.plan[u.id][S.beat].type === "PlantCharge"));
-    case "item": return !!u.item;
-    case "command": return ab.includes("command");
-    default: return true;
-  }
-}
 
 function drawSide() {
   const u = S.sel && unitById(S.sel);
@@ -879,11 +699,11 @@ function planningScene() {
         sc.badges.push({ pos: a.path[a.path.length - 1], text: `${i + 1}`, colour: col, z: 4 });
         if (bumps[i][uid]) sc.badges.push({ pos: a.path[a.path.length - 1], text: `⚠ bumps ${ROLE_NAME[unitById(bumps[i][uid]).role]}`, colour: "#ffb74d", ink: "#1a1000", z: 26 });
       } else if (a.type === "Shoot" || a.type === "Bank" || a.type === "Overwatch") {
-        const pv = preview("shot", uid, at, a.aim, a.bounce || null, i);
+        const pv = preview("shot", uid, at, a.aim, a.bounce || null, i, a.type === "Shoot");
         const end = pv ? pv.end : a.aim;
         const ff = friendlyFire(uid, i);
         if (ff) sc.badges.push({ pos: end, text: `⚠ hits ${ROLE_NAME[unitById(ff).role]}`, colour: "#ff5252", ink: "#fff", z: 52 });
-        const pts = a.bounce ? [at, a.bounce, end] : [at, end];
+        const pts = a.bounce ? [at, a.bounce, end] : pv && pv.lean ? [at, pv.lean, end] : [at, end];
         if (a.type === "Overwatch") {
           if (pv) for (const p of pv.squares) mark(p, "rgba(255,154,60,.22)", null);
           sc.lines.push({ pts, colour: "rgba(255,154,60,.95)", width: 2.5, dash: [8, 5] });
@@ -957,7 +777,7 @@ function planningScene() {
       const pv = it.pv;
       if (pv) {
         if (it.kind === "watch") for (const p of pv.squares) mark(p, "rgba(255,154,60,.28)", "rgba(255,154,60,.6)", 1);
-        const pts = it.bounce ? [at, it.bounce, pv.end] : [at, pv.end];
+        const pts = it.bounce ? [at, it.bounce, pv.end] : pv.lean ? [at, pv.lean, pv.end] : [at, pv.end];
         sc.lines.push({ pts, colour: it.kind === "watch" ? "#ffb066" : "#ff6b6b", width: 3, endMark: it.kind !== "watch" });
       }
     } else if (it.kind === "charge") {
@@ -1179,20 +999,21 @@ const voice = initVoice({ button: $("voice") });
 
 window.addEventListener("keydown", (ev) => {
   if (!$("title").hidden) return;
-  if (ev.target.closest("input, select, dialog[open]")) return;
+  if (ev.target.closest("input, textarea, select, dialog[open]")) return;
+  const mod = ev.ctrlKey || ev.metaKey || ev.altKey;
   // Music and sound switches also work on the campaign screen; the rest are for missions.
-  if (ev.key.toLowerCase() === "p" && !ev.ctrlKey && !ev.metaKey) return music.toggle();
-  if (ev.key.toLowerCase() === "m" && !ev.ctrlKey && !ev.metaKey) return sfx.toggle();
+  if (!mod && ev.key.toLowerCase() === "p") return music.toggle();
+  if (!mod && ev.key.toLowerCase() === "m") return sfx.toggle();
   if (space.isOpen()) return;
   if (ev.key === "Shift") S.shift = true;
-  if (ev.key.toLowerCase() === "v" && !ev.ctrlKey && !ev.metaKey) return voice.toggle();
+  if (!mod && ev.key.toLowerCase() === "v") return voice.toggle();
   if (S.pb) {
     if (ev.key === " ") { ev.preventDefault(); togglePause(); }
     else if (ev.key === "ArrowRight") stepBeat();
     else if (ev.key === "Enter") finishPlayback();
     return;
   }
-  const crewKey = /^F([1-9])$/.exec(ev.key) || (ev.shiftKey && /^Digit([1-9])$/.exec(ev.code));
+  const crewKey = /^F([1-9])$/.exec(ev.key) || (ev.shiftKey && !mod && /^Digit([1-9])$/.exec(ev.code));
   if (crewKey) {
     // F1–F4 (or Shift+1–4) pick a crew member by roster position; plain digits pick a beat.
     ev.preventDefault();
@@ -1201,29 +1022,32 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
   const k = ev.key.toLowerCase();
-  if (k === "q") return rotate(-1);
-  if (k === "a" && !ev.ctrlKey && !ev.metaKey) return toggleArt();
-  if (k === "e" && !ev.ctrlKey) return rotate(1);
-  if (k === "?") return $("help").showModal();
-  if (k === "r" && !ev.ctrlKey && !ev.metaKey) return replayLast();
+  if (!mod && k === "q") return rotate(-1);
+  if (!mod && k === "a") return toggleArt();
+  if (!mod && k === "e") return rotate(1);
+  if (!mod && k === "?") return $("help").showModal();
+  if (!mod && k === "r") return replayLast();
   if (!S.view || S.view.outcome) return;
   if (k === "escape") return cancel();
   if (k === "enter") return endTurn();
   if (k === "tab") {
     ev.preventDefault();
     const ids = livingUnits().map((u) => u.id).filter((id) => S.plan[id]);
+    if (!ids.length) return;
     const i = ids.indexOf(S.sel);
     selectUnit(ids[(i + (ev.shiftKey ? ids.length - 1 : 1)) % ids.length]);
     return;
   }
-  if (["1", "2", "3", "4", "5", "6"].includes(k) && +k <= S.info.rules.beats && S.sel) {
+  if (!mod && ["1", "2", "3", "4", "5", "6"].includes(k) && +k <= S.info.rules.beats && S.sel) {
     S.beat = +k - 1; S.tool = null; drawHud(); return;
   }
+  if (mod) return;
   const t = TOOLS.find((x) => x[3].toLowerCase() === k);
   const u = S.sel && unitById(S.sel);
   if (t && u && toolAvailable(u, t[0])) setTool(t[0]);
 });
 window.addEventListener("keyup", (ev) => { if (ev.key === "Shift") S.shift = false; });
+window.addEventListener("blur", () => { S.shift = false; });
 
 // ---- turn flow --------------------------------------------------------------------------
 async function newGame() {
@@ -1427,7 +1251,7 @@ async function returnToShip() {
   } finally { S.busy = false; }
 }
 // ---- feedback (docs/feedback-loop.md) ------------------------------------------------------
-const savedCampaign = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch { return null; } };
+const savedCampaign = () => storage.getJson(SAVE_KEY, null);
 async function feedbackContext() {
   if (space.isOpen()) {
     const v = space.state.view || {};
@@ -1449,6 +1273,10 @@ const feedback = initFeedback({ callJson, context: feedbackContext, onOpen: cloc
 $("fb-btn").onclick = () => feedback.open();
 $("sp-feedback").onclick = () => feedback.open();
 
+const coach = initCoach();
+const coachStart = () => coach.start();
+const coachEvent = (what) => coach.event(what);
+
 $("withdraw").onclick = async () => {
   if (S.pb || S.busy) return;
   if (await ask("Withdraw now? Crew standing in the dock get away; anyone outside it is left behind and lost.", { yes: "Withdraw" })) returnToShip();
@@ -1460,51 +1288,8 @@ $("rot-r").onclick = () => rotate(1);
 $("labels").onclick = () => { S.showLabels = !S.showLabels; drawTop(); };
 $("art").onclick = toggleArt;
 loadSprites().then(() => { if (S.view) drawTop(); });
-$("coach-again").onclick = () => { localStorage.removeItem(COACH_KEY); $("help").close(); coach.i = 0; coach.on = true; showCoach(); };
+$("coach-again").onclick = () => { $("help").close(); coach.reset(); };
 window.addEventListener("resize", resize);
-
-// ---- first-game tips --------------------------------------------------------------------
-const COACH_KEY = "cold-orbit.coach.v1";
-const TIPS = [
-  { at: "crew", text: "<b>Your crew.</b> Four mercenaries, each with a role. Click one, or press <kbd>Tab</kbd>. Green pips are health, blue dots are actions left this turn." },
-  { at: "timeline", text: "<b>The timeline.</b> A turn has <b>3 beats</b>. Each crew member places <b>2 actions</b> on them. On each beat, everyone (guards too) acts <b>at the same time</b>." },
-  { at: "stage", text: "<b>Click a lit square</b> to move there. <b>Click a guard</b> to shoot it. Hover first: the red line shows exactly what the shot would hit." },
-  { at: "actions", text: "<b>Guards that move dodge plain shots.</b> Use <b>Overwatch</b> (<kbd>O</kbd>, or <kbd>Shift</kbd>-click) to cover a line: the first guard that walks into it is shot." },
-  { at: "objective", text: "<b>Goal:</b> start the glowing green <b>drill</b> (stand next to it, <b>Use</b>), then get everyone back to the striped dock. Press <b>End turn</b> when your plan is set." },
-];
-const coach = { i: 0, on: false };
-function coachStart() {
-  if (localStorage.getItem(COACH_KEY)) return;
-  coach.on = true; coach.i = 0;
-  showCoach();
-}
-function coachEvent(what) {
-  if (!coach.on) return;
-  if ((what === "selected" && coach.i === 0) || (what === "placed" && coach.i === 2)) { coach.i++; showCoach(); }
-  if (what === "turn") { coach.on = false; localStorage.setItem(COACH_KEY, "1"); $("coach").hidden = true; }
-}
-function showCoach() {
-  const el = $("coach");
-  if (!coach.on || coach.i >= TIPS.length) {
-    el.hidden = true;
-    if (coach.on) { coach.on = false; localStorage.setItem(COACH_KEY, "1"); }
-    return;
-  }
-  const tip = TIPS[coach.i];
-  el.innerHTML = `<div>${tip.text}</div><div class="row"><span class="n">Tip ${coach.i + 1} of ${TIPS.length}</span><button id="c-skip">Skip tips</button><button class="primary" id="c-next">${coach.i === TIPS.length - 1 ? "Let’s go" : "Next"}</button></div>`;
-  el.hidden = false;
-  const r = $(tip.at).getBoundingClientRect();
-  const w = 340;
-  let x, y;
-  if (tip.at === "stage") { x = innerWidth / 2 - w / 2 - 150; y = innerHeight / 2 - 60; }
-  else if (tip.at === "crew" || tip.at === "timeline") { x = r.left; y = r.top - el.offsetHeight - 12; }
-  else if (tip.at === "actions") { x = r.left - w - 14; y = r.top; }
-  else { x = r.left; y = r.bottom + 10; }
-  el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x))}px`;
-  el.style.top = `${Math.max(56, Math.min(innerHeight - 160, y))}px`;
-  $("c-next").onclick = () => { coach.i++; showCoach(); };
-  $("c-skip").onclick = () => { coach.i = TIPS.length; showCoach(); };
-}
 
 // ---- opening screen -----------------------------------------------------------------------
 // The page opens here once the engine is loaded; the campaign is the main way in. The Saturn
@@ -1565,7 +1350,11 @@ ready.then((maps) => {
   for (const m of maps) sel.add(new Option(m.replace(/^data\//, "").replace(/\.toml$/, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), m));
   sel.value = maps.find((m) => m.includes("repossession")) || maps[0];
   showTitle();
-}).catch((e) => setStatus("Could not start: " + e));
+}).catch((e) => {
+  const msg = "Could not start: " + (e && e.message ? e.message : e);
+  setStatus(msg);
+  $("loading-text").textContent = msg;
+});
 
 // for automated checks
 window.__cold_orbit = { S, vista, intro: playIntro, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };

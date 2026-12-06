@@ -36,7 +36,9 @@ def build_id() -> str:
         sha = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
         ).stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=False
+        ).stdout.strip()
         return sha + ("+dev" if dirty else "")
     except (OSError, subprocess.CalledProcessError):
         return (os.environ.get("GITHUB_SHA") or "dev")[:7]

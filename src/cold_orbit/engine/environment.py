@@ -232,34 +232,48 @@ def _set_command(ctx: Ctx, e: Entity, act: Command, causes) -> None:
 def phase_environment(ctx: Ctx) -> None:
     s, r = ctx.s, ctx.r
     # V1 to V3: pressure equalises within zones and drains through breaches.
+    pressure = s.pressure
     vacuum_cause: dict = {}
     for zone, breaches in s.air_zones():
-        vals = [s.pressure.get(p, 0.0) for p in zone]
-        mean = sum(vals) / len(vals) if vals else 0.0
+        if zone:
+            mean = sum(pressure.get(p, 0.0) for p in zone) / len(zone)
+        else:
+            mean = 0.0
         if breaches:
             mean = max(0.0, mean - r.vent_rate * len(breaches) / len(zone))
         mean = round(mean, 6)
-        for p in zone:
-            s.pressure[p] = mean
+        pressure.update(dict.fromkeys(zone, mean))
         if mean <= 0:
             c = [ctx.env_cause(s.breach_cause_key(w)) for w in breaches] or [None]
-            for p in zone:
-                vacuum_cause[p] = c
-    if r.vacuum_harm:
+            vacuum_cause.update(dict.fromkeys(zone, c))
+    if r.vacuum_harm and vacuum_cause:
         for u in sorted(s.units(), key=lambda x: x.id):
-            if s.pressure.get(u.pos, 1.0) <= 0:
+            if pressure.get(u.pos, 1.0) <= 0:
                 c = vacuum_cause.get(u.pos, [None])
                 ev = ctx.emit(EK.VACUUM, target=u.id, pos=u.pos, caused_by=tuple(c))
                 ctx.hit(u.id, (ev,), u.pos)
+    elif r.vacuum_harm:
+        for u in sorted(s.units(), key=lambda x: x.id):
+            if pressure.get(u.pos, 1.0) <= 0:
+                ev = ctx.emit(EK.VACUUM, target=u.id, pos=u.pos, caused_by=(None,))
+                ctx.hit(u.id, (ev,), u.pos)
     for d in (s.fog, s.dust):
+        if not d:
+            continue
         for p in list(d):
-            d[p] -= 1
-            if d[p] <= 0:
+            rem = d[p] - 1
+            if rem <= 0:
                 del d[p]
-    for e in sorted(s.entities.values(), key=lambda x: x.id):
+            else:
+                d[p] = rem
+    decoys = []
+    for e in s.entities.values():
         if e.tether > 0:
             e.tether -= 1
         if e.kind == DECOY and e.present:
+            decoys.append(e)
+    if decoys:
+        for e in sorted(decoys, key=lambda x: x.id):
             if e.emit > 0:
                 owner = s.entities.get(e.owner or "")
                 side = owner.side if owner else None
