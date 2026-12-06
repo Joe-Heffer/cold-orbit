@@ -7,6 +7,7 @@ import { BeatAnim, BEAT_MS } from "./anim.js";
 import { initMusic } from "./music.js";
 import { sprites, loadSprites, setSpritesEnabled } from "./sprites.js";
 import { initSfx } from "./sfx.js";
+import { initAmbience } from "./ambience.js";
 import { initVoice } from "./voice.js";
 import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
 import { initSpace } from "./system.js";
@@ -1159,16 +1160,19 @@ function rotate(d) {
   frameCamera();
 }
 
-const music = initMusic({ button: $("music"), slider: $("volume") });
-const sfx = initSfx({ button: $("sfx") });
+// The campaign screen covers the header, so it has its own copies of the music and sound switches.
+const music = initMusic({ buttons: [$("music"), $("sp-music")], sliders: [$("volume"), $("sp-volume")] });
+const sfx = initSfx({ buttons: [$("sfx"), $("sp-sfx")] });
+const ambience = initAmbience({ isOn: sfx.isOn, onChange: sfx.onChange });
 const voice = initVoice({ button: $("voice") });
 
 window.addEventListener("keydown", (ev) => {
-  if (space.isOpen()) return;
   if (ev.target.closest("input, select, dialog[open]")) return;
-  if (ev.key === "Shift") S.shift = true;
+  // Music and sound switches also work on the campaign screen; the rest are for missions.
   if (ev.key.toLowerCase() === "p" && !ev.ctrlKey && !ev.metaKey) return music.toggle();
   if (ev.key.toLowerCase() === "m" && !ev.ctrlKey && !ev.metaKey) return sfx.toggle();
+  if (space.isOpen()) return;
+  if (ev.key === "Shift") S.shift = true;
   if (ev.key.toLowerCase() === "v" && !ev.ctrlKey && !ev.metaKey) return voice.toggle();
   if (S.pb) {
     if (ev.key === " ") { ev.preventDefault(); togglePause(); }
@@ -1376,6 +1380,7 @@ const space = initSpace({
   setStatus,
   onLaunch: beginCampaignMission,
   onExit: () => { S.campaign = null; newGame().catch((e) => setStatus(String(e))); },
+  audio: { music, sfx, ambience },
 });
 async function returnToShip() {
   if (S.busy) return;
@@ -1456,4 +1461,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__cold_orbit = { S, sprites, voice, space, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };

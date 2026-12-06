@@ -108,6 +108,10 @@
     <span class="brand">COLD ORBIT</span>
     <span id="sp-stats"></span>
     <span class="sep"></span>
+    <button id="sp-music" class="icon" title="Music on/off (P)" aria-pressed="true">♪</button>
+    <button id="sp-sfx" class="icon" title="Sound effects and ship ambience on/off (M)" aria-pressed="true">🔊</button>
+    <input id="sp-volume" type="range" min="0" max="100" step="5" value="40" title="Music volume" aria-label="Music volume">
+    <span class="sep"></span>
     <button id="sp-help">How it works</button>
     <button id="sp-new">New campaign</button>
     <button id="sp-skirmish" title="Leave the campaign (it is saved) for a single mission">Skirmish</button>
@@ -139,7 +143,7 @@
       <li>Wounds heal with time, or at once in a medbay. A dead crew member can be replaced at a port that is hiring. Buy kit at an outfitter.</li>
       <li>If anyone comes back from a mission, a fallen crew member may be carried out alive. Withdrawing leaves behind anyone outside the dock.</li>
     </ul>
-    <p class="small muted">Mouse wheel zooms the map, right-drag pans, <kbd>0</kbd> resets the view. The campaign saves itself in this browser.</p>
+    <p class="small muted">Mouse wheel zooms the map, right-drag pans, <kbd>0</kbd> resets the view. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
 </div>
