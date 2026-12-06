@@ -6,6 +6,8 @@
 
 Re-encoded for the web with `scripts/encode_music.py` (48 kbps Opus and AAC).
 
+Campaign pieces (`web/audio/campaign/`) are credited here when they are added. The campaign's ambience is generated in the browser by `web/js/ambience.js`, and its interface and travel cues are synthesised in `web/js/sfx.js`.
+
 # Sound effects
 
 Generated with the ElevenLabs sound-effects API by `scripts/generate_sfx.py` (see `web/audio/sfx/`).
