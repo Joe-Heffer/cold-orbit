@@ -476,7 +476,13 @@ class CampaignSession:
     """The campaign map for the page. Wraps `campaign.apply` and launches each mission
     as a tactical `Session` with the roster. Changes no rules; crew view only."""
 
-    def __init__(self, data: dict[str, Any], seed: int = 0, save: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        data: dict[str, Any],
+        seed: int = 0,
+        save: dict[str, Any] | None = None,
+        identity: dict[str, Any] | None = None,
+    ) -> None:
         from .campaign.apply import new_campaign
         from .campaign.config import campaign_from_texts
         from .campaign.state import CampaignState
@@ -489,7 +495,7 @@ class CampaignSession:
             self.log: list[dict[str, Any]] = list(save.pop("_log", []))
             self.state = CampaignState.from_dict(save)
         else:
-            self.state, evs = new_campaign(self.cc, seed)
+            self.state, evs = new_campaign(self.cc, seed, identity)
             self.log = [e.to_dict() for e in evs]
         self.mission: Session | None = None
 
@@ -534,7 +540,8 @@ class CampaignSession:
             return {"error": "no mission waiting"}
         self.mission = Session(self.data["maps"][m.map], self.data["config"], m.seed, m.guards, list(m.crew))
         _session = self.mission
-        return {"info": self.mission.info(), "view": self.mission.view_dict(), "title": m.title}
+        crew = {c.id: {"name": c.name, "look": dict(c.look), "bio": c.bio} for c in self.state.crew}
+        return {"info": self.mission.info(), "view": self.mission.view_dict(), "title": m.title, "crew": crew}
 
     def debrief(self) -> dict[str, Any]:
         """Send the tactical result back. A mission that is not over is a withdrawal (C8)."""
@@ -566,9 +573,11 @@ def _need_campaign() -> CampaignSession:
     return _campaign
 
 
-def campaign_new(seed: int = 0) -> str:
+def campaign_new(seed: int = 0, identity_json: str = "") -> str:
+    """A fresh campaign; `identity_json` is the crew manifest (names, portraits, ship name)."""
     global _campaign
-    _campaign = CampaignSession(_data, int(seed))
+    identity = json.loads(identity_json) if identity_json else None
+    _campaign = CampaignSession(_data, int(seed), identity=identity)
     return json.dumps({"info": _campaign.info(), **_campaign.view(), "save": _campaign.save()})
 
 

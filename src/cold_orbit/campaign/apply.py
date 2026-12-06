@@ -64,19 +64,51 @@ class Ctx:
 
 
 # ----- starting a campaign ----------------------------------------------------------
-def new_campaign(cc: CampaignConfig, seed: int = 0) -> tuple[CampaignState, list[CampaignEvent]]:
-    """C1, M1: the founding crew with their role kit, at the start station."""
+NAME_MAX = 24  # characters in a crew or ship name the player chooses
+
+
+def _clean_name(text: Any, default: str) -> str:
+    """A chosen name with spaces tidied and trimmed, or the default when blank."""
+    name = " ".join(str(text or "").split())[:NAME_MAX].strip()
+    return name or default
+
+
+def _clean_look(look: Any) -> dict[str, int]:
+    if not isinstance(look, dict):
+        return {}
+    return {str(k)[:16]: int(v) for k, v in list(look.items())[:16] if isinstance(v, int) and not isinstance(v, bool)}
+
+
+def new_campaign(
+    cc: CampaignConfig, seed: int = 0, identity: dict[str, Any] | None = None
+) -> tuple[CampaignState, list[CampaignEvent]]:
+    """C1, M1: the founding crew with their role kit, at the start station.
+
+    `identity` is what the player chose on the crew manifest: `{"ship": name, "crew":
+    {role: {"name", "look", "bio"}}}`. It is presentation only and changes no rule;
+    anything missing or blank keeps the default."""
     r = cc.rules
+    identity = identity or {}
+    chosen = identity.get("crew") or {}
     crew, used = [], []
     for m in cc.start_crew:
-        name = r.crew_names[m.role][0]
+        pick = chosen.get(m.role) or {}
+        name = _clean_name(pick.get("name"), r.crew_names[m.role][0])
+        if name in used:
+            name = r.crew_names[m.role][0] if r.crew_names[m.role][0] not in used else f"{name} {len(used) + 1}"
         used.append(name)
-        crew.append(CrewMember(m.id, m.role, name, "ok", None, m.item, m.grenades, m.slow_grenades, m.decoys, m.charges))
+        crew.append(
+            CrewMember(
+                m.id, m.role, name, "ok", None, m.item, m.grenades, m.slow_grenades, m.decoys, m.charges,
+                look=_clean_look(pick.get("look")),
+                bio=" ".join(str(pick.get("bio") or "").split())[:120],
+            )
+        )
     s = CampaignState(
         seed=seed,
         day=r.start_day,
         station=r.start_station,
-        ship=Ship(r.ship_name, r.hull_max, min(r.start_fuel, r.fuel_max)),
+        ship=Ship(_clean_name(identity.get("ship"), r.ship_name), r.hull_max, min(r.start_fuel, r.fuel_max)),
         crew=crew,
         credits=r.start_credits,
         rep={f: fc.start_rep for f, fc in cc.factions.items()},
@@ -666,6 +698,7 @@ def _docked(ctx: Ctx, a: Action) -> None:
         s.names_used.append(name)
         old = m.name
         m.name, m.status, m.heal_day, m.item, m.missions = name, "ok", None, None, 0
+        m.look, m.bio = {}, ""
         m.grenades = m.slow_grenades = m.decoys = m.charges = 0
         s.credits -= cost
         ctx.stat("spent:hire", cost)

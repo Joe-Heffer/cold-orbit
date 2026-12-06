@@ -225,3 +225,19 @@ def test_campaign_session_flies_launches_and_debriefs():
     assert d["view"]["mission"] is None and any(e["kind"] == "mission_ended" for e in d["events"])
     again = json.loads(web_api.campaign_load(json.dumps(d["save"])))
     assert again["view"]["day"] == d["view"]["day"] and again["log"]
+
+
+def test_campaign_new_takes_the_crew_manifest():
+    web_api.set_data(json.dumps(campaign_data()))
+    ident = {"ship": "Petrel", "crew": {"scout": {"name": "Wren Ashe", "look": {"face": 2}, "bio": "Born on Ceres."}}}
+    out = json.loads(web_api.campaign_new(5, json.dumps(ident)))
+    assert out["view"]["ship"]["name"] == "Petrel"
+    sco = next(m for m in out["view"]["crew"] if m["role"] == "scout")
+    assert sco["name"] == "Wren Ashe" and sco["look"] == {"face": 2} and sco["bio"] == "Born on Ceres."
+    info = out["info"]
+    assert info["ship_name"] and set(info["crew_names"]) == {"engineer", "gunner", "scout", "leader"}
+    json.loads(web_api.campaign_act(json.dumps({"type": "Take", "contract": "arc-0"})))
+    web_api._campaign.state.station = "hollow"
+    json.loads(web_api.campaign_act(json.dumps({"type": "Launch", "contract": "arc-0"})))
+    m = json.loads(web_api.campaign_launch())
+    assert m["crew"]["sco"]["name"] == "Wren Ashe" and m["crew"]["sco"]["look"] == {"face": 2}
