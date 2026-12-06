@@ -12,6 +12,7 @@ import { initVoice } from "./voice.js";
 import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
 import { initSpace } from "./system.js";
 import { openManifest } from "./manifest.js";
+import { initVista } from "./vista.js";
 import { portraitHtml, paintAll } from "./portrait.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1460,7 +1461,9 @@ function showCoach() {
 }
 
 // ---- opening screen -----------------------------------------------------------------------
-// The page opens here once the engine is loaded; the campaign is the main way in.
+// The page opens here once the engine is loaded; the campaign is the main way in. The Saturn
+// backdrop starts rendering at once, while the engine loads, and only animates while shown.
+const vista = initVista($("vista"));
 function showTitle() {
   const saved = space.hasSave();
   $("loading").hidden = true;
@@ -1469,11 +1472,13 @@ function showTitle() {
   $("t-continue").classList.toggle("primary", saved);
   $("t-new").classList.toggle("primary", !saved);
   $("title").hidden = false;
+  vista.start();
   (saved ? $("t-continue") : $("t-new")).focus();
   setStatus("Ready");
 }
 function leaveTitle(go) {
   $("title").hidden = true;
+  vista.stop();
   go().catch((e) => { setStatus(String(e)); space.close(); showTitle(); });
 }
 $("t-continue").onclick = () => leaveTitle(() => space.start());
@@ -1502,4 +1507,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__cold_orbit = { S, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, vista, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
