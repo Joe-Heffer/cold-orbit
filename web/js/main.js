@@ -1375,6 +1375,7 @@ const space = initSpace({
   callJson,
   setStatus,
   onLaunch: beginCampaignMission,
+  ui: (kind) => sfx.ui(kind),
   onExit: () => { S.campaign = null; newGame().catch((e) => setStatus(String(e))); },
 });
 async function returnToShip() {
