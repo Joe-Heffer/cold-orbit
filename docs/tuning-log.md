@@ -153,3 +153,7 @@ Observations to investigate (not yet changed):
 ## Lean round corners (Y1 to Y3)
 
 Change: a unit with a wall beside it can shoot from an open orthogonal neighbour when its direct line hits a wall (`lean`, default on). Reason: player request, units next to a doorway could not shoot round the frame. Bots do not plan lean shots yet (`ai/options.py` still uses the direct line), so batch numbers are unchanged until they do. Not yet measured with `playtest --compare`; log numbers once a bot uses it.
+
+## Shooting over a low wall (B5)
+
+Change requested by the designer: a unit keeping low behind a low wall can shoot over it. Before, B5 stopped a crouched or prone unit seeing or shooting past its own wall, so it had to stand first. Now sight is one way: the screened unit sees out and fires over the wall, and shots at it still stop on the wall. No batch run yet. Watch whether this makes low walls too strong (a shooter who cannot be hit); if so, expose the unit on the beat it fires.

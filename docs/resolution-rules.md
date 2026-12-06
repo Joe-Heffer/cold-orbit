@@ -43,7 +43,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 
 ## Shooting
 
-* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, object, closed door, window or pipe on the line is hit; a unit must first be hit by a roll (A1 to A3). Friendly fire applies. A low wall can take a shot meant for, or fired by, a unit keeping low behind it (B5).
+* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, object, closed door, window or pipe on the line is hit; a unit must first be hit by a roll (A1 to A3). Friendly fire applies. A low wall can take a shot meant for a unit keeping low behind it (B5); that unit can shoot over the wall.
 * S2. A target that moves away in phase 2 is not hit. A unit is only hit where it stands after movement, never mid-path.
 * S3. Shots between shooters on the same beat all resolve, so mutual kills are possible.
 * S4. A door sealed in phase 1 blocks a shot in phase 3.
@@ -102,7 +102,7 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 * B2. A move has a gait: `run` (stand, up to `move_range`), `sneak` (crouch, up to `sneak_range`) or `crawl` (prone, up to `crawl_range`). The mover takes the gait’s stance at the start of phase 2, before the first sub-step, so it holds for the whole move and for overwatch checks (W2). A gravity-off push-off (P5) also takes it.
 * B3. A Stance action (1 AP) sets the stance in phase 1 without moving, so the same beat’s shots use it. Like D1 it sets, never toggles.
 * B4. Only a run makes running noise (I3, `run_threshold`). Sneaking and crawling are silent; bumps (M2, M6) still make noise.
-* B5. Screening: a crouched or prone unit with a low wall orthogonally next to it, in the K2 cone facing a square at least 2 away, is screened from that square. Neither can see the other, and a shot whose last segment starts there stops on the low wall (nothing breaks; a `screened` event is emitted). The same holds outwards: a screened unit cannot see or shoot past its low wall that way, so it must stand first. Only low walls screen.
+* B5. Screening: a crouched or prone unit with a low wall orthogonally next to it, in the K2 cone facing a square at least 2 away, is screened from that square. Observers cannot see it, and a shot whose last segment ends there stops on the low wall (nothing breaks; a `screened` event is emitted). Sight is one way: the screened unit sees out normally and can shoot over its own low wall without standing. Only low walls screen. (Flagged for playtest: shooting from behind a low wall may be too strong.)
 * B6. A prone unit is seen only within `prone_sight_range` (and never beyond the normal or dark range). It sees normally, so for units I1 is no longer symmetric; squares still are.
 * B7. Blasts (G3) and ignition (C2) pin a prone unit (K4) instead of hitting it, unless it is on the blast’s centre square. Collisions (H3) and vacuum (V3) are unchanged.
 

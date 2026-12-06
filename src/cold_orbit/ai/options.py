@@ -92,8 +92,8 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
     # Shots at enemies and at environment features in range.
     targets = enemy_targets(view)
     for t in targets:
-        if cheb(at, t) <= r.shot_range and not (r.stance and at == e.pos and screen_square(s, e, t)):
-            opts.append(Shoot(t))  # B5: a screened unit must stand before it can shoot that way
+        if cheb(at, t) <= r.shot_range:
+            opts.append(Shoot(t))  # B5: a unit keeping low shoots over its low wall
     for p in list(s.map.windows.values()) + list(s.map.pipes.values()):
         if cheb(at, p) <= r.shot_range and _line_clear(s, at, p):
             if (p in s.map.window_at and s.window_state_at(p) == "intact") or (
