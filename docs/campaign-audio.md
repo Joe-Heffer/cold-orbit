@@ -41,6 +41,8 @@ Synthesised, softer and more metallic than the mission ticks.
 
 ## Music brief
 
+Status: `map`, `inner`, `ares`, `belt` and `ring` are in `web/audio/campaign/`. `hulk` has no source yet, so the *Long Patience* plays `map` until it does.
+
 Six pieces complete the set. They should share a home key, minor or modal, so that cross-fades blend. Aim for 2 to 4 minutes each, slow (50 to 70 bpm or free time), with long decays and space between phrases, and a seamless loop. Leave room under the ambience and effects: the encoder normalises loudness, so master them quietly and with little low end.
 
 * **`map`** (between worlds). Sparse pads and a lone piano or soft strings, mostly silence. Distance and slow drift. No percussion.
