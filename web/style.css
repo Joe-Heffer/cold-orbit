@@ -176,6 +176,7 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 .title-menu button:hover:not(:disabled), .title-menu button:focus-visible { color: #e6fbff; background: rgba(var(--phos-glow), .22);
   font-variation-settings: "BLED" 22, "SCAN" 0; outline: none;
   box-shadow: 0 0 18px rgba(var(--phos-glow), .45), inset 0 0 16px rgba(var(--phos-glow), .2); }
+#t-error { color: #ff8a80; max-width: 36em; overflow-wrap: anywhere; }
 #t-saved { color: rgba(191, 239, 255, .7); text-shadow: 0 0 6px rgba(var(--phos-glow), .4); }
 @keyframes crt-bleed { from { font-variation-settings: "BLED" 15, "SCAN" 30; } to { font-variation-settings: "BLED" 45, "SCAN" 60; } }
 @keyframes crt-roll { from { background-position: 0 100%, 0 0; } to { background-position: 0 0%, 0 0; } }
