@@ -20,6 +20,7 @@ import { portraitHtml, paintAll } from "./portrait.js";
 import { $, esc, key, same, cheb, storage } from "./util.js";
 import { initWorker } from "./worker_client.js";
 import { initCoach } from "./coach.js";
+import { initLoading } from "./loading.js";
 import {
   ROLE_NAME, ROLE_ABOUT, STANCE_NAME, ACTION_INFO, TOOLS,
   alive, unitById as unitByIdOf, livingUnits as livingUnitsOf, guardsInSight as guardsInSightOf,
@@ -32,9 +33,10 @@ import {
 } from "./plan.js";
 
 const setStatus = (t) => ($("status").textContent = t);
+const loading = initLoading();
 const { ready, call, callJson } = initWorker({
-  onProgress: (msg) => { setStatus(msg); $("loading-text").textContent = msg; },
-  onFatal: (msg) => { setStatus("Could not start: " + msg); $("loading-text").textContent = "Could not start: " + msg; },
+  onProgress: (msg) => { setStatus(msg); loading.progress(msg); },
+  onFatal: (msg) => { setStatus("Could not start: " + msg); loading.error("Could not start: " + msg); },
 });
 
 // ---- state --------------------------------------------------------------------------
@@ -1111,7 +1113,7 @@ window.addEventListener("blur", () => { S.shift = false; });
 // ---- turn flow --------------------------------------------------------------------------
 async function newGame() {
   S.busy = true;
-  $("loading").hidden = false;
+  loading.show("Starting a game…");
   setStatus("Starting a game…");
   $("log").innerHTML = "";
   Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
@@ -1162,7 +1164,7 @@ function begin(out) {
   frameCamera();
   emptyPlan();
   S.busy = false;
-  $("loading").hidden = true;
+  loading.hide();
   setStatus(S.campaign ? `Campaign · ${S.campaign.title}` : `${S.info.name} · seed ${S.info.seed}`);
   selectUnit(livingUnits()[0].id);
   planChanged();
@@ -1377,7 +1379,7 @@ window.addEventListener("resize", resize);
 const vista = initVista($("vista"));
 function showTitle() {
   const saved = space.hasSave();
-  $("loading").hidden = true;
+  loading.hide();
   $("t-continue").hidden = !saved;
   $("t-saved").hidden = !saved;
   $("t-continue").classList.toggle("primary", saved);
@@ -1433,8 +1435,8 @@ ready.then((maps) => {
 }).catch((e) => {
   const msg = "Could not start: " + (e && e.message ? e.message : e);
   setStatus(msg);
-  $("loading-text").textContent = msg;
+  loading.error(msg);
 });
 
 // for automated checks
-window.__cold_orbit = { S, vista, intro: playIntro, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, vista, intro: playIntro, loading, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };

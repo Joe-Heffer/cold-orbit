@@ -113,7 +113,21 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 #coach .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; align-items: center; }
 #coach .row .n { margin-right: auto; color: var(--muted); font-size: 12px; }
 
-#loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #070b18; z-index: 20; color: var(--muted); }
+#loading { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; z-index: 20; color: var(--muted); overflow: hidden;
+  background:
+    radial-gradient(1px 1px at 14% 22%, #fff7, transparent), radial-gradient(1px 1px at 78% 14%, #fff6, transparent),
+    radial-gradient(1.5px 1.5px at 84% 68%, #fff6, transparent), radial-gradient(1px 1px at 28% 80%, #fff5, transparent),
+    radial-gradient(1px 1px at 60% 34%, #fff4, transparent), radial-gradient(1.5px 1.5px at 18% 58%, #fff5, transparent),
+    radial-gradient(1px 1px at 66% 88%, #fff5, transparent), radial-gradient(1px 1px at 90% 32%, #fff5, transparent),
+    radial-gradient(55vmax 38vmax at 50% 112%, rgba(79,195,247,.14), transparent 70%),
+    radial-gradient(32vmax 32vmax at 82% -8%, rgba(255,183,77,.07), transparent 70%),
+    #040711; }
+#loading::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background: repeating-linear-gradient(to bottom, rgba(0,0,0,.14) 0 1px, transparent 1px 3px); mix-blend-mode: multiply; }
+.loading-shell { position: relative; z-index: 1; display: grid; justify-items: center; gap: 20px; width: min(560px, 92vw); }
+.loading-brand { font-family: "Workbench", ui-monospace, monospace; font-size: clamp(24px, 4vw, 34px); letter-spacing: .16em; padding-left: .16em;
+  color: #7fe3ff; font-variation-settings: "BLED" 18, "SCAN" 30;
+  text-shadow: 0 0 4px rgba(79,195,247,.8), 0 0 18px rgba(79,195,247,.45); }
 /* Loading: a small moon on a tilted orbit round an icy planet. The scene is 3D so the moon
    and the far side of its orbit pass behind the planet. */
 .orbit-loader { position: relative; width: 112px; height: 112px; perspective: 480px; transform-style: preserve-3d; }
@@ -129,7 +143,47 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 @keyframes ol-orbit { to { transform: rotateZ(360deg); } }
 /* Undo the arm's turn and the plane's tilt so the moon stays a round dot facing the viewer. */
 @keyframes ol-face { from { transform: rotateZ(0deg) rotateX(-74deg); } to { transform: rotateZ(-360deg) rotateX(-74deg); } }
-@media (prefers-reduced-motion: reduce) { .ol-arm, .ol-moon { animation-duration: 8s; } }
+
+.loading-intercept { --li-accent: #7fe3ff; --li-glow: 79, 195, 247; width: 100%; cursor: pointer;
+  background: rgba(10, 17, 31, .84); border: 1px solid rgba(var(--li-glow), .26); border-left: 3px solid var(--li-accent);
+  border-radius: 8px; padding: 14px 18px 13px; text-align: left;
+  box-shadow: 0 12px 34px rgba(0,0,0,.45), inset 0 0 24px rgba(var(--li-glow), .05);
+  transition: border-color .25s, box-shadow .25s; }
+.loading-intercept[data-tone="amber"] { --li-accent: #ffd27f; --li-glow: 255, 183, 77; }
+.loading-intercept:hover { border-color: rgba(var(--li-glow), .48); }
+.loading-intercept.li-swap .li-body, .loading-intercept.li-swap .li-head { animation: li-in .45s ease-out both; }
+.li-head { display: flex; align-items: center; gap: 8px; font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; }
+.li-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--li-accent); box-shadow: 0 0 8px var(--li-accent); flex: none; animation: li-pulse 2.2s ease-in-out infinite; }
+.li-source { color: var(--li-accent); font-weight: 600; }
+.li-meta { margin-left: auto; color: var(--muted); opacity: .8; font-size: 10.5px; white-space: nowrap; }
+.li-body { margin: 11px 0 12px; color: #dbe9f8; font-size: 15px; line-height: 1.58; min-height: 3.16em; }
+.li-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.li-tag { font: 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--li-accent); background: rgba(var(--li-glow), .1); border: 1px solid rgba(var(--li-glow), .26); border-radius: 999px; padding: 3px 8px; }
+.li-next { padding: 3px 9px; font: 11.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em;
+  color: var(--muted); background: rgba(255,255,255,.04); border: 1px solid rgba(140, 170, 220, .24); border-radius: 5px; }
+.li-next:hover, .li-next:focus-visible { color: #e6fbff; border-color: var(--li-accent); background: rgba(var(--li-glow), .14); outline: none; }
+
+.loading-status { width: 100%; display: grid; justify-items: center; gap: 8px; }
+.loading-bar { position: relative; width: 100%; height: 3px; border-radius: 999px; background: rgba(127, 227, 255, .14); overflow: hidden; }
+#loading-fill { position: relative; display: block; height: 100%; width: 12%; border-radius: inherit;
+  background: linear-gradient(90deg, rgba(79,195,247,.55), #7fe3ff); box-shadow: 0 0 10px rgba(79,195,247,.7);
+  transition: width .45s ease-out; }
+#loading-fill::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent);
+  transform: translateX(-100%); animation: li-scan 1.8s ease-in-out infinite; }
+#loading-text { font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; color: var(--muted); text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+#loading.is-error #loading-text { color: #ff8a80; }
+#loading.is-error #loading-fill { background: var(--guard); box-shadow: 0 0 10px rgba(229,72,77,.65); }
+#loading.is-error #loading-fill::after, #loading.is-error .li-dot { animation: none; }
+
+@keyframes li-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes li-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes li-scan { to { transform: translateX(220%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ol-arm, .ol-moon { animation-duration: 8s; }
+  .li-dot, #loading-fill::after, .loading-intercept.li-swap .li-body, .loading-intercept.li-swap .li-head { animation: none; }
+}
 
 #title { position: fixed; inset: 0; z-index: 21; display: grid; overflow: hidden; place-items: center; padding: 24px; text-align: center;
   background:
