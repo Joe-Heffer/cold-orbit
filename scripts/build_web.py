@@ -9,7 +9,9 @@ web/data/campaign/*.toml and web/manifest.json. The generated folders are not co
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +28,18 @@ def wanted(path: Path) -> bool:
     if "__pycache__" in rel.split("/"):
         return False
     return not any(rel == s or rel.startswith(s + "/") for s in SKIP)
+
+
+def build_id() -> str:
+    """The commit the page was built from, so feedback can say which build was played."""
+    try:
+        sha = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        return sha + ("+dev" if dirty else "")
+    except (OSError, subprocess.CalledProcessError):
+        return (os.environ.get("GITHUB_SHA") or "dev")[:7]
 
 
 def main() -> None:
@@ -58,6 +72,7 @@ def main() -> None:
         "config": "data/default.toml",
         "maps": [f"data/{m}" for m in maps],
         "campaign": campaign,
+        "build": build_id(),
     }
     (WEB / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     print(f"web/: {len(py_files)} Python files, {len(maps)} maps")

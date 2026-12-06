@@ -2,7 +2,7 @@
 // (src/cold_orbit/campaign) through the worker; this module draws the system, plots
 // courses, animates flights and shows the station, encounter and mission screens.
 
-const SAVE_KEY = "cold-orbit.campaign.v1";
+export const SAVE_KEY = "cold-orbit.campaign.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));

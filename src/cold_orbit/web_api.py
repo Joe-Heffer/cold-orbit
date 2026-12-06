@@ -375,7 +375,9 @@ class Session:
         return errs
 
     # ----- resolution ---------------------------------------------------------------
-    def resolve(self, plan_d: dict[str, list]) -> dict[str, Any]:
+    def resolve(self, plan_d: dict[str, list], plan_seconds: float | None = None) -> dict[str, Any]:
+        """Resolve one turn. `plan_seconds` is how long the person spent planning it,
+        as the page measured it; it goes into the replay like the terminal's timing."""
         if self.state.outcome:
             return {"error": "the mission is over"}
         cv = make_view(self.state, CREW, self.cfg)
@@ -403,7 +405,10 @@ class Session:
             events_all.extend(evs)
             last = snap
         self.state = last
-        self.rec.turns.append(TurnRecord(turn, {CREW: cp, GUARD: gp}, events_all, {}))
+        meta: dict[str, Any] = {}
+        if plan_seconds is not None:
+            meta["plan_seconds"] = {CREW: round(float(plan_seconds), 1)}
+        self.rec.turns.append(TurnRecord(turn, {CREW: cp, GUARD: gp}, events_all, meta))
         self.rec.outcome, self.rec.outcome_reason = last.outcome, last.outcome_reason
         return {"turn": turn, "dropped": errs, "beats": beats}
 
@@ -443,8 +448,8 @@ def auto_plan() -> str:
     return json.dumps(_need().auto_plan())
 
 
-def resolve(plan_json: str) -> str:
-    return json.dumps(_need().resolve(json.loads(plan_json)))
+def resolve(plan_json: str, plan_seconds: float | None = None) -> str:
+    return json.dumps(_need().resolve(json.loads(plan_json), plan_seconds))
 
 
 def preview_shot(
@@ -596,3 +601,20 @@ def campaign_launch() -> str:
 
 def campaign_debrief() -> str:
     return json.dumps(_need_campaign().debrief())
+
+
+# ----- player feedback (feedback.py) ----------------------------------------------------------
+def feedback_questions() -> str:
+    from . import feedback
+
+    return json.dumps(feedback.questions_dict())
+
+
+def feedback_issue(repo: str, bundle_json: str, filename: str = "") -> str:
+    """The prefilled GitHub issue link for a feedback bundle the page built."""
+    from . import feedback
+
+    try:
+        return json.dumps(feedback.issue_url(repo, json.loads(bundle_json), filename))
+    except (ValueError, TypeError, KeyError) as e:
+        return json.dumps({"error": str(e)})

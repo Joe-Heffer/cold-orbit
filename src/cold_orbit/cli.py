@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -233,6 +234,31 @@ def cmd_campaign_sim(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_feedback(a: argparse.Namespace) -> int:
+    from .analysis import feedback as fa
+
+    if a.action == "pull":
+        try:
+            counts = fa.pull(a.repo, Path(a.inbox), refresh=a.refresh)
+        except (OSError, subprocess.CalledProcessError) as e:
+            print(f"Could not read issues from {a.repo} with `gh api`: {e}")
+            return 1
+        print(f"{a.repo}: " + (", ".join(f"{v} {k}" for k, v in counts.items()) or "no feedback issues"))
+        if not a.report:
+            return 0
+    paths = [Path(p) for p in (a.paths or [str(ROOT / "playtests")])]
+    bundles = fa.load_bundles(paths)
+    if a.since:
+        bundles = [b for b in bundles if (b.get("created") or "") >= a.since]
+    if a.build:
+        bundles = [b for b in bundles if (b.get("build") or "").startswith(a.build)]
+    out = Path(a.out or (ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-feedback"))
+    path = fa.write_report(bundles, out)
+    print(path.read_text(encoding="utf-8"))
+    print(f"Report: {path}")
+    return 0 if bundles else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="cold-orbit", description="Cold Orbit mechanics sandbox")
     sub = p.add_subparsers(dest="command", required=True)
@@ -318,6 +344,18 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--no-colour", action="store_true")
     sp.add_argument("--no-step", action="store_true", help="print every beat without waiting")
     sp.set_defaults(func=cmd_replay)
+
+    sp = sub.add_parser("feedback", help="pull player feedback from GitHub issues, or report on it")
+    sp.add_argument("action", choices=("pull", "report"))
+    sp.add_argument("paths", nargs="*", help="feedback files or folders to report on (default playtests/)")
+    sp.add_argument("--repo", default="Joe-Heffer/cold-orbit", help="GitHub repository the page sends issues to")
+    sp.add_argument("--inbox", default=str(ROOT / "playtests" / "inbox"), help="where pulled feedback is saved")
+    sp.add_argument("--refresh", action="store_true", help="pull every issue again, changed or not")
+    sp.add_argument("--report", action="store_true", help="after pulling, write the report too")
+    sp.add_argument("--since", help="only feedback created on or after this date (YYYY-MM-DD)")
+    sp.add_argument("--build", help="only feedback from builds starting with this commit")
+    sp.add_argument("--out", help="report directory (default runs/<time>-feedback)")
+    sp.set_defaults(func=cmd_feedback)
 
     sp = sub.add_parser("compare", help="compare two run directories")
     sp.add_argument("a")

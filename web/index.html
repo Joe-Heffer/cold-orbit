@@ -16,6 +16,7 @@
   <button id="new">New game</button>
   <button id="help-btn" title="How to play (?)">How to play</button>
   <button id="campaign-btn" title="Fly the Solar System between missions">Campaign ✦</button>
+  <button id="fb-btn" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>
   <span class="sep"></span>
   <button id="rot-l" class="icon" title="Rotate view (Q)">⟲</button>
   <button id="rot-r" class="icon" title="Rotate view (E)">⟳</button>
@@ -62,6 +63,7 @@
 </div>
 
 <div id="banner" hidden></div>
+<dialog id="feedback" aria-label="Feedback"></dialog>
 <div id="coach" hidden></div>
 <div id="loading"><div class="spinner"></div><div id="loading-text">Loading the station…</div></div>
 
@@ -127,6 +129,7 @@
     <input id="sp-volume" type="range" min="0" max="100" step="5" value="40" title="Music volume" aria-label="Music volume">
     <span class="sep"></span>
     <button id="sp-help">How it works</button>
+    <button id="sp-feedback" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>
     <button id="sp-new">New campaign</button>
     <button id="sp-skirmish" title="Leave the campaign (it is saved) for a single mission">Skirmish</button>
   </header>

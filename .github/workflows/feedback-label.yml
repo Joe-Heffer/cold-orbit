@@ -1,0 +1,23 @@
+# Label issues sent from the page's feedback form (docs/feedback-loop.md). The page asks
+# for the label in its link, but GitHub only applies it for people who can triage.
+name: Label playtest feedback
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    if: contains(github.event.issue.body, 'cold-orbit-feedback')
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh label create playtest --repo "$REPO" --color 4fc3f7 --description "Feedback from the in-game form" --force
+          gh issue edit "$NUMBER" --repo "$REPO" --add-label playtest
