@@ -1042,12 +1042,27 @@ function frame(now) {
       if (pb.i < pb.beats.length - 1) { pb.i++; pb.k = 0; }
       else { finishPlayback(); return; }
     }
-    if (pb.i !== lastBeatShown) { lastBeatShown = pb.i; drawPlayback(); drawTimeline(); }
+    if (pb.i !== lastBeatShown) {
+      lastBeatShown = pb.i;
+      drawPlayback(); drawTimeline();
+      if (!pb.paused) {
+        syncMissionMusic(pb.anims[pb.i].prev, "watch");
+        music.onBeat(pb.beats[pb.i].beat);
+      }
+    }
     const k = Math.min(1, pb.k);
     if (pb.cueBeat !== pb.i || k < pb.cueK) { pb.cueBeat = pb.i; pb.cueK = -1; }
     if (!pb.paused) for (const c of anim.cues) if (c.t > pb.cueK && c.t <= k) sfx.play(c.clip);
-    if (!pb.paused) for (const b of anim.barks) if (b.t > pb.cueK && b.t <= k) voice.play(b.speaker, b.cue);
+    if (!pb.paused) for (const b of anim.barks) if (b.t > pb.cueK && b.t <= k) { voice.play(b.speaker, b.cue); if (voice.on) music.duck(1100, 0.58); }
     if (!pb.paused) {
+      for (const cm of anim.combos) if (cm.t > pb.cueK && cm.t <= k) music.onCombo(cm.depth);
+      for (const mc of anim.musicCues) if (mc.t > pb.cueK && mc.t <= k) {
+        if (mc.kind === "listen") music.duck(1400, 0.42);
+        else if (mc.kind === "extraction") music.onExtraction();
+        else if (mc.kind === "vacuum") music.setMissionState({ vacuum: true });
+        else if (mc.kind === "gravity") music.setMissionState({ zeroG: !mc.on });
+        else if (mc.kind === "power") music.setMissionState({ powerOff: !mc.on });
+      }
       for (const sh of anim.shakes) if (sh.t > pb.cueK && sh.t <= k) trauma.add(sh.amount, sh.dir && screenDir(sh.dir));
       if (!reducedMotion()) for (const st of anim.stops) if (st.t > pb.cueK && st.t <= k) pb.stopUntil = Math.max(pb.stopUntil || 0, now + st.ms);
     }
@@ -1256,9 +1271,25 @@ function campaignControls() {
   $("campaign-btn").hidden = on;
 }
 
+function syncMissionMusic(view, phase) {
+  if (!view) return;
+  const env = view.env || {};
+  const vacuum = Object.values(env.windows || {}).some((w) => w.state === "broken")
+    || (env.holes || []).some((h) => h.hull);
+  const powerOff = Object.values(env.power || {}).some((on) => !on);
+  const zeroG = env.gravity === false;
+  const extracting = !!env.objective_done;
+  music.setMissionState({
+    phase: view.outcome && phase !== "watch" ? "end" : phase,
+    vacuum, powerOff, zeroG, extracting,
+  });
+}
+
 function begin(out) {
   campaignControls();
   S.info = out.info; S.view = out.view;
+  if (!S.view.env.objective_done && music.wanted === "extraction") music.setScene("mission");
+  syncMissionMusic(S.view, "plan");
   cam = new Camera(S.info.width, S.info.height);
   frameCamera();
   emptyPlan();
@@ -1307,6 +1338,8 @@ async function endTurn() {
     lastBeatShown = -1;
     $("playback").hidden = false;
     setStatus(`Turn ${out.turn} playing`);
+    syncMissionMusic(S.view, "watch");
+    music.onCommit();
     drawHud(); drawPlayback();
     coachEvent("turn");
   } catch (e) { setStatus(String(e)); }
@@ -1339,6 +1372,7 @@ function replayTurn() {
   if (!pb) return;
   Object.assign(pb, { i: 0, k: 0, paused: false, ended: false, last: null, stopUntil: 0 });
   lastBeatShown = -1;
+  syncMissionMusic(pb.anims[0].prev, "watch");
   drawPlayback();
 }
 function finishPlayback() {
@@ -1347,6 +1381,7 @@ function finishPlayback() {
   S.view = pb.beats[pb.beats.length - 1].view;
   S.pb = null;
   $("playback").hidden = true;
+  syncMissionMusic(S.view, S.view.outcome ? "end" : "plan");
   if (pb.restore) {
     // a replay of the last turn: go back to the plan being made, untouched
     Object.assign(S, pb.restore);
@@ -1373,6 +1408,7 @@ function replayLast() {
   S.pb = { ...last, i: 0, k: 0, paused: false, speed: +$("pb-speed").value, last: null, ended: false, restore };
   lastBeatShown = -1;
   $("playback").hidden = false;
+  syncMissionMusic(S.pb.anims[0].prev, "watch");
   setStatus(`Replaying turn ${last.turn}`);
   drawHud(); drawPlayback();
 }

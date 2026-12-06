@@ -218,6 +218,42 @@ export class BeatAnim {
 
     this.barks = buildBarks(this.events, prev);
 
+    // Musical triggers: causal combo chains, Scout listening, objective taken, and mid-beat
+    // environmental shifts (vacuum, gravity, power) so the score reacts in sync with playback.
+    const byId = new Map(this.events.map((e) => [e.id, e]));
+    const chainDepth = (ev, seen = new Set()) => {
+      if (!ev || !ev.caused_by || !ev.caused_by.length) return 0;
+      let best = 0;
+      for (const cid of ev.caused_by) {
+        if (seen.has(cid)) continue;
+        seen.add(cid);
+        const parent = byId.get(cid);
+        best = Math.max(best, parent ? 1 + chainDepth(parent, seen) : 1);
+      }
+      return best;
+    };
+    const COMBO_PAYOFF = new Set(["wounded", "killed", "ejected", "vacuum", "ignited", "collided", "vent_pulled"]);
+    const ENV_PAYOFF = new Set(["ejected", "ignited", "vent_pulled", "ice_slid", "collided"]);
+    this.combos = [];
+    this.musicCues = [];
+    let lastComboT = -1;
+    for (const ev of this.events) {
+      const t = slotOf(ev)[0];
+      const depth = chainDepth(ev);
+      const harmsCrew = ev.target && crewIds.has(ev.target) && ["wounded", "killed", "vacuum", "ejected"].includes(ev.kind);
+      if (!harmsCrew && ((COMBO_PAYOFF.has(ev.kind) && depth >= 2) || (ENV_PAYOFF.has(ev.kind) && depth >= 1))) {
+        if (t - lastComboT >= 0.25) {
+          this.combos.push({ t, depth: Math.max(2, depth) });
+          lastComboT = t;
+        }
+      }
+      if (ev.kind === "listened") this.musicCues.push({ t, kind: "listen" });
+      else if (ev.kind === "objective") this.musicCues.push({ t, kind: "extraction" });
+      else if (ev.kind === "window_broken" || (ev.kind === "wall_breached" && ev.data?.hull)) this.musicCues.push({ t, kind: "vacuum" });
+      else if (ev.kind === "gravity_changed") this.musicCues.push({ t, kind: "gravity", on: !!ev.data?.on });
+      else if (ev.kind === "power_changed") this.musicCues.push({ t, kind: "power", on: !!ev.data?.on });
+    }
+
     for (const ev of this.events) {
       const [a, b] = slotOf(ev);
       const d = ev.data || {};
