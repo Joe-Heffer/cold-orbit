@@ -10,7 +10,8 @@ import { initSfx } from "./sfx.js";
 import { initAmbience } from "./ambience.js";
 import { initVoice } from "./voice.js";
 import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
-import { initSpace } from "./system.js";
+import { initSpace, SAVE_KEY } from "./system.js";
+import { initFeedback } from "./feedback.js";
 import { openManifest } from "./manifest.js";
 import { initVista } from "./vista.js";
 import { ask } from "./ask.js";
@@ -737,15 +738,16 @@ function drawHud() {
     $("banner").className = S.view.outcome;
     if (S.campaign) {
       $("banner").innerHTML = `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
-        + `<button class="primary" id="to-ship">Return to the ship ▶</button> <button id="dl">Download replay</button>`;
+        + `<button class="primary" id="to-ship">Return to the ship ▶</button> <button id="fb-end">Give feedback</button> <button id="dl">Download replay</button>`;
       $("to-ship").onclick = returnToShip;
     } else {
       $("banner").innerHTML = `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
-        + `<button class="primary" id="again">Play again</button> <button id="next-seed">New station layout seed</button> <button id="dl">Download replay</button>`;
+        + `<button class="primary" id="again">Play again</button> <button id="next-seed">New station layout seed</button> <button id="fb-end">Give feedback</button> <button id="dl">Download replay</button>`;
       $("again").onclick = () => newGame();
       $("next-seed").onclick = () => { $("seed").value = (+$("seed").value || 0) + 1; newGame(); };
     }
     $("dl").onclick = downloadReplay;
+    $("fb-end").onclick = () => feedback.open();
   }
 }
 
@@ -1265,7 +1267,23 @@ function begin(out) {
   selectUnit(livingUnits()[0].id);
   planChanged();
   coachStart();
+  clockStart();
 }
+
+// ---- planning time ----------------------------------------------------------------------
+// How long the player plans each turn goes into the replay (the target is under two
+// minutes). Watching a replayed turn, a hidden tab and the feedback form do not count.
+const clock = { t0: 0, paused: 0, since: null };
+function clockStart() { clock.t0 = performance.now(); clock.paused = 0; clock.since = null; }
+function clockPause() { if (clock.since === null) clock.since = performance.now(); }
+function clockResume() {
+  if (clock.since !== null) { clock.paused += performance.now() - clock.since; clock.since = null; }
+}
+function planSeconds() { clockResume(); return Math.max(0, (performance.now() - clock.t0 - clock.paused) / 1000); }
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) clockPause();
+  else if (!S.pb && !$("feedback").open) clockResume();
+});
 
 async function endTurn() {
   if (S.busy || S.pb || S.view.outcome) return;
@@ -1274,7 +1292,7 @@ async function endTurn() {
   S.busy = true; drawSide();
   setStatus("The guards are planning…");
   try {
-    const out = await callJson("resolve", JSON.stringify(cleanPlan()));
+    const out = await callJson("resolve", JSON.stringify(cleanPlan()), planSeconds());
     if (out.error) { setStatus(out.error); S.busy = false; drawHud(); return; }
     appendLog(out.turn, out.beats);
     S.problems = out.dropped && out.dropped.length ? out.dropped : [];
@@ -1331,11 +1349,13 @@ function finishPlayback() {
   if (pb.restore) {
     // a replay of the last turn: go back to the plan being made, untouched
     Object.assign(S, pb.restore);
+    clockResume();
     setStatus(S.view.outcome ? "Mission over" : `Turn ${S.view.turn}: plan your moves`);
     drawHud(); planChanged();
     return;
   }
   emptyPlan();
+  clockStart();
   const keep = livingUnits().find((u) => u.id === S.sel) || livingUnits()[0];
   S.sel = keep ? keep.id : null;
   setStatus(S.view.outcome ? "Mission over" : `Turn ${S.view.turn}: plan your moves`);
@@ -1348,6 +1368,7 @@ function replayLast() {
   if (!last || S.pb || S.busy) return;
   const restore = { plan: S.plan, sel: S.sel, beat: S.beat, tool: S.tool, step: S.step };
   S.tool = null; S.step = null; S.plan = last.plan;
+  clockPause();
   S.pb = { ...last, i: 0, k: 0, paused: false, speed: +$("pb-speed").value, last: null, ended: false, restore };
   lastBeatShown = -1;
   $("playback").hidden = false;
@@ -1404,6 +1425,29 @@ async function returnToShip() {
     await space.afterMission(out);
   } finally { S.busy = false; }
 }
+// ---- feedback (docs/feedback-loop.md) ------------------------------------------------------
+const savedCampaign = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch { return null; } };
+async function feedbackContext() {
+  if (space.isOpen()) {
+    const v = space.state.view || {};
+    return { mode: "campaign", campaign_day: v.day, replay: null, campaign_save: savedCampaign() };
+  }
+  let replay = null;
+  try { replay = JSON.parse(await call("replay_json")); } catch { replay = null; }
+  const v = S.view || {};
+  return {
+    mode: S.campaign ? "campaign-mission" : "skirmish",
+    map: S.info && S.info.name, seed: S.info && S.info.seed, turn: v.turn,
+    outcome: v.outcome || null, outcome_reason: v.outcome_reason || null,
+    mission_title: S.campaign ? S.campaign.title : null,
+    campaign_day: S.campaign && space.state.view ? space.state.view.day : null,
+    replay, campaign_save: S.campaign ? savedCampaign() : null,
+  };
+}
+const feedback = initFeedback({ callJson, context: feedbackContext, onOpen: clockPause, onClose: () => { if (!S.pb) clockResume(); } });
+$("fb-btn").onclick = () => feedback.open();
+$("sp-feedback").onclick = () => feedback.open();
+
 $("withdraw").onclick = async () => {
   if (S.pb || S.busy) return;
   if (await ask("Withdraw now? Crew standing in the dock get away; anyone outside it is left behind and lost.", { yes: "Withdraw" })) returnToShip();

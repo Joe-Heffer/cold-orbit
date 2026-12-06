@@ -1,6 +1,6 @@
 # Playtest session notes
 
-Copy this file to `playtests/YYYY-MM-DD-<name>.md` for each session. The replay files from the session go beside it.
+Copy this file to `playtests/YYYY-MM-DD-<name>.md` for each session you observe. The replay files from the session go beside it. Players on their own use the Feedback form in the browser build, which asks the same questions (see [`feedback-loop.md`](feedback-loop.md)).
 
 ## Session
 

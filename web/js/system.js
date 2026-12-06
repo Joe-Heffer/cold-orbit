@@ -5,7 +5,7 @@
 import { ask } from "./ask.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
 
-const SAVE_KEY = "cold-orbit.campaign.v1";
+export const SAVE_KEY = "cold-orbit.campaign.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
