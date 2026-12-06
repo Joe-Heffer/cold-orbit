@@ -7,6 +7,9 @@ import { backOut } from "./feel.js";
 
 export const ROLE_COLOUR = { engineer: "#f2a541", gunner: "#b18cff", scout: "#5fe0a0", leader: "#ffd84d" };
 export const ROLE_LETTER = { engineer: "E", gunner: "G", scout: "S", leader: "L" };
+export const GUARD_ROLE_COLOUR = { patroller: "#ffb3b3", guard: "#ffb3b3", suppressor: "#ffd28a", breacher: "#ff8fb8" };
+export const GUARD_ROLE_LETTER = { patroller: "P", guard: "", suppressor: "S", breacher: "B" };
+const GUARD_ROLE_BODY = { patroller: "#e5484d", guard: "#e5484d", suppressor: "#d97724", breacher: "#c92a5e" };
 const CREW_BODY = "#3fb6d6";
 const GUARD_BODY = "#e5484d";
 const ROOM_TINTS = ["#4a5566", "#4d5a58", "#55505f", "#4f5866", "#5a5550", "#4b5a66", "#565a4c", "#5b4f58"];
@@ -513,11 +516,18 @@ export function drawUnit(ctx, cam, scene, u, t) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  if (guard && (u.role === "suppressor" || u.role === "breacher")) {
+    ctx.strokeStyle = u.role === "suppressor" ? "rgba(255,158,68,.85)" : "rgba(255,77,136,.85)";
+    ctx.lineWidth = 2.2 * s;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 17 * s, 8.5 * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.fillStyle = "rgba(0,0,0,.4)";
   ctx.beginPath();
   ctx.ellipse(cx, cy, 12 * s, 6 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  const body = guard ? GUARD_BODY : CREW_BODY;
+  const body = guard ? (GUARD_ROLE_BODY[u.role] || GUARD_BODY) : CREW_BODY;
   const by = cy - bob;
   // B1: stance. Crouching squashes the figure; prone lays it flat along the floor.
   const stance = u.stance || "stand";
@@ -600,17 +610,19 @@ export function drawUnit(ctx, cam, scene, u, t) {
     ctx.restore();
   }
   // badge above the head
-  const badge = guard ? u.label : ROLE_LETTER[u.role] || u.glyph;
-  const bc = guard ? "#ffb3b3" : ROLE_COLOUR[u.role] || "#fff";
+  const gLetter = guard ? (GUARD_ROLE_LETTER[u.role] || "") : "";
+  const badge = guard ? `${gLetter}${u.label}` : ROLE_LETTER[u.role] || u.glyph;
+  const bc = guard ? (GUARD_ROLE_COLOUR[u.role] || "#ffb3b3") : ROLE_COLOUR[u.role] || "#fff";
   const [lx, ly] = [cx, by - top * s];
+  const br = (badge.length > 1 ? 10 : 8.5) * Math.max(1, s);
   ctx.fillStyle = "rgba(10,14,24,.85)";
   ctx.beginPath();
-  ctx.arc(lx, ly, 8.5 * Math.max(1, s), 0, Math.PI * 2);
+  ctx.arc(lx, ly, br, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = bc;
   ctx.lineWidth = 2;
   ctx.stroke();
-  label(ctx, lx, ly, badge, bc, 10 * Math.max(1, s));
+  label(ctx, lx, ly, badge, bc, (badge.length > 1 ? 9 : 10) * Math.max(1, s));
   // health pips
   const hp = u.status === "wounded" ? 1 : 2;
   for (let i = 0; i < 2; i++) {

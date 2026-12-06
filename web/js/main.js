@@ -131,6 +131,27 @@ function guardReach(pos) {
 // ---- targeting -------------------------------------------------------------------------
 
 // What clicking `p` would do right now, for the hint and the click handler.
+const GUARD_ROLE_NAME = { patroller: "Patroller", suppressor: "Suppressor", breacher: "Breacher", guard: "Guard" };
+function guardLabel(gid) {
+  const g = guardsInSight().find((e) => e.id === gid);
+  const num = gid.replace(/^g/, "");
+  const name = g && g.role ? (GUARD_ROLE_NAME[g.role] || "Guard") : "Guard";
+  return `${name} ${num}`;
+}
+function telegraphSummary(gid) {
+  const tgs = (S.view?.telegraphs || []).filter((t) => t.unit === gid);
+  if (!tgs.length) return "";
+  const fmt = (t) => {
+    const b = (t.beats && t.beats.length ? t.beats : [t.beat]).join(",");
+    if (t.kind === "overwatch") return `<b>Overwatch</b> beat ${b}`;
+    if (t.kind === "aim") return `<b>Aimed shot</b> beat ${b}`;
+    if (t.kind === "rush") return `<b>Rushing</b> beat ${b}`;
+    if (t.kind === "throw") return `<b>Grenade</b> beat ${b}`;
+    return t.kind;
+  };
+  return ` · Intent: ${tgs.map(fmt).join(", ")}`;
+}
+
 function intentAt(p) {
   if (!p || S.pb || S.view.outcome) return null;
   const crewHere = S.view.units.find((u) => alive(u) && same(u.pos, p));
@@ -165,14 +186,15 @@ function intentAt(p) {
       if (pv && pv.stop) {
         const s = pv.stop;
         what = s.kind === "unit" ? (s.ref.startsWith("g")
-          ? (pv.cover ? ` – <b>guard ${s.ref.slice(1)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – hits <b>guard ${s.ref.slice(1)}</b> if it stays put${odds}`)
+          ? (pv.cover ? ` – <b>${guardLabel(s.ref)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – hits <b>${guardLabel(s.ref)}</b> if it stays put${odds}`)
           : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
           : s.kind === "screen" ? " – stops on the low wall: whoever is there is keeping low"
           : s.kind === "wall" ? " – stops at a wall" : ` – hits the ${s.kind}`;
       }
       const leanNote = pv && pv.lean ? " (leaning round the corner)" : "";
-      if (tool === "watch") return { kind: "watch", aim: p, pv, text: `<b>Overwatch</b> this line ${beatTxt}: fires at the first guard that walks into it` };
-      return { kind: "shoot", aim: p, pv, text: `<b>Shoot</b> ${beatTxt}${leanNote}${what}${guard ? ". Guards that move on this beat dodge – Shift-click for overwatch" : ""}` };
+      const tgNote = guard ? telegraphSummary(guard.id) : "";
+      if (tool === "watch") return { kind: "watch", aim: p, pv, text: `<b>Overwatch</b> this line ${beatTxt}: fires at the first guard that walks into it${tgNote}` };
+      return { kind: "shoot", aim: p, pv, text: `<b>Shoot</b> ${beatTxt}${leanNote}${what}${tgNote}${guard ? ". Guards that move on this beat dodge – Shift-click for overwatch" : ""}` };
     }
     case "bank": {
       const o = optsNow();
@@ -648,7 +670,7 @@ function entityItems(view) {
   for (const e of view.entities) {
     if (e.kind === "unit") {
       const c = crew.get(e.id);
-      units.push({ ...e, role: c ? c.role : null, label: e.side === "guard" ? e.id.replace(/^g/, "") : e.glyph, selected: !S.pb && S.sel === e.id });
+      units.push({ ...e, role: e.role || (c ? c.role : null), label: e.side === "guard" ? e.id.replace(/^g/, "") : e.glyph, selected: !S.pb && S.sel === e.id });
     } else objects.push(e);
   }
   return { units, objects };
@@ -683,6 +705,28 @@ function planningScene() {
     }
   }
   if (S.view.outcome) return sc;
+
+  // I8: telegraphed commitments of visible guards (overwatch lanes, aimed shots, rushes, grenades)
+  for (const tg of S.view.telegraphs || []) {
+    const btxt = (tg.beats && tg.beats.length ? tg.beats : [tg.beat]).join(",");
+    if (tg.kind === "overwatch") {
+      for (const p of tg.squares || []) mark(p, "rgba(255,105,40,.18)", "rgba(255,130,55,.45)", 1);
+      sc.lines.push({ pts: [tg.origin, tg.target], colour: "rgba(255,115,50,.92)", width: 2.5, dash: [8, 5] });
+      sc.badges.push({ pos: tg.origin, text: `◎ B${btxt}`, colour: "#ff7043", ink: "#1a0d00", z: 74 });
+    } else if (tg.kind === "aim") {
+      mark(tg.target, "rgba(255,60,80,.20)", "rgba(255,90,110,.70)", 1.5);
+      sc.lines.push({ pts: [tg.origin, tg.target], colour: "rgba(255,75,95,.92)", width: 2.2, dash: [4, 4], endMark: true });
+      sc.badges.push({ pos: tg.target, text: `⌖ B${btxt}`, colour: "#ff5252", ink: "#fff", z: 36 });
+    } else if (tg.kind === "rush") {
+      const pts = tg.squares && tg.squares.length ? [tg.origin, ...tg.squares] : [tg.origin, tg.target];
+      sc.paths.push({ pts, colour: "rgba(255,65,125,.85)", width: 3, dash: [5, 4], arrow: true });
+      sc.badges.push({ pos: tg.target, text: `» B${btxt}`, colour: "#ff4081", ink: "#fff", z: 24 });
+    } else if (tg.kind === "throw") {
+      for (const p of tg.squares || []) mark(p, "rgba(255,75,40,.22)", "rgba(255,100,45,.65)", 1.2);
+      sc.lines.push({ pts: [tg.origin, tg.target], colour: "rgba(255,120,50,.92)", width: 2, dash: [3, 4], z: 32 });
+      sc.badges.push({ pos: tg.target, text: `● B${btxt}`, colour: "#ff6e40", ink: "#1a0d00", z: 34 });
+    }
+  }
 
   // planned actions of every crew member
   const bumps = [...Array(S.info.rules.beats)].map((_, i) => crewBumps(i));
@@ -891,7 +935,7 @@ function frame(now) {
     sc = baseScene(f.view);
     sc.units = f.units.map((u) => {
       const crew = f.view.units.find((c) => c.id === u.id);
-      return { ...u, role: crew ? crew.role : null, label: u.side === "guard" ? u.id.replace(/^g/, "") : u.glyph };
+      return { ...u, role: u.role || (crew ? crew.role : null), label: u.side === "guard" ? u.id.replace(/^g/, "") : u.glyph };
     });
     sc.objects = f.objects;
     sc.lastKnown = f.view.last_known.filter((l) => !sc.units.some((u) => u.id === l.id));
@@ -1155,8 +1199,8 @@ async function endTurn() {
     const anims = [];
     let prev = S.view;
     for (const b of out.beats) { anims.push(new BeatAnim(prev, b, S.info)); prev = b.view; }
-    S.pb = { turn: out.turn, beats: out.beats, anims, i: 0, k: 0, paused: false, speed: +$("pb-speed").value, last: null, ended: false };
-    S.lastPb = { turn: out.turn, beats: out.beats, anims, plan: S.plan };
+    S.pb = { turn: out.turn, beats: out.beats, nextView: out.view, anims, i: 0, k: 0, paused: false, speed: +$("pb-speed").value, last: null, ended: false };
+    S.lastPb = { turn: out.turn, beats: out.beats, nextView: out.view, anims, plan: S.plan };
     S.opts = new Map(); S.previews = new Map(); S.reach = new Map();
     S.tool = null;
     lastBeatShown = -1;
@@ -1202,7 +1246,7 @@ function replayTurn() {
 function finishPlayback() {
   const pb = S.pb;
   if (!pb) return;
-  S.view = pb.beats[pb.beats.length - 1].view;
+  S.view = pb.nextView || pb.beats[pb.beats.length - 1].view;
   S.pb = null;
   $("playback").hidden = true;
   syncMissionMusic(S.view, S.view.outcome ? "end" : "plan");
