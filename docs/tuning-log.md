@@ -15,6 +15,14 @@ Template:
 * Decision:
 ```
 
+## 2026-12-06: guard archetypes (patroller, suppressor, breacher) and telegraphed intent (rule I8)
+
+* Change: three guard roles added to `config/default.toml` (`patroller`, `suppressor`, `breacher`; `breacher` carries 1 grenade with ability `grenade`; legacy `guard` role kept as fallback). `GuardSpawn` and `maploader.py` now accept an optional per-guard `role`, assigned across `repossession.toml`, `cold-storage.toml`, `derelict.toml` and `relay.toml` (`salvage.toml` untouched). `GuardAI` dispatches by archetype: Patroller keeps standard aim/cover/patrol tactics; Suppressor sets Overwatch lanes down corridors and approaches (with a Beat 2 follow-up shot when a target is in sight); Breacher rushes aggressively when alerted and flushes covered targets with a grenade when safe. New rule I8 (`rules.telegraph = true` in `docs/resolution-rules.md`): `make_view` accepts `enemy_plan` and exposes `Telegraph` objects for visible enemies' key commitments (Overwatch lanes, aimed shots, rushes and grenade throws), rendered in the browser (`web/js/render.js`, `web/js/main.js`) and terminal (`ui/hotseat.py`).
+* Why: every guard previously shared one profile (`abilities = [], grenades = 0`), making encounters feel uniform and over-reliant on accuracy rolls (A1–A8). Distinct archetypes and visible commitment telegraphs turn encounters into readable 3-beat planning puzzles (smoke, bank shot, breach charge, power cut, or flanking).
+* Runs compared: 60-game smoke batch, greedy crew against guard AI, seeds 0 to 59, Repossession, `simulate --no-measure` (compared against the 200-game accuracy-on baseline in the 2026-12-05 entry; not a full paired panel round).
+* Result: crew win 50.0% (30 of 60, 95% CI 37.7% to 62.3%; baseline was 61.5%); mean 11.25 turns (median 10.5, wins 6.23); objective reached 63.3%; 2.35 crew and 2.83 guards killed per game; 16 crew-eliminated losses, 14 out-of-time losses, 8 losses after objective. Zero invalid guard plans. Note: `greedy` crew bots do not yet read `view.telegraphs` explicitly, so human players should have more counterplay against Suppressors and Breachers than these numbers suggest.
+* Decision: keep, provisionally. Next: run a full paired `playtest --compare` round and human playtests to judge whether Suppressor Overwatch lanes and Breacher grenades feel fair and readable.
+
 ## 2026-12-05: campaign layer added; baseline with bots, and crew recovery (C7)
 
 * Change: new campaign layer (`docs/campaign-rules.md`, `config/campaign/`), with engine support for starting a mission from a roster (resolution rules C1 to C4). No tactical rule changed. During development, rule C7 (a killed crew member is carried out alive if anyone sent came back, `recover_chance`) and C8 (withdraw) were added because the first runs ended every campaign with the whole crew dead. `recover_chance = 0.6` is a first guess.
