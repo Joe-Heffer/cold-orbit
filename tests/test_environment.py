@@ -317,3 +317,163 @@ def test_objective_and_extraction_win():
     s2, ev = run(s, cfg, crew={"e": (Interact("drill", "start"), None, None)})
     assert s2.objective_done
     assert s2.outcome == "crew_win"  # single room is also the extraction room
+
+
+# ----- suit air buffer (V3) ------------------------------------------------
+def test_v3_suit_air_buffers_vacuum_before_harm():
+    s, cfg = scenario(
+        """
+        #######
+        #.E.1.#
+        #######
+        """,
+        rules={"suit_air": 2},
+    )
+    for p in s.pressure:
+        s.pressure[p] = 0.0
+    # Turn 1 (3 beats): beats 1 and 2 spend suit air, beat 3 wounds both equally.
+    s2, ev = run(s, cfg)
+    air_ev = _ev(ev, "suit_air")
+    vac_ev = _ev(ev, "vacuum")
+    assert [(e.beat, e.target, e.data["remaining"]) for e in air_ev] == [
+        (1, "e", 1),
+        (1, "g1", 1),
+        (2, "e", 0),
+        (2, "g1", 0),
+    ]
+    assert [(e.beat, e.target) for e in vac_ev] == [(3, "e"), (3, "g1")]
+    assert s2.entities["e"].status == "wounded"
+    assert s2.entities["g1"].status == "wounded"
+
+
+def test_v3_suit_air_refills_in_pressurised_room():
+    s, cfg = scenario(
+        """
+        #########
+        #..E+.1.#
+        #########
+        """,
+        rules={"suit_air": 1},
+    )
+    s.doors["D1"] = False
+    for p in ((1, 1), (2, 1), (3, 1)):
+        s.pressure[p] = 0.0
+    # Beat 1: e spends 1 beat in vacuum (suit air dry); beat 2: opens door so air equalises (>0) and suit refills.
+    s2, ev = run(s, cfg, crew={"e": (None, Interact("D1", "open"), None)})
+    assert s2.entities["e"].status == "ok"
+    assert s2.entities["e"].vacuum_beats == 0
+    assert len(_ev(ev, "suit_air")) == 1
+    assert not _ev(ev, "vacuum")
+
+
+def test_v3_suit_air_zero_wounds_immediately():
+    s, cfg = scenario(
+        """
+        #####
+        #.E.#
+        #####
+        """,
+        rules={"suit_air": 0},
+    )
+    for p in s.pressure:
+        s.pressure[p] = 0.0
+    s2, ev = run(s, cfg)
+    assert not _ev(ev, "suit_air")
+    assert _ev(ev, "vacuum")[0].beat == 1
+    assert s2.entities["e"].status == "dead"
+
+
+# ----- remote console control (D4) -----------------------------------------
+def test_d4_engineer_triggers_consoles_in_line_of_sight():
+    s, cfg = scenario(
+        """
+        ##########
+        #E....V.P#
+        ##########
+        """,
+        circuits={"main": (["r1"], (8, 1))},
+        rules={"remote_control": True, "sight_range": 8},
+    )
+    s2, ev = run(s, cfg, crew={"e": (Interact("gravity", "off"), Interact("power:main", "off"), None)})
+    assert s2.gravity is False
+    assert s2.power["main"] is False
+    assert "gravity_changed" in kinds(ev)
+    assert "power_changed" in kinds(ev)
+
+
+def test_d4_remote_control_requires_line_of_sight_and_engineer_and_not_drill():
+    s, cfg = scenario(
+        """
+        ##########
+        #E.#.V..C#
+        #G.......#
+        ##########
+        """,
+        rules={"remote_control": True, "sight_range": 10},
+    )
+    # Wall at (3, 1) blocks engineer's sight of V at (5, 1) and C at (8, 1).
+    s2, ev = run(
+        s,
+        cfg,
+        crew={
+            "e": (Interact("gravity", "off"), None, None),
+            "g": (Interact("gravity", "off"), None, None),
+        },
+    )
+    assert s2.gravity is True
+    assert len(_ev(ev, "interact_failed")) == 2
+
+    # Drill console still requires standing adjacent even with clear line of sight.
+    s3, cfg3 = scenario(
+        """
+        ########
+        #E...C.#
+        ########
+        """,
+        rules={"remote_control": True, "sight_range": 8},
+    )
+    s4, ev4 = run(s3, cfg3, crew={"e": (Interact("drill", "start"), None, None)})
+    assert s4.objective_done is False
+    assert "interact_failed" in kinds(ev4)
+
+    # Switching remote_control off restores adjacency requirement.
+    s5, cfg5 = scenario(
+        """
+        ########
+        #E...V.#
+        ########
+        """,
+        rules={"remote_control": False, "sight_range": 8},
+    )
+    s6, ev6 = run(s5, cfg5, crew={"e": (Interact("gravity", "off"), None, None)})
+    assert s6.gravity is True
+    assert "interact_failed" in kinds(ev6)
+
+
+def test_playable_maps_load_with_low_walls():
+    from collections import deque
+    from pathlib import Path
+
+    from cold_orbit.engine.grid import DIRS4, add
+    from cold_orbit.engine.maploader import load_map
+
+    maps_dir = Path(__file__).resolve().parents[1] / "maps"
+    for name in ("repossession.toml", "cold-storage.toml", "relay.toml", "derelict.toml"):
+        m = load_map(maps_dir / name)
+        assert m.low_walls, f"{name} should have low walls"
+        assert "gravity" in m.consoles
+        assert any(cid.startswith("power:") for cid in m.consoles)
+        blocked = {pos for _, _, pos in m.objects}
+        start = m.crew_spawns[0]
+        seen = {start}
+        q = deque([start])
+        while q:
+            c = q.popleft()
+            for d in DIRS4:
+                n = add(c, d)
+                if n not in seen and n not in blocked and m.char(n) in (".", "+"):
+                    seen.add(n)
+                    q.append(n)
+        drill = m.consoles["drill"].pos
+        assert any(add(drill, d) in seen for d in DIRS4), f"{name}: drill blocked by objects"
+

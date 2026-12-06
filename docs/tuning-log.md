@@ -15,6 +15,19 @@ Template:
 * Decision:
 ```
 
+## 2026-12-06: suit air buffer (V3), remote console control (D4), mid-room consoles and map low walls
+
+* Change:
+  * `config/default.toml` & `src/cold_orbit/config.py`: added `suit_air = 2` (V3: two beats of suit air in vacuum before vacuum harms a unit, emitting `suit_air` events and refilling immediately on return to pressurised air) and `remote_control = true` (D4: engineer can trigger gravity, power and door consoles within line of sight; drill still requires adjacency).
+  * `maps/repossession.toml`, `maps/cold-storage.toml`, `maps/relay.toml`, `maps/derelict.toml`: repositioned power and gravity consoles nearer contested mid-rooms (keeping corridors unobstructed) and added low walls (`_`) so crouching, crawling and one-way screening (B5) appear in play.
+* Why: in the 1,000-game baseline, gravity was used 0 times and power 6 times, venting lowered win rate (55% vs 74%) because instant every-beat vacuum wounds caught crew as well, and no tuning map had low walls (`_`) for B5 screening.
+* Runs compared: 100 games of Repossession (`greedy` crew vs `ai` guards, seeds 0 to 99, `simulate --no-measure`, config hash `da4ac2b91eda`), plus a 20-seed check across Cold Storage, Relay and Derelict, and a 25-seed ablation on Repossession (`main` map + old rules vs old map + new rules).
+* Result:
+  * Repossession (100 games): crew win 70.0% (95% CI 60.4% to 78.1%), objective reached 89.0%, mean 12.65 turns (wins 10.24), 2.27 crew and 3.31 guards killed a game. Vacuum harm fell to 27 events in 5 of 100 games; `window_broken` helped the crew in 75.0% of uses and `ejected` in 81.8%. 15 distinct winning approaches (entropy 2.98 bits).
+  * 25-seed ablation on Repossession: baseline (`main`) 19/25 (76%) vs new rules on old map 20/25 (80%). An earlier draft that placed Repossession’s power panel inside the 2-square corridor created a chokepoint and dropped win rate to 4%–10%; moving it to quarters `(9, 3)` (in line of sight through the corridor door) restored 70% wins.
+  * Multi-map 20-seed check: Cold Storage 8/20 (40%, 1 gravity, 6 power, 1 screened), Relay 14/20 (70%, 11 gravity, 5 power, 5 screened), Derelict 13/20 (65%, 2 gravity).
+* Decision: keep `suit_air = 2`, `remote_control = true`, and the updated map layouts. Next: run a full `playtest --compare` round and gather human playtest impressions on whether 2 beats of suit air feels fair and whether mid-room remote console plays feel readable.
+
 ## 2026-12-05: campaign layer added; baseline with bots, and crew recovery (C7)
 
 * Change: new campaign layer (`docs/campaign-rules.md`, `config/campaign/`), with engine support for starting a mission from a roster (resolution rules C1 to C4). No tactical rule changed. During development, rule C7 (a killed crew member is carried out alive if anyone sent came back, `recover_chance`) and C8 (withdraw) were added because the first runs ended every campaign with the whole crew dead. `recover_chance = 0.6` is a first guess.
