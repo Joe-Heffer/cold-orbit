@@ -2,6 +2,7 @@
 // (src/cold_orbit/campaign) through the worker; this module draws the system, plots
 // courses, animates flights and shows the station, encounter and mission screens.
 
+import { ask } from "./ask.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
 
 const SAVE_KEY = "cold-orbit.campaign.v1";
@@ -802,7 +803,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
 
   $("sp-skirmish").onclick = exit;
-  $("sp-new").onclick = () => { if (confirm("Start a new campaign? The current one is lost.")) newRun(); };
+  $("sp-new").onclick = async () => { if (await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" })) newRun(); };
   $("sp-help").onclick = () => $("space-help").showModal();
   document.addEventListener("click", (ev) => { if (ev.target.closest("[data-close]")) selectDest(null); });
 
