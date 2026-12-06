@@ -1164,7 +1164,7 @@ const sfx = initSfx({ button: $("sfx") });
 const voice = initVoice({ button: $("voice") });
 
 window.addEventListener("keydown", (ev) => {
-  if (space.isOpen()) return;
+  if (space.isOpen() || !$("title").hidden) return;
   if (ev.target.closest("input, select, dialog[open]")) return;
   if (ev.key === "Shift") S.shift = true;
   if (ev.key.toLowerCase() === "p" && !ev.ctrlKey && !ev.metaKey) return music.toggle();
@@ -1445,6 +1445,31 @@ function showCoach() {
   $("c-skip").onclick = () => { coach.i = TIPS.length; showCoach(); };
 }
 
+// ---- opening screen -----------------------------------------------------------------------
+// The page opens here once the engine is loaded; the campaign is the main way in.
+function showTitle() {
+  const saved = space.hasSave();
+  $("loading").hidden = true;
+  $("t-continue").hidden = !saved;
+  $("t-saved").hidden = !saved;
+  $("t-continue").classList.toggle("primary", saved);
+  $("t-new").classList.toggle("primary", !saved);
+  $("title").hidden = false;
+  (saved ? $("t-continue") : $("t-new")).focus();
+  setStatus("Ready");
+}
+function leaveTitle(go) {
+  $("title").hidden = true;
+  go().catch((e) => { setStatus(String(e)); space.close(); showTitle(); });
+}
+$("t-continue").onclick = () => leaveTitle(() => space.start());
+$("t-new").onclick = () => {
+  if (space.hasSave() && !confirm("Start a new campaign? The current one is lost.")) return;
+  leaveTitle(() => space.start(true));
+};
+$("t-skirmish").onclick = () => leaveTitle(newGame);
+$("t-help").onclick = () => $("space-help").showModal();
+
 // ---- start --------------------------------------------------------------------------------
 resize();
 requestAnimationFrame(frame);
@@ -1452,7 +1477,7 @@ ready.then((maps) => {
   const sel = $("map");
   for (const m of maps) sel.add(new Option(m.replace(/^data\//, "").replace(/\.toml$/, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), m));
   sel.value = maps.find((m) => m.includes("repossession")) || maps[0];
-  return newGame();
+  showTitle();
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
