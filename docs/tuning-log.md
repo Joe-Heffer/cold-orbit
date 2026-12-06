@@ -157,3 +157,10 @@ Change: a unit with a wall beside it can shoot from an open orthogonal neighbour
 ## Shooting over a low wall (B5)
 
 Change requested by the designer: a unit keeping low behind a low wall can shoot over it. Before, B5 stopped a crouched or prone unit seeing or shooting past its own wall, so it had to stand first. Now sight is one way: the screened unit sees out and fires over the wall, and shots at it still stop on the wall. No batch run yet. Watch whether this makes low walls too strong (a shooter who cannot be hit); if so, expose the unit on the beat it fires.
+
+## 2026-12-06: realistic Solar System and elliptical orbits (rule T1)
+
+* Change: rule T1 now uses Keplerian elliptical orbits (`eccentricity`, `periapsis`, `retrograde` in `Body`; Halley's method in `campaign/orbits.py`). `config/campaign/system.toml` now includes all eight planets (adding Uranus and Neptune), major moons (Phobos, Deimos, Io, Europa, Enceladus, Rhea, Iapetus, Miranda, Ariel, Titania, Oberon, Proteus, retrograde Triton, and Charon), belt and Kuiper dwarf planets (Pallas, Hygiea, Pluto, Haumea, Makemake, Eris) and Halley's Comet, plus `kuiper_inner`/`kuiper_outer` in `config/campaign/rules.toml` for presentation. Phobos Yard now orbits on `phobos`. All twelve stations, factions, goods, encounters and arc stages are unchanged. The browser map (`web/js/system.js`) draws true elliptical tracks, larger scale, solar-lit bodies, asteroid/Trojan/Kuiper belts, and adds smooth damped pan/zoom, left-drag panning, keyboard/HUD region presets and body inspection.
+* Why: requested feature, to make the Solar System realistic and enjoyable to explore.
+* Decision: keep. Station travel distances change only slightly from planetary eccentricities (Mercury most, Saturn/Mars moderately); watch whether Mercury or Mars contract deadlines ever feel tight near aphelion.
+

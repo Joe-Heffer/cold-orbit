@@ -43,12 +43,16 @@ def bodies_at(cc: CampaignConfig, day: float) -> list[dict[str, Any]]:
                 "pos": list(position(cc, bid, day)),
                 "parent": b.parent,
                 "orbit": b.orbit,
+                "eccentricity": b.eccentricity,
+                "periapsis": b.periapsis,
                 "period": b.period,
                 "phase": b.phase,
+                "retrograde": b.retrograde,
                 "kind": b.kind,
                 "size": b.size,
                 "colour": b.colour,
                 "rings": b.rings,
+                "note": b.note,
             }
         )
     return out
@@ -81,6 +85,7 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
         "throttles": {k: t.model_dump() for k, t in r.throttles.items()},
         "danger": dict(r.danger),
         "belt": [r.belt_inner, r.belt_outer],
+        "kuiper": [r.kuiper_inner, r.kuiper_outer],
         "faction_space": r.faction_space,
         "segment_days": r.segment_days,
         "max_days": r.max_days,

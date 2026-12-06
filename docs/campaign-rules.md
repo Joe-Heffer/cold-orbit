@@ -8,7 +8,7 @@ Like the tactical engine, the campaign is a pure function: `apply(state, action,
 
 ## Travel (T)
 
-* **T1** Every body moves on a circular orbit around its parent (the Sun if it has none): on day *d* it is at `orbit × (cos, sin)(phase + 360 × d / period)`. Planet orbits and periods are real; moon distances are stretched so short hops take a day or two.
+* **T1** Every body moves on a Keplerian elliptical orbit around its parent (the Sun if it has none), defined by semi-major axis `orbit` (AU), `eccentricity`, longitude of `periapsis`, `period` (days), initial mean anomaly `phase`, and optional `retrograde` direction. Planet, dwarf planet and comet orbits and periods are real; moon distances are stretched so short hops take a day or two.
 * **T2** A course is a straight line from where the ship is to where the destination's body **will be** on arrival, found by fixed-point iteration (`intercept_steps`).
 * **T3** Each throttle has a speed in AU per day. A leg takes whole days, at least `min_leg_days`. A hard burn is about twice as fast as cruising.
 * **T4** Fuel is `ceil(AU × fuel_per_au)` for the throttle and is paid on departure. No leg can be started without the fuel for it.

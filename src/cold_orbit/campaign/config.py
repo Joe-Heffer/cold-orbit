@@ -64,6 +64,8 @@ class CampaignRules(Strict):
     danger: dict[str, float] = Field(description="E2: chance per segment of an encounter, by region")
     belt_inner: float = Field(gt=0, description="E2: AU from the Sun where the belt starts")
     belt_outer: float = Field(gt=0, description="E2: AU from the Sun where the belt ends")
+    kuiper_inner: float = Field(30.0, gt=0, description="AU from the Sun where the Kuiper belt starts (presentation)")
+    kuiper_outer: float = Field(50.0, gt=0, description="AU from the Sun where the Kuiper belt ends (presentation)")
     faction_space: float = Field(ge=0, description="E2: AU around a faction's body that counts as its space")
     hostile_rep: int = Field(description="F3: reputation below which a faction's patrols are hostile")
     dock_rep: int = Field(description="F2: reputation below which a faction refuses docking")
@@ -101,14 +103,18 @@ class CampaignRules(Strict):
 
 class Body(Strict):
     name: str
-    orbit: float = Field(ge=0, description="T1: AU from the parent")
+    orbit: float = Field(ge=0, description="T1: semi-major axis in AU from the parent")
+    eccentricity: float = Field(0.0, ge=0.0, lt=1.0, description="T1: orbital eccentricity (0 = circle)")
+    periapsis: float = Field(0.0, description="T1: longitude of periapsis in degrees")
     period: float = Field(gt=0, description="T1: days per orbit")
-    phase: float = Field(0.0, description="T1: degrees at day 0")
+    phase: float = Field(0.0, description="T1: mean anomaly in degrees at day 0")
+    retrograde: bool = Field(False, description="T1: orbits clockwise when true")
     parent: str | None = None
-    kind: Literal["star", "planet", "moon", "dwarf", "hulk"] = "planet"
+    kind: Literal["star", "planet", "moon", "dwarf", "comet", "hulk"] = "planet"
     size: float = Field(4.0, gt=0, description="drawing size (presentation only)")
     colour: str = "#aaaaaa"
     rings: bool = False
+    note: str = ""
 
 
 class Station(Strict):

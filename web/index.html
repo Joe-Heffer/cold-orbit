@@ -117,7 +117,7 @@
     <li>Wounds heal with time, or at once in a medbay. A dead crew member can be replaced at a port that is hiring. Buy kit at an outfitter.</li>
     <li>If anyone comes back from a mission, a fallen crew member may be carried out alive. Withdrawing leaves behind anyone outside the dock.</li>
   </ul>
-  <p class="small muted">Mouse wheel zooms the map, right-drag pans, <kbd>0</kbd> resets the view. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser.</p>
+  <p class="small muted">Drag to pan, mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms, <kbd>WASD</kbd>/arrows pan, double-click a world to focus, <kbd>F</kbd> centres on your ship, <kbd>1</kbd>–<kbd>4</kbd> jump regions and <kbd>0</kbd> resets to the full system. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser.</p>
   <form method="dialog"><button class="primary">Got it</button></form>
 </dialog>
 <dialog id="help">
@@ -172,6 +172,18 @@
     <button id="sp-new">New campaign</button>
     <button id="sp-skirmish" title="Leave the campaign (it is saved) for a single mission">Skirmish</button>
   </header>
+  <div id="space-nav" role="toolbar" aria-label="Solar System navigation">
+    <button data-view="ship" title="Centre on your ship (F)">Ship</button>
+    <button data-view="inner" title="Inner planets: Mercury to Mars (1)">Inner</button>
+    <button data-view="belt" title="Main asteroid belt (2)">Belt</button>
+    <button data-view="giants" title="Jupiter and Saturn (3)">Giants</button>
+    <button data-view="outer" title="Uranus, Neptune, Pluto and Kuiper belt (4)">Outer</button>
+    <button data-view="full" title="Full Solar System out to Eris (0)">All</button>
+    <span class="nav-sep"></span>
+    <button id="sp-zout" class="icon" title="Zoom out (-)">−</button>
+    <span id="sp-scale" class="nav-scale">1.0×</span>
+    <button id="sp-zin" class="icon" title="Zoom in (+)">+</button>
+  </div>
   <aside id="space-side"></aside>
   <div id="space-story"></div>
   <div id="space-course" hidden></div>
