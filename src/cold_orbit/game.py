@@ -142,13 +142,14 @@ def play_game(
     rec.crew_start = crew_start
     rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
     while not state.outcome:
-        cv = make_view(state, CREW, cfg)
         gv = make_view(state, GUARD, cfg)
         t0 = time.perf_counter()
-        cp = crew.plan(cv)
-        t1 = time.perf_counter()
         gp = guard.plan(gv)
-        meta: dict[str, Any] = {"plan_seconds": {CREW: round(t1 - t0, 3), GUARD: round(time.perf_counter() - t1, 3)}}
+        t1 = time.perf_counter()
+        cv = make_view(state, CREW, cfg, enemy_plan=gp if cfg.rules.telegraph else None)
+        cp = crew.plan(cv)
+        t2 = time.perf_counter()
+        meta: dict[str, Any] = {"plan_seconds": {CREW: round(t2 - t1, 3), GUARD: round(t1 - t0, 3)}}
         for side, view, plan in ((CREW, cv, cp), (GUARD, gv, gp)):
             errs = validate_plan(view.state, side, plan, cfg)
             if errs:

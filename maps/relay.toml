@@ -40,30 +40,36 @@ console = [12, 7]
 
 [[guards]]
 id = "g1"
+role = "breacher"
 pos = [9, 1]
 patrol = [[9, 1], [11, 4], [7, 3]]
 
 [[guards]]
 id = "g2"
+role = "patroller"
 pos = [17, 1]
 patrol = [[17, 1], [20, 4], [14, 4]]
 
 [[guards]]
 id = "g3"
+role = "suppressor"
 pos = [19, 4]
 patrol = [[19, 4], [15, 2]]
 
 [[guards]]
 id = "g4"
+role = "suppressor"
 pos = [14, 6]
 patrol = [[14, 6], [8, 7], [20, 6]]
 
 [[guards]]
 id = "g5"
+role = "patroller"
 pos = [17, 10]
 patrol = [[17, 10], [14, 9], [20, 10]]
 
 [[guards]]
 id = "g6"
+role = "breacher"
 pos = [8, 10]
 patrol = [[8, 10], [11, 9]]

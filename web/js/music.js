@@ -23,8 +23,10 @@ const SCENES = {
 };
 const STORE = "cold-orbit.music";
 const DEFAULT_VOLUME = 0.4;
+const SCENE_GAIN = { intro: 0.25 }; // keep the prologue underscore well under the spoken narration
 const FADE_MS = 1500; // fade in at the start, and out on mute
 const CROSS_MS = 3000; // cross-fade between scenes
+const INTRO_FADE_MS = 800; // clear previous music quickly when the prologue starts
 const BEAT_NOTES = [146.83, 174.61, 220.0]; // D3, F3, A3 — subtle 3-beat cadence
 const COMBO_NOTES = [293.66, 440.0, 523.25, 659.25, 880.0]; // D minor 9th shimmer
 
@@ -62,7 +64,8 @@ export function initMusic({ button, slider, buttons, sliders }) {
   let fx = null; // Web Audio graph for reactive mission mix & stings
   let duckTimer = null;
 
-  const target = () => (s.muted ? 0 : s.volume);
+  const sceneGain = (scene = wanted) => SCENE_GAIN[scene] ?? 1;
+  const target = (scene = wanted) => (s.muted ? 0 : s.volume * sceneGain(scene));
   const src = (scene) => `${playlists[scene][place[scene] % playlists[scene].length]}.${ext}`;
   const isMissionScene = (scene) => scene === "mission" || scene === "extraction";
 
@@ -327,11 +330,16 @@ export function initMusic({ button, slider, buttons, sliders }) {
   }
 
   function setScene(name) {
+    const prevGain = sceneGain(wanted);
     wanted = SCENES[name] ? name : "map";
     if (!started || s.muted) return; // start() and unmuting pick up `wanted`
     const scene = resolve(wanted);
-    if (scene !== playing) enter(scene, CROSS_MS);
-    else applyMissionFx();
+    const ms = wanted === "intro" ? INTRO_FADE_MS : CROSS_MS;
+    if (scene !== playing) enter(scene, ms);
+    else {
+      if (sceneGain(wanted) !== prevGain) fadeEl(players[active], target(), ms);
+      applyMissionFx();
+    }
   }
 
   function start() {

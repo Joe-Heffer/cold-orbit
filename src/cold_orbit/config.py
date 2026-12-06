@@ -82,6 +82,7 @@ class Rules(Strict):
     decoy_range: int = Field(5, ge=1)
     tag_turns: int = Field(2, ge=1)
     charge_fuse: int = Field(1, ge=0, description="X3: beats from planting a breach charge to its blast (0: same beat)")
+    telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
     max_turns: int = Field(20, ge=1)
     noise: dict[str, int] = Field(
         default_factory=lambda: {
