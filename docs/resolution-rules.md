@@ -76,6 +76,14 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 * W5. No trigger: no shot and no noise. Drift and venting in phase 5 are not walking and do not trigger overwatch.
 * W6. A mover screened by a low wall from the watcher (B5) does not trigger it: the low wall is the first thing on the line.
 
+## Lean
+
+Added so a unit beside a doorway or wall end can lean out and shoot round the corner, as in X-COM, instead of having to step into the open. Switch: `lean` in `[rules]`.
+
+* Y1. A Shoot whose direct line from the shooter is stopped by a wall short of the aim square leans out, if a wall (`#`) is orthogonally next to the shooter. Banked shots, overwatch and thrown objects do not lean.
+* Y2. The shot is traced from the lean square: an open square orthogonally next to the shooter, free of solid units and objects. The first in (x, y) order whose line to the aim is not stopped by a wall short of the aim is used. If none qualifies, the shot is traced from the shooter and stops on the wall as before.
+* Y3. Leaning does not move the unit, and it needs no AP. The shot event carries a `lean` square. Range, hit chance (A2) and cover (K3) count from the lean square. The shot noise (S8) is at the shooter. The lean does not change sight (I1): the target cannot see the shooter, and the shooter sees the target only if it could before, so the shot is aimed at a square the shooter knows or guesses.
+
 ## Cover
 
 Added so units can hide behind low walls, consoles and corners, as in X-COM. When cover was added the rules had no dice, so cover does not lower a hit chance (A5): a covered hit pins the unit instead of wounding it. Shooting still pays (the target loses AP), and flanking is how to wound. Switch: `cover` in `[rules]`.

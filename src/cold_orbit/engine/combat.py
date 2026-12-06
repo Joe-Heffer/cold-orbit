@@ -11,7 +11,7 @@ from .dice import roll
 from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
 from .stance import screen_square
-from .state import CANISTER, CHARGE, GRENADE, PRONE, UNIT, Entity
+from .state import CANISTER, CHARGE, GRENADE, PRONE, UNIT, WALL, Entity
 
 
 # ----- harm ------------------------------------------------------------
@@ -342,6 +342,25 @@ def bank_segments(s, origin: Pos, bounce: Pos, aim: Pos) -> list[tuple[Pos, Pos]
     return None
 
 
+def lean_origin(s, e: Entity, aim: Pos, shot_range: int, screens: bool) -> Pos | None:
+    """Y1 to Y3: the square a unit leans out to when its direct shot at `aim` is stopped
+    by a wall short of the aim, or None. The unit needs a wall orthogonally beside it
+    (a door frame, a corner). The lean square is an open square orthogonally next to the
+    unit; the first in (x, y) order whose line to `aim` is not stopped by a wall wins."""
+    _, stop = trace_line(s, e.id, [(e.pos, aim)], shot_range, screens=screens)
+    if stop is None or stop[0] != "wall" or stop[1] == aim:
+        return None
+    if not any(s.char(add(e.pos, d)) == WALL for d in DIRS4):
+        return None
+    for p in sorted(add(e.pos, d) for d in DIRS4):
+        if not s.map.in_bounds(p) or s.blocks_effect(p) or any(o.solid for o in s.entities_at(p)):
+            continue
+        _, stop = trace_line(s, e.id, [(p, aim)], shot_range, screens=screens)
+        if stop is None or stop[0] != "wall" or stop[1] == aim:
+            return p
+    return None
+
+
 def phase_shoot(ctx: Ctx) -> None:
     s = ctx.s
     effects: list = []
@@ -350,12 +369,17 @@ def phase_shoot(ctx: Ctx) -> None:
         ev = ctx.reserve()
         aim_ev = take_aim(ctx, uid)
         causes = ctx.act_causes(uid) + (aim_ev,)
+        lean = None
         if isinstance(act, Shoot):
-            segs = [(e.pos, act.aim)]
+            if ctx.r.lean:
+                lean = lean_origin(s, e, act.aim, ctx.r.shot_range, ctx.r.stance)
+            segs = [(lean or e.pos, act.aim)]
         else:
             segs = bank_segments(s, e.pos, act.bounce, act.aim) or [(e.pos, act.bounce)]
-        end, chance, _hit = _trace(ctx, uid, e.pos, segs, ev, effects, aimed=aim_ev is not None)
+        end, chance, _hit = _trace(ctx, uid, segs[0][0], segs, ev, effects, aimed=aim_ev is not None)
         extra = {} if chance is None else {"chance": round(chance, 4)}
+        if lean is not None:
+            extra["lean"] = lean
         if isinstance(act, Shoot):
             ctx.emit(EK.SHOT, actor=uid, pos=e.pos, caused_by=causes, event_id=ev, aim=act.aim, end=end, **extra)
         else:

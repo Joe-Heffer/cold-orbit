@@ -244,3 +244,50 @@ def test_overwatch_switch_off_rejects_the_action():
     s, cfg = scenario(CROSSING, rules={"overwatch": False})
     errs = validate_plan(s, "crew", {"g": (Overwatch((7, 2)), None, None)}, cfg)
     assert any("switched off" in e for e in errs)
+
+
+LEAN = """
+    ######
+    #G#.1#
+    #....#
+    ######
+"""
+
+
+def test_y1_unit_beside_a_wall_leans_out_to_shoot_past_the_corner():
+    s, cfg = scenario(LEAN)
+    s2, ev = run(s, cfg, crew={"g": (Shoot((4, 1)), None, None)})
+    assert s2.entities["g1"].status == "wounded"
+    assert s2.entities["g"].pos == (1, 1)  # leaning does not move the unit
+    shot = next(e for e in ev if e.kind == "shot")
+    assert shot.data["lean"] == (1, 2)
+
+
+def test_y1_lean_can_be_switched_off():
+    s, cfg = scenario(LEAN, rules={"lean": False})
+    s2, ev = run(s, cfg, crew={"g": (Shoot((4, 1)), None, None)})
+    assert s2.entities["g1"].status == "ok"
+    assert "lean" not in next(e for e in ev if e.kind == "shot").data
+
+
+def test_y2_no_lean_without_a_wall_beside_the_shooter():
+    # A wall blocks the line but none is next to the shooter: no lean.
+    s, cfg = scenario("""
+        ########
+        #G..#.1#
+        #...#..#
+        ########
+    """)
+    s2, _ = run(s, cfg, crew={"g": (Shoot((6, 1)), None, None)})
+    assert s2.entities["g1"].status == "ok"
+
+
+def test_y3_lean_square_must_be_open():
+    s, cfg = scenario("""
+        ######
+        #G#.1#
+        #_...#
+        ######
+    """.replace("_", "#"))
+    s2, _ = run(s, cfg, crew={"g": (Shoot((4, 1)), None, None)})
+    assert s2.entities["g1"].status == "ok"
