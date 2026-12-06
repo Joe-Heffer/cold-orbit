@@ -1,6 +1,8 @@
-# The Solar System (rule T1). Bodies move on circular orbits: position on day d is
-# orbit * (cos, sin)(phase + 360 * d / period) around the parent. Planet orbits and
-# periods are real; moon distances are stretched so that short hops take a day or two.
+# The Solar System (rule T1). Bodies move on Keplerian elliptical orbits around their
+# parent (the Sun if none): semi-major axis `orbit` (AU), `eccentricity`, `periapsis`
+# (longitude of periapsis in degrees), `period` (days) and `phase` (mean anomaly at day 0).
+# Planet, dwarf and comet orbits and periods are real; moon distances are stretched so
+# short hops take a day or two and planetary systems remain legible.
 
 [bodies.sun]
 name = "Sun"
@@ -9,132 +11,466 @@ period = 1
 kind = "star"
 size = 14
 colour = "#ffd36b"
+note = "G-type main-sequence star at the focus of every planetary orbit."
 
 [bodies.mercury]
 name = "Mercury"
 orbit = 0.387
-period = 88
+eccentricity = 0.2056
+periapsis = 77.5
+period = 87.97
 phase = 40
 size = 3
 colour = "#a8a29a"
+note = "Airless iron world with the most eccentric planetary orbit."
 
 [bodies.venus]
 name = "Venus"
 orbit = 0.723
-period = 225
+eccentricity = 0.0068
+periapsis = 131.5
+period = 224.7
 phase = 200
 size = 5
 colour = "#e8c88a"
+note = "Super-rotating sulphuric clouds over a crushing greenhouse surface."
 
 [bodies.earth]
 name = "Earth"
 orbit = 1.0
-period = 365.25
+eccentricity = 0.0167
+periapsis = 102.9
+period = 365.256
 phase = 100
 size = 5.5
 colour = "#5b9cff"
+note = "Cradle of the Inner Compact, ringed by orbital elevators and shipyards."
 
 [bodies.luna]
 name = "Luna"
 parent = "earth"
 orbit = 0.06
-period = 27.3
+eccentricity = 0.0549
+periapsis = 318
+period = 27.32
 phase = 0
 kind = "moon"
 size = 2.5
 colour = "#c8c8c8"
+note = "Earth's tidally locked moon; home to Tycho Freeport."
 
 [bodies.mars]
 name = "Mars"
 orbit = 1.524
-period = 687
+eccentricity = 0.0934
+periapsis = 336.0
+period = 686.98
 phase = 160
 size = 4.5
 colour = "#e0704a"
+note = "Rust-red desert world and seat of the Ares Directorate."
+
+[bodies.phobos]
+name = "Phobos"
+parent = "mars"
+orbit = 0.012
+eccentricity = 0.0151
+periapsis = 150
+period = 0.319
+phase = 45
+kind = "moon"
+size = 1.5
+colour = "#9e8e80"
+note = "Captured carbonaceous moon skimming low above Mars."
+
+[bodies.deimos]
+name = "Deimos"
+parent = "mars"
+orbit = 0.032
+eccentricity = 0.0003
+periapsis = 260
+period = 1.263
+phase = 210
+kind = "moon"
+size = 1.2
+colour = "#b3a598"
+note = "Small outer moon of Mars, used as a quiet anchorage."
 
 [bodies.vesta]
 name = "Vesta"
-orbit = 2.36
-period = 1325
+orbit = 2.362
+eccentricity = 0.0887
+periapsis = 254.0
+period = 1325.7
 phase = 300
 kind = "dwarf"
 size = 2.5
 colour = "#b0a890"
+note = "Differentiated protoplanet in the inner main belt."
 
 [bodies.hulk]
 name = "Long Patience (derelict)"
 orbit = 2.62
+eccentricity = 0.14
+periapsis = 18.0
 period = 1540
 phase = 30
 kind = "hulk"
 size = 2
 colour = "#8a8f99"
+note = "A silent colony ship drifting through the main belt."
 
 [bodies.ceres]
 name = "Ceres"
-orbit = 2.77
-period = 1680
+orbit = 2.768
+eccentricity = 0.0758
+periapsis = 153.9
+period = 1681.6
 phase = 220
 kind = "dwarf"
-size = 3
+size = 3.2
 colour = "#9c9488"
+note = "Largest body in the main belt, hollowed for free-port docks."
+
+[bodies.pallas]
+name = "Pallas"
+orbit = 2.773
+eccentricity = 0.2305
+periapsis = 123.0
+period = 1686.0
+phase = 115
+kind = "dwarf"
+size = 2.2
+colour = "#9098a4"
+note = "Silicate minor planet on a steep, eccentric belt orbit."
+
+[bodies.hygiea]
+name = "Hygiea"
+orbit = 3.142
+eccentricity = 0.1125
+periapsis = 312.0
+period = 2033.9
+phase = 35
+kind = "dwarf"
+size = 2.0
+colour = "#7d7a76"
+note = "Dark, carbonaceous world near the outer edge of the main belt."
 
 [bodies.jupiter]
 name = "Jupiter"
-orbit = 5.2
-period = 4333
+orbit = 5.204
+eccentricity = 0.0489
+periapsis = 14.3
+period = 4332.6
 phase = 260
-size = 10
+size = 10.5
 colour = "#d9a877"
+note = "Gas giant dominating the outer lanes, flanked by Trojan swarms."
+
+[bodies.io]
+name = "Io"
+parent = "jupiter"
+orbit = 0.055
+eccentricity = 0.0041
+periapsis = 84
+period = 1.769
+phase = 25
+kind = "moon"
+size = 2.0
+colour = "#e8d25a"
+note = "Tidal-heated volcanic world bathed in Jupiter's radiation belts."
+
+[bodies.europa]
+name = "Europa"
+parent = "jupiter"
+orbit = 0.085
+eccentricity = 0.009
+periapsis = 140
+period = 3.551
+phase = 165
+kind = "moon"
+size = 1.9
+colour = "#d6ccb8"
+note = "Fractured water-ice crust over a deep subsurface ocean."
 
 [bodies.ganymede]
 name = "Ganymede"
 parent = "jupiter"
 orbit = 0.12
-period = 7.15
+eccentricity = 0.0013
+periapsis = 192
+period = 7.155
 phase = 90
 kind = "moon"
-size = 2.5
+size = 2.6
 colour = "#b9b0a2"
+note = "Largest moon in the Solar System, shielded by its own magnetosphere."
 
 [bodies.callisto]
 name = "Callisto"
 parent = "jupiter"
 orbit = 0.2
-period = 16.7
+eccentricity = 0.0074
+periapsis = 52
+period = 16.689
 phase = 210
 kind = "moon"
 size = 2.5
 colour = "#7d7468"
+note = "Ancient cratered ice world outside Jupiter's worst radiation."
 
 [bodies.saturn]
 name = "Saturn"
-orbit = 9.54
-period = 10759
+orbit = 9.583
+eccentricity = 0.0565
+periapsis = 93.1
+period = 10759.2
 phase = 330
 size = 9
 colour = "#e8d29a"
 rings = true
-
-[bodies.titan]
-name = "Titan"
-parent = "saturn"
-orbit = 0.18
-period = 15.9
-phase = 0
-kind = "moon"
-size = 3
-colour = "#d9a44a"
+note = "Ringed gas giant and heart of the Outer Ring Union."
 
 [bodies.drill9]
 name = "Drill 9 (rings)"
 parent = "saturn"
-orbit = 0.08
+orbit = 0.075
+eccentricity = 0.0
+periapsis = 0
 period = 2.0
 phase = 180
 kind = "moon"
 size = 1.5
 colour = "#bfe8ff"
+note = "Water-ice mining rig anchored inside Saturn's rings."
+
+[bodies.enceladus]
+name = "Enceladus"
+parent = "saturn"
+orbit = 0.095
+eccentricity = 0.0047
+periapsis = 110
+period = 1.37
+phase = 310
+kind = "moon"
+size = 1.5
+colour = "#e8f2fa"
+note = "Bright icy moon venting cryovolcanic plumes into the E ring."
+
+[bodies.rhea]
+name = "Rhea"
+parent = "saturn"
+orbit = 0.13
+eccentricity = 0.0013
+periapsis = 240
+period = 4.518
+phase = 120
+kind = "moon"
+size = 1.8
+colour = "#c9c4bc"
+note = "Second-largest moon of Saturn, scarred with bright ice cliffs."
+
+[bodies.titan]
+name = "Titan"
+parent = "saturn"
+orbit = 0.18
+eccentricity = 0.0288
+periapsis = 180
+period = 15.945
+phase = 0
+kind = "moon"
+size = 3
+colour = "#d9a44a"
+note = "Nitrogen haze and hydrocarbon seas; Union headquarters."
+
+[bodies.iapetus]
+name = "Iapetus"
+parent = "saturn"
+orbit = 0.27
+eccentricity = 0.0286
+periapsis = 270
+period = 79.321
+phase = 240
+kind = "moon"
+size = 1.7
+colour = "#a89d92"
+note = "Two-toned outer moon split by a colossal equatorial ridge."
+
+[bodies.uranus]
+name = "Uranus"
+orbit = 19.201
+eccentricity = 0.0457
+periapsis = 171.0
+period = 30688.5
+phase = 55
+size = 7.2
+colour = "#8ad4e0"
+rings = true
+note = "Pale cyan ice giant rolling on its side with faint dark rings."
+
+[bodies.miranda]
+name = "Miranda"
+parent = "uranus"
+orbit = 0.055
+eccentricity = 0.0013
+periapsis = 68
+period = 1.413
+phase = 30
+kind = "moon"
+size = 1.3
+colour = "#b4bcc4"
+note = "Jumbled patchwork moon with twenty-kilometre ice cliffs."
+
+[bodies.ariel]
+name = "Ariel"
+parent = "uranus"
+orbit = 0.085
+eccentricity = 0.0012
+periapsis = 115
+period = 2.52
+phase = 140
+kind = "moon"
+size = 1.6
+colour = "#c8cfd6"
+note = "Brightest moon of Uranus, crisscrossed by deep rift canyons."
+
+[bodies.titania]
+name = "Titania"
+parent = "uranus"
+orbit = 0.135
+eccentricity = 0.0011
+periapsis = 284
+period = 8.706
+phase = 250
+kind = "moon"
+size = 2.0
+colour = "#b5b0aa"
+note = "Largest Uranian moon, half rock and half water ice."
+
+[bodies.oberon]
+name = "Oberon"
+parent = "uranus"
+orbit = 0.18
+eccentricity = 0.0014
+periapsis = 104
+period = 13.463
+phase = 340
+kind = "moon"
+size = 1.9
+colour = "#9c938c"
+note = "Outermost major moon of Uranus, dark and heavily cratered."
+
+[bodies.neptune]
+name = "Neptune"
+orbit = 30.047
+eccentricity = 0.0113
+periapsis = 44.0
+period = 60195.0
+phase = 215
+size = 7.0
+colour = "#4c7cf0"
+note = "Deep-azure ice giant swept by supersonic methane winds."
+
+[bodies.proteus]
+name = "Proteus"
+parent = "neptune"
+orbit = 0.06
+eccentricity = 0.0005
+periapsis = 40
+period = 1.122
+phase = 260
+kind = "moon"
+size = 1.3
+colour = "#888c96"
+note = "Irregular, soot-dark inner moon of Neptune."
+
+[bodies.triton]
+name = "Triton"
+parent = "neptune"
+orbit = 0.12
+eccentricity = 0.000016
+periapsis = 220
+period = 5.877
+phase = 80
+retrograde = true
+kind = "moon"
+size = 2.2
+colour = "#d2c4be"
+note = "Captured Kuiper world orbiting Neptune backwards, with nitrogen geysers."
+
+[bodies.pluto]
+name = "Pluto"
+orbit = 39.482
+eccentricity = 0.2488
+periapsis = 224.1
+period = 90560.0
+phase = 310
+kind = "dwarf"
+size = 2.8
+colour = "#d4bfa8"
+note = "Kuiper dwarf planet whose elliptical orbit dips inside Neptune's."
+
+[bodies.charon]
+name = "Charon"
+parent = "pluto"
+orbit = 0.045
+eccentricity = 0.0002
+periapsis = 0
+period = 6.387
+phase = 120
+kind = "moon"
+size = 1.8
+colour = "#a69c94"
+note = "Pluto's mutually tidally locked binary companion."
+
+[bodies.haumea]
+name = "Haumea"
+orbit = 43.13
+eccentricity = 0.1964
+periapsis = 240.0
+period = 103410.0
+phase = 135
+kind = "dwarf"
+size = 2.1
+colour = "#d8dce6"
+note = "Fast-spinning ellipsoidal Kuiper dwarf coated in crystalline ice."
+
+[bodies.makemake]
+name = "Makemake"
+orbit = 45.43
+eccentricity = 0.1613
+periapsis = 294.8
+period = 111845.0
+phase = 40
+kind = "dwarf"
+size = 2.2
+colour = "#c99272"
+note = "Reddish-brown methane-frosted dwarf planet in the Kuiper belt."
+
+[bodies.eris]
+name = "Eris"
+orbit = 67.86
+eccentricity = 0.4361
+periapsis = 151.6
+period = 204199.0
+phase = 200
+kind = "dwarf"
+size = 2.7
+colour = "#cfd6e0"
+note = "Massive scattered-disc dwarf reaching nearly 100 AU at aphelion."
+
+[bodies.halley]
+name = "1P/Halley"
+orbit = 17.834
+eccentricity = 0.9671
+periapsis = 111.3
+period = 27510.0
+phase = 348
+retrograde = true
+kind = "comet"
+size = 1.6
+colour = "#b8ecff"
+note = "Short-period retrograde comet plunging from beyond Neptune to inside Venus."
 
 # Stations: where the ship docks. Services (M, C, J rules), fuel price per unit,
 # price multipliers per good, and the tactical maps a mission here can use.
@@ -180,7 +516,7 @@ maps = ["cold-storage"]
 
 [stations.phobos]
 name = "Phobos Yard"
-body = "mars"
+body = "phobos"
 faction = "ares"
 text = "Dry docks cut into Phobos. Every second hull in the system was laid down here."
 services = ["fuel", "repair", "market", "outfitter", "shipyard", "contracts"]

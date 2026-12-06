@@ -54,17 +54,66 @@ def test_orbits_are_periodic_and_moons_follow_parents(cc):
         a, z = position(cc, bid, 0), position(cc, bid, b.period)
         if b.parent is None:
             assert dist(a, z) < 1e-9
-    earth, luna = position(cc, "earth", 123), position(cc, "luna", 123)
-    assert dist(earth, luna) == pytest.approx(cc.bodies["luna"].orbit)
-    assert math.hypot(*position(cc, "saturn", 50)) == pytest.approx(cc.bodies["saturn"].orbit)
+        else:
+            p0, p1 = position(cc, b.parent, 0), position(cc, b.parent, b.period)
+            rel0 = (a[0] - p0[0], a[1] - p0[1])
+            rel1 = (z[0] - p1[0], z[1] - p1[1])
+            assert dist(rel0, rel1) < 1e-9
+        if b.orbit > 0:
+            parent_pos = (0.0, 0.0) if b.parent is None else position(cc, b.parent, 123)
+            r = dist(parent_pos, position(cc, bid, 123))
+            lo = b.orbit * (1.0 - b.eccentricity)
+            hi = b.orbit * (1.0 + b.eccentricity)
+            assert lo - 1e-9 <= r <= hi + 1e-9
+
+
+def test_elliptical_orbits_hit_periapsis_apoapsis_and_kepler_second_law(cc):
+    for bid in ("mercury", "pluto", "eris", "halley"):
+        b = cc.bodies[bid]
+        direction = -1.0 if b.retrograde else 1.0
+        # Days when mean anomaly M = 0 (periapsis) and M = 180 deg (apoapsis).
+        d_peri = (-b.phase / 360.0) * b.period * direction
+        d_apo = d_peri + 0.5 * b.period
+        r_peri = math.hypot(*position(cc, bid, d_peri))
+        r_apo = math.hypot(*position(cc, bid, d_apo))
+        assert r_peri == pytest.approx(b.orbit * (1.0 - b.eccentricity), rel=1e-9)
+        assert r_apo == pytest.approx(b.orbit * (1.0 + b.eccentricity), rel=1e-9)
+        # Kepler's second law: faster near periapsis than near apoapsis.
+        dt = 0.5
+        v_peri = dist(position(cc, bid, d_peri), position(cc, bid, d_peri + dt))
+        v_apo = dist(position(cc, bid, d_apo), position(cc, bid, d_apo + dt))
+        assert v_peri > v_apo
+
+
+def test_retrograde_moon_orbits_opposite_to_prograde(cc):
+    def angular_step(bid: str) -> float:
+        b = cc.bodies[bid]
+        p0, m0 = position(cc, b.parent, 0), position(cc, bid, 0)
+        p1, m1 = position(cc, b.parent, 0.1), position(cc, bid, 0.1)
+        a0 = math.atan2(m0[1] - p0[1], m0[0] - p0[0])
+        a1 = math.atan2(m1[1] - p1[1], m1[0] - p1[0])
+        return math.remainder(a1 - a0, math.tau)
+
+    assert angular_step("luna") > 0
+    assert angular_step("triton") < 0
+
+
+def test_solar_system_has_all_planets_dwarfs_and_major_moons(cc):
+    planets = {bid for bid, b in cc.bodies.items() if b.kind == "planet"}
+    assert planets == {"mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune"}
+    dwarfs = {bid for bid, b in cc.bodies.items() if b.kind == "dwarf"}
+    assert {"ceres", "pluto", "haumea", "makemake", "eris"} <= dwarfs
+    moons = {bid for bid, b in cc.bodies.items() if b.kind == "moon"}
+    assert {"luna", "phobos", "deimos", "io", "europa", "ganymede", "callisto", "enceladus", "titan", "titania", "triton", "charon"} <= moons
 
 
 def test_intercept_meets_the_target_on_arrival(cc):
     start_pos = station_position(cc, "tycho", 10)
     sp = cc.rules.throttles["cruise"].speed
-    days, target, au = intercept(cc, start_pos, "phobos", 10, sp)
-    assert dist(target, station_position(cc, "phobos", 10 + days)) < 1e-9
-    assert au / sp <= days < au / sp + 1 + 1e-9
+    for sid in ("phobos", "hollow", "titan", "caloris"):
+        days, target, au = intercept(cc, start_pos, sid, 10, sp)
+        assert dist(target, station_position(cc, sid, 10 + days)) < 1e-9
+        assert au / sp <= days < au / sp + 1 + 1e-9
 
 
 def test_burn_is_faster_and_costs_more_fuel(cc):

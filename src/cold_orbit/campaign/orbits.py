@@ -9,14 +9,44 @@ from .config import Body, CampaignConfig
 Vec = tuple[float, float]
 
 
+def solve_kepler(mean_anomaly: float, eccentricity: float) -> float:
+    """Solve Kepler's equation E - e*sin(E) = M for eccentric anomaly E."""
+    m = math.remainder(mean_anomaly, math.tau)
+    if eccentricity == 0.0:
+        return m
+    e = eccentricity
+    # Danby's initial estimate converges reliably even for high-eccentricity comets.
+    ecc = m + 0.85 * e * (1.0 if math.sin(m) >= 0.0 else -1.0)
+    for _ in range(12):
+        s = math.sin(ecc)
+        c = math.cos(ecc)
+        f = ecc - e * s - m
+        fp = 1.0 - e * c
+        fpp = e * s
+        step = -f / (fp - 0.5 * f * fpp / fp)
+        ecc += step
+        if abs(step) < 1e-12:
+            break
+    return ecc
+
+
 def position(cc: CampaignConfig, body_id: str, day: float) -> Vec:
-    """T1: circular orbits around the parent (the Sun if none)."""
+    """T1: Keplerian elliptical orbits around the parent (the Sun if none)."""
     b: Body = cc.bodies[body_id]
     px, py = (0.0, 0.0) if b.parent is None else position(cc, b.parent, day)
     if b.orbit == 0:
         return (px, py)
-    a = math.radians(b.phase + 360.0 * day / b.period)
-    return (px + b.orbit * math.cos(a), py + b.orbit * math.sin(a))
+    direction = -1.0 if b.retrograde else 1.0
+    m = math.radians(b.phase + direction * 360.0 * day / b.period)
+    e = b.eccentricity
+    ecc = solve_kepler(m, e)
+    x_orb = b.orbit * (math.cos(ecc) - e)
+    y_orb = b.orbit * math.sqrt(1.0 - e * e) * math.sin(ecc)
+    if b.periapsis:
+        w = math.radians(b.periapsis)
+        cw, sw = math.cos(w), math.sin(w)
+        return (px + x_orb * cw - y_orb * sw, py + x_orb * sw + y_orb * cw)
+    return (px + x_orb, py + y_orb)
 
 
 def station_position(cc: CampaignConfig, station_id: str, day: float) -> Vec:
