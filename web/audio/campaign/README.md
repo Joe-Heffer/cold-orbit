@@ -1,6 +1,6 @@
 # Campaign music
 
-The encoded pieces are here (all but `hulk`, which is still to come) as `<piece>.ogg` and `<piece>.m4a`:
+The encoded pieces are here as `<piece>.ogg` and `<piece>.m4a`:
 
 * `map`: the Solar System map and time in flight
 * `inner`: Inner Compact stations (Tycho Freeport, Gateway Ring, Aphrodite Aerostat)
