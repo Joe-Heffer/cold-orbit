@@ -1,42 +1,22 @@
-## What
+## What changed
 
-What changes did you make at a high level?
-
-- Added...
-- Updated...
-- Refactored...
-- Moved...
+<!-- Brief summary of the change. Keep pull requests focused on one idea. -->
 
 ## Why
 
-Why are these changes helpful or necessary?
+<!-- Link the issue, playtest feedback or finding this addresses. -->
 
-- New feature requested...
-- Refactoring in preparation for...
-- Addressing design feedback...
-- Fast-follow to previous PR...
+## Rule or balance changes (if any)
 
-## How
+<!-- Rule changes are judged on evidence (see CONTRIBUTING.md). Leave blank for non-rule changes. -->
 
-How did you go about making these changes?
+- [ ] Updated `docs/resolution-rules.md` or `docs/campaign-rules.md`
+- [ ] Added a scenario test
+- [ ] Logged the reason and `cold-orbit playtest --compare` numbers in `docs/tuning-log.md`
+- [ ] Did not read the held-out map (`salvage`) when choosing the change
 
-- Paired with <Teammate Name> where we did A, B, C
-- Tried another approach but it didn't work because X, Y, Z
-- I followed this resource by <Author Name>: <Resource Link>
-- Used these code APIs/SDKs: <Name>, <Name>, <Name>
+## Checks
 
-## Test Steps
-
-What are all the steps to testing your code changes?
-
-- [ ] Enable `feature_flag`
-- [ ] Go to this page: /a-test-page
-- [ ] Simulate "Browser Feature"
-
-## Other Notes
-
-What, if anything, hasn't been addressed in these code changes but should be in future changes?
-
-- ABC wasn't working as expected...
-- XYZ needs more research...
-- A fast-follow PR is already planned for addressing 1, 2, 3...
+- [ ] `uv run pytest` passes
+- [ ] `uv run ruff check src tests scripts` passes
+- [ ] Browser changes verified (`uv run python scripts/build_web.py` and checked in a browser, if applicable)

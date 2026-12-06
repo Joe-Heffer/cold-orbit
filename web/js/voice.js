@@ -4,17 +4,16 @@
 // plays one bark at a time, so a busy beat does not turn into babble. The on/off choice is
 // remembered between visits.
 
-const STORE = "perihelion.voice";
+import { storage } from "./util.js";
+
+const STORE = "cold-orbit.voice";
+const LEGACY_STORE = "perihelion.voice";
 const GAIN = 0.9;
 // Higher wins when two barks want the same moment.
 const PRIORITY = { killed: 6, wounded: 5, objective: 4, kill: 3, alarm: 3, spotted: 2, heard: 1, ability: 1 };
 
-function loadOn() {
-  try { return JSON.parse(localStorage.getItem(STORE) || "{}").on !== false; } catch { return true; }
-}
-function saveOn(on) {
-  try { localStorage.setItem(STORE, JSON.stringify({ on })); } catch { /* private mode */ }
-}
+const loadOn = () => (storage.getJson(STORE) ?? storage.getJson(LEGACY_STORE, {})).on !== false;
+const saveOn = (on) => storage.setJson(STORE, { on });
 
 export function initVoice({ button }) {
   let on = loadOn();

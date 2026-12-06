@@ -4,10 +4,8 @@
 import { ROLE_COLOUR } from "./render.js";
 import { reducedMotion } from "./feel.js";
 import { BIOS, SHIP_NAMES, bioFor, defaultLook, lookFromSeed, paint, randomName } from "./portrait.js";
-
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const ROLE_NAME = { engineer: "Engineer", gunner: "Gunner", scout: "Scout", leader: "Leader" };
+import { ROLE_NAME } from "./plan.js";
+import { $ } from "./util.js";
 const ROLE_ABOUT = {
   engineer: "Works gravity, power and doors at consoles; blows holes in walls.",
   gunner: "Bank shots off walls; slow grenades.",
@@ -133,6 +131,7 @@ export function openManifest(defaults) {
       return { ship: M.ship.trim() || defaults.ship_name, crew };
     }
     function signOn() {
+      if (root.classList.contains("signing")) return;
       const id = identity();
       M.crew.forEach((_, i) => fill(i));
       const finish = () => { root.hidden = true; done(id); };

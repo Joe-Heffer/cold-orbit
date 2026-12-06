@@ -194,6 +194,8 @@ def describe(e: Event) -> str:
         case EK.EJECTED:
             return f"{t} is blown out into space at {p}"
         case EK.SHOT:
+            if d.get("lean") is not None:
+                return f"{a} leans to {d['lean']} and fires at {d.get('aim')}"
             return f"{a} fires at {d.get('aim')}"
         case EK.BANK_SHOT:
             return f"{a} banks a shot off {d.get('bounce')} at {d.get('aim')}"
