@@ -3,7 +3,7 @@
 
 import { Camera } from "./iso.js";
 import { draw, ROLE_COLOUR, ROLE_LETTER } from "./render.js";
-import { BeatAnim, BEAT_MS } from "./anim.js";
+import { BeatAnim, BEAT_MS, END_HOLD } from "./anim.js";
 import { initMusic } from "./music.js";
 import { sprites, loadSprites, setSpritesEnabled } from "./sprites.js";
 import { initSfx } from "./sfx.js";
@@ -1024,9 +1024,9 @@ function frame(now) {
     const anim = pb.anims[pb.i];
     // hit-stop: time nearly freezes for a moment when a hit lands
     const slow = pb.stopUntil && now < pb.stopUntil ? 0.1 : 1;
-    if (!pb.paused) pb.k += (now - (pb.last || now)) * pb.speed * slow / BEAT_MS;
+    if (!pb.paused) pb.k += (now - (pb.last || now)) * pb.speed * slow * anim.rate(pb.k) / BEAT_MS;
     pb.last = now;
-    if (pb.k >= 1.25 && !pb.paused) {
+    if (pb.k >= anim.done + END_HOLD && !pb.paused) {
       if (pb.i < pb.beats.length - 1) { pb.i++; pb.k = 0; }
       else { finishPlayback(); return; }
     }
