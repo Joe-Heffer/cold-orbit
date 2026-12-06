@@ -13,6 +13,7 @@ import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
 import { initSpace, SAVE_KEY } from "./system.js";
 import { initFeedback } from "./feedback.js";
 import { openManifest } from "./manifest.js";
+import { playIntro } from "./intro.js";
 import { initVista } from "./vista.js";
 import { ask } from "./ask.js";
 import { portraitHtml, paintAll } from "./portrait.js";
@@ -1535,7 +1536,9 @@ function leaveTitle(go) {
   });
 }
 $("t-continue").onclick = () => leaveTitle(() => space.start());
-// A new campaign goes through the crew manifest first; Back returns to the title.
+// A new campaign opens with the prologue over the title's backdrop, then the crew manifest;
+// Back returns to the title.
+const prologue = () => playIntro({ music, voiceOn: () => voice.on });
 async function newCampaign() {
   const defaults = await callJson("campaign_defaults");
   const identity = await openManifest(defaults);
@@ -1544,7 +1547,12 @@ async function newCampaign() {
 }
 $("t-new").onclick = async () => {
   if (space.hasSave() && !(await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" }))) return;
+  await prologue();
   leaveTitle(newCampaign);
+};
+$("t-intro").onclick = async () => {
+  await prologue();
+  $("t-intro").focus();
 };
 $("t-skirmish").onclick = () => leaveTitle(newGame);
 $("t-help").onclick = () => $("space-help").showModal();
@@ -1560,4 +1568,4 @@ ready.then((maps) => {
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks
-window.__cold_orbit = { S, vista, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, vista, intro: playIntro, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };

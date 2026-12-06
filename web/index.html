@@ -76,10 +76,19 @@
       <button id="t-continue" hidden>Continue campaign</button>
       <button id="t-new">New campaign</button>
       <button id="t-skirmish" title="A single mission, outside the campaign">Skirmish</button>
+      <button id="t-intro" title="The story so far (it also plays before a new campaign)">Prologue</button>
       <button id="t-help">How it works</button>
     </div>
     <p id="t-error" class="small" role="alert" hidden></p>
     <p id="t-saved" class="small muted" hidden>Your campaign is saved in this browser.</p>
+  </div>
+</div>
+
+<div id="intro" hidden aria-live="polite">
+  <p class="intro-line"></p>
+  <div class="intro-foot">
+    <div class="intro-dots" aria-hidden="true"></div>
+    <button class="intro-skip" title="Skip the prologue (Esc). Space or → for the next line.">Skip ▶</button>
   </div>
 </div>
 
