@@ -65,7 +65,31 @@
 <div id="banner" hidden></div>
 <dialog id="feedback" aria-label="Feedback"></dialog>
 <div id="coach" hidden></div>
-<div id="loading"><div class="orbit-loader" role="img" aria-label="Loading"><div class="ol-planet"></div><div class="ol-plane"><div class="ol-ring"></div><div class="ol-arm"><div class="ol-moon"></div></div></div></div><div id="loading-text">Loading the station…</div></div>
+<div id="loading" role="status" aria-live="polite">
+  <div class="loading-shell">
+    <div class="loading-brand">COLD ORBIT</div>
+    <div class="orbit-loader" role="img" aria-label="Loading">
+      <div class="ol-planet"></div>
+      <div class="ol-plane"><div class="ol-ring"></div><div class="ol-arm"><div class="ol-moon"></div></div></div>
+    </div>
+    <article class="loading-intercept" id="loading-intercept" aria-label="Intercepted transmission">
+      <div class="li-head">
+        <span class="li-dot" aria-hidden="true"></span>
+        <span id="li-source" class="li-source">SIGNAL INTERCEPT</span>
+        <span id="li-meta" class="li-meta"></span>
+      </div>
+      <p id="li-body" class="li-body"></p>
+      <div class="li-foot">
+        <span id="li-tag" class="li-tag"></span>
+        <button id="li-next" type="button" class="li-next" title="Tune to another intercepted transmission">Next signal ↻</button>
+      </div>
+    </article>
+    <div class="loading-status">
+      <div class="loading-bar" aria-hidden="true"><span id="loading-fill"></span></div>
+      <div id="loading-text">Tuning orbital receiver…</div>
+    </div>
+  </div>
+</div>
 
 <div id="title" hidden>
   <canvas id="vista" aria-hidden="true"></canvas>
