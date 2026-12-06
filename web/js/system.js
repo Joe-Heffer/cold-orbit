@@ -20,7 +20,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const newRun = () => (onNew ? onNew() : start(true));
   // Music scenes, the ship's ambience and the campaign cues (docs/campaign-audio.md). All optional.
   const music = audio.music || { setScene() {} };
-  const sfx = audio.sfx || { campaign() {}, ui() {} };
+  const sfx = audio.sfx || { campaign() {}, ui() {}, bed() {} };
   const ambience = audio.ambience || { set() {} };
   // The scene for where the ship is: a station plays its faction's piece, the derelict its own, flight the map.
   const placeOf = (sid) => {
@@ -755,12 +755,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     $("space").hidden = false;
     if (!C.open) { C.open = true; requestAnimationFrame(draw); }
     syncAudio();
+    sfx.bed(false);
   }
   // Leaving for a mission or the skirmish: the mission tracks return and the ship falls quiet.
   function close() {
     $("space").hidden = true; C.open = false; tip(null); $("space-course").hidden = true;
     music.setScene("mission");
     ambience.set({ active: false });
+    sfx.bed(true);
   }
   function exit() { close(); onExit(); }
   async function start(fresh = false, identity = null) {

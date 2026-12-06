@@ -26,7 +26,8 @@ const TOPPLE = 0.07;    // beat fraction a killed unit takes to fall
 
 // Events that make a sound, as clip names (see sfx.js).
 const CLIP_OF = {
-  shot: "shot", bank_shot: "shot", overwatch_fired: "overwatch_fired", detonated: "detonated",
+  shot: "shot", bank_shot: "shot", overwatch_fired: "overwatch_burst",
+  shot_missed: "shot_missed", aimed: "aimed", wounded: "wounded", detonated: "detonated",
   hit: "hit", killed: "killed", door_changed: "door_changed", door_jammed: "door_jammed",
   gravity_changed: "gravity_changed", power_changed: "power_changed", window_broken: "window_broken",
   vacuum: "vacuum", pipe_broken: "pipe_broken", ignited: "ignited", ice_slid: "ice_slid",

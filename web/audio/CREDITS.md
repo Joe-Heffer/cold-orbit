@@ -21,6 +21,8 @@ The campaign's ambience is generated in the browser by `web/js/ambience.js`, and
 
 Generated with the ElevenLabs sound-effects API by `scripts/generate_sfx.py` (see `web/audio/sfx/`).
 
+Later additions, trimmed and re-encoded with ffmpeg from supplied ElevenLabs clips: `shot_missed` (ricochet), `wounded` (grunt), `overwatch_burst` (burst of rounds, played for overwatch fire), `aimed` (soft electronic targeting tone). `web/audio/mission_bed.mp3` is a looping station-corridor ambience that plays under missions.
+
 # Voices
 
 Spoken barks for the crew and guards, generated with the ElevenLabs text-to-speech API (premade voices Charlotte, Clyde, Callum, George, Daniel and Brian) by `scripts/generate_voices.py` (see `web/audio/voice/`).

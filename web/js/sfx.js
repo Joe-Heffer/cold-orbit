@@ -5,10 +5,11 @@
 
 const STORE = "perihelion.sfx";
 const GAIN = 0.7;
+const BED_LEVEL = 0.35;
 
 // Clip names; anim.js decides which events play which clip.
 const CLIPS = [
-  "shot", "overwatch_fired", "detonated", "hit", "killed", "door_changed", "door_jammed",
+  "shot", "shot_missed", "aimed", "wounded", "overwatch_burst", "overwatch_fired", "detonated", "hit", "killed", "door_changed", "door_jammed",
   "gravity_changed", "power_changed", "window_broken", "vacuum", "pipe_broken", "ignited",
   "ice_slid", "collided", "moved", "spotted", "noise", "objective", "mission_end",
   // Optional campaign clips (scripts/generate_sfx.py). Each has a synthesised stand-in below,
@@ -57,6 +58,9 @@ export function initSfx({ button, buttons }) {
   let master = null;
   const buffers = new Map();
   let loading = false;
+  let bedWanted = false;
+  let bed = null; // { src, gain } while the corridor loop runs
+  let bedBuffer = null;
 
   async function prepare() {
     if (ctx || loading || !(window.AudioContext || window.webkitAudioContext)) return;
@@ -72,6 +76,39 @@ export function initSfx({ button, buttons }) {
         buffers.set(name, await ctx.decodeAudioData(await res.arrayBuffer()));
       } catch { /* a missing clip just stays silent */ }
     }));
+    try {
+      const res = await fetch("audio/mission_bed.mp3");
+      if (res.ok) bedBuffer = await ctx.decodeAudioData(await res.arrayBuffer());
+    } catch { /* no bed: missions stay quiet */ }
+    bedSync();
+  }
+
+  // The corridor loop under missions: a quiet station bed. The campaign has its own ambience.
+  function bedSync() {
+    if (!ctx || !bedBuffer) return;
+    const want = on && bedWanted;
+    if (want && !bed) {
+      if (ctx.state === "suspended") ctx.resume();
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = bedBuffer;
+      src.loop = true;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(BED_LEVEL, ctx.currentTime + 1.5);
+      src.connect(gain);
+      gain.connect(master);
+      src.start();
+      bed = { src, gain };
+    } else if (!want && bed) {
+      const { src, gain } = bed;
+      bed = null;
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
+      src.stop(ctx.currentTime + 1.5);
+    }
+  }
+  function setBed(active) {
+    bedWanted = active;
+    bedSync();
   }
 
   function play(name) {
@@ -178,6 +215,7 @@ export function initSfx({ button, buttons }) {
     saveOn(on);
     paint();
     if (on) prepare();
+    bedSync();
     for (const fn of listeners) fn(on);
   }
 
@@ -194,7 +232,7 @@ export function initSfx({ button, buttons }) {
   }, { passive: true });
   paint();
   return {
-    play, toggle, ui, campaign,
+    play, toggle, ui, campaign, bed: setBed,
     isOn: () => on,
     // The ambience follows the same on/off choice: it is told when it changes.
     onChange: (fn) => listeners.push(fn),
