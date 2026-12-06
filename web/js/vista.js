@@ -1,0 +1,438 @@
+// The title screen's backdrop: Saturn seen from high above the ring plane, drawn in the
+// browser. Presentation only; nothing here touches the engine.
+//
+// The planet, rings and moons are ray-cast once per size into an offscreen canvas (in slices,
+// so the page stays responsive), then composited every frame over a starfield with slow drift,
+// pointer parallax, twinkling and the odd pass of the Kittiwake below the menu. Under reduced motion the
+// picture is still.
+//
+// Geometry: orthographic camera looking down -z, x right, y up. Saturn's pole leans towards
+// the viewer by TILT, so we see the sunlit north face of the rings. Units of length are the
+// equatorial radius R.
+
+import { reducedMotion } from "./feel.js";
+
+const TILT = 0.36; // ring opening angle (radians, about 21°)
+const ROLL = -0.33; // the whole system turned on screen (radians)
+const FLAT = 0.902; // polar radius / equatorial radius
+const SUN = norm([-0.86, 0.36, 0.3]); // towards the Sun, camera space
+const MAX_PIXELS = 3.2e6; // cap on the offscreen render
+
+// OffscreenCanvas where there is one (older Safari has none).
+const canvasOf = (w, h) => { if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w, h); const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+function norm(v) { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }
+const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+
+// A small seeded PRNG so the sky is the same on every visit.
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// Value noise and fBm for cloud turbulence and the Milky Way.
+const PERM = (() => { const r = rng(9), p = new Uint8Array(512), a = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } for (let i = 0; i < 512; i++) p[i] = a[i & 255]; return p; })();
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const h = (i, j) => PERM[(PERM[(xi + i) & 255] + yi + j) & 255] / 255;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return mix(mix(h(0, 0), h(1, 0), u), mix(h(0, 1), h(1, 1), u), v);
+}
+function fbm(x, y, oct = 4) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { s += a * vnoise(x * f, y * f); f *= 2.03; a *= 0.5; } return s; }
+
+// ---- rings ---------------------------------------------------------------------------------
+// Normal optical depth and colour by radius (in R), after the main features: D, C, B, the
+// Cassini Division, A with the Encke and Keeler gaps, and the narrow F ring.
+const RING_IN = 1.11, RING_OUT = 2.34, RING_N = 4096;
+function ringProfile(r) {
+  const w = (a, b, e = 0.004) => smooth(a - e, a + e, r) * (1 - smooth(b - e, b + e, r));
+  const fine = (k) => 0.5 + 0.5 * Math.sin(r * k + Math.sin(r * k * 0.37) * 2);
+  let tau = 0, c = [0, 0, 0];
+  const add = (t, col) => { tau += t; c = col; };
+  if (r < 1.236) add(0.012 * w(1.11, 1.236, 0.01), [0.5, 0.46, 0.42]);
+  else if (r < 1.527) add(w(1.239, 1.527) * (0.07 + 0.06 * fine(310) + 0.05 * smooth(1.45, 1.5, r)), [0.56, 0.5, 0.44]);
+  else if (r < 1.951) {
+    const inner = smooth(1.527, 1.68, r);
+    add(w(1.527, 1.951) * (0.7 + 1.6 * inner + 0.5 * fine(240) + 0.35 * fine(530)), mix3([0.62, 0.52, 0.42], [0.88, 0.76, 0.6], inner));
+  } else if (r < 2.027) add(w(1.951, 2.027, 0.003) * (0.04 + 0.05 * fine(900) * smooth(1.99, 2.02, r)), [0.5, 0.47, 0.44]);
+  else if (r < 2.272) {
+    const gap = (g, hw) => 1 - (1 - smooth(hw * 0.6, hw, Math.abs(r - g)));
+    add(w(2.027, 2.269, 0.003) * (0.45 + 0.18 * fine(420) + 0.12 * smooth(2.03, 2.07, r) - 0.15 * smooth(2.2, 2.26, r)) * gap(2.214, 0.0045) * gap(2.2655, 0.0016), [0.74, 0.68, 0.6]);
+  } else add(0.5 * (1 - smooth(0.0008, 0.0024, Math.abs(r - 2.326))), [0.9, 0.86, 0.8]);
+  // Ringlets: brightness varies on many scales across the whole system.
+  const alb = 0.62 + 0.3 * fbm(r * 90, 0.5, 4) + 0.12 * Math.sin(r * 700) * fbm(r * 40, 3.1, 2) + 0.08 * Math.sin(r * 1900);
+  return [tau, c.map((v) => v * alb)];
+}
+function mix3(a, b, t) { return [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]; }
+
+// Table of [opacity seen from the camera, r, g, b], box-filtered to roughly a pixel.
+function ringTable(rPx, mu) {
+  const raw = new Float32Array(RING_N * 4);
+  for (let i = 0; i < RING_N; i++) {
+    const r = RING_IN + (RING_OUT - RING_IN) * (i + 0.5) / RING_N;
+    const [tau, c] = ringProfile(r);
+    raw[i * 4] = 1 - Math.exp(-tau / mu);
+    // Lit face brightness rises with optical depth; dusty C ring stays dim.
+    const lum = 0.5 + 0.55 * (1 - Math.exp(-tau * 1.4));
+    raw[i * 4 + 1] = c[0] * lum; raw[i * 4 + 2] = c[1] * lum; raw[i * 4 + 3] = c[2] * lum;
+  }
+  const span = Math.max(1, Math.round((RING_N / (RING_OUT - RING_IN)) * (0.6 / rPx)));
+  const out = new Float32Array(RING_N * 4);
+  for (let i = 0; i < RING_N; i++) {
+    for (let k = 0; k < 4; k++) {
+      let s = 0, n = 0;
+      for (let j = -span; j <= span; j++) { const q = i + j; if (q >= 0 && q < RING_N) { s += raw[q * 4 + k]; n++; } }
+      out[i * 4 + k] = s / n;
+    }
+  }
+  return out;
+}
+
+// ---- the planet's banded clouds ------------------------------------------------------------
+// Colour by planetographic latitude (degrees), north to south; the north pole shows the
+// blue-grey hexagon.
+const BANDS = [
+  [90, [0.42, 0.52, 0.62]], [74, [0.5, 0.58, 0.64]], [66, [0.66, 0.66, 0.6]], [58, [0.78, 0.7, 0.54]],
+  [50, [0.7, 0.58, 0.42]], [42, [0.86, 0.77, 0.58]], [34, [0.74, 0.6, 0.41]], [26, [0.9, 0.8, 0.6]],
+  [18, [0.8, 0.66, 0.46]], [10, [0.96, 0.88, 0.7]], [0, [0.98, 0.9, 0.72]], [-10, [0.93, 0.83, 0.64]],
+  [-18, [0.8, 0.66, 0.46]], [-30, [0.88, 0.78, 0.59]], [-42, [0.76, 0.64, 0.47]], [-60, [0.82, 0.74, 0.6]], [-90, [0.7, 0.66, 0.6]],
+];
+function bandColour(lat) {
+  for (let i = 1; i < BANDS.length; i++) {
+    if (lat >= BANDS[i][0]) { const [la, a] = BANDS[i - 1], [lb, b] = BANDS[i]; const t = smooth(0, 1, (lat - lb) / (la - lb)); return mix3(b, a, t); }
+  }
+  return BANDS[BANDS.length - 1][1];
+}
+
+// ---- scene ---------------------------------------------------------------------------------
+function layout(w, h) {
+  const wide = w / h > 1.15;
+  const R = wide ? Math.min(h * 0.24, w * 0.135) : Math.min(w * 0.19, h * 0.15);
+  return { cx: wide ? w * 0.74 : w * 0.52, cy: wide ? h * 0.52 : h * 0.74, R };
+}
+
+// Camera-to-planet axes: the pole P, Q in the equatorial plane facing us, X across.
+const P = [0, Math.cos(TILT), Math.sin(TILT)];
+const Q = [0, -Math.sin(TILT), Math.cos(TILT)];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+// Ray (origin o, direction -z) against the oblate planet, in camera space. Returns the
+// near hit's depth, or null, plus the closest-approach ratio for an anti-aliased limb.
+function hitPlanet(x, y) {
+  // To planet frame and squash the pole so the planet is a unit sphere.
+  const oy = (y * P[1]) / FLAT, oz = y * Q[1];
+  const dy = (-P[2]) / FLAT, dz = -Q[2];
+  // o = (x, oy, oz) + t * (0, dy, dz) far in front: start at camera z = 4.
+  const o = [x, oy + 4 * P[2] / FLAT, oz + 4 * Q[2]];
+  const a = dy * dy + dz * dz, b = 2 * (o[1] * dy + o[2] * dz), c = dot(o, o) - 1;
+  const disc = b * b - 4 * a * c;
+  const rho2 = dot(o, o) - (b * b) / (4 * a); // squared miss distance
+  if (disc < 0) return { t: null, rho: Math.sqrt(Math.max(0, rho2)) };
+  const t = (-b - Math.sqrt(disc)) / (2 * a);
+  return { t, z: 4 - t, rho: Math.sqrt(Math.max(0, rho2)) };
+}
+// Does a ray from point s (camera space) towards dir hit the planet?
+function blocked(s, dir) {
+  const toP = (v) => [v[0], dot(v, P) / FLAT, dot(v, Q)];
+  const o = toP(s), d = toP(dir);
+  const a = dot(d, d), b = 2 * dot(o, d), c = dot(o, o) - 1;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return 0;
+  const t = (-b + Math.sqrt(disc)) / (2 * a);
+  if (t <= 0) return 0;
+  // Soft edge from how deep the ray passes.
+  return smooth(0, 0.02, disc / (a * 4));
+}
+function ringIdx(r) { return Math.min(RING_N - 1, Math.floor(((r - RING_IN) / (RING_OUT - RING_IN)) * RING_N)) * 4; }
+
+// The moons: Titan in its orange haze, and two small icy ones.
+const MOONS = [
+  { x: -1.97, y: 1.12, r: 0.075, col: [0.86, 0.62, 0.36], haze: 0.6 },
+  { x: 1.75, y: -2.05, r: 0.03, col: [0.92, 0.94, 0.96], haze: 0 },
+  { x: -2.65, y: 0.55, r: 0.022, col: [0.78, 0.76, 0.74], haze: 0 },
+];
+
+// Renders rows [y0, y1) of the body layer into img (RGBA, premultiplied later by canvas).
+function renderRows(img, w, h, s, table, y0, y1) {
+  const { cx, cy, R } = s;
+  const cr = Math.cos(ROLL), sr = Math.sin(ROLL);
+  const px = 1 / R; // one pixel in R
+  const d = img.data;
+  const ringMax = RING_OUT + 0.02;
+  for (let j = y0; j < y1; j++) {
+    for (let i = 0; i < w; i++) {
+      // Screen to camera plane, undoing the roll.
+      const sx = (i + 0.5 - cx) / R, sy = -(j + 0.5 - cy) / R;
+      const x = sx * cr + sy * sr, y = -sx * sr + sy * cr;
+      let r = 0, g = 0, b = 0, a = 0;
+      // Quick reject outside the ring ellipse and the planet.
+      const inBox = Math.abs(x) < ringMax && Math.abs(y) < ringMax;
+      if (inBox) {
+        // Rings: where the ray crosses the equatorial plane.
+        const ty = y * P[1]; // P·o with o = (x, y, 0); plane at depth z: P·(x,y,z) = 0
+        const zr = -ty / P[2];
+        const rp = [x, y, zr];
+        const rad = Math.sqrt(x * x + dot(rp, Q) ** 2);
+        const hp = hitPlanet(x, y);
+        // Planet colour and coverage.
+        let pc = null, pa = 0, pz = -1e9;
+        if (hp.rho < 1 + px) {
+          pa = clamp((1 - hp.rho) / px + 0.5);
+          const zHit = hp.t === null ? 0 : hp.z;
+          pz = zHit;
+          const pos = [x, y, zHit];
+          pc = shadePlanet(pos, table);
+        }
+        // Ring colour and opacity at this pixel.
+        let rc = null, ra = 0;
+        if (rad >= RING_IN && rad < RING_OUT) {
+          const k = ringIdx(rad);
+          ra = table[k];
+          if (ra > 0.002) {
+            const lit = 1 - blocked(rp, SUN) * 0.97;
+            // Forward-scattered planet light on the near rings is tiny; keep a whisper of ambience.
+            const amb = 0.035;
+            rc = [table[k + 1] * (lit + amb), table[k + 2] * (lit + amb), table[k + 3] * (lit * 0.98 + amb)];
+          }
+        }
+        // Composite: background is transparent, then whichever is further, then nearer.
+        const over = (c, al) => { if (!c || al <= 0) return; r = c[0] * al + r * (1 - al); g = c[1] * al + g * (1 - al); b = c[2] * al + b * (1 - al); a = al + a * (1 - al); };
+        if (pc && zr > pz) { over(pc, pa); over(rc, ra); }
+        else { over(rc, ra); over(pc, pa); }
+      }
+      // Moons and Titan's haze.
+      for (const m of MOONS) {
+        const dx = (x - m.x) / m.r, dy = (y - m.y) / m.r;
+        const q = dx * dx + dy * dy;
+        const halo = m.haze ? 1.25 : 1;
+        if (q > halo * halo) continue;
+        const e = Math.sqrt(q);
+        const cov = clamp((1 - e) * m.r / px + 0.5);
+        const nz = Math.sqrt(Math.max(0, 1 - q));
+        const ndl = dx * SUN[0] + dy * SUN[1] + nz * SUN[2];
+        const lum = smooth(-0.15, 0.6, ndl) * (0.6 + 0.4 * nz);
+        let mc = [m.col[0] * lum, m.col[1] * lum, m.col[2] * lum];
+        let ma = cov;
+        if (m.haze) {
+          const rim = smooth(0.75, 1, e) * (1 - smooth(1, 1.25, e));
+          const hz = rim * smooth(-0.6, 0.4, dx * SUN[0] + dy * SUN[1]) * m.haze;
+          mc = [mc[0] + hz * 0.9, mc[1] + hz * 0.55, mc[2] + hz * 0.25];
+          ma = Math.max(ma, hz * 0.7);
+        }
+        r = mc[0] * ma + r * (1 - ma); g = mc[1] * ma + g * (1 - ma); b = mc[2] * ma + b * (1 - ma); a = ma + a * (1 - ma);
+      }
+      const o = (j * w + i) * 4;
+      // Store unpremultiplied with a gentle filmic shoulder.
+      if (a > 0) {
+        const inv = 1 / a;
+        d[o] = 255 * tone(r * inv); d[o + 1] = 255 * tone(g * inv); d[o + 2] = 255 * tone(b * inv); d[o + 3] = 255 * a;
+      }
+    }
+  }
+}
+const tone = (v) => (v < 0.82 ? Math.max(0, v) : 0.82 + 0.18 * (1 - Math.exp(-(v - 0.82) / 0.18)));
+
+function shadePlanet(pos, table) {
+  // Planet-frame coordinates and the ellipsoid normal.
+  const X = pos[0], Y = dot(pos, P), Z = dot(pos, Q);
+  let nx = X, ny = Y / (FLAT * FLAT), nz = Z;
+  const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+  const n = [nx + ny * P[0] + nz * Q[0], ny * P[1] + nz * Q[1], ny * P[2] + nz * Q[2]];
+  // Planetographic latitude, with turbulent wobble along the bands.
+  const lon = Math.atan2(X, Z);
+  let lat = Math.asin(clamp(ny, -1, 1)) * 57.2958;
+  lat += (fbm(lon * 3.1 + 7, lat * 0.22, 4) - 0.5) * 3.2 + Math.sin(lon * 5 + lat * 0.4) * 0.35;
+  let col = bandColour(lat);
+  // Fine streaks within each band.
+  const streak = 1 + 0.045 * Math.sin(lat * 2.3) + 0.03 * Math.sin(lat * 6.1 + fbm(lon * 9, lat * 0.6, 3) * 4) + (fbm(lon * 22, lat * 1.6, 3) - 0.5) * 0.06;
+  const grey = (col[0] + col[1] + col[2]) / 3;
+  col = col.map((c) => (grey + (c - grey) * 1.3) * streak);
+  // The north polar hexagon and its vortex.
+  const colat = 90 - lat;
+  if (colat < 16) {
+    const ang = Math.atan2(X, Z) + 0.3;
+    const seg = ((ang % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3) - Math.PI / 6;
+    const edge = 12.5 / Math.cos(seg) * 0.94;
+    const inside = 1 - smooth(edge - 0.8, edge + 0.4, colat);
+    col = mix3(col, [0.46, 0.54, 0.6], inside * 0.5);
+    col = col.map((c) => c * (1 - 0.12 * (1 - smooth(0.3, 1.4, Math.abs(colat - edge)))));
+    col = mix3(col, [0.3, 0.36, 0.42], (1 - smooth(0, 2.5, colat)) * 0.7);
+  }
+  // Light: soft terminator, limb darkening, a warm twilight fringe.
+  const mu = Math.max(0, n[2]);
+  const ndl = dot(n, SUN);
+  let lit = smooth(-0.06, 0.32, ndl) * (0.25 + 0.75 * Math.max(0, ndl)) ** 0.9 * (0.5 + 0.5 * mu ** 0.55);
+  const twi = smooth(-0.07, 0.02, ndl) * (1 - smooth(0.02, 0.22, ndl));
+  // Shadow of the rings on the clouds.
+  const pP = dot(pos, P), sP = dot(SUN, P);
+  if (sP > 1e-3 && pP < 0) {
+    const t = -pP / sP;
+    const q = [pos[0] + SUN[0] * t, pos[1] + SUN[1] * t, pos[2] + SUN[2] * t];
+    const rad = Math.hypot(q[0], dot(q, Q));
+    if (rad >= RING_IN && rad < RING_OUT) lit *= 1 - table[ringIdx(rad)] * 0.88;
+  }
+  // Ringshine warms the night side a little; a cool haze lifts the limb.
+  const night = (1 - smooth(-0.2, 0.1, ndl)) * 0.035;
+  const limb = (1 - mu) ** 3 * smooth(-0.1, 0.4, ndl) * 0.35;
+  return [
+    col[0] * lit + twi * 0.18 + night * 0.9 + limb * 0.55,
+    col[1] * lit + twi * 0.08 + night * 0.75 + limb * 0.7,
+    col[2] * lit + twi * 0.03 + night * 0.6 + limb * 0.9,
+  ];
+}
+
+// ---- background: deep space, the Milky Way, a far Sun's glare ------------------------------
+function renderSky(ctx, w, h) {
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, "#070a16"); g.addColorStop(0.55, "#03050c"); g.addColorStop(1, "#02030a");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  // Milky Way: a faint diagonal band of noise, rendered small and scaled up.
+  const sw = Math.ceil(w / 6), sh = Math.ceil(h / 6);
+  const off = canvasOf(sw, sh), oc = off.getContext("2d"), im = oc.createImageData(sw, sh);
+  for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
+    const u = i / sw, v = j / sh;
+    const dist = Math.abs((v - 0.95) + (u * 0.75)) ; // distance from the band's axis
+    const band = Math.exp(-((dist - 0.42) ** 2) / 0.02);
+    const n = fbm(u * 6, v * 6, 5), dust = fbm(u * 14 + 3, v * 14, 4);
+    const k = band * smooth(0.35, 0.8, n) * (1 - 0.7 * smooth(0.5, 0.75, dust));
+    const o = (j * sw + i) * 4;
+    im.data[o] = 120 * k; im.data[o + 1] = 130 * k; im.data[o + 2] = 170 * k; im.data[o + 3] = 255 * Math.min(1, k * 0.55);
+  }
+  oc.putImageData(im, 0, 0);
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingQuality = "high"; ctx.drawImage(off, 0, 0, w, h); ctx.restore();
+}
+
+function makeStars(n) {
+  const r = rng(42), stars = [];
+  for (let i = 0; i < n; i++) {
+    const m = r() ** 3; // mostly faint
+    const t = r();
+    const col = t < 0.12 ? [255, 210, 170] : t < 0.22 ? [180, 205, 255] : [235, 240, 255];
+    stars.push({ x: r(), y: r(), m, col, ph: r() * 6.28, sp: 0.4 + r() * 1.6, depth: 0.3 + r() * 0.7 });
+  }
+  return stars;
+}
+
+// The Kittiwake: a small freighter with a blue drive plume and a blinking beacon.
+function drawShip(ctx, x, y, s, t, angle) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.scale(s, s);
+  const plume = ctx.createLinearGradient(-6, 0, -46, 0);
+  plume.addColorStop(0, "rgba(150,220,255,.9)"); plume.addColorStop(0.3, "rgba(79,195,247,.35)"); plume.addColorStop(1, "rgba(79,195,247,0)");
+  ctx.fillStyle = plume; ctx.beginPath(); ctx.moveTo(-6, -1.6); ctx.lineTo(-46 - Math.sin(t * 13) * 2, 0); ctx.lineTo(-6, 1.6); ctx.fill();
+  ctx.fillStyle = "#0b0e16"; ctx.strokeStyle = "rgba(255,214,150,.55)"; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(7, -2); ctx.lineTo(-2, -2.4); ctx.lineTo(-4, -4.2); ctx.lineTo(-7, -4.2); ctx.lineTo(-7, 4.2); ctx.lineTo(-4, 4.2); ctx.lineTo(-2, 2.4); ctx.lineTo(7, 2); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "rgba(255,220,160,.8)"; ctx.fillRect(2, -0.6, 3, 1.2);
+  if ((t * 1.3) % 1 < 0.12) { ctx.fillStyle = "#ff5a5a"; ctx.shadowColor = "#ff5a5a"; ctx.shadowBlur = 6; ctx.fillRect(-6.5, -4.6, 1.3, 1.3); }
+  ctx.restore();
+}
+
+// ---- driver --------------------------------------------------------------------------------
+export function initVista(canvas) {
+  const ctx = canvas.getContext("2d");
+  const stars = makeStars(900);
+  let W = 0, H = 0, dpr = 1, sky = null, body = null, glow = null, scene = null, job = 0, running = false, raf = 0;
+  let mx = 0, my = 0, px = 0, py = 0, shipT = 6; // pointer and parallax; seconds to the next pass
+  let ship = null, last = 0, built = 0, buildMs = 0;
+
+  function size() {
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+    dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h)));
+    W = Math.round(w * dpr); H = Math.round(h * dpr);
+    canvas.width = W; canvas.height = H;
+    build();
+  }
+
+  // Builds sky and body layers a slice at a time so the page keeps answering.
+  function build() {
+    const id = ++job;
+    const margin = 1.04; // drawn a little larger so the drift never shows an edge
+    const bw = Math.round(W * margin), bh = Math.round(H * margin);
+    const skyC = canvasOf(bw, bh); renderSky(skyC.getContext("2d"), bw, bh);
+    const s = layout(bw, bh);
+    scene = s;
+    const table = ringTable(s.R, Math.sin(TILT));
+    const bodyC = canvasOf(bw, bh), bctx = bodyC.getContext("2d");
+    const img = bctx.createImageData(bw, bh);
+    let row = 0;
+    sky = skyC;
+    const began = performance.now();
+    const step = () => {
+      if (id !== job) return;
+      const t0 = performance.now();
+      while (row < bh && performance.now() - t0 < 12) { const n = Math.min(bh, row + 8); renderRows(img, bw, bh, s, table, row, n); row = n; }
+      if (row < bh) { setTimeout(step, 0); return; }
+      bctx.putImageData(img, 0, 0);
+      // A soft bloom: the body shrunk and blown back up, added on top.
+      const gw = Math.max(1, Math.round(bw / 24)), gh = Math.max(1, Math.round(bh / 24));
+      const small = canvasOf(gw, gh), sc = small.getContext("2d");
+      sc.imageSmoothingQuality = "high"; sc.drawImage(bodyC, 0, 0, gw, gh);
+      glow = small;
+      body = bodyC; built = performance.now(); buildMs = built - began;
+      if (!running) paint(performance.now());
+    };
+    step();
+  }
+
+  function paint(now) {
+    const t = now / 1000;
+    const dt = last ? Math.min(0.1, t - last) : 0; last = t;
+    const still = reducedMotion();
+    ctx.clearRect(0, 0, W, H);
+    if (!sky) return;
+    px += (mx - px) * Math.min(1, dt * 2); py += (my - py) * Math.min(1, dt * 2);
+    const drift = still ? 0 : Math.sin(t * 0.05);
+    const bw = sky.width, bh = sky.height, ox = (W - bw) / 2, oy = (H - bh) / 2;
+    const par = still ? 0 : 1;
+    ctx.drawImage(sky, ox - px * 4 * par + drift * 6 * dpr, oy - py * 3 * par);
+    // Stars, hidden behind the planet by drawing the body over them.
+    for (const st of stars) {
+      const tw = still ? 1 : 0.75 + 0.25 * Math.sin(t * st.sp + st.ph);
+      const a = (0.2 + 0.8 * st.m) * tw;
+      const x = ((st.x * bw + ox - px * 8 * st.depth * par + drift * 10 * dpr * st.depth) % W + W) % W;
+      const y = st.y * bh + oy - py * 6 * st.depth * par;
+      const sz = (st.m > 0.6 ? 1.6 : st.m > 0.25 ? 1.1 : 0.8) * dpr;
+      ctx.fillStyle = `rgba(${st.col[0]},${st.col[1]},${st.col[2]},${a})`;
+      ctx.fillRect(x, y, sz, sz);
+      if (st.m > 0.82) { ctx.fillStyle = `rgba(${st.col[0]},${st.col[1]},${st.col[2]},${a * 0.25})`; ctx.fillRect(x - 2 * dpr, y + sz / 2 - 0.5 * dpr, 4 * dpr + sz, dpr); ctx.fillRect(x + sz / 2 - 0.5 * dpr, y - 2 * dpr, dpr, 4 * dpr + sz); }
+    }
+    if (body) {
+      const fade = clamp((now - built) / 1600);
+      ctx.save(); ctx.globalAlpha = fade;
+      const bx = ox - px * 14 * par + drift * 14 * dpr, by = oy - py * 10 * par + Math.cos(t * 0.04) * 4 * dpr * par;
+      ctx.drawImage(body, bx, by);
+      ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = fade * 0.22; ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(glow, bx, by, bw, bh);
+      ctx.restore();
+    }
+    // The Kittiwake crosses now and then, low and close.
+    if (!still && running) {
+      shipT -= dt;
+      if (!ship && shipT <= 0) ship = { t: 0, y: 0.84 + Math.random() * 0.06, dur: 34 + Math.random() * 10, s: (1.1 + Math.random() * 0.5) * dpr };
+      if (ship) {
+        ship.t += dt;
+        const u = ship.t / ship.dur;
+        const x = mix(-0.08, 1.08, u) * W - px * 26, y = (ship.y - u * 0.12) * H - py * 18;
+        drawShip(ctx, x, y, ship.s, t, -Math.atan2(0.12 * H, 1.16 * W));
+        if (u >= 1) { ship = null; shipT = 40 + Math.random() * 30; }
+      }
+    }
+    // The far Sun's glare from beyond the top left.
+    const g = ctx.createRadialGradient(-W * 0.05, -H * 0.1, 0, -W * 0.05, -H * 0.1, Math.max(W, H) * 0.7);
+    g.addColorStop(0, "rgba(255,240,215,.16)"); g.addColorStop(0.25, "rgba(255,214,160,.05)"); g.addColorStop(1, "rgba(255,214,160,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+
+  const loop = (now) => { if (!running) return; paint(now); raf = requestAnimationFrame(loop); };
+  addEventListener("resize", () => { clearTimeout(size.t); size.t = setTimeout(size, 150); });
+  addEventListener("pointermove", (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; });
+  size();
+
+  return {
+    start() { if (running) return; running = true; last = 0; raf = requestAnimationFrame(loop); },
+    stop() { running = false; cancelAnimationFrame(raf); },
+    get scene() { return scene; },
+    get buildMs() { return buildMs; },
+  };
+}
