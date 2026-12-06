@@ -12,7 +12,7 @@ from typing import Any
 from ..config import Config
 from .abilities import BOND_ABILITIES
 from .actions import Plan, costs_ap, unit_ap
-from .combat import aim_step, overwatch_set, phase_detonate, phase_shoot
+from .combat import aim_step, apply_hits, overwatch_set, phase_detonate, phase_shoot
 from .context import Ctx
 from .environment import phase_environment, phase_interact
 from .events import EK, Event
@@ -33,20 +33,22 @@ def _sanitise(state: GameState, plans: dict[str, Plan], cfg: Config) -> dict[str
     beats = cfg.rules.beats
     slots: dict[str, list[Any]] = {}
     for side, plan in plans.items():
-        for uid, sl in plan.items():
+        for uid, raw_slots in plan.items():
             e = state.entities.get(uid)
             if e is None or e.kind != UNIT or e.side != side or not e.alive:
                 continue
-            sl = list(sl)[:beats] + [None] * max(0, beats - len(sl))
+            padded = list(raw_slots)[:beats] + [None] * max(0, beats - len(raw_slots))
             budget = unit_ap(e, cfg)
             out = []
-            for a in sl:
-                if costs_ap(a):
+            for act in padded:
+                if costs_ap(act):
                     if budget <= 0:
-                        a = None
+                        out.append(None)
                     else:
                         budget -= 1
-                out.append(a)
+                        out.append(act)
+                else:
+                    out.append(act)
             slots[uid] = out
     return slots
 
@@ -115,8 +117,6 @@ def _resolve_beat(ctx: Ctx) -> None:
     phase_shove(ctx)
     ctx.phase = "physics"
     phase_physics(ctx)
-    from .combat import apply_hits
-
     apply_hits(ctx)
     ctx.phase = "detonate"
     phase_detonate(ctx)
