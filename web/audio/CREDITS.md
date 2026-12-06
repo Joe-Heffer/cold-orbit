@@ -14,6 +14,7 @@ Campaign pieces (`web/audio/campaign/`), re-encoded the same way:
 * `belt`: Lived-In, jheffer
 * `ring`: Cold Plant, jheffer
 * `hulk`: Forty Years Quiet, jheffer
+* `intro` (the prologue, made with Suno): not yet added; the page plays `map` until it is
 
 The campaign's ambience is generated in the browser by `web/js/ambience.js`, and its interface and travel cues are synthesised in `web/js/sfx.js`.
 
@@ -26,3 +27,7 @@ Later additions, trimmed and re-encoded with ffmpeg from supplied ElevenLabs cli
 # Voices
 
 Spoken barks for the crew and guards, generated with the ElevenLabs text-to-speech API (premade voices Charlotte, Clyde, Callum, George, Daniel and Brian) by `scripts/generate_voices.py` (see `web/audio/voice/`).
+
+# Narration
+
+The prologue (`web/audio/narration/`), generated with the ElevenLabs text-to-speech API by `scripts/generate_narration.py` or by hand (see `docs/intro-narration.md`). Voice: George (premade). Not yet added; the page shows timed captions until it is.

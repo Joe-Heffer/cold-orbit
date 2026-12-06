@@ -12,6 +12,7 @@ The campaign (Solar System map and station screens) sounds like a small, tired s
 | Docked at a Belt Free Port | `belt` | Ship bed plus a murmur of voices and occasional pings. |
 | Docked at a Ring Miners' Union station | `ring` | Ship bed plus a heavy plant rumble and clanks. |
 | Docked at the *Long Patience* | `hulk` | Bed pulled well down, two detuned tones, rare creaks. |
+| The prologue (new campaign, or **Prologue** on the title) | `intro` (see [`intro-narration.md`](intro-narration.md)) | Off. |
 | A mission (including boarding) | the three mission tracks, shuffled | Off. |
 
 Scenes cross-fade over three seconds. A missing campaign piece falls back to `map`, then to the mission tracks, so the page is never silent for want of a file.
@@ -43,7 +44,7 @@ Synthesised, softer and more metallic than the mission ticks.
 
 Status: all six pieces are in `web/audio/campaign/`. `hulk` (Forty Years Quiet) runs about 3.5 minutes, longer than the brief's 1 to 2.
 
-Six pieces complete the set. They should share a home key, minor or modal, so that cross-fades blend. Aim for 2 to 4 minutes each, slow (50 to 70 bpm or free time), with long decays and space between phrases, and a seamless loop. Leave room under the ambience and effects: the encoder normalises loudness, so master them quietly and with little low end.
+Six pieces complete the set. A seventh, `intro`, plays under the prologue narration; its brief is in [`intro-narration.md`](intro-narration.md). They should share a home key, minor or modal, so that cross-fades blend. Aim for 2 to 4 minutes each, slow (50 to 70 bpm or free time), with long decays and space between phrases, and a seamless loop. Leave room under the ambience and effects: the encoder normalises loudness, so master them quietly and with little low end.
 
 * **`map`** (between worlds). Sparse pads and a lone piano or soft strings, mostly silence. Distance and slow drift. No percussion.
 * **`inner`** (Tycho, Gateway Ring, Aphrodite Aerostat). Civic and polished: warm piano and soft strings, a little hope. Old money, tidy laws, long memories.
