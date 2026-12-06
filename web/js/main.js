@@ -1523,8 +1523,16 @@ function showTitle() {
 }
 function leaveTitle(go) {
   $("title").hidden = true;
+  $("t-error").hidden = true;
   vista.stop();
-  go().catch((e) => { setStatus(String(e)); space.close(); showTitle(); });
+  go().catch((e) => {
+    console.error(e);
+    space.close();
+    showTitle();
+    $("t-error").textContent = `Could not start: ${e && e.message ? e.message : e}`;
+    $("t-error").hidden = false;
+    setStatus("Could not start");
+  });
 }
 $("t-continue").onclick = () => leaveTitle(() => space.start());
 // A new campaign goes through the crew manifest first; Back returns to the title.
