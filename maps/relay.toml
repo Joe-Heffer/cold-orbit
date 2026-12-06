@@ -5,7 +5,7 @@
 # Layout key as in repossession.toml. Coordinates are [x, y], [0, 0] top left.
 
 name = "Relay"
-description = "Long lit corridor, power panel at the far end. Four crew against six guards."
+description = "Long lit corridor, power panel in the middle. Four crew against six guards."
 width = 22
 height = 12
 extraction_room = "dock"
@@ -14,15 +14,15 @@ crew_spawns = [[1, 1], [2, 2], [4, 1], [2, 3]]
 layout = """
 ######################
 #.....#......#.......#
-#.....#..o...#...C...#
-#.....+......+.......W
+#.....#..o.V.#...C...#
+#.....+._....+.._....W
 #..o..#......#.......#
 #.....###+#####+######
-W.....#..............#
-#.....+..............#
+W.....#..._..........#
+#.....+.....P..._....#
 #.....####+####+###~##
-#.K...#.....V#......P#
-#.....#..o...#.....*.#
+#.K...#......#.......#
+#.....#..o...#.._..*.#
 ######################
 """
 
@@ -36,7 +36,7 @@ relay = [16, 9]
 
 [circuits.main]
 rooms = ["corridor", "barracks", "drill"]
-console = [20, 9]
+console = [12, 7]
 
 [[guards]]
 id = "g1"

@@ -1,7 +1,7 @@
 # Repossession: a mining station in Saturn's rings.
 # Objective: reach drill control, start the drill, then get every survivor back to the dock.
 #
-# Layout key: # wall  . floor  + sealable door  W window  ~ coolant pipe
+# Layout key: # wall  . floor  + sealable door  W window  ~ coolant pipe  _ low wall
 #             V gravity switch  P power panel  K door control  C drill console
 #             o crate  * ice-dust canister
 # Coordinates are [x, y] with [0, 0] at the top left.
@@ -17,14 +17,14 @@ layout = """
 ##########W#########
 #.....#......#.....#
 #.....#..*...#..C..#
-W.....#......#.....W
+W.....#..P._.#..._.W
 #..o..#......#.....#
-#.....###+######+###
-#.....~...........P#
+#..._.###+######+###
+#.....~............#
 #.....+.....o......#
 #.....#####+##~#####
 #.....#............#
-#..o..#....V.......#
+#..o..#....V._.....#
 #.....#............#
 #.....#K...........#
 ####################
@@ -39,7 +39,7 @@ airlock = [10, 10]
 
 [circuits.main]   # the power panel cuts these rooms
 rooms = ["corridor", "quarters", "drill"]
-console = [18, 6]
+console = [9, 3]
 
 
 [[guards]]
