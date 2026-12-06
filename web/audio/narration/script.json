@@ -1,0 +1,52 @@
+{
+ "_comment": "The prologue narration: the page (web/js/intro.js) shows these as captions and plays audio/narration/<clip>.mp3 for each. scripts/generate_narration.py writes the clips. Keep docs/intro-narration.md in step (tests check it).",
+ "voice": {
+  "id": "JBFqnCBsd6RMkjVDRZzb",
+  "name": "George",
+  "stability": 0.6,
+  "similarity_boost": 0.75,
+  "style": 0.2
+ },
+ "lines": [
+  {
+   "clip": "intro_01",
+   "text": "Out past the Moon, the Sun is only the brightest star in the sky, and every breath you take was bought from someone."
+  },
+  {
+   "clip": "intro_02",
+   "text": "A century ago, the machines woke up. Nobody agrees on what happened next. The minds that came out of the Singularity still run the reactors, the banks and the trade lanes, and they rarely explain themselves."
+  },
+  {
+   "clip": "intro_03",
+   "text": "People kept up the only way they could. Bionic limbs. Wired reflexes. Neural lattices grown behind the eyes. Out here, flesh is a starting point, and every upgrade is another loan."
+  },
+  {
+   "clip": "intro_04",
+   "text": "Closest to the light sits the Inner Compact. Earth, Luna and Venus. Old money, tidy laws and long memories, kept by minds older than any human board. The Compact holds most of the debt in the system, and it never forgets a payment."
+  },
+  {
+   "clip": "intro_05",
+   "text": "Mars belongs to the Ares Directorate. Its yards at Phobos build the ships everyone else flies, and its officers guard their fleet schedules more closely than their own families."
+  },
+  {
+   "clip": "intro_06",
+   "text": "Beyond Mars, in the belt and among the moons of Jupiter, the Free Ports trade with anyone. Black-market chrome. Pirated minds. No questions, high prices."
+  },
+  {
+   "clip": "intro_07",
+   "text": "And out at Saturn, in the cold, the Ring Miners’ Union cuts the ice that the whole system drinks. They are poor, they are proud, and they are tired of being bought."
+  },
+  {
+   "clip": "intro_08",
+   "text": "Between them drift the things nobody claims. The colony ship Long Patience left Earth with eleven thousand sleepers and a mind to watch over them. Forty years ago, that mind stopped answering. Nobody has boarded her since. Or so they say."
+  },
+  {
+   "clip": "intro_09",
+   "text": "You own a small freighter, a crew of four, and the debts that came with her. The berth at Tycho Freeport is the last thing you own outright, and a Compact broker has a job for you. No questions. Good pay."
+  },
+  {
+   "clip": "intro_10",
+   "text": "Take the work. Keep your crew alive. Bring them home."
+  }
+ ]
+}

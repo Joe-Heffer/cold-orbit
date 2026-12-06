@@ -18,6 +18,7 @@ const SCENES = {
   "faction-belt": [`${CAMPAIGN}belt`],
   "faction-ring": [`${CAMPAIGN}ring`],
   hulk: [`${CAMPAIGN}hulk`],
+  intro: [`${CAMPAIGN}intro`], // the prologue (web/js/intro.js); falls back to the map piece
 };
 const STORE = "cold-orbit.music";
 const DEFAULT_VOLUME = 0.4;

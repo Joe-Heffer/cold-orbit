@@ -93,5 +93,5 @@ export function initVoice({ button }) {
   };
   for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, gesture, { passive: true });
   paint();
-  return { play, toggle, get loaded() { return buffers.size; } };
+  return { play, toggle, get on() { return on; }, get loaded() { return buffers.size; } };
 }

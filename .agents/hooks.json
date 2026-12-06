@@ -1,0 +1,16 @@
+{
+  "block-env-access": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project python hooks/block_env.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
