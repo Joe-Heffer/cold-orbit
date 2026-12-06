@@ -65,6 +65,20 @@
 <div id="coach" hidden></div>
 <div id="loading"><div class="spinner"></div><div id="loading-text">Loading the station…</div></div>
 
+<div id="title" hidden>
+  <div class="title-inner">
+    <h1 class="title-mark">COLD ORBIT</h1>
+    <p class="title-tag">You own the <b>Kittiwake</b> and the debts that came with her. Fly the Solar System, take the jobs nobody else will, and bring your crew home.</p>
+    <div class="title-menu">
+      <button id="t-continue" hidden>Continue campaign</button>
+      <button id="t-new">New campaign</button>
+      <button id="t-skirmish" title="A single mission, outside the campaign">Skirmish</button>
+      <button id="t-help">How it works</button>
+    </div>
+    <p id="t-saved" class="small muted" hidden>Your campaign is saved in this browser.</p>
+  </div>
+</div>
+
 <dialog id="help">
   <h2>How to play</h2>
   <p><b>You command four crew</b> (blue, with a letter: <b>E</b>ngineer, <b>G</b>unner, <b>S</b>cout, <b>L</b>eader). Red figures are guards. You only see what your crew can see; amber squares are noises you heard, and dashed red outlines with a <b>?</b> are where you last saw a guard.</p>
@@ -118,6 +132,7 @@
   </header>
   <aside id="space-side"></aside>
   <div id="space-story"></div>
+  <div id="space-course" hidden></div>
   <div id="space-tip" hidden></div>
   <div id="space-flash" hidden></div>
   <dialog id="space-dialog"></dialog>
@@ -126,7 +141,7 @@
     <p>You own the <b>Kittiwake</b> and the debts that came with her. Fly between stations, take jobs, trade, and keep your crew alive long enough to finish the story job by job.</p>
     <h3>Flying</h3>
     <ul>
-      <li><b>Click a station</b> to plot a course. The ship flies straight to where the station <b>will be</b> when you arrive; planets keep moving while you fly.</li>
+      <li><b>Click a station</b> to plot a course, then press <b>Engage</b> on the card beside it, click the station again or press <kbd>Enter</kbd>. <kbd>B</kbd> switches between cruise and hard burn. The ship flies straight to where the station <b>will be</b> when you arrive; planets keep moving while you fly.</li>
       <li><b>Cruise</b> is cheap on fuel; a <b>hard burn</b> is about twice as fast and burns more than twice the fuel. Fuel is paid when you leave.</li>
       <li>The course is coloured by region: blue open space, amber the asteroid belt, and a faction’s colour near its stations. The belt is the most dangerous; patrols watch faction space.</li>
       <li>Every few days in flight something may happen. Each choice shows its chance where luck is involved; crew roles and ship upgrades improve the odds.</li>

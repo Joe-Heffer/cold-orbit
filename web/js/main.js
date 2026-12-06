@@ -3,7 +3,7 @@
 
 import { Camera } from "./iso.js";
 import { draw, ROLE_COLOUR, ROLE_LETTER } from "./render.js";
-import { BeatAnim, BEAT_MS } from "./anim.js";
+import { BeatAnim, BEAT_MS, END_HOLD } from "./anim.js";
 import { initMusic } from "./music.js";
 import { sprites, loadSprites, setSpritesEnabled } from "./sprites.js";
 import { initSfx } from "./sfx.js";
@@ -1025,9 +1025,9 @@ function frame(now) {
     const anim = pb.anims[pb.i];
     // hit-stop: time nearly freezes for a moment when a hit lands
     const slow = pb.stopUntil && now < pb.stopUntil ? 0.1 : 1;
-    if (!pb.paused) pb.k += (now - (pb.last || now)) * pb.speed * slow / BEAT_MS;
+    if (!pb.paused) pb.k += (now - (pb.last || now)) * pb.speed * slow * anim.rate(pb.k) / BEAT_MS;
     pb.last = now;
-    if (pb.k >= 1.25 && !pb.paused) {
+    if (pb.k >= anim.done + END_HOLD && !pb.paused) {
       if (pb.i < pb.beats.length - 1) { pb.i++; pb.k = 0; }
       else { finishPlayback(); return; }
     }
@@ -1167,6 +1167,7 @@ const ambience = initAmbience({ isOn: sfx.isOn, onChange: sfx.onChange });
 const voice = initVoice({ button: $("voice") });
 
 window.addEventListener("keydown", (ev) => {
+  if (!$("title").hidden) return;
   if (ev.target.closest("input, select, dialog[open]")) return;
   // Music and sound switches also work on the campaign screen; the rest are for missions.
   if (ev.key.toLowerCase() === "p" && !ev.ctrlKey && !ev.metaKey) return music.toggle();
@@ -1379,6 +1380,7 @@ const space = initSpace({
   callJson,
   setStatus,
   onLaunch: beginCampaignMission,
+  ui: (kind) => sfx.ui(kind),
   onExit: () => { S.campaign = null; newGame().catch((e) => setStatus(String(e))); },
   audio: { music, sfx, ambience },
 });
@@ -1450,6 +1452,31 @@ function showCoach() {
   $("c-skip").onclick = () => { coach.i = TIPS.length; showCoach(); };
 }
 
+// ---- opening screen -----------------------------------------------------------------------
+// The page opens here once the engine is loaded; the campaign is the main way in.
+function showTitle() {
+  const saved = space.hasSave();
+  $("loading").hidden = true;
+  $("t-continue").hidden = !saved;
+  $("t-saved").hidden = !saved;
+  $("t-continue").classList.toggle("primary", saved);
+  $("t-new").classList.toggle("primary", !saved);
+  $("title").hidden = false;
+  (saved ? $("t-continue") : $("t-new")).focus();
+  setStatus("Ready");
+}
+function leaveTitle(go) {
+  $("title").hidden = true;
+  go().catch((e) => { setStatus(String(e)); space.close(); showTitle(); });
+}
+$("t-continue").onclick = () => leaveTitle(() => space.start());
+$("t-new").onclick = () => {
+  if (space.hasSave() && !confirm("Start a new campaign? The current one is lost.")) return;
+  leaveTitle(() => space.start(true));
+};
+$("t-skirmish").onclick = () => leaveTitle(newGame);
+$("t-help").onclick = () => $("space-help").showModal();
+
 // ---- start --------------------------------------------------------------------------------
 resize();
 requestAnimationFrame(frame);
@@ -1457,7 +1484,7 @@ ready.then((maps) => {
   const sel = $("map");
   for (const m of maps) sel.add(new Option(m.replace(/^data\//, "").replace(/\.toml$/, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), m));
   sel.value = maps.find((m) => m.includes("repossession")) || maps[0];
-  return newGame();
+  showTitle();
 }).catch((e) => setStatus("Could not start: " + e));
 
 // for automated checks

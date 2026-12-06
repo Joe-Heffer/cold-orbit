@@ -13,7 +13,7 @@ const KIT_NAME = { grenades: "grenade", slow_grenades: "slow grenade", decoys: "
 const ITEMS = ["breach_seal", "tether", "smoke", "medical_foam"];
 const REGION_COLOUR = { open: "rgba(120,170,255,.75)", belt: "rgba(255,190,90,.9)" };
 
-export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} }) {
+export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}, audio = {} }) {
   // Music scenes, the ship's ambience and the campaign cues (docs/campaign-audio.md). All optional.
   const music = audio.music || { setScene() {} };
   const sfx = audio.sfx || { campaign() {}, ui() {} };
@@ -39,7 +39,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
   const C = {
     open: false, info: null, view: null, routes: [], log: [], sel: null, throttle: "cruise", hover: null,
     tab: "jobs", busy: false, anim: null, zoom: 1, panX: 0, panY: 0, drag: null, report: null, launchCrew: null,
+    trail: [], burst: null,
   };
+  const reduced = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const stars = [...Array(260)].map((_, i) => [(Math.sin(i * 12.9898) * 43758.5453) % 1, (Math.sin(i * 78.233) * 12543.123) % 1, ((i * 37) % 10) / 10]);
 
   // ---- geometry: orbits (rule T1, mirrored for drawing) and the screen mapping ----------
@@ -53,6 +55,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
   }
   const W = () => innerWidth, H = () => innerHeight;
   const sideW = () => (innerWidth > 900 ? 360 : 0);
+  // the part of the screen the map shows, clear of the top bar and the side panel
+  const mapBox = () => [10, 56, W() - sideW() - 10, sideW() ? H() - 10 : H() * 0.54 - 20];
   function centre() { return [(W() - sideW()) / 2 + C.panX, (H() + 50) / 2 + C.panY]; }
   function maxR() { return Math.min(W() - sideW(), H() - 60) * 0.47 * C.zoom; }
   const R = (au) => maxR() * Math.log(1 + au / 0.3) / Math.log(1 + 10.2 / 0.3);
@@ -212,6 +216,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
       }
     }
     drawShip(day, now);
+    drawBurst(now);
+    placeCard(now);
   }
 
   function drawCourse(day, now) {
@@ -223,11 +229,17 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
       g.strokeStyle = "rgba(79,195,247,.75)"; g.lineWidth = 1.6; g.setLineDash([]);
       g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.stroke();
     }
-    if (!C.sel || !v.station || C.anim) return;
-    const r = C.routes.find((x) => x.dest === C.sel && x.throttle === C.throttle);
+    if (!v.station || C.anim) return;
+    // the chosen course, or a faint preview of the one under the pointer
+    const preview = !C.sel && C.hover && C.hover !== v.station;
+    const target = C.sel || (preview ? C.hover : null);
+    if (!target) return;
+    const r = C.routes.find((x) => x.dest === target && x.throttle === (preview ? "cruise" : C.throttle));
     if (!r) return;
     const n = 48;
-    g.lineWidth = 2; g.setLineDash([6, 5]); g.lineDashOffset = -now / 60;
+    g.save();
+    g.globalAlpha = preview ? 0.4 : 1;
+    g.lineWidth = preview ? 1.5 : 2; g.setLineDash([6, 5]); g.lineDashOffset = -now / (C.throttle === "burn" && !preview ? 30 : 60);
     let prev = null;
     for (let i = 0; i <= n; i++) {
       const k = i / n;
@@ -245,8 +257,27 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
     const ghost = stationScreen(r.dest, r.arrive);
     g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 1;
     g.beginPath(); g.arc(ghost[0], ghost[1], 9, 0, Math.PI * 2); g.stroke();
+    if (!preview) {
+      // a lock-on ring that tightens round the arrival point
+      const k = (now / 900) % 1;
+      g.strokeStyle = `rgba(79,195,247,${0.8 * (1 - k)})`; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(ghost[0], ghost[1], 26 - 15 * k, 0, Math.PI * 2); g.stroke();
+    }
     g.font = "600 11px system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = "#fff";
     g.fillText(`day ${r.arrive}`, ghost[0] + 12, ghost[1] - 8);
+    g.restore();
+  }
+
+  // a flare where the ship lit its engine
+  function drawBurst(now) {
+    const b = C.burst;
+    if (!b) return;
+    const k = (now - b.start) / 700;
+    if (k >= 1) { C.burst = null; return; }
+    g.strokeStyle = `rgba(255,190,110,${1 - k})`; g.lineWidth = 3 * (1 - k);
+    g.beginPath(); g.arc(b.x, b.y, 6 + 40 * ease(k), 0, Math.PI * 2); g.stroke();
+    g.fillStyle = `rgba(255,230,180,${0.6 * (1 - k)})`;
+    g.beginPath(); g.arc(b.x, b.y, 10 * (1 - k), 0, Math.PI * 2); g.fill();
   }
 
   function drawShip(day, now) {
@@ -264,13 +295,27 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
       p = [p[0] + b.size * 1.2 + 10, p[1] - b.size - 8];
       ang = -Math.PI / 4;
     } else return;
+    if (C.anim) {
+      C.trail.push(p);
+      if (C.trail.length > 70) C.trail.shift();
+    } else C.trail.length = 0;
+    C.trail.forEach((q, i) => {
+      const a = i / C.trail.length;
+      g.fillStyle = `rgba(255,${150 + 80 * a},${80 + 120 * a},${0.5 * a})`;
+      g.beginPath(); g.arc(q[0], q[1], 0.6 + 2 * a, 0, Math.PI * 2); g.fill();
+    });
     g.save(); g.translate(p[0], p[1]); g.rotate(ang);
     const glow = g.createRadialGradient(0, 0, 0, 0, 0, 14);
     glow.addColorStop(0, "rgba(79,195,247,.55)"); glow.addColorStop(1, "rgba(79,195,247,0)");
     g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill();
     g.fillStyle = "#e8f6ff"; g.strokeStyle = "#4fc3f7"; g.lineWidth = 1.2;
     g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, -5); g.lineTo(-3, 0); g.lineTo(-6, 5); g.closePath(); g.fill(); g.stroke();
-    if (t) { g.fillStyle = `rgba(255,170,80,${0.5 + 0.4 * Math.sin(now / 60)})`; g.beginPath(); g.arc(-6, 0, 2.2, 0, Math.PI * 2); g.fill(); }
+    if (t) {
+      const flame = C.anim ? 9 + 4 * Math.sin(now / 40) : 2.2;
+      const fl = g.createLinearGradient(-5, 0, -5 - flame, 0);
+      fl.addColorStop(0, "rgba(255,235,180,.95)"); fl.addColorStop(1, "rgba(255,120,40,0)");
+      g.fillStyle = fl; g.beginPath(); g.moveTo(-4, -2.5); g.lineTo(-5 - flame, 0); g.lineTo(-4, 2.5); g.closePath(); g.fill();
+    }
     g.restore();
   }
 
@@ -300,7 +345,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
   canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
   canvas.addEventListener("click", (ev) => {
     const sid = stationUnder(ev.clientX, ev.clientY);
-    if (!sid || C.anim || C.busy) return;
+    if (!sid || C.anim || C.busy || !C.view.station) return;
+    if (sid === C.sel) return engage(); // click the chosen station again to go
     selectDest(sid === C.view.station ? null : sid);
   });
   canvas.addEventListener("wheel", (ev) => {
@@ -314,6 +360,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
   window.addEventListener("keydown", (ev) => {
     if (!C.open || ev.target.closest("input, select, dialog[open]")) return;
     if (ev.key === "Escape") selectDest(null);
+    if (ev.key === "Enter" && C.sel) { ev.preventDefault(); engage(); }
+    if ((ev.key === "b" || ev.key === "B") && C.sel) setThrottle(C.throttle === "burn" ? "cruise" : "burn");
     if (ev.key === "0") { C.zoom = 1; C.panX = 0; C.panY = 0; }
   });
 
@@ -327,6 +375,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
     let h = `<b>${esc(s.name)}</b> <span style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span><br><span class="muted">${esc(body(s.body).name)}</span>`;
     h += `<br>${s.services.length ? s.services.map((x) => SERVICE_NAME[x]).join(" · ") : "No services"}`;
     if (sid === C.view.station) h += "<br><i>You are docked here.</i>";
+    else if (sid === C.sel) { el.hidden = true; return; } // the course card already says it all
     else if (rc) {
       h += `<br>Cruise ${rc.days} d, ${rc.fuel} fuel · Burn ${rb.days} d, ${rb.fuel} fuel`;
       h += `<br>Risk ${riskWord(rc.expected_encounters)}${rc.refused ? " · <b style='color:#ff8a80'>refuses docking</b>" : ""}`;
@@ -339,13 +388,80 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
   const riskWord = (e) => (e < 0.3 ? "low" : e < 0.9 ? "moderate" : e < 1.6 ? "high" : "very high") + ` (~${e.toFixed(1)} encounters)`;
 
   function selectDest(sid) {
+    if (sid && sid !== C.sel) sfx.campaign("plot");
     C.sel = sid;
+    tip(null);
     if (sid) {
-      sfx.campaign("plot");
       const rc = C.routes.find((r) => r.dest === sid && r.throttle === "cruise");
       C.throttle = rc && !rc.affordable ? "burn" : "cruise";
     }
     side();
+  }
+  function setThrottle(t) {
+    if (t === C.throttle) return;
+    C.throttle = t;
+    ui("select");
+    side();
+  }
+  const courseProblem = (r) => (r.refused ? "They would refuse to let you dock." : !r.affordable ? `Needs ${r.fuel} fuel; you have ${C.view.ship.fuel}.` : "");
+  function engage() {
+    if (!C.sel || C.busy || C.anim) return;
+    const r = C.routes.find((x) => x.dest === C.sel && x.throttle === C.throttle);
+    const card = $("space-course");
+    if (!r || courseProblem(r)) {
+      ui("deny");
+      card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+      return;
+    }
+    ui("place");
+    const p = stationScreen(C.view.station, C.view.day);
+    if (!reduced()) C.burst = { x: p[0], y: p[1], start: performance.now() };
+    act({ type: "Travel", dest: C.sel, throttle: C.throttle });
+  }
+
+  // ---- the course card: sits on the map beside the destination --------------------------
+  function courseCard() {
+    const el = $("space-course");
+    const v = C.view;
+    const r = C.sel && v && v.station && !v.outcome && C.routes.find((x) => x.dest === C.sel && x.throttle === C.throttle);
+    if (!r) { el.hidden = true; return; }
+    const s = C.info.stations[C.sel];
+    const f = s.faction ? C.info.factions[s.faction] : null;
+    const regions = {};
+    for (const seg of r.segments) regions[seg.region === "faction" ? C.info.factions[seg.faction].short + " space" : seg.region === "belt" ? "the belt" : "open space"] = 1;
+    const problem = courseProblem(r);
+    const fuelPct = Math.round(100 * clamp(r.fuel / v.ship.fuel_max, 0, 1));
+    const leftPct = Math.round(100 * clamp((v.ship.fuel - r.fuel) / v.ship.fuel_max, 0, 1));
+    el.innerHTML = `<div class="head"><span><span class="k">Course to</span> <b>${esc(s.name)}</b> <span class="small" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.short : "unclaimed")}</span></span><button class="x" data-close title="Cancel (Esc)">✕</button></div>
+      <div class="seg">${["cruise", "burn"].map((t) => `<button data-throttle="${t}" class="${C.throttle === t ? "on" : ""}">${t === "cruise" ? "Cruise" : "🔥 Hard burn"}</button>`).join("")}</div>
+      <div class="stats"><span><b>${r.days}</b> days</span><span>arrive day <b>${r.arrive}</b></span><span><b>${r.fuel}</b> fuel</span></div>
+      <div class="fuel" title="Fuel after the trip"><span class="left" style="width:${leftPct}%"></span><span class="use ${problem && !r.refused ? "bad" : ""}" style="width:${fuelPct}%"></span></div>
+      <div class="muted small">Through ${Object.keys(regions).join(", ") || "open space"}. Risk ${riskWord(r.expected_encounters)}.</div>
+      ${problem ? `<div class="warn small">${esc(problem)}</div>` : ""}
+      <button class="primary engage" ${problem ? "disabled" : ""}>${C.throttle === "burn" ? "Burn" : "Engage"} ▶</button>
+      <div class="muted small keys">or click ${esc(s.name)} again · <kbd>Enter</kbd> go · <kbd>B</kbd> burn · <kbd>Esc</kbd> cancel</div>`;
+    el.hidden = false;
+    el.querySelectorAll("[data-throttle]").forEach((b) => (b.onclick = () => setThrottle(b.dataset.throttle)));
+    el.querySelector(".engage").onclick = engage;
+    C.cardFor = r;
+  }
+  function placeCard(now) {
+    const el = $("space-course");
+    if (el.hidden) return;
+    if (C.anim || !C.cardFor) { el.hidden = true; return; }
+    const r = C.cardFor;
+    const a = stationScreen(r.dest, r.arrive);
+    const [x0, y0, x1, y1] = mapBox();
+    const w = el.offsetWidth, h = el.offsetHeight;
+    let x = a[0] + 34;
+    if (x + w > x1) x = a[0] - 34 - w;
+    x = clamp(x, x0, Math.max(x0, x1 - w));
+    const y = clamp(a[1] - h / 2, y0, Math.max(y0, y1 - h));
+    el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`;
+    // a leader line from the arrival point to the card
+    const ex = clamp(a[0], x, x + w), ey = clamp(a[1], y, y + h);
+    g.strokeStyle = "rgba(79,195,247,.5)"; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(ex, ey); g.stroke();
   }
 
   // ---- the server calls -------------------------------------------------------------------
@@ -394,7 +510,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
     side(true, t.dest);
     syncAudio(action.throttle === "burn" || (t.throttle === "burn") ? "burn" : true);
     C.anim = {
-      fromDay: before.day, toDay: out.view.day, start: performance.now(), ms: clamp(days * 55, 600, 3800), transit: { ...t }, k0, k1,
+      fromDay: before.day, toDay: out.view.day, start: performance.now(), ms: clamp(days * 80, 900, 4000), transit: { ...t }, k0, k1,
       done: () => { take(out); if (!out.view.transit && out.view.station) sfx.campaign("arrive"); afterAct(out); },
     };
   }
@@ -432,6 +548,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
   function side(flying = false, dest = null) {
     const el = $("space-side");
     const v = C.view;
+    courseCard();
     if (v.outcome) {
       el.innerHTML = `<h2>${v.outcome === "campaign_win" ? "Campaign won" : "Campaign lost"}</h2><p class="muted">${esc(v.outcome_reason || "")}</p>
         <button class="primary" id="sp-again">New campaign</button>${logHtml()}`;
@@ -456,7 +573,6 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
     el.innerHTML = h;
     el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { C.tab = b.dataset.tab; side(); }));
     el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(JSON.parse(b.dataset.act))));
-    el.querySelectorAll("[data-throttle]").forEach((b) => (b.onclick = () => { C.throttle = b.dataset.throttle; side(); }));
     el.querySelectorAll("[data-launch]").forEach((b) => (b.onclick = () => {
       const ids = [...el.querySelectorAll(`[data-pick="${b.dataset.launch}"]:checked`)].map((x) => x.value);
       act({ type: "Launch", contract: b.dataset.launch, crew: ids });
@@ -466,19 +582,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
   }
 
   function courseBox() {
-    if (!C.sel) return `<div class="course hint">Click a station on the map to plot a course.</div>`;
-    const s = C.info.stations[C.sel];
-    const r = C.routes.find((x) => x.dest === C.sel && x.throttle === C.throttle);
-    if (!r) return "";
-    const regions = {};
-    for (const seg of r.segments) regions[seg.region === "faction" ? C.info.factions[seg.faction].short + " space" : seg.region === "belt" ? "the belt" : "open space"] = 1;
-    const problem = r.refused ? "They would refuse to let you dock." : !r.affordable ? `Needs ${r.fuel} fuel; you have ${C.view.ship.fuel}.` : "";
-    return `<div class="course"><div class="row"><b>Course to ${esc(s.name)}</b><button class="x" data-close>✕</button></div>
-      <div class="row">${["cruise", "burn"].map((t) => `<button data-throttle="${t}" class="${C.throttle === t ? "on" : ""}">${t === "cruise" ? "Cruise" : "Hard burn"}</button>`).join("")}</div>
-      <div>${r.days} days (arrive day ${r.arrive}) · ${r.au.toFixed(2)} AU · <b>${r.fuel}</b> fuel</div>
-      <div class="muted small">Through ${Object.keys(regions).join(", ") || "open space"}. Risk ${riskWord(r.expected_encounters)}.</div>
-      ${problem ? `<div class="warn">${esc(problem)}</div>` : ""}
-      <button class="primary wide" ${problem ? "disabled" : ""} data-act='${JSON.stringify({ type: "Travel", dest: C.sel, throttle: C.throttle })}'>Set course ▶</button></div>`;
+    if (!C.sel) return `<div class="course hint"><span>Click a station on the map to plot a course.</span></div>`;
+    return `<div class="course hint"><span>Course plotted to <b>${esc(C.info.stations[C.sel].name)}</b>. Engage from the card on the map.</span></div>`;
   }
 
   function jobsTab() {
@@ -643,7 +748,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, audio = {} })
   }
   // Leaving for a mission or the skirmish: the mission tracks return and the ship falls quiet.
   function close() {
-    $("space").hidden = true; C.open = false; tip(null);
+    $("space").hidden = true; C.open = false; tip(null); $("space-course").hidden = true;
     music.setScene("mission");
     ambience.set({ active: false });
   }
