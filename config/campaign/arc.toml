@@ -1,8 +1,8 @@
 # The campaign arc (rules Q1 to Q4): scripted contracts, offered in order.
 
 arc_title = "The Long Patience"
-arc_intro = "Your crew owes money on the Kittiwake, and the berth at Tycho Freeport is the last thing you own outright. A Compact broker has a job: no questions, good pay."
-arc_win = "Drill 9 is back in Union hands, and the Compact broker's name is on every newsfeed from Mercury to Titan. The Kittiwake is paid off. For now, you are free."
+arc_intro = "Your crew owes money on the {ship}, and the berth at Tycho Freeport is the last thing you own outright. A Compact broker has a job: no questions, good pay."
+arc_win = "Drill 9 is back in Union hands, and the Compact broker's name is on every newsfeed from Mercury to Titan. The {ship} is paid off. For now, you are free."
 
 [[stage]]
 title = "Cold Ledger"

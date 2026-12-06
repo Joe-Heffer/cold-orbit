@@ -26,6 +26,8 @@ class CrewMember:
     decoys: int = 0
     charges: int = 0
     missions: int = 0
+    look: dict[str, int] = field(default_factory=dict)  # portrait parameters: presentation only
+    bio: str = ""  # background line: presentation only
 
     def start(self) -> CrewStart:
         return CrewStart(self.id, self.role, self.item, self.status, self.grenades, self.slow_grenades, self.decoys, self.charges)
