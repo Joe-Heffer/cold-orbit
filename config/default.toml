@@ -30,6 +30,7 @@ prone_sight_range = 3  # B6: a prone unit is seen only this close
 run_threshold = 3
 shot_range = 10
 overwatch = true   # W1 to W5: cover a line and fire at the first enemy that walks into it
+lean = true        # Y1 to Y3: a unit beside a wall leans out to shoot round a corner
 cover = true       # K1 to K5: a hit on a unit in cover facing the shooter pins it instead of wounding
 pinned_ap_loss = 1 # K4: AP a pinned unit loses next turn
 accuracy = true    # A1 to A8: shots at units roll to hit; Aim (1 AP) steadies the next shot
