@@ -62,7 +62,7 @@ Several players saying the same thing matters more than one player saying it str
 
 ## 4. Evidence before a rule change
 
-`CLAUDE.md` asks for evidence before a rule changes. Feedback is the reason to look; the evidence is a measurement the bot loop can repeat. Match the theme to an existing check (`src/cold_orbit/analysis/checks.py`, thresholds in `config/checks.toml`):
+`AGENTS.md` asks for evidence before a rule changes. Feedback is the reason to look; the evidence is a measurement the bot loop can repeat. Match the theme to an existing check (`src/cold_orbit/analysis/checks.py`, thresholds in `config/checks.toml`):
 
 | Players say | Check and finding id |
 |---|---|
