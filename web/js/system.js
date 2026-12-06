@@ -13,7 +13,27 @@ const KIT_NAME = { grenades: "grenade", slow_grenades: "slow grenade", decoys: "
 const ITEMS = ["breach_seal", "tether", "smoke", "medical_foam"];
 const REGION_COLOUR = { open: "rgba(120,170,255,.75)", belt: "rgba(255,190,90,.9)" };
 
-export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {} }) {
+export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}, audio = {} }) {
+  // Music scenes, the ship's ambience and the campaign cues (docs/campaign-audio.md). All optional.
+  const music = audio.music || { setScene() {} };
+  const sfx = audio.sfx || { campaign() {}, ui() {} };
+  const ambience = audio.ambience || { set() {} };
+  // The scene for where the ship is: a station plays its faction's piece, the derelict its own, flight the map.
+  const placeOf = (sid) => {
+    const s = sid && C.info && C.info.stations[sid];
+    return !s ? "ship" : s.faction ? s.faction : sid === "hulk" ? "hulk" : "ship";
+  };
+  function syncAudio(flying = false) {
+    const v = C.view;
+    const sid = !flying && v && v.station;
+    const place = placeOf(sid);
+    music.setScene(place === "ship" ? "map" : place === "hulk" ? "hulk" : `faction-${place}`);
+    const sh = v && v.ship;
+    ambience.set({
+      active: C.open, place, flying: flying || !!(v && !v.station), burning: flying === "burn",
+      ...(sh ? { hull: sh.hull / sh.hull_max, fuel: sh.fuel / sh.fuel_max } : {}),
+    });
+  }
   const canvas = $("space-canvas");
   const g = canvas.getContext("2d");
   const C = {
@@ -314,7 +334,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
   canvas.addEventListener("mousemove", (ev) => {
     if (C.drag) { C.panX = C.drag[2] + ev.clientX - C.drag[0]; C.panY = C.drag[3] + ev.clientY - C.drag[1]; return; }
     const sid = stationUnder(ev.clientX, ev.clientY);
-    if (sid && sid !== C.hover) ui("hover");
+    if (sid && sid !== C.hover) sfx.campaign("map_hover");
     C.hover = sid;
     canvas.style.cursor = sid ? "pointer" : "default";
     tip(sid, ev.clientX, ev.clientY);
@@ -368,7 +388,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
   const riskWord = (e) => (e < 0.3 ? "low" : e < 0.9 ? "moderate" : e < 1.6 ? "high" : "very high") + ` (~${e.toFixed(1)} encounters)`;
 
   function selectDest(sid) {
-    if (sid && sid !== C.sel) ui("select");
+    if (sid && sid !== C.sel) sfx.campaign("plot");
     C.sel = sid;
     tip(null);
     if (sid) {
@@ -449,6 +469,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     C.view = out.view; C.routes = out.routes || []; C.log = out.log || C.log;
     if (out.info) C.info = out.info;
     if (out.save) localStorage.setItem(SAVE_KEY, JSON.stringify(out.save));
+    syncAudio();
   }
   async function act(action) {
     if (C.busy || C.anim) return;
@@ -457,10 +478,22 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     let out;
     try { out = await callJson("campaign_act", JSON.stringify(action)); }
     finally { C.busy = false; }
-    if (out.error) { flash(out.error); return; }
+    if (out.error) { flash(out.error, true); return; }
+    cueFor(action);
     const moving = action.type === "Travel" || (action.type === "Choose" && before.transit) || (action.type === "Debrief" && before.transit);
     if (moving) animateFlight(before, out, action);
     else { take(out); afterAct(out); }
+  }
+  // The cue for a successful action: trade, fuel and repairs have their own, the rest a soft confirm.
+  function cueFor(action) {
+    switch (action.type) {
+      case "Travel": return sfx.campaign(action.throttle === "burn" ? "ignition_burn" : "ignition");
+      case "Buy": sfx.campaign("buy"); return void setTimeout(() => sfx.campaign("load"), 140);
+      case "Sell": return sfx.campaign("sell");
+      case "Refuel": case "Repair": return sfx.campaign("refuel");
+      case "Choose": case "Debrief": return;
+      default: return sfx.campaign("confirm");
+    }
   }
   function animateFlight(before, out, action) {
     let t;
@@ -475,9 +508,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     const days = out.view.day - before.day;
     C.sel = null;
     side(true, t.dest);
+    syncAudio(action.throttle === "burn" || (t.throttle === "burn") ? "burn" : true);
     C.anim = {
       fromDay: before.day, toDay: out.view.day, start: performance.now(), ms: clamp(days * 80, 900, 4000), transit: { ...t }, k0, k1,
-      done: () => { take(out); afterAct(out); },
+      done: () => { take(out); if (!out.view.transit && out.view.station) sfx.campaign("arrive"); afterAct(out); },
     };
   }
   function afterAct(out) {
@@ -653,6 +687,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
   }
   function showEncounter(out) {
     const e = C.view.encounter;
+    sfx.campaign("sting", e.id);
     const recent = (out.events || []).filter((x) => x.kind === "choice_made" && x.data.outcome).map((x) => `<p class="outcome">${esc(x.text)}</p>`).join("");
     dialog(
       `${recent}<div class="k">${e.region === "faction" && e.faction ? esc(C.info.factions[e.faction].name) + " space" : e.region === "belt" ? "The belt" : "Open space"} · day ${C.view.day}</div><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p>`,
@@ -678,7 +713,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     C.busy = true;
     try {
       const out = await callJson("campaign_launch");
-      if (out.error) { flash(out.error); return; }
+      if (out.error) { flash(out.error, true); return; }
       close();
       onLaunch(out);
     } finally { C.busy = false; }
@@ -697,7 +732,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
     );
   }
   let flashTimer = null;
-  function flash(text) {
+  function flash(text, bad = false) {
+    if (bad) sfx.ui("deny");
     const el = $("space-flash");
     el.textContent = text; el.hidden = false;
     clearTimeout(flashTimer);
@@ -708,8 +744,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
   function open() {
     $("space").hidden = false;
     if (!C.open) { C.open = true; requestAnimationFrame(draw); }
+    syncAudio();
   }
-  function close() { $("space").hidden = true; C.open = false; tip(null); $("space-course").hidden = true; }
+  // Leaving for a mission or the skirmish: the mission tracks return and the ship falls quiet.
+  function close() {
+    $("space").hidden = true; C.open = false; tip(null); $("space-course").hidden = true;
+    music.setScene("mission");
+    ambience.set({ active: false });
+  }
   function exit() { close(); onExit(); }
   async function start(fresh = false) {
     open();
@@ -730,7 +772,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, ui = () => {}
   async function afterMission(out) {
     open();
     const win = (out.events || []).some((e) => e.kind === "mission_ended" && e.data.win);
-    if (out.error) { flash(out.error); return; }
+    if (out.error) { flash(out.error, true); return; }
     if (out.view.transit || out.view.encounter) {
       C.report = win ? "Mission complete" : "Mission failed";
       take(out);
