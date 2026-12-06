@@ -68,6 +68,12 @@ def main() -> None:
             dest = OUT / f"{slug}.{ext}"
             encode(matches[0], dest, codec)
             print(f"{dest.relative_to(ROOT)}: {dest.stat().st_size / 1e6:.2f} MB")
+    ext_matches = sorted(p for ext in CAMPAIGN_EXTENSIONS for p in src_dir.glob(f"*extraction*.{ext}"))
+    if ext_matches:
+        for ext, codec in CODECS.items():
+            dest = OUT / f"extraction.{ext}"
+            encode(ext_matches[0], dest, codec)
+            print(f"{dest.relative_to(ROOT)}: {dest.stat().st_size / 1e6:.2f} MB")
 
 
 if __name__ == "__main__":
