@@ -82,8 +82,8 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 
 Added so a unit beside a doorway or wall end can lean out and shoot round the corner, as in X-COM, instead of having to step into the open. Switch: `lean` in `[rules]`.
 
-* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall short of the aim square leans out, if a wall (`#`) is orthogonally next to the shooter. Banked shots and thrown objects do not lean.
-* Y2. The shot is traced from the lean square: an open square orthogonally next to the shooter, free of solid units and objects. The first in (x, y) order whose line to the aim is not stopped by a wall short of the aim is used. If none qualifies, the shot is traced from the shooter and stops on the wall as before.
+* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall, pipe or window short of the aim square leans out, if a wall (`#`), pipe or window is orthogonally next to the shooter. Aiming at a pipe or window square itself never leans, so it can still be broken on purpose (S7); a shot meant for something beyond it no longer breaks it by accident. Banked shots and thrown objects do not lean.
+* Y2. The shot is traced from the lean square: an open square orthogonally next to the shooter, free of solid units and objects. The first in (x, y) order whose line to the aim is not stopped by a wall, pipe or window short of the aim is used. If none qualifies, the shot is traced from the shooter and stops (or breaks the pipe or window) as before.
 * Y3. Leaning does not move the unit, and it needs no AP. The shot or overwatch event carries a `lean` square. Range, hit chance (A2) and cover (K3) count from the lean square. The shot noise (S8) is at the shooter. A unit beside a wall also peeks from its open lean squares (within normal sight and prone-detection ranges from its own square), so it can spot enemies round corners and through doorways without stepping out of cover.
 
 ## Cover

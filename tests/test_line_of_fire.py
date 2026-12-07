@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import random
 
+from helpers import run, scenario
+
 from cold_orbit.engine.actions import Shoot
 from cold_orbit.engine.combat import trace_line
 from cold_orbit.engine.grid import line
 from cold_orbit.engine.vision import can_see
-from helpers import run, scenario
 
 # Hollow Vault's dock, hall and vault (first human playtest, seed 2137131732):
 # the suppressor at (10, 2) could hit the leader at (4, 7) through both doors,
@@ -72,3 +73,34 @@ def test_shot_lines_are_symmetric_where_sight_is():
         assert clear(a, b) == clear(b, a)
         if clear(a, b) and max(abs(a[0] - b[0]), abs(a[1] - b[1])) <= r.sight_range:
             assert can_see(s, a, b, r, haze=False)
+
+
+# Hollow Vault's dock wall with the coolant pipe at (5, 5) and the door at (5, 6).
+# In both playtests the engineer at (4, 5) aimed at a guard in the hall and broke
+# the pipe instead, filling the only way out with fog and ice.
+PIPE_DOCK = """
+##############
+#....#########
+#...E~...._..#
+#....+...1...#
+#....#.......#
+##############
+"""
+
+
+def test_lean_round_a_pipe_instead_of_breaking_it():
+    s, cfg = scenario(PIPE_DOCK)
+    assert s.fire_line((4, 2), (9, 3))[1] == (5, 2)  # the straight line runs into the pipe
+    s2, ev = run(s, cfg, crew={"e": (Shoot((9, 3)), None, None)})
+    shot = next(x for x in ev if x.kind.value == "shot")
+    assert shot.data["lean"] == (4, 3)
+    assert shot.data["end"] == (9, 3)
+    assert "pipe_broken" not in [x.kind.value for x in ev]
+    assert s2.entities["g1"].status in ("wounded", "dead")
+
+
+def test_aiming_at_the_pipe_still_breaks_it():
+    s, cfg = scenario(PIPE_DOCK)
+    _, ev = run(s, cfg, crew={"e": (Shoot((5, 2)), None, None)})
+    assert "pipe_broken" in [x.kind.value for x in ev]
+    assert "lean" not in next(x for x in ev if x.kind.value == "shot").data

@@ -414,17 +414,24 @@ def bank_segments(s, origin: Pos, bounce: Pos, aim: Pos) -> list[tuple[Pos, Pos]
     return None
 
 
+def _walled_short(squares: list[Pos], stop: tuple | None, aim: Pos) -> bool:
+    """Y1: a traced shot stopped by a wall, pipe or window short of its aim square."""
+    return stop is not None and stop[0] in ("wall", "pipe", "window") and bool(squares) and squares[-1] != aim
+
+
 def lean_origin(s, e: Entity, aim: Pos, shot_range: int, screens: bool) -> Pos | None:
     """Y1 to Y3: the square a unit leans out to when its direct shot at `aim` is stopped
-    by a wall short of the aim, or None. The unit needs a wall orthogonally beside it
-    (a door frame, a corner). The lean square is an open square orthogonally next to the
-    unit; the first in (x, y) order whose line to `aim` is not stopped by a wall wins."""
-    _, stop = trace_line(s, e.id, [(e.pos, aim)], shot_range, screens=screens)
-    if stop is None or stop[0] != "wall" or stop[1] == aim:
+    by a wall, pipe or window short of the aim, or None. The unit needs one of those
+    orthogonally beside it (a door frame, a corner). The lean square is an open square
+    orthogonally next to the unit; the first in (x, y) order whose line to `aim` is not
+    stopped short wins. Aiming at a pipe or window square itself never leans, so it
+    can still be broken on purpose (S7)."""
+    squares, stop = trace_line(s, e.id, [(e.pos, aim)], shot_range, screens=screens)
+    if not _walled_short(squares, stop, aim):
         return None
     for p in s.lean_squares(e.pos):
-        _, stop = trace_line(s, e.id, [(p, aim)], shot_range, screens=screens)
-        if stop is None or stop[0] != "wall" or stop[1] == aim:
+        squares, stop = trace_line(s, e.id, [(p, aim)], shot_range, screens=screens)
+        if not _walled_short(squares, stop, aim):
             return p
     return None
 

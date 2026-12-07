@@ -278,7 +278,10 @@ function intentAt(p) {
           ? (pv.cover ? ` – <b>${guardLabel(s.ref)}</b>${st} is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – <b>flanked!</b> Hits <b>${guardLabel(s.ref)}</b>${st} if it stays put${odds}`)
           : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
           : s.kind === "screen" ? " – stops on low cover: whoever is there is keeping low"
-          : s.kind === "wall" ? " – stops at a wall" : ` – hits the ${s.kind}`;
+          : s.kind === "wall" ? ` – <b style="color:#ff8a80">blocked: stops at a wall${same(pv.end, p) ? "" : " before it gets there"}</b>`
+          : s.kind === "pipe" ? ` – <b style="color:#4fc3f7">breaks the coolant pipe: fog, and ice that trips runners</b>`
+          : s.kind === "window" ? ` – <b style="color:#4fc3f7">breaks the window</b>`
+          : ` – hits the ${s.kind}`;
       }
       const leanNote = pv && pv.lean ? " (leaning round the corner)" : "";
       const tgNote = guard ? telegraphSummary(guard.id) : "";
@@ -1107,6 +1110,11 @@ function planningScene() {
         const end = pv ? pv.end : a.aim;
         const ff = friendlyFire(uid, i);
         if (ff) sc.badges.push({ pos: end, text: `⚠ hits ${ROLE_NAME[unitById(ff).role]}`, colour: "#ff5252", ink: "#fff", z: 52 });
+        else if (pv && pv.stop && a.type !== "Overwatch") {
+          // A planned shot that will not reach its aim: say so, not just draw a short line.
+          if (pv.stop.kind === "wall" && !same(pv.end, a.aim)) sc.badges.push({ pos: end, text: "✕ blocked", colour: "#ff5252", ink: "#fff", z: 52 });
+          else if (pv.stop.kind === "pipe" || pv.stop.kind === "window") sc.badges.push({ pos: end, text: `breaks ${pv.stop.kind}`, colour: "#4fc3f7", ink: "#051524", z: 52 });
+        }
         const pts = a.bounce ? [at, a.bounce, end] : pv && pv.lean ? [at, pv.lean, end] : [at, end];
         if (a.type === "Overwatch") {
           if (pv) for (const p of pv.squares) mark(p, `rgba(255,154,60,${isCurBeat ? 0.24 : 0.10})`, null);
@@ -1204,7 +1212,9 @@ function planningScene() {
           } else if (s.kind === "screen") {
             sc.badges.push({ pos: pv.end, text: "SCREENED", colour: "#78909c", ink: "#fff", z: 56 });
           } else if (s.kind === "window" || s.kind === "pipe" || s.kind === "canister") {
-            sc.badges.push({ pos: pv.end, text: s.kind.toUpperCase(), colour: "#4fc3f7", ink: "#051524", z: 56 });
+            sc.badges.push({ pos: pv.end, text: s.kind === "canister" ? "CANISTER" : `BREAKS ${s.kind.toUpperCase()}`, colour: "#4fc3f7", ink: "#051524", z: 56 });
+          } else if (s.kind === "wall" && it.aim && !same(pv.end, it.aim)) {
+            sc.badges.push({ pos: pv.end, text: "✕ BLOCKED", colour: "#ff5252", ink: "#fff", z: 56 });
           }
         }
       }

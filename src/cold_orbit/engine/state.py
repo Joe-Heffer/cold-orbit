@@ -612,8 +612,8 @@ class GameState:
 
     def lean_squares(self, pos: Pos) -> tuple[Pos, ...]:
         """Y1, Y2: open squares orthogonally next to `pos` that a unit beside a wall
-        can lean into to peek, shoot, or watch round a corner or doorway."""
-        if not any(self.char(add(pos, d)) == WALL for d in DIRS4):
+        (or a pipe or window in one) can lean into to peek, shoot, or watch round a corner or doorway."""
+        if not any(self.char(add(pos, d)) in (WALL, PIPE, WINDOW) for d in DIRS4):
             return ()
         out = []
         for p in sorted(add(pos, d) for d in DIRS4):
