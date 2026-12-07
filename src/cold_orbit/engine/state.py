@@ -88,6 +88,7 @@ class StaticMap:
     crew_spawns: tuple[Pos, ...]
     guard_spawns: tuple[GuardSpawn, ...]
     objects: tuple[tuple[str, str, Pos], ...]  # (id, kind, pos)
+    flank_spawns: tuple[Pos, ...] = ()  # S7: optional alternate entry unlocked by clean orbital skim
     source: str = ""  # original TOML text, kept for replays
     door_at: dict[Pos, str] = field(default_factory=dict)
     window_at: dict[Pos, str] = field(default_factory=dict)
@@ -216,6 +217,7 @@ class Entity:
     hp: int = 2  # H1: remaining hits before dying
     max_hp: int = 2  # H1: starting hits for this role
     augments: tuple[str, ...] = ()  # U1 to U4: fitted for good, never used up
+    sealed: bool = False  # V6: immune to V3 vacuum asphyxiation; still subject to V2 vent pull
 
     def clone(self) -> Entity:
         return Entity(
@@ -244,6 +246,7 @@ class Entity:
             self.hp,
             self.max_hp,
             self.augments,
+            self.sealed,
         )
 
     def walks(self, gravity: bool) -> bool:
@@ -427,6 +430,8 @@ class GameState:
     knowledge: dict[str, Knowledge] = field(default_factory=dict)
     seed: int = 0  # A7, A8: fixes the rolls to hit; views redact it
     holes: set[Pos] = field(default_factory=set)  # X4: walls blown open by breach charges
+    exterior: str = "vacuum"  # S10: vacuum | dust | fog (inward breach atmosphere)
+    dark_exterior: bool = False  # S10: >15 AU outer dark (no exterior ambient light)
 
     # ----- copying -------------------------------------------------------
     def clone(self) -> GameState:
@@ -451,6 +456,8 @@ class GameState:
             knowledge={k: v.clone() for k, v in self.knowledge.items()},
             seed=self.seed,
             holes=set(self.holes),
+            exterior=self.exterior,
+            dark_exterior=self.dark_exterior,
         )
 
     # ----- cache keys ----------------------------------------------------

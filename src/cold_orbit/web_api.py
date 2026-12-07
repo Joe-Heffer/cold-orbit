@@ -81,13 +81,14 @@ class Session:
         seed: int = 0,
         guard_policy: str = "ai",
         crew_start: list[CrewStart] | None = None,
+        env: dict[str, Any] | None = None,
     ) -> None:
         self.cfg: Config = Config.model_validate(tomllib.loads(cfg_text))
         self.smap: StaticMap = parse_map(map_text)
         self.seed = seed
         self.guard = make_policy(guard_policy, GUARD, seed + GUARD_SEED_OFFSET, self.cfg)
         self.auto = make_policy("greedy", CREW, seed, self.cfg)
-        self.state, setup = new_game(self.smap, self.cfg, seed, crew_start)
+        self.state, setup = new_game(self.smap, self.cfg, seed, crew_start, env=env)
         self.rec = GameRecord(
             self.smap.name, self.smap.source, self.cfg, {CREW: "human", GUARD: self.guard.name}, seed, setup
         )
@@ -624,7 +625,9 @@ class CampaignSession:
         m = self.state.mission
         if m is None:
             return {"error": "no mission waiting"}
-        self.mission = Session(self.data["maps"][m.map], self.data["config"], m.seed, m.guards, list(m.crew))
+        self.mission = Session(
+            self.data["maps"][m.map], self.data["config"], m.seed, m.guards, list(m.crew), env=m.env or None
+        )
         _session = self.mission
         crew = {c.id: {"name": c.name, "look": dict(c.look), "bio": c.bio} for c in self.state.crew}
         return {"info": self.mission.info(), "view": self.mission.view_dict(), "title": m.title, "crew": crew}

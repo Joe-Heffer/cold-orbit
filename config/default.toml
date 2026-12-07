@@ -132,6 +132,18 @@ hp = 1
 aim_offset = -0.15
 grenades = 1
 
+[roles.frame]
+abilities = ["sealed"]
+hp = 2
+aim_offset = -0.15
+grenades = 0
+
+[roles.frame_breacher]
+abilities = ["sealed", "grenade"]
+hp = 2
+aim_offset = -0.15
+grenades = 1
+
 [[crew]]
 id = "eng"
 role = "engineer"
