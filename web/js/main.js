@@ -364,9 +364,28 @@ function setTool(name) {
 function drawSide() {
   const u = S.sel && unitById(S.sel);
   const planning = !S.pb && !S.view.outcome && alive(u);
+  $("action-bar").hidden = !planning;
   $("sel-title").innerHTML = planning
-    ? `<span style="color:${ROLE_COLOUR[u.role]}">●</span> ${ROLE_NAME[u.role]} <span class="beat">beat <b>${S.beat + 1}</b> · ${apLeft(u.id)} action${apLeft(u.id) === 1 ? "" : "s"} left</span>`
+    ? `<span style="color:${ROLE_COLOUR[u.role]}">●</span> ${ROLE_NAME[u.role]} <span class="beat">Beat <b>${S.beat + 1}</b> · ${apLeft(u.id)} AP left${STANCE_NAME[stanceFor(u.id, S.beat)] ? ` · ${STANCE_NAME[stanceFor(u.id, S.beat)]}` : ""}</span>`
     : S.pb ? "Watching the turn" : S.view.outcome ? "Mission over" : "Select a crew member";
+  const gaits = $("gaits");
+  gaits.innerHTML = "";
+  if (planning && S.info.rules.stance !== false) {
+    const r = S.info.rules;
+    for (const [g, label, tip] of [
+      ["run", "Run", `Stand, up to ${r.move_range} squares (loud)`],
+      ["sneak", "Sneak", `Crouch, up to ${r.sneak_range} squares (silent)`],
+      ["crawl", "Crawl", `Prone, up to ${r.crawl_range} square (silent)`],
+    ]) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.title = tip;
+      b.dataset.gait = g;
+      if ((S.gait || "run") === g) b.className = "on";
+      b.onclick = () => { S.gait = g; drawSide(); };
+      gaits.appendChild(b);
+    }
+  }
   const box = $("actions");
   box.innerHTML = "";
   if (planning) {
@@ -413,7 +432,7 @@ function drawSide() {
 function drawPrompt(u, planning) {
   const pr = $("prompt");
   pr.innerHTML = "";
-  if (!planning) return;
+  if (!planning || !S.tool) return;
   const r = S.info.rules;
   const choice = (items) => {
     const row = document.createElement("div");
@@ -427,8 +446,8 @@ function drawPrompt(u, planning) {
     pr.appendChild(row);
   };
   const text = {
-    move: "Pick a gait, then click a lit square.",
-    shoot: `Click a square up to ${r.shot_range} away. Hover to see what the shot hits.`,
+    move: "Pick a gait above, then click a lit square to move.",
+    shoot: `Click a square up to ${r.shot_range} away. Hover to see hit odds.`,
     watch: "Click a square to cover the line to it for this beat.",
     bank: "Click a highlighted wall square to bounce off.",
     bank2: "Now click the square to aim at.",
@@ -440,28 +459,7 @@ function drawPrompt(u, planning) {
     charge: "Click a marked wall straight next to you (not diagonal). It blows on the next beat, so plan a move away.",
     item: u.item === "breach_seal" ? "Click a window next to you to seal it." : u.item === "smoke" ? "Click a square for smoke." : "Click yourself or an adjacent ally.",
   }[S.tool];
-  const gaitRow = () => {
-    if (r.stance === false) return;
-    const row = document.createElement("div");
-    row.className = "choices gaits";
-    for (const [g, label, tip] of [["run", "Run", `stand, up to ${r.move_range}, loud`], ["sneak", "Sneak", `crouch, up to ${r.sneak_range}, silent`], ["crawl", "Crawl", `prone, up to ${r.crawl_range}, silent`]]) {
-      const b = document.createElement("button");
-      b.textContent = label;
-      b.title = tip;
-      b.dataset.gait = g;
-      if ((S.gait || "run") === g) b.className = "on";
-      b.onclick = () => { S.gait = g; drawSide(); };
-      row.appendChild(b);
-    }
-    pr.appendChild(row);
-  };
-  if (!S.tool) {
-    pr.innerHTML = `${STANCE_NAME[stanceFor(u.id, S.beat)] ? `<i>${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}.</i> ` : ""}Click a lit square to move, a guard to shoot, or <kbd>Shift</kbd>-click for overwatch. Or pick an action.`;
-    gaitRow();
-    return;
-  }
   if (text) pr.textContent = text;
-  if (S.tool === "move") gaitRow();
   if (S.tool === "stance") {
     pr.textContent = `${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}. Set a stance (1 action):`;
     choice([["Stand", () => place({ type: "Stance", stance: "stand" })], ["Crouch", () => place({ type: "Stance", stance: "crouch" })], ["Prone", () => place({ type: "Stance", stance: "prone" })]]);
@@ -737,6 +735,7 @@ function appendLog(turn, beats) {
   if (!any) h += '<div class="ev">Moves only. Nothing else you could see or hear.</div>';
   block.innerHTML = h;
   log.prepend(block);
+  if ($("log-drawer").hidden) $("log-badge").hidden = false;
 }
 
 // ---- plan checks ----------------------------------------------------------------------
@@ -1030,7 +1029,7 @@ function frameCamera() {
   cam.zoomTarget = null;
   FEEL.panTarget = null;
   const wide = innerWidth > 900;
-  const left = 10, top = 96, right = wide ? 320 : 10, bottom = wide ? 185 : innerHeight * 0.46 + 120;
+  const left = 20, top = 64, right = 20, bottom = wide ? 255 : 290;
   cam.frame(innerWidth - left - right, innerHeight - top - bottom);
   cam.panX += left; cam.panY += top;
 }
@@ -1039,17 +1038,15 @@ function centreOn(pos) {
   FEEL.coast = null;
   cam.zoomTarget = null;
   const [sx, sy] = cam.toScreen(pos[0], pos[1], 16);
-  const wide = innerWidth > 900;
-  const tx = wide ? (innerWidth - 310) / 2 : innerWidth / 2;
-  const ty = wide ? (innerHeight - 90) / 2 : innerHeight * 0.3;
+  const tx = innerWidth / 2;
+  const ty = (innerHeight - 190) / 2;
   FEEL.panTarget = [cam.panX + (tx - sx), cam.panY + (ty - sy)];
 }
 function zoomStep(factor) {
   if (!cam) return;
   FEEL.panTarget = null;
-  const wide = innerWidth > 900;
-  const ax = wide ? (innerWidth - 310) / 2 : innerWidth / 2;
-  const ay = innerHeight / 2;
+  const ax = innerWidth / 2;
+  const ay = (innerHeight - 160) / 2;
   cam.zoomTarget = Math.max(0.4, Math.min(2.5, (cam.zoomTarget || cam.zoom) * factor));
   cam.zoomAnchor = [ax, ay];
 }
@@ -1195,6 +1192,7 @@ window.addEventListener("mouseup", (ev) => {
 });
 canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
 canvas.addEventListener("click", (ev) => {
+  if (!$("menu-drawer").hidden || !$("log-drawer").hidden) closeDrawers();
   if (S.pb || !S.view || S.view.outcome) return;
   S.shift = ev.shiftKey;
   const p = cam.pick(ev.clientX, ev.clientY);
@@ -1214,7 +1212,36 @@ canvas.addEventListener("wheel", (ev) => {
   cam.zoomAnchor = [ev.clientX, ev.clientY];
 }, { passive: false });
 
+function closeDrawers() {
+  $("menu-drawer").hidden = true;
+  $("menu-btn").setAttribute("aria-expanded", "false");
+  $("menu-btn").classList.remove("on");
+  $("log-drawer").hidden = true;
+  $("log-btn").setAttribute("aria-expanded", "false");
+  $("log-btn").classList.remove("on");
+}
+function toggleMenuDrawer() {
+  const open = $("menu-drawer").hidden;
+  closeDrawers();
+  if (open) {
+    $("menu-drawer").hidden = false;
+    $("menu-btn").setAttribute("aria-expanded", "true");
+    $("menu-btn").classList.add("on");
+  }
+}
+function toggleLogDrawer() {
+  const open = $("log-drawer").hidden;
+  closeDrawers();
+  if (open) {
+    $("log-drawer").hidden = false;
+    $("log-btn").setAttribute("aria-expanded", "true");
+    $("log-btn").classList.add("on");
+    $("log-badge").hidden = true;
+  }
+}
+
 function cancel() {
+  if (!$("menu-drawer").hidden || !$("log-drawer").hidden) { closeDrawers(); return; }
   if (S.tool) { S.tool = null; S.step = null; drawSide(); }
 }
 
@@ -1312,6 +1339,7 @@ async function newGame() {
   loading.show("Starting a game…");
   setStatus("Starting a game…");
   $("log").innerHTML = "";
+  $("log-badge").hidden = true;
   Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
   $("playback").hidden = true;
   const out = await callJson("start", $("map").value, Number($("seed").value) || 0);
@@ -1323,6 +1351,7 @@ async function newGame() {
 function beginCampaignMission(out) {
   S.busy = true;
   $("log").innerHTML = "";
+  $("log-badge").hidden = true;
   Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
   $("playback").hidden = true;
   S.campaign = { title: out.title, crew: out.crew || {} };
@@ -1331,10 +1360,8 @@ function beginCampaignMission(out) {
 
 function campaignControls() {
   const on = !!S.campaign;
-  for (const id of ["map", "new"]) $(id).hidden = on;
-  $("seed").parentElement.hidden = on;
+  $("skirmish-controls").hidden = on;
   $("withdraw").hidden = !on;
-  $("campaign-btn").hidden = on;
 }
 
 function syncMissionMusic(view, phase) {
@@ -1592,8 +1619,13 @@ $("withdraw").onclick = async () => {
   if (S.pb || S.busy) return;
   if (await ask("Withdraw now? Crew standing in the dock get away; anyone outside it is left behind and lost.", { yes: "Withdraw" })) returnToShip();
 };
-$("campaign-btn").onclick = () => space.start().catch((e) => setStatus(String(e)));
-$("help-btn").onclick = () => $("help").showModal();
+$("menu-btn").onclick = toggleMenuDrawer;
+$("log-btn").onclick = toggleLogDrawer;
+$("log-close").onclick = closeDrawers;
+$("new").onclick = () => { closeDrawers(); newGame().catch((e) => setStatus(String(e))); };
+$("campaign-btn").onclick = () => { closeDrawers(); space.start().catch((e) => setStatus(String(e))); };
+$("help-btn").onclick = () => { closeDrawers(); $("help").showModal(); };
+$("fb-btn").onclick = () => { closeDrawers(); feedback.open(); };
 $("rot-l").onclick = () => rotate(-1);
 $("rot-r").onclick = () => rotate(1);
 $("fit-view").onclick = () => cam && frameCamera();
