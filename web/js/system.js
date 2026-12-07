@@ -41,8 +41,16 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const g = canvas.getContext("2d");
   const ZOOM_MIN = 0.36;
   const ZOOM_MAX = 18;
-  const SPEEDS = [0, 0.25, 1, 4]; // days a second while docked; 0 is paused
-  const DEFAULT_SPEED = 0.25;
+  const DEFAULT_SPEED = 1 / 24; // 1 day every 24 seconds (1 game hour a second)
+  const SPEEDS = [0, DEFAULT_SPEED, 0.25, 1]; // days a second while docked; 0 is paused
+  const speedEq = (a, b) => Math.abs(a - b) < 1e-9;
+  const parseSpeed = (s) => {
+    if (typeof s === "string" && s.includes("/")) {
+      const [a, b] = s.split("/").map(Number);
+      return a / b;
+    }
+    return Number(s);
+  };
   const C = {
     open: false, info: null, view: null, routes: [], log: [], sel: null, throttle: "cruise",
     hover: null, hoverBody: null, tab: "jobs", busy: false, anim: null,
@@ -247,15 +255,17 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       btn.classList.toggle("on", v === "ship" && C.follow === "ship");
     });
     document.querySelectorAll("#space-nav [data-speed]").forEach((btn) => {
-      const on = Number(btn.dataset.speed) === C.speed;
+      const on = speedEq(parseSpeed(btn.dataset.speed), C.speed);
       btn.classList.toggle("on", on);
       btn.setAttribute("aria-pressed", String(on));
     });
   }
   const anyDialogOpen = () => !!document.querySelector("dialog[open]");
   function setSpeed(s, silent = false) {
-    const next = SPEEDS.includes(s) ? s : 0;
-    if (next === C.speed) return;
+    const val = parseSpeed(s);
+    const match = SPEEDS.find((x) => speedEq(x, val));
+    const next = match !== undefined ? match : 0;
+    if (speedEq(next, C.speed)) return;
     C.speed = next;
     if (next > 0) C.lastSpeed = next;
     C.clockLast = performance.now();
@@ -266,7 +276,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     setSpeed(C.speed > 0 ? 0 : (C.lastSpeed || DEFAULT_SPEED));
   }
   function stepSpeed(dir) {
-    const i = SPEEDS.indexOf(C.speed);
+    const i = SPEEDS.findIndex((x) => speedEq(x, C.speed));
     const next = SPEEDS[clamp((i < 0 ? 0 : i) + dir, 0, SPEEDS.length - 1)];
     setSpeed(next);
   }
@@ -949,7 +959,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   if (zInBtn) zInBtn.onclick = () => zoomBy(1.4);
   if (zOutBtn) zOutBtn.onclick = () => zoomBy(1 / 1.4);
   document.querySelectorAll("#space-nav [data-speed]").forEach((btn) => {
-    btn.onclick = () => setSpeed(Number(btn.dataset.speed));
+    btn.onclick = () => setSpeed(parseSpeed(btn.dataset.speed));
   });
 
   function fmtPeriod(days) {
@@ -1102,7 +1112,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const fromDay = before.day + C.clockFrac;
     const days = out.view.day - before.day;
     C.clockFrac = 0;
-    const scale = C.speed >= 4 ? 0.25 : C.speed >= 1 ? 0.5 : 1;
+    const scale = C.speed >= 1 ? 0.25 : C.speed >= 0.25 ? 0.5 : 1;
     C.anim = {
       fromDay, toDay: out.view.day, start: performance.now(),
       ms: clamp(days * 110 * scale, 280, 1200),
@@ -1136,8 +1146,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     C.clockFrac = 0;
     side(true, t.dest);
     syncAudio(action.throttle === "burn" || (t.throttle === "burn") ? "burn" : true);
-    const flightScale = C.speed >= 4 ? 0.3 : C.speed >= 1 ? 0.55 : 1;
-    const minMs = C.speed >= 1 ? 350 : 900;
+    const flightScale = C.speed >= 1 ? 0.3 : C.speed >= 0.25 ? 0.55 : 1;
+    const minMs = C.speed >= 0.25 ? 350 : 900;
     C.anim = {
       fromDay: before.day, toDay: out.view.day, start: performance.now(), ms: clamp(days * 80 * flightScale, minMs, 4000), transit: { ...t }, k0, k1,
       done: () => { take(out); if (!out.view.transit && out.view.station) sfx.campaign("arrive"); afterAct(out); },
