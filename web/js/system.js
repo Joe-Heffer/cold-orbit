@@ -41,11 +41,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const g = canvas.getContext("2d");
   const ZOOM_MIN = 0.36;
   const ZOOM_MAX = 18;
+  const SPEEDS = [0, 1, 3, 10]; // days a second while docked; 0 is paused
   const C = {
     open: false, info: null, view: null, routes: [], log: [], sel: null, throttle: "cruise",
     hover: null, hoverBody: null, tab: "jobs", busy: false, anim: null,
     zoom: 1, panX: 0, panY: 0, tzoom: 1, tpanX: 0, tpanY: 0, follow: null,
     drag: null, justDragged: false, lastFrame: 0,
+    speed: 0, lastSpeed: 1, clockFrac: 0, clockLast: 0, ticking: null,
     report: null, launchCrew: null, trail: [], burst: null,
   };
   const keys = new Set();
@@ -182,7 +184,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const b = body(id);
     if (!b) return;
     const z = clamp(zoom ?? (b.kind === "planet" ? 3.2 : b.kind === "moon" ? 4.8 : b.kind === "star" ? 1.0 : 2.2), ZOOM_MIN, ZOOM_MAX);
-    const [ox, oy] = bodyOffset(id, C.view.day, z);
+    const [ox, oy] = bodyOffset(id, currentDay(), z);
     C.tzoom = z;
     C.tpanX = -ox;
     C.tpanY = -oy;
@@ -225,7 +227,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       C.follow = null;
     } else if (C.follow) {
       // Keep the followed target centred at the new zoom level.
-      const day = C.view ? C.view.day : 0;
+      const day = currentDay();
       const targetId = C.follow === "ship" ? (C.view && C.view.station ? C.info.stations[C.view.station].body : null) : C.follow;
       if (targetId) {
         const [ox, oy] = bodyOffset(targetId, day, nz);
@@ -243,6 +245,78 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const v = btn.dataset.view;
       btn.classList.toggle("on", v === "ship" && C.follow === "ship");
     });
+    document.querySelectorAll("#space-nav [data-speed]").forEach((btn) => {
+      const on = Number(btn.dataset.speed) === C.speed;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+  }
+  const anyDialogOpen = () => !!document.querySelector("dialog[open]");
+  function setSpeed(s, silent = false) {
+    const next = SPEEDS.includes(s) ? s : 0;
+    if (next === C.speed) return;
+    C.speed = next;
+    if (next > 0) C.lastSpeed = next;
+    C.clockLast = performance.now();
+    if (!silent) ui("select");
+    updateNavUi();
+  }
+  function togglePause() {
+    setSpeed(C.speed > 0 ? 0 : (C.lastSpeed || 1));
+  }
+  function stepSpeed(dir) {
+    const i = SPEEDS.indexOf(C.speed);
+    const next = SPEEDS[clamp((i < 0 ? 0 : i) + dir, 0, SPEEDS.length - 1)];
+    setSpeed(next);
+  }
+  function canTick() {
+    return C.open && C.speed > 0 && !C.anim && !!(C.view && C.view.station)
+      && !C.view.outcome && !C.view.encounter && !C.view.mission
+      && !document.hidden && !anyDialogOpen();
+  }
+  function stepClock(now) {
+    if (!canTick()) { C.clockLast = now; return; }
+    const dt = C.clockLast ? Math.min(0.25, Math.max(0, (now - C.clockLast) / 1000)) : 0;
+    C.clockLast = now;
+    C.clockFrac += dt * C.speed;
+    if (C.clockFrac >= 1 && !C.ticking && !C.busy) {
+      const days = Math.min(Math.floor(C.clockFrac), 5);
+      tickDays(days);
+    }
+  }
+  async function tickDays(days) {
+    const before = C.view;
+    if (!before || !before.station) return;
+    const job = (async () => {
+      C.busy = true;
+      let out;
+      try { out = await callJson("campaign_act", JSON.stringify({ type: "Wait", days })); }
+      finally { C.busy = false; }
+      if (out.error) { setSpeed(0, true); C.clockFrac = 0; return; }
+      const advanced = out.view.day - before.day;
+      C.clockFrac = Math.max(0, C.clockFrac - advanced);
+      take(out);
+      top();
+      courseCard();
+      const v = C.view;
+      if (v.outcome || v.encounter || v.mission) {
+        setSpeed(0, true);
+        C.clockFrac = 0;
+        afterAct(out);
+        return;
+      }
+      const evs = out.events || [];
+      const notes = evs.filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "crew_wounded", "crew_killed"].includes(e.kind));
+      if (notes.length) flash(notes.map((e) => e.text).join(" "));
+      const sideEl = $("space-side");
+      const editingSide = sideEl && sideEl.contains(document.activeElement) && document.activeElement.matches("input, select, textarea");
+      const marketShifted = Math.floor(before.day / 10) !== Math.floor(v.day / 10);
+      const notable = evs.some((e) => e.kind !== "waited");
+      if (!editingSide && (C.tab === "log" || notable || marketShifted)) side();
+    })();
+    C.ticking = job;
+    try { await job; }
+    finally { if (C.ticking === job) C.ticking = null; }
   }
 
   // ---- drawing --------------------------------------------------------------------------
@@ -257,10 +331,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
 
   function dayNow(now) {
     const a = C.anim;
-    if (!a) return C.view.day;
+    if (!a) return C.view ? C.view.day + C.clockFrac : 0;
     const k = ease((now - a.start) / a.ms);
     return a.fromDay + (a.toDay - a.fromDay) * k;
   }
+  const currentDay = () => dayNow(performance.now());
 
   function stepCamera(now, day) {
     const dt = C.lastFrame ? Math.min(0.05, (now - C.lastFrame) / 1000) : 0.016;
@@ -279,7 +354,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (C.follow && C.view && C.info) {
       let ox = 0, oy = 0;
       if (C.follow === "ship") {
-        if (C.anim) {
+        if (C.anim && C.anim.transit) {
           const t = C.anim.transit;
           const k = C.anim.k0 + (C.anim.k1 - C.anim.k0) * ease((now - C.anim.start) / C.anim.ms);
           const p = [t.from[0] + (t.to[0] - t.from[0]) * k, t.from[1] + (t.to[1] - t.from[1]) * k];
@@ -404,6 +479,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     requestAnimationFrame(draw);
     if (!C.info || !C.view) return;
     if (C.anim && now - C.anim.start >= C.anim.ms) { const done = C.anim.done; C.anim = null; if (done) done(); }
+    stepClock(now);
     const day = dayNow(now);
     stepCamera(now, day);
     const w = W(), h = H();
@@ -640,7 +716,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     let prev = null;
     for (let i = 0; i <= n; i++) {
       const k = i / n;
-      const p = courseScreen(r.from, r.to, k, v.day, 0, v.station, r.dest, r.arrive);
+      const p = courseScreen(r.from, r.to, k, day, 0, v.station, r.dest, r.arrive);
       if (prev) {
         const dk = v.day + k * r.days;
         const seg = r.segments.find((s) => s.day >= dk) || { region: "open", faction: null };
@@ -692,7 +768,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       p = [p[0] + b.size * 1.2 + 10, p[1] - b.size - 8];
       ang = -Math.PI / 4;
     } else return;
-    if (C.anim) {
+    if (C.anim && C.anim.transit) {
       C.trail.push(p);
       if (C.trail.length > 70) C.trail.shift();
     } else C.trail.length = 0;
@@ -719,9 +795,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   // ---- input -----------------------------------------------------------------------------
   function stationUnder(x, y) {
     if (!C.view) return null;
+    const day = currentDay();
     let best = null;
     for (const [sid, s] of Object.entries(C.info.stations)) {
-      const p = stationScreen(sid, C.view.day);
+      const p = stationScreen(sid, day);
       const b = body(s.body);
       const d = Math.hypot(p[0] - x, p[1] - y);
       if (d < b.size * 1.2 * Math.pow(C.zoom, 0.45) + 11 && (!best || d < best[1])) best = [sid, d];
@@ -730,11 +807,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   function bodyUnder(x, y) {
     if (!C.view || !C.info) return null;
+    const day = currentDay();
     let best = null;
     for (const b of C.info.bodies) {
       const st = stationAt(b.id);
       if (b.parent && !st && C.zoom < 0.85) continue;
-      const p = bodyScreen(b.id, C.view.day);
+      const p = bodyScreen(b.id, day);
       const hitR = b.kind === "star" ? 18 * Math.pow(C.zoom, 0.45) : b.size * 1.25 * Math.pow(C.zoom, 0.45) + 9;
       const d = Math.hypot(p[0] - x, p[1] - y);
       if (d < hitR && (!best || d < best[1])) best = [b.id, d];
@@ -805,11 +883,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     zoomBy(ev.deltaY < 0 ? 1.18 : 1 / 1.18, ev.clientX, ev.clientY);
   }, { passive: false });
   window.addEventListener("keydown", (ev) => {
-    if (!C.open || ev.target.closest("input, select, dialog[open]")) return;
+    if (!C.open || anyDialogOpen() || ev.target.closest("input, select, textarea")) return;
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "=", "+", "-", "_"].includes(ev.key)) {
       keys.add(ev.key);
       if (ev.key.startsWith("Arrow")) ev.preventDefault();
     }
+    if (ev.key === " " && !ev.target.closest("button")) { ev.preventDefault(); togglePause(); }
+    if (ev.key === "[") { ev.preventDefault(); stepSpeed(-1); }
+    if (ev.key === "]") { ev.preventDefault(); stepSpeed(1); }
     if (ev.key === "Escape") selectDest(null);
     if (ev.key === "Enter" && C.sel) { ev.preventDefault(); engage(); }
     if ((ev.key === "b" || ev.key === "B") && C.sel) setThrottle(C.throttle === "burn" ? "cruise" : "burn");
@@ -829,6 +910,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const zInBtn = $("sp-zin"), zOutBtn = $("sp-zout");
   if (zInBtn) zInBtn.onclick = () => zoomBy(1.4);
   if (zOutBtn) zOutBtn.onclick = () => zoomBy(1 / 1.4);
+  document.querySelectorAll("#space-nav [data-speed]").forEach((btn) => {
+    btn.onclick = () => setSpeed(Number(btn.dataset.speed));
+  });
 
   function fmtPeriod(days) {
     if (days >= 730) return `${(days / 365.256).toFixed(1)} yr`;
@@ -904,7 +988,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return;
     }
     ui("place");
-    const p = stationScreen(C.view.station, C.view.day);
+    const p = stationScreen(C.view.station, currentDay());
     if (!reduced()) C.burst = { x: p[0], y: p[1], start: performance.now() };
     act({ type: "Travel", dest: C.sel, throttle: C.throttle });
   }
@@ -962,6 +1046,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     syncAudio();
   }
   async function act(action) {
+    if (C.ticking) await C.ticking;
     if (C.busy || C.anim) return;
     C.busy = true;
     const before = C.view;
@@ -972,7 +1057,20 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     cueFor(action);
     const moving = action.type === "Travel" || (action.type === "Choose" && before.transit) || (action.type === "Debrief" && before.transit);
     if (moving) animateFlight(before, out, action);
+    else if (action.type === "Wait" && out.view.day > before.day && !reduced()) animateWait(before, out);
     else { take(out); afterAct(out); }
+  }
+  function animateWait(before, out) {
+    const fromDay = before.day + C.clockFrac;
+    const days = out.view.day - before.day;
+    C.clockFrac = 0;
+    const scale = C.speed >= 10 ? 0.25 : C.speed >= 3 ? 0.5 : 1;
+    C.anim = {
+      fromDay, toDay: out.view.day, start: performance.now(),
+      ms: clamp(days * 110 * scale, 280, 1200),
+      transit: null, k0: 0, k1: 1,
+      done: () => { take(out); afterAct(out); },
+    };
   }
   // The cue for a successful action: trade, fuel and repairs have their own, the rest a soft confirm.
   function cueFor(action) {
@@ -997,10 +1095,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const k1 = out.view.transit ? out.view.transit.progress / out.view.transit.days : 1;
     const days = out.view.day - before.day;
     C.sel = null;
+    C.clockFrac = 0;
     side(true, t.dest);
     syncAudio(action.throttle === "burn" || (t.throttle === "burn") ? "burn" : true);
+    const flightScale = C.speed >= 10 ? 0.3 : C.speed >= 3 ? 0.55 : 1;
+    const minMs = C.speed > 1 ? 350 : 900;
     C.anim = {
-      fromDay: before.day, toDay: out.view.day, start: performance.now(), ms: clamp(days * 80, 900, 4000), transit: { ...t }, k0, k1,
+      fromDay: before.day, toDay: out.view.day, start: performance.now(), ms: clamp(days * 80 * flightScale, minMs, 4000), transit: { ...t }, k0, k1,
       done: () => { take(out); if (!out.view.transit && out.view.station) sfx.campaign("arrive"); afterAct(out); },
     };
   }
@@ -1246,6 +1347,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   // Leaving for a mission or the skirmish: the mission tracks return and the ship falls quiet.
   function close() {
     $("space").hidden = true; C.open = false; keys.clear(); tip(null); $("space-course").hidden = true;
+    C.speed = 0; C.clockFrac = 0; C.clockLast = 0; updateNavUi();
     music.setScene("mission");
     ambience.set({ active: false });
     sfx.bed(true);
@@ -1262,6 +1364,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       C.log = [];
     }
     C.sel = null; C.tab = "jobs"; C.follow = null;
+    C.speed = 0; C.clockFrac = 0; C.clockLast = 0;
     snapCamera(1, 0, 0);
     updateNavUi();
     take(out);
@@ -1299,9 +1402,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
 
   return {
     start, open, close, afterMission, isOpen: () => C.open, state: C, hasSave: () => !!storage.get(SAVE_KEY),
-    screenOf: (sid) => stationScreen(sid, C.view.day), // for automated checks
-    bodyScreenOf: (bid) => bodyScreen(bid, C.view.day),
-    focusBody, setPreset,
+    screenOf: (sid) => stationScreen(sid, currentDay()), // for automated checks
+    bodyScreenOf: (bid) => bodyScreen(bid, currentDay()),
+    focusBody, setPreset, setSpeed,
   };
 }
 
