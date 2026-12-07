@@ -239,7 +239,7 @@ def test_storm_through_a_blown_hole():
     assert _ev(ev, "stun_dropped") and s3.entities["l"].status == "ok"
 
 
-# ----- throwing round a door jamb (Y4) and at a unit (G1) --------------------
+# ----- throwing round a door jamb (Y5) and at a unit (G1) --------------------
 # Hollow Vault playtest (seed 2137131732, turn 3): the leader stood round the jamb
 # at (4, 7), as the hint says, and threw at the guard in the doorway at (6, 6). The
 # throw could not cut the wall corner at (5, 7), landed at her feet and stunned the
@@ -282,3 +282,30 @@ def test_a_throw_that_cannot_leave_the_thrower_is_kept():
     assert _ev(ev, "blocked")[0].data["reason"] == "no throw line"
     assert s2.entities["l"].flashbangs == before
     assert s2.entities["l"].stunned == 0
+
+
+# Y5: the leader stands beside the door frame and cannot throw straight down at g1.
+DOORWAY = """
+    #######
+    #.L...#
+    ###+###
+    #.....#
+    #..1..#
+    #.....#
+    #######
+"""
+
+
+def test_y5_throw_leans_round_a_doorway():
+    s, cfg = scenario(DOORWAY)
+    _, ev = run(s, cfg, crew={"l": (Throw((3, 4), flash=True), None, None)})
+    thrown = _ev(ev, "thrown")[0]
+    assert thrown.data["lean"] == (3, 1)
+    assert {e.target for e in _ev(ev, "stunned")} >= {"g1"}
+
+    # Without lean the throw cannot leave the leader's square, so it is not thrown (G1).
+    off, cfg2 = scenario(DOORWAY, rules={"lean": False})
+    s2, ev2 = run(off, cfg2, crew={"l": (Throw((3, 4), flash=True), None, None)})
+    assert "thrown" not in kinds(ev2) and _ev(ev2, "blocked")[0].data["reason"] == "no throw line"
+    assert not _ev(ev2, "stunned")
+    assert s2.entities["l"].flashbangs == off.entities["l"].flashbangs

@@ -195,3 +195,30 @@ def test_peek_shoot_and_overwatch_round_a_doorway():
     assert ow.data["lean"] == (3, 1)
     assert s4.entities["g1"].status == "wounded"
     assert s4.entities["g"].pos == (2, 1)
+
+
+DOORWAY = """
+    #######
+    #.G...#
+    ###+###
+    #...1.#
+    #.....#
+    #######
+"""
+
+
+def test_y4_door_frame_is_heavy_cover():
+    # G at (2, 1) sits behind frame wall (2, 2) beside the open door (3, 2).
+    # g1 at (4, 3) shoots through the doorway on the 45° edge of the frame's cone.
+    s, cfg = scenario(DOORWAY, rules={"accuracy": True})
+    assert s.door_frame((2, 2)) and not s.door_frame((1, 0))
+    _, ev = run(s, cfg, guard={"g1": (Shoot((2, 1)), None, None)})
+    shot = next(e for e in ev if e.kind.value == "shot" and e.actor == "g1")
+    assert shot.data["chance"] == round(hit_chance(cfg.rules, 2, covered=True, heavy=True), 4)
+
+    # Switched off, the same wall is ordinary cover.
+    s2, cfg2 = scenario(DOORWAY, rules={"accuracy": True, "doorway_cover": False})
+    _, ev2 = run(s2, cfg2, guard={"g1": (Shoot((2, 1)), None, None)})
+    shot2 = next(e for e in ev2 if e.kind.value == "shot" and e.actor == "g1")
+    assert shot2.data["chance"] == round(hit_chance(cfg2.rules, 2, covered=True), 4)
+    assert shot.data["chance"] < shot2.data["chance"]

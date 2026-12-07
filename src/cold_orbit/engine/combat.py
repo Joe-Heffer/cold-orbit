@@ -74,6 +74,11 @@ def cover_for(s, rules, segments: list[tuple[Pos, Pos]], squares: list[Pos]) -> 
     return covered(s, shot_source(segments, len(squares)), squares[-1])
 
 
+def heavy_cover(s, rules, cov: Pos | None) -> bool:
+    """Y4: the cover square found by `cover_for` is a door frame."""
+    return cov is not None and rules.doorway_cover and s.door_frame(cov)
+
+
 def kill_ejected(ctx: Ctx, e: Entity, cause: int) -> None:
     was_alive = e.alive
     e.status = "gone"
@@ -198,6 +203,7 @@ def hit_chance(
     reaction: bool = False,
     *,
     covered: bool = False,
+    heavy: bool = False,
     flanked: bool = False,
     role_offset: float = 0.0,
     bond_bonus: float = 0.0,
@@ -210,6 +216,8 @@ def hit_chance(
         c -= rules.overwatch_penalty
     if covered:
         c -= rules.cover_penalty
+        if heavy:
+            c -= rules.heavy_cover_penalty
     if flanked:
         c += rules.flank_bonus
     return min(rules.aim_max, max(rules.aim_min, c))
@@ -281,6 +289,7 @@ def _trace(
             aimed,
             reaction,
             covered=cov is not None,
+            heavy=heavy_cover(s, r, cov),
             flanked=r.cover and cov is None,
             role_offset=offset,
             bond_bonus=r.bond_aim_bonus if synced else 0.0,

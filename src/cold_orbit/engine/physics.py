@@ -8,7 +8,7 @@ from .actions import Shove
 from .combat import kill_ejected
 from .context import Ctx
 from .events import EK
-from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, clamp_dir, sub
+from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, cheb, clamp_dir, sub
 from .movement import resolve_steps
 from .state import CHARGE, MAG_BOOTS, UNIT
 
@@ -101,24 +101,34 @@ def throw_path(s, origin: Pos, aim: Pos, max_len: int = 40) -> list[Pos]:
     return out
 
 
-def aimed_throw(s, origin: Pos, aim: Pos) -> tuple[list[Pos], Pos | None, bool]:
-    """Y4, G1: how a unit at `origin` throws at `aim`. Returns the flight path (starting
-    on the square the throw leaves from), the lean square if the thrower leans out, and
-    whether the throw is blocked. Like a shot (Y1, Y2), a throw whose direct path stops
-    short of the aim leans out from the first lean square whose path reaches it, so a
-    unit round a door jamb can lob through the doorway. A throw that cannot leave the
-    thrower's own square is blocked: it would only land at the thrower's feet."""
-    from .grid import cheb
+def throw_origin(s, pos: Pos, aim: Pos, lean: bool = True) -> Pos:
+    """Y5: the square a grenade leaves from. A unit beside a wall (a door frame, a
+    corner) leans out when its direct throw stops short of the aim: the first lean
+    square (x, y order) whose throw lands nearer the aim is used, else the unit's own."""
+    if not lean or pos == aim:
+        return pos
+    land = throw_path(s, pos, aim)[-1]
+    if land == aim:
+        return pos
+    best, best_d = pos, cheb(land, aim)
+    for p in s.lean_squares(pos):
+        d = cheb(throw_path(s, p, aim)[-1], aim)
+        if d < best_d:
+            best, best_d = p, d
+            if d == 0:
+                break
+    return best
 
-    path = throw_path(s, origin, aim)
-    if origin == aim or path[-1] == aim:
-        return path, None, False
-    best, lean = path, None
-    for p in s.lean_squares(origin):
-        lean_path = throw_path(s, p, aim)
-        if cheb(lean_path[-1], aim) < cheb(best[-1], aim):  # strictly closer; ties keep the earlier
-            best, lean = lean_path, p
-    return best, lean, lean is None and len(path) == 1
+
+def aimed_throw(s, origin: Pos, aim: Pos, lean: bool = True) -> tuple[list[Pos], Pos | None, bool]:
+    """Y5, G1: how a unit at `origin` throws at `aim`. Returns the flight path (starting
+    on the square the throw leaves from, `throw_origin`), the lean square if the thrower
+    leans out, and whether the throw is blocked: a throw that cannot leave the thrower's
+    own square would only land at the thrower's feet."""
+    start = throw_origin(s, origin, aim, lean)
+    path = throw_path(s, start, aim)
+    blocked = start == origin and origin != aim and len(path) == 1
+    return path, (start if start != origin else None), blocked
 
 
 def phase_physics(ctx: Ctx) -> None:

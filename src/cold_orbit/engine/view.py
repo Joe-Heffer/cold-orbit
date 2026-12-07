@@ -113,7 +113,7 @@ def extract_telegraphs(state: GameState, enemy_plan: Plan | None, side: str, cfg
                     at = act.path[-1]
             elif isinstance(act, Throw):
                 aimed_at = None
-                path = aimed_throw(state, at, act.aim)[0]
+                path = aimed_throw(state, at, act.aim, r.lean)[0]
                 land = path[-1] if path else act.aim
                 radius = r.flash_radius if act.flash else r.blast_radius  # F7: a flashbang is telegraphed too
                 blast = tuple(blast_squares(state, land, radius))

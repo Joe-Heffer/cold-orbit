@@ -32,6 +32,7 @@ from .engine.combat import (
     bank_segments,
     blast_squares,
     cover_for,
+    heavy_cover,
     hit_chance,
     lean_origin,
     pinned_down,
@@ -155,6 +156,7 @@ class Session:
                 "overwatch": r.overwatch,
                 "cover": r.cover,
                 "cover_penalty": r.cover_penalty,
+                "heavy_cover_penalty": r.heavy_cover_penalty,
                 "flank_bonus": r.flank_bonus,
                 "accuracy": r.accuracy,
                 "lean": r.lean,
@@ -404,11 +406,12 @@ class Session:
             "pinned_down": wounds_through,  # ...unless it is already pinned down: then it is wounded
             "flanked": flanked,
             # A2, A5: hit chance at the first unit on the line, plain and after Aim (A4).
-            "chance": hit_chance(r, len(squares), covered=cover is not None, flanked=flanked, role_offset=offset)
+            "chance": hit_chance(r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset)
             if reached
             else None,
             "aimed_chance": hit_chance(
-                r, len(squares), aimed=True, covered=cover is not None, flanked=flanked, role_offset=offset
+                r, len(squares), aimed=True, covered=cover is not None, heavy=heavy_cover(s, r, cover),
+                flanked=flanked, role_offset=offset
             )
             if reached
             else None,
@@ -417,10 +420,10 @@ class Session:
     def preview_throw(self, at: list[int], aim: list[int]) -> dict[str, Any]:
         """Where a grenade would land, which squares its blast covers and which squares
         a flashbang landing there would stun (F2). A throw round a door jamb leans out
-        (`lean`, Y4); one that cannot leave the thrower's square is `blocked` (G1)."""
+        (`lean`, Y5); one that cannot leave the thrower's square is `blocked` (G1)."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
-        path, lean, blocked = aimed_throw(s, tuple(at), tuple(aim))
+        path, lean, blocked = aimed_throw(s, tuple(at), tuple(aim), self.cfg.rules.lean)
         land = path[-1]
         return {
             "path": [_pos(p) for p in path],

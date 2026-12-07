@@ -51,7 +51,7 @@ def phase_interact(ctx: Ctx) -> None:
                     ctx.emit(EK.TAGGED, actor=uid, target=t, pos=s.entities[t].pos, caused_by=causes)
             case PlantDecoy(aim=aim):
                 if has_ability(e, "decoy", cfg) and e.decoys > 0 and cheb(e.pos, aim) <= r.decoy_range:
-                    path, _lean, blocked = aimed_throw(s, e.pos, aim)
+                    path, _lean, blocked = aimed_throw(s, e.pos, aim, r.lean)
                     if blocked:  # G1: it would only land at the scout's feet
                         ctx.emit(EK.BLOCKED, actor=uid, pos=e.pos, caused_by=causes, reason="no throw line")
                         continue
@@ -87,7 +87,7 @@ def phase_interact(ctx: Ctx) -> None:
 
 
 def _throw(ctx: Ctx, uid: str, act: Throw, causes: tuple) -> None:
-    """G1, F1, Y4: a grenade or flashbang leaves the thrower (or its lean square) with
+    """G1, F1, Y5: a grenade or flashbang leaves the thrower (or its lean square) with
     its fuse set. Judged after this phase's doors and switches, so a door opened on
     the same beat lets the throw through."""
     s, r, cfg = ctx.s, ctx.r, ctx.cfg
@@ -104,7 +104,7 @@ def _throw(ctx: Ctx, uid: str, act: Throw, causes: tuple) -> None:
         what = "flashbang" if flash else "grenade"
         ctx.emit(EK.INTERACT_FAILED, actor=uid, target=what, pos=e.pos, reason="none left")
         return
-    path, lean, blocked = aimed_throw(s, e.pos, aim)
+    path, lean, blocked = aimed_throw(s, e.pos, aim, r.lean)
     if blocked:  # G1: kept, rather than dropped at the thrower's feet
         ctx.emit(EK.BLOCKED, actor=uid, pos=e.pos, caused_by=causes, reason="no throw line")
         return
@@ -228,7 +228,7 @@ def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
     elif item == "smoke":
         if aim is None:
             return
-        land = aimed_throw(s, e.pos, aim)[0][-1]
+        land = aimed_throw(s, e.pos, aim, r.lean)[0][-1]
         ev = ctx.emit(EK.SMOKE, actor=e.id, pos=land, caused_by=causes)
         for p in _spread(s, land, r.smoke_radius, s.air_tile):
             s.fog[p] = max(s.fog.get(p, 0), r.smoke_beats)

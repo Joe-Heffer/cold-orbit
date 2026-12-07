@@ -206,7 +206,7 @@ class GuardAI:
             dist = cheb(g.pos, t.pos)
             # Flush a covered target with a grenade if the blast reaches them and spares allies.
             if can_throw and r.cover and covered(s, g.pos, t.pos) is not None and 1 < dist <= r.throw_range:
-                path, _lean, blocked = aimed_throw(s, g.pos, t.pos)
+                path, _lean, blocked = aimed_throw(s, g.pos, t.pos, r.lean)
                 land = path[-1]
                 if not blocked and cheb(land, t.pos) <= r.blast_radius and _safe_blast(s, land, r.blast_radius, guards):
                     slots[0] = Throw(t.pos, slow=False)
