@@ -261,7 +261,9 @@ function intentAt(p) {
       const gait = S.gait || "run";
       if (!path || path.length > gaitRange(gait)) return null;
       const verb = { run: "Run", sneak: "Sneak (crouched, silent)", crawl: "Crawl (prone, silent)" }[gait];
-      return { kind: "move", path, gait, text: `${verb} here ${beatTxt}` + (gait === "run" && path.length >= r.run_threshold ? " (running is loud)" : "") };
+      const iceAt = gait === "run" ? path.findIndex((q) => S.view.grid[q[1]] && S.view.grid[q[1]][q[0]] === ":") : -1;
+      const iceNote = iceAt >= 0 ? ` – <b style="color:#4fc3f7">running onto ice at ${key(path[iceAt])} slides one square on and loses the rest of the path. Sneak to cross it</b>` : "";
+      return { kind: "move", path, gait, iceAt, text: `${verb} here ${beatTxt}` + (gait === "run" && path.length >= r.run_threshold ? " (running is loud)" : "") + iceNote };
     }
     case "shoot": case "watch": {
       if (cheb(at, p) === 0 || cheb(at, p) > r.shot_range) return null;
@@ -1191,6 +1193,7 @@ function planningScene() {
       const dest = it.path[it.path.length - 1];
       sc.paths.push({ pts: [at, ...it.path], colour: "#ffffff", width: 3, dash: [6, 5], arrow: true });
       sc.ghosts.push({ pos: dest, colour: "#ffffff", alpha: 0.8 });
+      if (it.iceAt >= 0) sc.badges.push({ pos: it.path[it.iceAt], text: "⚠ SLIDES", colour: "#4fc3f7", ink: "#051524", z: 55 });
       if (it.gait === "run" && it.path.length >= S.info.rules.run_threshold) {
         sc.badges.push({ pos: dest, text: "LOUD", colour: "#ffb74d", ink: "#1a1000", z: 54 });
       } else if (it.gait === "sneak" || it.gait === "crawl") {

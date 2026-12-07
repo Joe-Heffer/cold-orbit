@@ -33,7 +33,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 * M5. Rotations of three or more units, each moving into the next one’s square, all succeed.
 * M6. Moving into a square occupied by a unit that is not leaving blocks the mover (including enemies the mover could not see). Bump noise.
 * M7. A door sealed in phase 1 blocks movement in phase 2 of the same beat. A door opened in phase 1 can be passed in phase 2.
-* M8. A walker that steps onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6. A unit in mag boots does not slide (U1).
+* M8. A unit that runs onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6. Sneaking and crawling (B2) cross ice without sliding, so a crew can pick its way through ice while running guards are caught by it. A unit in mag boots does not slide (U1). With stances switched off every move counts as a run.
 
 ## Doors, switches and power
 
@@ -172,7 +172,7 @@ Storming, for example: on beat 1 the engineer opens the door (phase 1) and the l
 
 ## Coolant and ice dust
 
-* C1. A broken pipe fills squares within `fog_radius` with fog (blocks sight) and makes floor squares within `ice_radius` icy (see M8). Fog spreads in phase 7 and decays after `fog_beats`.
+* C1. A broken pipe fills squares within `fog_radius` with fog (blocks sight) and makes floor squares within `ice_radius` icy (see M8: runners slide, sneaking and crawling units do not). Ice does not melt. Fog spreads in phase 7 and decays after `fog_beats`.
 * C2. Released ice dust fills an area that blocks sight like fog and suppresses movement noise inside it. Any spark (shot passing through, blast, power switched on in that room) in a zone with air ignites it: every entity in the cloud is hit once and the cloud is removed.
 
 ## Senses and information
