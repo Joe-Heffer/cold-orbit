@@ -9,7 +9,7 @@ import { ROLE_NAME } from "./plan.js";
 import { $, esc, storage } from "./util.js";
 
 export const SAVE_KEY = "cold-orbit.campaign.v1";
-const QUICK_KEY = "cold-orbit.quick-menus"; // open the dock menus instead of walking the base
+const WALK_KEY = "cold-orbit.walk-on-docking"; // walk the base automatically on docking (off by default)
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
 const SERVICE_NAME = { fuel: "Fuel", repair: "Repairs", market: "Market", outfitter: "Outfitter", medbay: "Medbay", hire: "Hiring", shipyard: "Shipyard", contracts: "Contracts" };
@@ -1746,7 +1746,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
 
   // ---- the server calls -------------------------------------------------------------------
   // ---- colony bases (web/js/colony.js): walk the docked station instead of a menu -------------
-  const quickMenus = () => storage.get(QUICK_KEY) === "1";
+  const walkOnDocking = () => storage.get(WALK_KEY) === "1";
   const colony = initColony({
     canvas: $("colony-canvas"),
     onPoint: (pid) => { C.point = pid; side(); },
@@ -1777,14 +1777,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     colony.close();
     if (redraw) side();
   }
-  // After each action: land in the base on a new arrival, leave it on departure.
+  // After each action: leave the base on departure; on a new arrival enter it only if the player opted in.
   function syncBase() {
     const v = C.view;
     if (!v) return;
     if (!v.station) { leaveBase(false); C.landedAt = null; return; }
     if (v.station !== C.landedAt && !v.encounter && !v.battle && !v.mission && !v.outcome) {
       C.landedAt = v.station;
-      if (!quickMenus() && hasBase(v.station)) enterBase();
+      if (walkOnDocking() && hasBase(v.station)) enterBase();
     }
   }
 
@@ -1942,7 +1942,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
     h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, chrome: chromeTab, log: logHtml }[C.tab]()}</div>`;
     h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</span></div>`;
-    if (hasBase(v.station)) h += `<label class="small muted"><input type="checkbox" id="sp-quick" ${quickMenus() ? "checked" : ""}> Open these menus on docking instead of walking the base</label>`;
+    if (hasBase(v.station)) h += `<label class="small muted"><input type="checkbox" id="sp-quick" ${walkOnDocking() ? "checked" : ""}> Walk the base automatically on docking</label>`;
     el.innerHTML = h;
     bindPanel(el);
     el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { C.tab = b.dataset.tab; side(); }));
@@ -1951,7 +1951,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const walk = el.querySelector("#sp-walk");
     if (walk) walk.onclick = () => enterBase();
     const quick = el.querySelector("#sp-quick");
-    if (quick) quick.onchange = () => storage.set(QUICK_KEY, quick.checked ? "1" : "0");
+    if (quick) quick.onchange = () => storage.set(WALK_KEY, quick.checked ? "1" : "0");
   }
 
   // Buttons shared by the dock menu and the base's berth and bar: orbit, probes and leads.
