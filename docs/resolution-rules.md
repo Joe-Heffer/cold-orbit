@@ -235,7 +235,7 @@ These apply only when a campaign starts the mission (see [`campaign-rules.md`](c
 
 ## Open questions for playtest
 
-* Turn limit (O7): whether `turn_pace` 3 and `turn_slack` 10 leave a human enough time on a long map and whether the warning from 6 turns left is early enough; watch out-of-time losses and the `timeouts` finding per map. Short routes now get fewer turns than before (hollow-vault: 15).
+* Turn limit (O7): whether `turn_pace` 3 and `turn_slack` 10 leave a human enough time on a long map and whether the warning from 6 turns left is early enough; watch out-of-time losses and the `timeouts` finding per map. `min_turns` is 18 so a short map still leaves room for a firefight (hollow-vault: 18; it was 15, and a playtest lost on time one turn after the last guard fell).
 * Whether overwatch (W1 to W5) makes moving through sight lines too punishing; watch its usage and share of wins.
 * Accuracy (A1 to A8): whether misses read as fair or as bad luck, whether Aim is worth its AP, and whether cover should lower the hit chance instead of (or as well as) pinning.
 * Cover (K1 to K5): pins made firefights stall (a 1-HP guard took nine covered hits in a Hollow Vault playtest), so a pinned-down unit is now wounded through cover; watch whether cover is now too weak, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
