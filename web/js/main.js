@@ -687,6 +687,18 @@ function sideJobsHtml(env) {
   return parts.length ? `<span class="side">Optional: ${parts.join(" · ")}</span>` : "";
 }
 
+// O7: the late-turn warning. Tier 1 is amber, 2 is red, 3 is the final turn.
+function clockWarning(remaining, drillDone, outside) {
+  if (remaining > 6 || (drillDone && outside === 0)) return null;
+  const turns = `${remaining} turn${remaining === 1 ? "" : "s"} left`;
+  const todo = drillDone
+    ? `${outside} crew still outside the dock`
+    : "the drill is not started";
+  if (remaining <= 1) return { tier: 3, text: drillDone ? "Final turn: get everyone into the dock" : "Final turn: the drill is not started" };
+  if (remaining <= 3) return { tier: 2, text: `Last turns (${remaining}): ${todo}` };
+  return { tier: 1, text: `${turns}: ${drillDone ? todo : "start the drill"}` };
+}
+
 function drawTop() {
   const v = S.view;
   const done = v.env.objective_done;
@@ -696,11 +708,20 @@ function drawTop() {
   const side = sideJobsHtml(v.env);
   $("objective").innerHTML = `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>` + side;
   $("objective").classList.toggle("two", !!side);
-  const t = Math.min(v.turn, S.info.rules.max_turns);
-  const left = S.info.rules.max_turns - t;
-  $("turn").innerHTML = `Turn <b>${t}</b>/${S.info.rules.max_turns} · <b>${v.enemy_roster.length}</b> guard${v.enemy_roster.length === 1 ? "" : "s"}`;
-  $("turn").className = "chip" + (left <= 3 ? " late" : "");
+  // O7: the limit differs by mission. `remaining` counts the turn being planned.
+  const limit = v.turn_limit ?? S.info.rules.max_turns;
+  const t = Math.min(v.turn, limit);
+  const remaining = limit - t + 1;
+  const outside = live.length - inDock;
+  const guards = v.enemy_roster.length;
+  $("turn").innerHTML = `Turn <b>${t}</b>/${limit} · Dock <b>${inDock}</b>/${live.length} · <b>${guards}</b> guard${guards === 1 ? "" : "s"}`;
+  $("turn").title = "Turn limit for this mission, crew in the dock, and guards left.";
+  const warn = clockWarning(remaining, done, outside);
+  $("turn").className = "chip" + (warn ? (warn.tier >= 2 ? " late critical" : " late") : "");
+  if (warn && warn.tier > (S.clockTier || 0) && !v.outcome) setStatus(warn.text);
+  S.clockTier = warn ? warn.tier : 0;
   const alerts = [];
+  if (warn && !v.outcome) alerts.push(`<span class="env-pill clock${warn.tier >= 2 ? " danger" : ""}" title="The mission is lost unless the drill is started and every survivor is in the dock by the end of turn ${limit}.">${esc(warn.text)}</span>`);
   const venting = Object.values(v.env.windows || {}).some((w) => w.state === "broken")
     || (v.env.holes || []).some((h) => h.hull);
   if (venting) alerts.push(`<span class="env-pill danger" title="At least one room is open to space">⚠ Vacuum venting</span>`);
