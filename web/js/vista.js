@@ -11,6 +11,7 @@
 // equatorial radius R.
 
 import { reducedMotion } from "./feel.js";
+import { drawPrologueShip } from "./prologue_ship.js";
 
 const TILT = 0.36; // ring opening angle (radians, about 21°)
 const ROLL = -0.33; // the whole system turned on screen (radians)
@@ -146,11 +147,14 @@ function blocked(s, dir) {
 }
 function ringIdx(r) { return Math.min(RING_N - 1, Math.floor(((r - RING_IN) / (RING_OUT - RING_IN)) * RING_N)) * 4; }
 
-// The moons: Titan in its orange haze, and two small icy ones.
+// The colonised moons of Saturn: Titan in its orange haze, icy Enceladus with cryo-plumes,
+// and industrialised Rhea, Dione and Mimas — placed so all five sit clearly in the sky.
 const MOONS = [
-  { x: -1.97, y: 1.12, r: 0.075, col: [0.86, 0.62, 0.36], haze: 0.6 },
-  { x: 1.75, y: -2.05, r: 0.03, col: [0.92, 0.94, 0.96], haze: 0 },
-  { x: -2.65, y: 0.55, r: 0.022, col: [0.78, 0.76, 0.74], haze: 0 },
+  { name: "Titan", x: -1.97, y: 1.12, r: 0.095, col: [0.86, 0.62, 0.36], haze: 0.65, seed: 11, lights: 1.4, port: true },
+  { name: "Enceladus", x: 0.45, y: 1.55, r: 0.044, col: [0.92, 0.96, 1.0], haze: 0.16, seed: 23, lights: 1.35, plumes: true },
+  { name: "Rhea", x: -2.62, y: 0.48, r: 0.036, col: [0.8, 0.78, 0.76], haze: 0, seed: 37, lights: 1.25, driver: true },
+  { name: "Dione", x: -3.45, y: -0.55, r: 0.03, col: [0.85, 0.88, 0.92], haze: 0, seed: 53, lights: 1.15 },
+  { name: "Mimas", x: -1.75, y: -0.95, r: 0.025, col: [0.76, 0.75, 0.74], haze: 0, seed: 71, lights: 1.1 },
 ];
 
 // Renders rows [y0, y1) of the body layer into img (RGBA, premultiplied later by canvas).
@@ -201,23 +205,40 @@ function renderRows(img, w, h, s, table, y0, y1) {
         if (pc && zr > pz) { over(pc, pa); over(rc, ra); }
         else { over(rc, ra); over(pc, pa); }
       }
-      // Moons and Titan's haze.
+      // Moons, Titan's haze, and night-side colony settlements.
       for (const m of MOONS) {
         const dx = (x - m.x) / m.r, dy = (y - m.y) / m.r;
         const q = dx * dx + dy * dy;
-        const halo = m.haze ? 1.25 : 1;
+        const halo = m.haze ? 1.28 : 1;
         if (q > halo * halo) continue;
         const e = Math.sqrt(q);
         const cov = clamp((1 - e) * m.r / px + 0.5);
         const nz = Math.sqrt(Math.max(0, 1 - q));
         const ndl = dx * SUN[0] + dy * SUN[1] + nz * SUN[2];
-        const lum = smooth(-0.15, 0.6, ndl) * (0.6 + 0.4 * nz);
+        const surf = 0.84 + 0.32 * fbm(dx * 3.4 + m.seed, dy * 3.4 + m.seed * 0.7, 3);
+        const lum = smooth(-0.15, 0.6, ndl) * (0.6 + 0.4 * nz) * surf;
         let mc = [m.col[0] * lum, m.col[1] * lum, m.col[2] * lum];
+        // Night-side settlements & industrial complexes glowing on the dark hemisphere.
+        if (e < 0.98 && m.lights) {
+          const dark = (1 - smooth(-0.08, 0.18, ndl)) * smooth(0.08, 0.4, nz);
+          if (dark > 0.01) {
+            const c1 = fbm(dx * 8.5 + m.seed * 1.3, dy * 8.5 - m.seed, 3);
+            const c2 = fbm(dx * 22 + m.seed * 2.1, dy * 22 + m.seed * 0.4, 2);
+            const hub = smooth(0.5, 0.72, c1) * smooth(0.38, 0.68, c2) * dark * m.lights;
+            const spark = smooth(0.64, 0.82, c2) * smooth(0.4, 0.66, c1) * dark * m.lights;
+            const city = hub * 1.15 + spark * 1.35;
+            const cool = m.plumes ? 0.45 : 0.14;
+            mc[0] += city * (1.2 - cool * 0.4);
+            mc[1] += city * (0.85 + cool * 0.25);
+            mc[2] += city * (0.38 + cool * 0.88);
+          }
+        }
         let ma = cov;
         if (m.haze) {
-          const rim = smooth(0.75, 1, e) * (1 - smooth(1, 1.25, e));
+          const rim = smooth(0.75, 1, e) * (1 - smooth(1, 1.28, e));
           const hz = rim * smooth(-0.6, 0.4, dx * SUN[0] + dy * SUN[1]) * m.haze;
-          mc = [mc[0] + hz * 0.9, mc[1] + hz * 0.55, mc[2] + hz * 0.25];
+          const hzCol = m.plumes ? [0.6, 0.86, 1.0] : [0.9, 0.55, 0.25];
+          mc = [mc[0] + hz * hzCol[0], mc[1] + hz * hzCol[1], mc[2] + hz * hzCol[2]];
           ma = Math.max(ma, hz * 0.7);
         }
         r = mc[0] * ma + r * (1 - ma); g = mc[1] * ma + g * (1 - ma); b = mc[2] * ma + b * (1 - ma); a = ma + a * (1 - ma);
@@ -275,10 +296,26 @@ function shadePlanet(pos, table) {
   // Ringshine warms the night side a little; a cool haze lifts the limb.
   const night = (1 - smooth(-0.2, 0.1, ndl)) * 0.035;
   const limb = (1 - mu) ** 3 * smooth(-0.1, 0.4, ndl) * 0.35;
+  // Cloud-skimmer aerostat settlements & helium-3 harvester flares glowing softly through the
+  // night-side upper atmosphere along the equatorial and temperate bands.
+  let aeroR = 0, aeroG = 0, aeroB = 0;
+  if (ndl < 0.16 && Math.abs(lat) < 56) {
+    const dark = (1 - smooth(-0.08, 0.16, ndl)) * smooth(0.06, 0.34, mu);
+    const belt = 1 - smooth(36, 56, Math.abs(lat));
+    const cl = fbm(lon * 10 + 2.3, lat * 0.5 + 4.1, 3);
+    const fine = fbm(lon * 34 + 9.1, lat * 1.7 - 1.7, 2);
+    const glow = smooth(0.5, 0.72, cl) * smooth(0.52, 0.78, fine) * dark * belt * 1.85;
+    if (glow > 0.002) {
+      const cyan = smooth(0.66, 0.82, fbm(lon * 23 - 5, lat * 1.2, 2));
+      aeroR = glow * (1.05 - cyan * 0.45);
+      aeroG = glow * (0.76 + cyan * 0.25);
+      aeroB = glow * (0.3 + cyan * 0.82);
+    }
+  }
   return [
-    col[0] * lit + twi * 0.18 + night * 0.9 + limb * 0.55,
-    col[1] * lit + twi * 0.08 + night * 0.75 + limb * 0.7,
-    col[2] * lit + twi * 0.03 + night * 0.6 + limb * 0.9,
+    col[0] * lit + twi * 0.18 + night * 0.9 + limb * 0.55 + aeroR,
+    col[1] * lit + twi * 0.08 + night * 0.75 + limb * 0.7 + aeroG,
+    col[2] * lit + twi * 0.03 + night * 0.6 + limb * 0.9 + aeroB,
   ];
 }
 
@@ -314,6 +351,356 @@ function makeStars(n) {
   return stars;
 }
 
+// ---- colonised Saturn & moons: stations, ring-mining rigs, cryo-plumes, shipping lanes -----
+const CR = Math.cos(ROLL), SR = Math.sin(ROLL);
+const SIN_TILT = Math.sin(TILT), COS_TILT = Math.cos(TILT);
+const TAU = Math.PI * 2;
+
+function toScreen(x, y, s, bx, by) {
+  const sx = x * CR - y * SR;
+  const sy = x * SR + y * CR;
+  return [bx + s.cx + sx * s.R, by + s.cy - sy * s.R];
+}
+function eqPoint(rad, theta) {
+  const x = rad * Math.cos(theta);
+  const zEq = rad * Math.sin(theta);
+  return { x, y: -zEq * SIN_TILT, z: zEq * COS_TILT };
+}
+function behindSaturn(pt) {
+  return pt.z < 0 && hitPlanet(pt.x, pt.y).rho < 0.995;
+}
+
+function makeSystemActivity() {
+  const r = rng(107);
+  // 1. Low-Saturnian equatorial relay / skyhook necklace.
+  const relays = [];
+  for (let i = 0; i < 24; i++) {
+    relays.push({
+      rad: 1.075 + (i % 2) * 0.018,
+      th0: (i / 24) * TAU + r() * 0.08,
+      omega: 0.022,
+      ph: r() * TAU,
+      cyan: i % 3 === 0,
+    });
+  }
+  // 2. Ring Miners' Union platforms & ice-harvester rigs along the B, Cassini, A and F rings.
+  const ringZones = [
+    [1.58, 1.92], [1.96, 2.02], [2.05, 2.25], [2.31, 2.34],
+  ];
+  const rigs = [];
+  for (let i = 0; i < 32; i++) {
+    const [a, b] = ringZones[i % ringZones.length];
+    const rad = mix(a, b, r());
+    rigs.push({
+      rad,
+      th0: r() * TAU,
+      omega: 0.014 / Math.pow(rad, 1.5),
+      ph: r() * TAU,
+      size: 0.75 + r() * 0.85,
+      cutter: r() < 0.34,
+      cyan: r() < 0.3,
+    });
+  }
+  // 3. Working orbital vessels: ice-tugs, ore-haulers and couriers circling the rings.
+  const orbiters = [];
+  for (let i = 0; i < 26; i++) {
+    const rad = 1.26 + r() * 1.48;
+    const dir = r() < 0.85 ? 1 : -1;
+    orbiters.push({
+      rad,
+      th0: r() * TAU,
+      omega: dir * (0.042 + r() * 0.036) / Math.pow(rad, 1.15),
+      ph: r() * TAU,
+      cyan: r() < 0.62,
+      len: 0.04 + r() * 0.045,
+      bright: 0.55 + r() * 0.45,
+    });
+  }
+  // 4. Inter-moon shipping lanes connecting the rings and colonised moons.
+  const anchors = [
+    [MOONS[0].x, MOONS[0].y], // Titan
+    [MOONS[1].x, MOONS[1].y], // Enceladus
+    [MOONS[2].x, MOONS[2].y], // Rhea
+    [MOONS[3].x, MOONS[3].y], // Dione
+    [MOONS[4].x, MOONS[4].y], // Mimas
+    [1.85, -0.58],            // outer A-ring depot
+    [-1.78, -0.44],           // F-ring depot
+  ];
+  const pairs = [
+    [0, 6], [6, 0], [0, 2], [2, 0], [1, 5], [5, 1], [3, 5], [5, 3],
+    [4, 6], [4, 1], [0, 4], [2, 6], [3, 1], [5, 6],
+  ];
+  const lanes = pairs.map(([ia, ib], idx) => {
+    const a = anchors[ia], b = anchors[ib];
+    const mx = (a[0] + b[0]) * 0.5, my = (a[1] + b[1]) * 0.5;
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const bend = (idx % 2 === 0 ? 1 : -1) * (0.14 + r() * 0.16);
+    return {
+      a, b,
+      c: [mx - dy * bend, my + dx * bend],
+      dur: 28 + r() * 26,
+      ph: r(),
+      cyan: r() < 0.68,
+      bright: 0.55 + r() * 0.45,
+    };
+  });
+  return { relays, rigs, orbiters, lanes };
+}
+
+function drawMiniStation(ctx, x, y, dpr, t, kind, ph) {
+  ctx.save();
+  ctx.translate(x, y);
+  const s = dpr;
+  if (kind === "wheel") {
+    // Rotating habitat wheel + central docking spire (Titan Highport).
+    ctx.rotate(-0.35);
+    ctx.strokeStyle = "rgba(185, 215, 240, 0.72)";
+    ctx.lineWidth = 1.2 * s;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6.2 * s, 2.6 * s, 0, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(215, 232, 248, 0.55)";
+    ctx.lineWidth = 0.8 * s;
+    ctx.beginPath();
+    ctx.moveTo(0, -5.2 * s); ctx.lineTo(0, 5.2 * s);
+    ctx.stroke();
+    // Warm lit ring windows.
+    ctx.fillStyle = "rgba(255, 212, 138, 0.9)";
+    for (let i = 0; i < 6; i++) {
+      const a = t * 0.65 + (i * TAU) / 6;
+      ctx.fillRect(Math.cos(a) * 6.0 * s - 0.6 * s, Math.sin(a) * 2.5 * s - 0.6 * s, 1.2 * s, 1.2 * s);
+    }
+    if ((t * 1.2 + ph) % 1 < 0.18) {
+      ctx.fillStyle = "#7fe3ff";
+      ctx.fillRect(-0.8 * s, -6.0 * s, 1.6 * s, 1.6 * s);
+    }
+  } else {
+    // Industrial truss & refinery hub (Ring Miners' Union).
+    ctx.rotate(0.28);
+    ctx.strokeStyle = "rgba(180, 205, 230, 0.62)";
+    ctx.lineWidth = 1.0 * s;
+    ctx.beginPath();
+    ctx.moveTo(-7 * s, 0); ctx.lineTo(7 * s, 0);
+    ctx.moveTo(-3 * s, -3 * s); ctx.lineTo(-3 * s, 3 * s);
+    ctx.moveTo(3 * s, -2.5 * s); ctx.lineTo(3 * s, 2.5 * s);
+    ctx.stroke();
+    // Glowing amber docking & refinery bays with a soft work-light halo.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const hg = ctx.createRadialGradient(0, 0, 0, 0, 0, 11 * s);
+    hg.addColorStop(0, "rgba(255, 204, 120, 0.42)");
+    hg.addColorStop(1, "rgba(255, 180, 90, 0)");
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.arc(0, 0, 11 * s, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "rgba(255, 210, 128, 0.96)";
+    ctx.fillRect(-4.2 * s, -1.3 * s, 2.4 * s, 2.6 * s);
+    ctx.fillRect(1.8 * s, -1.1 * s, 2.2 * s, 2.2 * s);
+    if ((t * 1.4 + ph) % 1 < 0.16) {
+      ctx.fillStyle = "#ff6b6b";
+      ctx.fillRect(6.4 * s, -0.9 * s, 1.6 * s, 1.6 * s);
+    }
+  }
+  ctx.restore();
+}
+
+function drawSystemActivity(ctx, act, s, bx, by, dpr, t, fade) {
+  ctx.save();
+  ctx.globalAlpha = fade;
+
+  // 1. Low-Saturnian equatorial orbital relay buoys.
+  for (const b of act.relays) {
+    const pt = eqPoint(b.rad, b.th0 + b.omega * t);
+    if (behindSaturn(pt)) continue;
+    const [sx, sy] = toScreen(pt.x, pt.y, s, bx, by);
+    const pulse = 0.55 + 0.45 * Math.sin(t * 1.8 + b.ph);
+    ctx.fillStyle = b.cyan
+      ? `rgba(128, 228, 255, ${0.52 * pulse})`
+      : `rgba(255, 206, 132, ${0.58 * pulse})`;
+    const sz = 1.15 * dpr;
+    ctx.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
+  }
+
+  // 2. Ring Miners' Union rigs & ice-harvester platforms.
+  for (const rig of act.rigs) {
+    const pt = eqPoint(rig.rad, rig.th0 + rig.omega * t);
+    if (behindSaturn(pt)) continue;
+    const [sx, sy] = toScreen(pt.x, pt.y, s, bx, by);
+    const rSz = rig.size * dpr;
+    // Soft sodium-amber work halo.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 5.5 * rSz);
+    g.addColorStop(0, rig.cyan ? "rgba(130, 228, 255, 0.55)" : "rgba(255, 205, 128, 0.58)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 5.5 * rSz, 0, TAU);
+    ctx.fill();
+    // Occasional brief ice-cutter laser glint.
+    if (rig.cutter && (t * 0.45 + rig.ph) % 1 < 0.08) {
+      ctx.strokeStyle = "rgba(170, 242, 255, 0.75)";
+      ctx.lineWidth = 0.8 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + Math.cos(rig.ph) * 6 * dpr, sy + Math.sin(rig.ph) * 4 * dpr);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // Crisp rig core + blinking nav strobe.
+    ctx.fillStyle = rig.cyan ? "rgba(195, 244, 255, 0.9)" : "rgba(255, 228, 175, 0.92)";
+    ctx.fillRect(sx - 0.8 * rSz, sy - 0.8 * rSz, 1.6 * rSz, 1.6 * rSz);
+    if ((t * 1.1 + rig.ph) % 1 < 0.12) {
+      ctx.fillStyle = "rgba(255, 95, 95, 0.92)";
+      ctx.fillRect(sx + 1.1 * rSz, sy - 1.1 * rSz, 1.1 * dpr, 1.1 * dpr);
+    }
+  }
+
+  // 3. Major orbital stations (Cassini Ring Refinery, F-Ring Depot, Titan Highport).
+  const cassini = eqPoint(2.01, 0.72 + t * 0.005);
+  if (!behindSaturn(cassini)) {
+    const [cx, cy] = toScreen(cassini.x, cassini.y, s, bx, by);
+    drawMiniStation(ctx, cx, cy, dpr, t, "refinery", 0.2);
+  }
+  const fDepot = eqPoint(2.34, 2.38 + t * 0.004);
+  if (!behindSaturn(fDepot)) {
+    const [fx, fy] = toScreen(fDepot.x, fDepot.y, s, bx, by);
+    drawMiniStation(ctx, fx, fy, dpr, t, "refinery", 0.7);
+  }
+
+  // Titan Highport + tiny orbiting shuttles around Titan.
+  {
+    const titan = MOONS[0];
+    const [tx, ty] = toScreen(titan.x, titan.y, s, bx, by);
+    const orbitR = titan.r * s.R * 1.62;
+    const pa = 0.55 + t * 0.08;
+    const px = tx + Math.cos(pa) * orbitR;
+    const py = ty + Math.sin(pa) * orbitR * 0.45;
+    drawMiniStation(ctx, px, py, dpr, t, "wheel", 0.4);
+    for (let i = 0; i < 4; i++) {
+      const a = t * (0.28 + i * 0.07) + i * 1.7;
+      const sx = tx + Math.cos(a) * orbitR * (0.88 + i * 0.1);
+      const sy = ty + Math.sin(a) * orbitR * 0.42;
+      ctx.fillStyle = i % 2 === 0 ? "rgba(145, 232, 255, 0.75)" : "rgba(255, 215, 145, 0.78)";
+      ctx.fillRect(sx, sy, 1.3 * dpr, 1.3 * dpr);
+    }
+  }
+
+  // Enceladus cryo-plumes & plume-harvester station.
+  {
+    const enc = MOONS[1];
+    const [ex, ey] = toScreen(enc.x, enc.y, s, bx, by);
+    const er = enc.r * s.R;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 3; i++) {
+      const ang = 1.75 + (i - 1) * 0.24;
+      const len = er * (1.8 + 0.35 * Math.sin(t * 1.2 + i * 2.1));
+      const x1 = ex + Math.cos(ang) * er * 0.85;
+      const y1 = ey + Math.sin(ang) * er * 0.85;
+      const x2 = ex + Math.cos(ang) * (er + len);
+      const y2 = ey + Math.sin(ang) * (er + len);
+      const pg = ctx.createLinearGradient(x1, y1, x2, y2);
+      pg.addColorStop(0, "rgba(185, 232, 255, 0.45)");
+      pg.addColorStop(1, "rgba(140, 210, 255, 0)");
+      ctx.strokeStyle = pg;
+      ctx.lineWidth = (2.2 - i * 0.25) * dpr;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // Plume harvester platform hovering at the plume tips.
+    drawMiniStation(ctx, ex - er * 0.42, ey + er * 1.95, dpr * 0.78, t, "refinery", 0.55);
+  }
+
+  // Rhea mass-driver launch pulse (periodic tangential cyan rail-launch spark).
+  {
+    const rhea = MOONS[2];
+    const u = (t * 0.16) % 1;
+    if (u < 0.22) {
+      const k = u / 0.22;
+      const [rx, ry] = toScreen(rhea.x, rhea.y, s, bx, by);
+      const dist = (rhea.r + k * 0.38) * s.R;
+      const ang = -0.32;
+      const lx = rx + Math.cos(ang) * dist;
+      const ly = ry + Math.sin(ang) * dist;
+      const lx0 = rx + Math.cos(ang) * Math.max(rhea.r * s.R, dist - 14 * dpr);
+      const ly0 = ry + Math.sin(ang) * Math.max(rhea.r * s.R, dist - 14 * dpr);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = `rgba(145, 235, 255, ${(1 - k) * 0.78})`;
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(lx0, ly0);
+      ctx.lineTo(lx, ly);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 4. Orbital ring traffic (ice-tugs & couriers with delicate fading wakes).
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const v of act.orbiters) {
+    const th = v.th0 + v.omega * t;
+    const pt = eqPoint(v.rad, th);
+    if (behindSaturn(pt)) continue;
+    const back = eqPoint(v.rad, th - Math.sign(v.omega) * v.len);
+    const [x1, y1] = toScreen(pt.x, pt.y, s, bx, by);
+    const [x0, y0] = toScreen(back.x, back.y, s, bx, by);
+    const col = v.cyan ? "115, 220, 255" : "255, 200, 125";
+    const wg = ctx.createLinearGradient(x1, y1, x0, y0);
+    wg.addColorStop(0, `rgba(${col}, ${0.78 * v.bright})`);
+    wg.addColorStop(1, `rgba(${col}, 0)`);
+    ctx.strokeStyle = wg;
+    ctx.lineWidth = 1.15 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x0, y0);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(240, 250, 255, ${0.88 * v.bright})`;
+    ctx.fillRect(x1 - 0.7 * dpr, y1 - 0.7 * dpr, 1.4 * dpr, 1.4 * dpr);
+  }
+
+  // 5. Inter-moon shipping lane traffic.
+  for (const ln of act.lanes) {
+    const u = (t / ln.dur + ln.ph) % 1;
+    const u0 = Math.max(0, u - 0.025);
+    const ptAt = (q) => {
+      const iq = 1 - q;
+      return [
+        iq * iq * ln.a[0] + 2 * iq * q * ln.c[0] + q * q * ln.b[0],
+        iq * iq * ln.a[1] + 2 * iq * q * ln.c[1] + q * q * ln.b[1],
+      ];
+    };
+    const [p1x, p1y] = ptAt(u);
+    const [p0x, p0y] = ptAt(u0);
+    // Fade smoothly near departure/arrival at moon/depot ports.
+    const edge = smooth(0, 0.08, u) * (1 - smooth(0.92, 1, u));
+    if (edge <= 0.01) continue;
+    const [x1, y1] = toScreen(p1x, p1y, s, bx, by);
+    const [x0, y0] = toScreen(p0x, p0y, s, bx, by);
+    const col = ln.cyan ? "125, 224, 255" : "255, 206, 136";
+    const wg = ctx.createLinearGradient(x1, y1, x0, y0);
+    wg.addColorStop(0, `rgba(${col}, ${0.72 * ln.bright * edge})`);
+    wg.addColorStop(1, `rgba(${col}, 0)`);
+    ctx.strokeStyle = wg;
+    ctx.lineWidth = 1.05 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x0, y0);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(245, 252, 255, ${0.82 * ln.bright * edge})`;
+    ctx.fillRect(x1 - 0.65 * dpr, y1 - 0.65 * dpr, 1.3 * dpr, 1.3 * dpr);
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
 // The Kittiwake: a small freighter with a blue drive plume and a blinking beacon.
 function drawShip(ctx, x, y, s, t, angle) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.scale(s, s);
@@ -332,9 +719,24 @@ function drawShip(ctx, x, y, s, t, angle) {
 export function initVista(canvas) {
   const ctx = canvas.getContext("2d");
   const stars = makeStars(900);
+  const activity = makeSystemActivity();
   let W = 0, H = 0, dpr = 1, sky = null, body = null, glow = null, scene = null, job = 0, running = false, raf = 0;
   let mx = 0, my = 0, px = 0, py = 0, shipT = 6; // pointer and parallax; seconds to the next pass
   let ship = null, last = 0, built = 0, buildMs = 0;
+  let prologue = false, hero = null;
+
+  function makeHeroPass(passIdx = 0) {
+    // Wide cinematic sweep across the upper-middle sky, well clear of the prologue captions.
+    const y0 = passIdx % 2 === 0 ? 0.36 : 0.25;
+    const dy = passIdx % 2 === 0 ? -0.11 : 0.08;
+    return {
+      t: passIdx === 0 ? 5.5 : 0, // already gliding into view when the prologue opens
+      dur: 46,
+      y0, dy,
+      scaleMul: passIdx % 2 === 0 ? 1.08 : 0.88,
+      pass: passIdx,
+    };
+  }
 
   function size() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -405,9 +807,27 @@ export function initVista(canvas) {
       ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = fade * 0.22; ctx.imageSmoothingQuality = "high";
       ctx.drawImage(glow, bx, by, bw, bh);
       ctx.restore();
+      if (scene) drawSystemActivity(ctx, activity, scene, bx, by, dpr, still ? 0 : t, fade);
     }
-    // The Kittiwake crosses now and then, low and close.
-    if (!still && running) {
+    // On the prologue screen, a large futuristic vessel glides majestically across the sky.
+    if (prologue) {
+      if (!hero) hero = makeHeroPass(0);
+      const u = still ? 0.42 : hero.t / hero.dur;
+      if (!still && running) hero.t += dt;
+      if (u <= 1.05) {
+        const hx = mix(-0.14, 1.16, u) * W - px * 34 * par;
+        const bob = still ? 0 : Math.sin(t * 0.45) * 4 * dpr;
+        const hy = (hero.y0 + hero.dy * u) * H + bob - py * 24 * par;
+        const ang = Math.atan2(hero.dy * H, 1.3 * W) + (still ? 0 : Math.cos(t * 0.45) * 0.012);
+        const edgeFade = smooth(-0.02, 0.06, u) * (1 - smooth(0.94, 1.04, u));
+        const baseScale = Math.max(0.75, Math.min(1.42, (W / dpr) / 1140));
+        drawPrologueShip(ctx, hx, hy, baseScale * hero.scaleMul * dpr, still ? 2.4 : t, ang, { alpha: edgeFade });
+      } else if (!still && running && hero.t > hero.dur + 3.5) {
+        hero = makeHeroPass(hero.pass + 1);
+      }
+    }
+    // The Kittiwake crosses now and then, low and close (outside the prologue hero pass).
+    if (!still && running && !prologue) {
       shipT -= dt;
       if (!ship && shipT <= 0) ship = { t: 0, y: 0.84 + Math.random() * 0.06, dur: 34 + Math.random() * 10, s: (1.1 + Math.random() * 0.5) * dpr };
       if (ship) {
@@ -432,6 +852,12 @@ export function initVista(canvas) {
   return {
     start() { if (running) return; running = true; last = 0; raf = requestAnimationFrame(loop); },
     stop() { running = false; cancelAnimationFrame(raf); },
+    setPrologue(active) {
+      prologue = !!active;
+      hero = prologue ? makeHeroPass(0) : null;
+      if (!running && sky) paint(performance.now());
+    },
+    get prologue() { return prologue; },
     get scene() { return scene; },
     get buildMs() { return buildMs; },
   };

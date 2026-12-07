@@ -1406,7 +1406,7 @@ function leaveTitle(go) {
 $("t-continue").onclick = () => leaveTitle(() => space.start());
 // A new campaign opens with the prologue over the title's backdrop, then the crew manifest;
 // Back returns to the title.
-const prologue = () => playIntro({ music, voiceOn: () => voice.on });
+const prologue = () => playIntro({ music, voiceOn: () => voice.on, vista });
 async function newCampaign() {
   const defaults = await callJson("campaign_defaults");
   const identity = await openManifest(defaults);
