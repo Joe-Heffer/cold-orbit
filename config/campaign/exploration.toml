@@ -1,0 +1,205 @@
+# Solar System exploration content (rules S1 to S10).
+# Sites are procedurally placed once per campaign seed and fixed for the entire run.
+
+[site_names]
+rock = ["Crater Vault", "Terminator Relay", "Lava Tube", "Basalt Rig", "Shattered Array", "Shadow Post"]
+ice = ["Sub-Glacial Vault", "Chaos Fissure", "Cryo Station", "Rift Cache", "Crevasse Relay", "Frost Bunker"]
+cloud = ["Drifting Aerostat", "Storm Skimmer", "Sonde Wreck", "Haze Platform", "Cloud Relay"]
+asteroid = ["Hollowed Core", "Wildcat Rig", "Tethered Cache", "Drift Anchor", "Claim 19", "Ore Pocket"]
+comet = ["Coma Vault", "Perihelion Probe", "Frozen Core", "Tail Wreck"]
+hulk = ["Sleeper Deck", "Silent Spine", "Auxiliary Bridge"]
+
+# Site archetypes sampled deterministically per body according to world_class and AU.
+[archetypes.cryo_vent]
+title = "Volatile Fissure"
+world_classes = ["ice", "comet"]
+signatures = ["thm"]
+mode = "delve"
+delve = "delve_vent"
+weight = 3.0
+
+[archetypes.probe_wreck]
+title = "Pre-Singularity Probe"
+world_classes = ["rock", "ice", "asteroid", "comet"]
+signatures = ["em", "mas"]
+mode = "delve"
+delve = "delve_probe"
+weight = 2.5
+
+[archetypes.ore_cache]
+title = "Abandoned Claim Cache"
+world_classes = ["rock", "asteroid", "ice"]
+signatures = ["mas"]
+mode = "delve"
+delve = "delve_cache"
+weight = 2.5
+
+[archetypes.comet_core]
+title = "Pristine Volatile Core"
+world_classes = ["comet"]
+signatures = ["thm", "mas"]
+mode = "delve"
+delve = "delve_comet"
+weight = 3.0
+
+[archetypes.storm_sonde]
+title = "Lost Aerostat Sonde"
+world_classes = ["cloud"]
+signatures = ["em", "thm"]
+mode = "delve"
+delve = "delve_probe"
+weight = 2.5
+
+[archetypes.mind_monolith]
+title = "Dormant Mind Monolith"
+world_classes = ["ice", "rock", "asteroid"]
+min_au = 8.0
+signatures = ["em"]
+mode = "delve"
+delve = "delve_monolith"
+weight = 2.0
+
+[archetypes.wildcat_rig]
+title = "Wildcat Mining Rig"
+world_classes = ["asteroid", "rock", "ice", "comet"]
+max_au = 15.0
+signatures = ["thm", "mas"]
+mode = "tactical"
+map = "cold-storage"
+guards = "ai"
+weight = 2.2
+reward = { text = "You strip the rig's strongbox and high-grade ore bins.", credits = 420, cargo = { ore = 6 } }
+
+[archetypes.black_site]
+title = "Unregistered Black-Site"
+world_classes = ["rock", "ice", "cloud"]
+max_au = 15.0
+signatures = ["thm", "em"]
+mode = "tactical"
+map = "relay"
+guards = "ai"
+weight = 2.0
+reward = { text = "Encrypted ledgers and medical stores from an off-books outpost.", credits = 520, cargo = { medicine = 5 }, lead = true }
+
+[archetypes.outer_vault]
+title = "Machine-Mind Vault"
+world_classes = ["ice", "rock", "asteroid"]
+min_au = 15.0
+signatures = ["em", "mas"]
+mode = "tactical"
+map = "derelict"
+guards = "ai"
+frames = true
+weight = 3.0
+reward = { text = "Inside the cold vault: pre-Singularity wetware and pristine core parts.", credits = 750, cargo = { parts = 6 }, bionic = "sealed" }
+
+[archetypes.silent_hulk]
+title = "Silent Sleeper Deck"
+world_classes = ["hulk", "ice", "asteroid"]
+min_au = 2.0
+signatures = ["em", "thm"]
+mode = "tactical"
+map = "derelict"
+guards = "ai"
+weight = 1.8
+reward = { text = "You recover sealed stores and a navigation ledger from the dark deck.", credits = 480, cargo = { medicine = 4, parts = 4 }, lead = true }
+
+# Multi-stage Expedition Delve chains (reusing Choice/Check/Outcome, with next_delve for Stage 2).
+
+[delves.delve_vent]
+title = "Volatile Fissure"
+text = "Superheated brine and ice dust jet from a hairline fracture. Pure reaction mass and rare isotopes crust the rim."
+
+[[delves.delve_vent.choices]]
+label = "Tap the upper crust safely"
+success = { text = "A clean skim fills the tanks without stressing the skiff.", fuel = 12, cargo = { ice = 4 } }
+
+[[delves.delve_vent.choices]]
+label = "Drop a tether into the throat"
+check = { chance = 0.55, role = "engineer", role_bonus = 0.25 }
+success = { text = "Your engineer anchors the collector deep in the plume. A richer seam glints below.", fuel = 18, next_delve = "delve_vent_deep" }
+failure = { text = "A sudden cryovolcanic surge whips the skiff against the ice wall.", hull = -12, wound = 1 }
+
+[delves.delve_vent_deep]
+title = "Deep Plume Chamber"
+text = "Beneath the crust lies a mineralised pocket of heavy isotopes, trembling under tidal pressure."
+
+[[delves.delve_vent_deep.choices]]
+label = "Cut the isotope veins before it blows"
+check = { chance = 0.5, role = "scout", role_bonus = 0.25 }
+success = { text = "You haul the canisters clear seconds before the fissure seals.", credits = 360, cargo = { ice = 6 } }
+failure = { text = "Shards of frozen ammonia punch through the skiff's flank as you scramble out.", hull = -15, wound = 1, credits = 120 }
+
+[[delves.delve_vent_deep.choices]]
+label = "Pull out with what we have"
+success = { text = "No point dying for a few more kilos of frost." }
+
+[delves.delve_probe]
+title = "Pre-Singularity Probe"
+text = "An old deep-space probe lies half-buried in regolith, its radiator fins intact and a weak beacon still cycling."
+
+[[delves.delve_probe.choices]]
+label = "Strip the exterior avionics"
+success = { text = "Clean gold-plated bus boards and working thrusters.", credits = 180, cargo = { parts = 4 } }
+
+[[delves.delve_probe.choices]]
+label = "Crack the armoured memory core"
+check = { chance = 0.55, role = "engineer", role_bonus = 0.25 }
+success = { text = "The housing yields. Inside is an intact pre-Singularity ephemeris and an unsealed bay.", credits = 240, lead = true, next_delve = "delve_probe_core" }
+failure = { text = "A stale capacitor discharges across the cutter, scorching a suit.", wound = 1, credits = 90 }
+
+[delves.delve_probe_core]
+title = "Probe Inner Bay"
+text = "Behind the memory stack sits a vacuum-rated bionic chassis module, wired to a dormant anti-tamper charge."
+
+[[delves.delve_probe_core.choices]]
+label = "Disarm the tamper lock and take the module"
+check = { chance = 0.5, role = "scout", role_bonus = 0.25 }
+success = { text = "Clean bypass. You lift out a pre-Singularity Sealed Vacuum Chassis.", bionic = "sealed", credits = 150 }
+failure = { text = "The tamper charge pops. The module is slag and someone catches the blast.", wound = 1 }
+
+[[delves.delve_probe_core.choices]]
+label = "Leave the trapped bay alone"
+success = { text = "The ephemeris data alone is worth the burn." }
+
+[delves.delve_cache]
+title = "Abandoned Claim Cache"
+text = "Bolted crates and a rusted beacon mark a long-dead prospecting claim."
+
+[[delves.delve_cache.choices]]
+label = "Load the outer pallets"
+success = { text = "Refined ore and spare seals, free for the taking.", cargo = { ore = 6, parts = 2 } }
+
+[[delves.delve_cache.choices]]
+label = "Blast open the buried strongroom"
+check = { chance = 0.55, role = "gunner", role_bonus = 0.25 }
+success = { text = "A shaped cut opens a dry vault lined with credit chips and medicine.", credits = 380, cargo = { medicine = 4 } }
+failure = { text = "The roof collapses onto the entry shaft, bruising the team.", wound = 1, hull = -8 }
+
+[delves.delve_comet]
+title = "Pristine Volatile Core"
+text = "Sublimating jets hiss around the skiff as sunlight carves deep pits into the comet's dark crust."
+
+[[delves.delve_comet.choices]]
+label = "Harvest surface volatiles"
+success = { text = "The tanks top up fast from the raw outgassing.", fuel = 24, cargo = { ice = 5 } }
+
+[[delves.delve_comet.choices]]
+label = "Drill into the frozen heart"
+check = { chance = 0.5, role = "engineer", role_bonus = 0.25 }
+success = { text = "The core holds rare noble-gas inclusions and an ancient drift beacon.", credits = 480, fuel = 16, lead = true }
+failure = { text = "A geyser erupts beneath the skids, slamming the skiff into tumbling gravel.", hull = -18, fuel = 8 }
+
+[delves.delve_monolith]
+title = "Dormant Mind Monolith"
+text = "A featureless obsidian relay rises from the ice, humming faintly on a band no human faction uses."
+
+[[delves.delve_monolith.choices]]
+label = "Record its emissions from a safe distance"
+success = { text = "Even a passive dump will fetch good money and standing at port.", credits = 260, lead = true }
+
+[[delves.delve_monolith.choices]]
+label = "Jack into the diagnostic port"
+check = { chance = 0.45, role = "scout", role_bonus = 0.25 }
+success = { text = "The mind ignores you, leaving its maintenance drawer unlocked: a Sealed Vacuum Chassis and star charts.", bionic = "sealed", credits = 320, lead = true }
+failure = { text = "An archaic defence grid wakes up—airlock hatches slam open below the ice.", board = "derelict", board_guards = "ai", board_frames = true, reward = { text = "You shut down the frames and strip the monolith's core.", credits = 680, bionic = "sealed" } }

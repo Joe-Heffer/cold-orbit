@@ -32,6 +32,11 @@ HELP = """Commands (docked unless noted):
   repay FACTION [N]           pay a faction loan early (all you can, or N)
   jobs                        offers here and contracts held
   take ID | launch ID [CREW,CREW,...]
+  orbit BODY [burn]           enter local orbit around any surveyable world
+  drift | skim [SEC] | probe [SEC]   orbital survey passes (in local orbit)
+  skimfuel [SEC]              harvest volatile fuel (in local orbit)
+  drop SLOT [flank]           launch skiff onto a pinpointed site
+  probes [N] | charts | lead  buy probes, sell orbital charts, or buy a lead
   wait [DAYS]
   save FILE | quit
 In a mission, typing quit withdraws: crew in the dock get away, the rest are left behind."""
@@ -112,6 +117,27 @@ class CampaignCLI:
         elif c == "go":
             self.act({"type": "Travel", "dest": self.station_id(w[1]), "throttle": "burn" if "burn" in w[2:] else "cruise"})
             self.status()
+        elif c == "orbit":
+            self.act({"type": "Orbit", "body": self.body_id(w[1]), "throttle": "burn" if "burn" in w[2:] else "cruise"})
+            self.status()
+        elif c == "drift":
+            self.act({"type": "Survey", "mode": "drift"})
+            self.status()
+        elif c in ("skim", "probe"):
+            self.act({"type": "Survey", "mode": c, "sector": n(1)})
+            self.status()
+        elif c == "skimfuel":
+            self.act({"type": "SkimFuel", "sector": n(1)})
+            self.status()
+        elif c == "drop":
+            self.act({"type": "ExploreSite", "slot": n(1, 0), "entry": "flank" if "flank" in w[2:] else "main"})
+            self.status()
+        elif c == "probes":
+            self.act({"type": "BuyProbe", "qty": n(1, 1)})
+        elif c == "charts":
+            self.act({"type": "SellCharts"})
+        elif c == "lead":
+            self.act({"type": "BuyLead"})
         elif c == "choose":
             self.act({"type": "Choose", "choice": n(1) - 1})
         elif c == "market":
@@ -156,23 +182,54 @@ class CampaignCLI:
                 return sid
         raise ValueError(f"no station {tok!r}")
 
+    def body_id(self, tok: str) -> str:
+        tok = tok.lower()
+        for bid, b in self.cc.bodies.items():
+            if bid == tok or b.name.lower().startswith(tok):
+                return bid
+        raise ValueError(f"no body {tok!r}")
+
     # ----- displays -----------------------------------------------------------------------
     def status(self) -> None:
         v = make_view(self.state, self.cc)
         sh = v["ship"]
-        where = v["dock"]["name"] if v["station"] else f"in flight to {self.cc.stations[v['transit']['dest']].name}"
+        if v["station"]:
+            where = v["dock"]["name"]
+        elif v.get("orbit"):
+            orb = v["orbit"]
+            where = f"orbiting {orb['name']} (watch {orb['watch'] + 1}/{orb['watches_per_day']}, sector {orb['sector']})"
+        elif v.get("transit"):
+            dest = v["transit"]["dest"]
+            where = f"in flight to {self.cc.stations[dest].name}" if dest in self.cc.stations else "in orbital transit"
+        else:
+            where = "free space"
         self.out(
             f"Day {v['day']} · {where} · {v['credits']} cr · fuel {sh['fuel']}/{sh['fuel_max']} · hull {sh['hull']}/{sh['hull_max']}"
-            f" · cargo {sh['cargo_used']}/{sh['cargo_max']} {sh['cargo'] or ''}"
+            f" · probes {sh.get('probes', 0)}/{sh.get('probe_max', 4)} · cargo {sh['cargo_used']}/{sh['cargo_max']} {sh['cargo'] or ''}"
         )
         def chrome(m):
-            return f", {'+'.join(m['augments'])}" if m["augments"] else ""
+            tags = list(m.get("augments", ())) + (["sealed"] if m.get("sealed") else [])
+            return f", {'+'.join(tags)}" if tags else ""
 
         self.out("Crew: " + " · ".join(f"{m['id']} {m['name']} ({m['role']}, {m['status']}{chrome(m)})" for m in v["crew"]))
-        for f, ln in v["loans"].items():
+        for f, ln in v.get("loans", {}).items():
             miss = f", {ln['missed']} missed" if ln["missed"] else ""
             self.out(f"Owed to the {self.cc.factions[f].short}: {ln['balance']} cr, {ln['instalment']} cr due day {ln['due_day']}{miss}")
         self.out("Reputation: " + " · ".join(f"{self.cc.factions[f].short} {r:+d}" for f, r in v["rep"].items()))
+        if v.get("orbit"):
+            orb = v["orbit"]
+            self.out(f"Orbital hazard: {orb['hazard']} in sectors {orb['hazard_sectors']} (next: {orb['next_hazard_sectors']})")
+            for t in orb["telemetry"]:
+                self.out(f"  signal: {'/'.join(t['signatures']).upper()} in sector(s) {t['sectors']} ({'isolated' if t['narrowed'] else 'blurred'})")
+            for st in orb["sites"]:
+                flank = " [flank ready]" if st["flank_unlocked"] else ""
+                self.out(f"  site {st['slot']} (sector {st['sector']}): {st['name']} — {st['title']} ({st['mode']}, {st['state']}{flank})")
+            if orb["can_skim_fuel"]:
+                self.out(f"  volatiles: +{orb['skim_yield']} fuel per skim")
+        if v.get("leads"):
+            self.out("Leads: " + " · ".join(f"{ld['body_name']} sec {ld['sector']} ({ld['title']})" for ld in v["leads"]))
+        if v.get("charts"):
+            self.out(f"Compiled charts ready to sell: {', '.join(v['charts'])} ({v.get('charts_value', 0)} cr)")
         if v["arc"]:
             a = v["arc"]
             where = f"the job is at {self.cc.stations[a['site']].name}" if a["held"] else f"offered at {a['offer_name']}"

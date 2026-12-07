@@ -47,6 +47,14 @@ class CK(StrEnum):
     FAILED = "contract_failed"
     ARC = "arc_advanced"
     WAITED = "waited"
+    ORBITED = "orbited"
+    SURVEYED = "surveyed"
+    SITE_FOUND = "site_found"
+    HAZARD = "orbital_hazard"
+    SKIMMED = "fuel_skimmed"
+    CHARTS_SOLD = "charts_sold"
+    LEAD_FOUND = "lead_found"
+    BIONIC = "bionic_installed"
     OVER = "campaign_over"
 
 

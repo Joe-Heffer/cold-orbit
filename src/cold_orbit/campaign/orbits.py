@@ -62,19 +62,25 @@ def lerp(a: Vec, b: Vec, k: float) -> Vec:
     return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
 
 
-def intercept(cc: CampaignConfig, start: Vec, station_id: str, day: int, speed: float) -> tuple[int, Vec, float]:
-    """T2, T3: whole days to reach the station's body where it will be on arrival,
+def intercept_body(cc: CampaignConfig, start: Vec, body_id: str, day: int, speed: float) -> tuple[int, Vec, float]:
+    """T2, T3, S1: whole days to reach `body_id` where it will be on arrival,
     flying straight at `speed` AU a day. Returns (days, arrival point, AU flown)."""
     rules = cc.rules
     days = rules.min_leg_days
     for _ in range(rules.intercept_steps):
-        target = station_position(cc, station_id, day + days)
+        target = position(cc, body_id, day + days)
         need = max(rules.min_leg_days, math.ceil(dist(start, target) / speed - 1e-9))
         if need == days:
             break
         days = need
-    target = station_position(cc, station_id, day + days)
+    target = position(cc, body_id, day + days)
     return days, target, dist(start, target)
+
+
+def intercept(cc: CampaignConfig, start: Vec, station_id: str, day: int, speed: float) -> tuple[int, Vec, float]:
+    """T2, T3: whole days to reach the station's body where it will be on arrival,
+    flying straight at `speed` AU a day. Returns (days, arrival point, AU flown)."""
+    return intercept_body(cc, start, cc.stations[station_id].body, day, speed)
 
 
 def region_of(cc: CampaignConfig, p: Vec, day: float) -> tuple[str, str | None]:

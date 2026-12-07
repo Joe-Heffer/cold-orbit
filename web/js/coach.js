@@ -28,9 +28,8 @@ export function initCoach() {
     const r = $(tip.at).getBoundingClientRect();
     const w = 340;
     let x, y;
-    if (tip.at === "stage") { x = innerWidth / 2 - w / 2 - 150; y = innerHeight / 2 - 60; }
-    else if (tip.at === "crew" || tip.at === "timeline") { x = r.left; y = r.top - el.offsetHeight - 12; }
-    else if (tip.at === "actions") { x = r.left - w - 14; y = r.top; }
+    if (tip.at === "stage") { x = innerWidth / 2 - w / 2; y = innerHeight / 2 - 90; }
+    else if (tip.at === "crew" || tip.at === "timeline" || tip.at === "actions") { x = r.left; y = r.top - el.offsetHeight - 12; }
     else { x = r.left; y = r.bottom + 10; }
     el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x))}px`;
     el.style.top = `${Math.max(56, Math.min(innerHeight - 160, y))}px`;

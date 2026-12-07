@@ -7,6 +7,8 @@ from .actions import (
     Action,
     Augment,
     Buy,
+    BuyLead,
+    BuyProbe,
     Debrief,
     Heal,
     Hire,
@@ -16,6 +18,7 @@ from .actions import (
     Repair,
     Repay,
     Sell,
+    SellCharts,
     Take,
     Upgrade,
 )
@@ -24,6 +27,7 @@ from .config import KITS, CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep
 from .contracts import advance_arc, refresh_offers
 from .events import CK
+from .explore import _maybe_record_chart, discover_lead, sell_charts, set_site_state
 from .rng import roll
 from .state import CampaignState, Mission
 from .travel import apply_outcome, fly, plot
@@ -106,6 +110,7 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
             s.names_used.append(name)
             old = m.name
             m.name, m.status, m.heal_day, m.item, m.missions = name, "ok", None, None, 0
+            m.sealed = False
             m.look, m.bio, m.augments = {}, "", []
             forget_wearer(s, m.id)
             m.grenades = m.slow_grenades = m.decoys = m.charges = 0
@@ -147,6 +152,19 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
             offers.remove(c)
             s.jobs.append(c)
             ctx.emit(CK.TAKEN, f"Took the contract: {c.title}.", contract=c.id)
+        case BuyProbe():
+            cost = eco.scaled(s, cc, here, cc.rules.probe_price * a.qty)
+            s.probes += a.qty
+            s.credits -= cost
+            ctx.stat("spent:kit", cost)
+            ctx.emit(CK.OUTFITTED, f"Bought {a.qty} survey probe(s) for {cost} cr.", kit="probe", qty=a.qty, cost=cost)
+        case SellCharts():
+            sell_charts(ctx)
+        case BuyLead():
+            cost = eco.scaled(s, cc, here, cc.rules.rumour_price)
+            s.credits -= cost
+            ev = ctx.emit(CK.CREDITS, f"Paid {cost} cr for orbital rumours.", delta=-cost)
+            discover_lead(ctx, ev)
         case Launch():
             job = next(c for c in s.jobs if c.id == a.contract)
             s.mission = Mission(
@@ -268,7 +286,16 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
                 if job.arc_stage is not None:
                     refresh_offers(ctx, s.station, force_arc=True)
     elif win and mis.reward:
-        apply_outcome(ctx, Outcome.model_validate(mis.reward), None, cause, source="boarding")
+        if mis.explore_body is not None and mis.explore_slot is not None:
+            set_site_state(s, mis.explore_body, mis.explore_slot, "cleared")
+            s.leads = [
+                ld for ld in s.leads if not (ld["body"] == mis.explore_body and ld["slot"] == mis.explore_slot)
+            ]
+            ctx.stat("explore_drops_won")
+            _maybe_record_chart(ctx, mis.explore_body, cause)
+        apply_outcome(ctx, Outcome.model_validate(mis.reward), None, cause, source="explore" if mis.explore_body else "boarding")
+    if win and res.get("intel_gathered"):
+        discover_lead(ctx, cause)
     if s.outcome:
         return
     if s.transit is not None:

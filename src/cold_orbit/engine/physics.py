@@ -112,10 +112,10 @@ def phase_physics(ctx: Ctx) -> None:
         if not s.gravity:
             e.motion_cause = ev
 
-    # Venting.
+    # Venting (vacuum exterior only; dense atmospheres flood inward instead of pulling out).
     vent_field: dict[str, dict[Pos, int]] = {}
     vent_cause: dict[str, int | None] = {}
-    if s.has_breaches():
+    if s.exterior == "vacuum" and s.has_breaches():
         for zone, breaches in s.air_zones():
             if not breaches:
                 continue

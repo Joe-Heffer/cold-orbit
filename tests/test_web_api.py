@@ -140,7 +140,8 @@ def test_preview_shot_reports_hit_chance_on_a_unit():
     out = s.preview_shot("eng", at, [at[0] + 4, at[1]], None, {"sco": [at[0] + 1, at[1]]})
     json.dumps(out)
     assert out["stop"] == {"kind": "unit", "ref": "sco"}
-    assert out["chance"] == s.cfg.rules.aim_base  # one square away
+    assert out["flanked"] is True
+    assert out["chance"] == min(s.cfg.rules.aim_max, s.cfg.rules.aim_base + s.cfg.rules.flank_bonus)
     assert out["aimed_chance"] == s.cfg.rules.aim_max
     wall = s.preview_shot("eng", at, [at[0] - 5, at[1]])
     assert wall["chance"] is None

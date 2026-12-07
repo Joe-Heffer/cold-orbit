@@ -66,6 +66,7 @@ class _MapFile(BaseModel):
     rooms: dict[str, tuple[int, int]]
     circuits: dict[str, _Circuit] = Field(default_factory=dict)
     crew_spawns: list[tuple[int, int]]
+    flank_spawns: list[tuple[int, int]] = Field(default_factory=list)
     guards: list[_Guard] = Field(default_factory=list)
 
 
@@ -207,7 +208,8 @@ def parse_map(text: str) -> StaticMap:
             raise MapError(f"window {wid} at {p} does not face a room")
 
     crew_spawns = tuple(tuple(p) for p in data.crew_spawns)
-    for p in crew_spawns:
+    flank_spawns = tuple(tuple(p) for p in data.flank_spawns)
+    for p in crew_spawns + flank_spawns:
         if char(p) != FLOOR:
             raise MapError(f"crew spawn {p} is not floor")
     guards = []
@@ -238,6 +240,7 @@ def parse_map(text: str) -> StaticMap:
         crew_spawns=crew_spawns,
         guard_spawns=tuple(guards),
         objects=tuple(objects),
+        flank_spawns=flank_spawns,
         source=text,
     )
     _check_reachable(smap)
