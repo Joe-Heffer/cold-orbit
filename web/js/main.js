@@ -627,7 +627,7 @@ function drawTimeline() {
         || (ff ? `This shot would hit your ${ROLE_NAME[unitById(ff).role]}, who will be in the line of fire on this beat.` : null)
         || (bump ? `${ROLE_NAME[u.role]} will bump into ${ROLE_NAME[unitById(bump).role]} and stop short. Everyone moves at once: plan paths that don’t cross or share a square.` : null);
       if (bad) cls.push("bad");
-      const inf = a ? ACTION_INFO[a.type] : null;
+      const inf = a ? (a.type === "Throw" && a.flash ? { ic: "✺" } : ACTION_INFO[a.type]) : null;
       const warnBoom = boom.length && chargeBlows(i).idx !== null;
       const body = a ? `${ff || bump || warnBoom ? "⚠ " : inf.ic} ${esc(describe(a, i))}` : left <= 0 && !S.pb ? "no actions left" : "—";
       h += `<td class="${cls.join(" ")}" data-u="${u.id}" data-b="${i}" title="${esc(bad || describe(a, i) || "Empty: click to plan this beat")}">${body}${a && !S.pb ? '<span class="x" data-x="1">✕</span>' : ""}</td>`;
