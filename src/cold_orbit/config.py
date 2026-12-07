@@ -62,6 +62,8 @@ class Rules(Strict):
     aim_min: float = Field(0.1, ge=0, le=1, description="A2: lowest hit chance")
     aim_max: float = Field(0.95, ge=0, le=1, description="A2: highest hit chance")
     lean: bool = Field(True, description="Y1 to Y3: a unit beside a wall can lean out to shoot past a corner")
+    doorway_cover: bool = Field(True, description="Y4: a door frame is heavy cover, which lowers hit chance further")
+    heavy_cover_penalty: float = Field(0.15, ge=0, le=1, description="Y4: extra hit chance lost when the cover is a door frame")
     throw_range: int = Field(5, ge=1)
     sight_range: int = Field(8, ge=1)
     dark_sight_range: int = Field(2, ge=0)

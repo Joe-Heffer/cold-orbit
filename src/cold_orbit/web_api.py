@@ -32,6 +32,7 @@ from .engine.combat import (
     bank_segments,
     blast_squares,
     cover_for,
+    heavy_cover,
     hit_chance,
     lean_origin,
     role_aim_offset,
@@ -154,6 +155,7 @@ class Session:
                 "overwatch": r.overwatch,
                 "cover": r.cover,
                 "cover_penalty": r.cover_penalty,
+                "heavy_cover_penalty": r.heavy_cover_penalty,
                 "flank_bonus": r.flank_bonus,
                 "accuracy": r.accuracy,
                 "lean": r.lean,
@@ -400,11 +402,12 @@ class Session:
             "cover": _pos(cover) if cover else None,  # K4: the unit hit would be pinned, not wounded
             "flanked": flanked,
             # A2, A5: hit chance at the first unit on the line, plain and after Aim (A4).
-            "chance": hit_chance(r, len(squares), covered=cover is not None, flanked=flanked, role_offset=offset)
+            "chance": hit_chance(r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset)
             if reached
             else None,
             "aimed_chance": hit_chance(
-                r, len(squares), aimed=True, covered=cover is not None, flanked=flanked, role_offset=offset
+                r, len(squares), aimed=True, covered=cover is not None, heavy=heavy_cover(s, r, cover),
+                flanked=flanked, role_offset=offset
             )
             if reached
             else None,
