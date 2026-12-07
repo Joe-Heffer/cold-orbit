@@ -1,8 +1,7 @@
 {
  "_comment": "The prologue narration: the page (web/js/intro.js) shows these as captions and plays audio/narration/<clip>.mp3 for each. scripts/generate_narration.py writes the clips. Keep docs/intro-narration.md in step (tests check it).",
  "voice": {
-  "id": "JBFqnCBsd6RMkjVDRZzb",
-  "name": "George",
+  "id": "t1DDiyW5br0D19cWlj3R",
   "stability": 0.6,
   "similarity_boost": 0.75,
   "style": 0.2

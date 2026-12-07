@@ -31,4 +31,4 @@ Spoken barks for the crew and guards, generated with the ElevenLabs text-to-spee
 
 # Narration
 
-The prologue (`web/audio/narration/`), generated with the ElevenLabs text-to-speech API by `scripts/generate_narration.py` (see `docs/intro-narration.md`). Voice: George (premade).
+The prologue (`web/audio/narration/`), generated with the ElevenLabs text-to-speech API by `scripts/generate_narration.py` (see `docs/intro-narration.md`). Voice: `t1DDiyW5br0D19cWlj3R`.

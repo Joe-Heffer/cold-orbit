@@ -45,7 +45,7 @@ uv run python scripts/generate_narration.py
 uv run python scripts/generate_narration.py intro_08 --force
 ```
 
-The voice is set in the `voice` block of `script.json` (premade voice George by default, stability 0.6, similarity 0.75, style 0.2, model `eleven_multilingual_v2`). Put another voice’s id there to change it.
+The voice is set in the `voice` block of `script.json` (voice `t1DDiyW5br0D19cWlj3R`, stability 0.6, similarity 0.75, style 0.2, model `eleven_multilingual_v2`). Put another voice’s id there to change it.
 
 By hand in the ElevenLabs app: paste one numbered paragraph at a time, use the same voice and settings for all ten, download as MP3 and save each as `web/audio/narration/intro_NN.mp3` (for example `intro_03.mp3`). Trim long leading silence; a short tail is fine. Then add the voice to `web/audio/CREDITS.md`.
 
