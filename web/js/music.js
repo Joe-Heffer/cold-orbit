@@ -13,6 +13,7 @@ const CAMPAIGN = "audio/campaign/";
 const SCENES = {
   mission: TRACKS.map((t) => `audio/${t}`),
   extraction: ["audio/extraction"], // optional high-tension extraction track; falls back to mission
+  title: [`${CAMPAIGN}title`], // the opening screen; falls back to the map piece
   map: [`${CAMPAIGN}map`],
   "faction-inner": [`${CAMPAIGN}inner`],
   "faction-ares": [`${CAMPAIGN}ares`],
