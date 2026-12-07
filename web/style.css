@@ -1,4 +1,6 @@
+@font-face { font-family: "Workbench"; src: url("fonts/Workbench.woff2") format("woff2"); font-display: swap; }
 :root {
+  --font-brand: "Workbench", ui-monospace, monospace;
   --panel: rgba(14, 20, 34, .88); --panel-solid: #0e1422; --line: rgba(140, 170, 220, .22);
   --ink: #e8eef8; --muted: #93a2bd; --accent: #4fc3f7; --crew: #3fb6d6; --guard: #e5484d;
   --warn: #ffb74d; --good: #66d98f; --watch: #ff9a3c;
@@ -25,7 +27,7 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 #top-left { justify-self: start; }
 #top-right { justify-self: end; }
 #top-left button, #top-right button { padding: 4px 8px; font-size: 12.5px; }
-.brand { font-weight: 800; letter-spacing: .16em; color: var(--accent); font-size: 13px; padding: 0 4px; white-space: nowrap; }
+.brand { font-family: var(--font-brand); font-weight: 400; font-size: 16px; line-height: 1; letter-spacing: .1em; color: #7fe3ff; font-variation-settings: "BLED" 14, "SCAN" 20; text-shadow: 0 0 4px rgba(79,195,247,.75), 0 0 14px rgba(79,195,247,.35); padding: 0 4px; white-space: nowrap; flex: none; }
 .seed { color: var(--muted); font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .seed input { width: 4.4em; padding: 4px 6px; }
 #volume, #sp-volume { width: 78px; padding: 0; accent-color: var(--accent); background: none; border: 0; }
@@ -184,7 +186,7 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 #loading::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
   background: repeating-linear-gradient(to bottom, rgba(0,0,0,.14) 0 1px, transparent 1px 3px); mix-blend-mode: multiply; }
 .loading-shell { position: relative; z-index: 1; display: grid; justify-items: center; gap: 20px; width: min(560px, 92vw); }
-.loading-brand { font-family: "Workbench", ui-monospace, monospace; font-size: clamp(24px, 4vw, 34px); letter-spacing: .16em; padding-left: .16em;
+.loading-brand { font-family: var(--font-brand); font-size: clamp(24px, 4vw, 34px); letter-spacing: .16em; padding-left: .16em;
   color: #7fe3ff; font-variation-settings: "BLED" 18, "SCAN" 30;
   text-shadow: 0 0 4px rgba(79,195,247,.8), 0 0 18px rgba(79,195,247,.45); }
 /* Loading: a small moon on a tilted orbit round an icy planet. The scene is 3D so the moon
@@ -257,8 +259,7 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 #vista { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
 #title .title-inner { position: relative; z-index: 1; display: grid; justify-items: center; gap: 22px; max-width: 620px; animation: title-in .8s ease-out both, crt-flicker 6s steps(1) infinite; }
 /* CRT screen: Workbench (OFL) with its bleed (BLED) and scanline (SCAN) axes, layered glow for bloom and a blurred copy behind the text. */
-@font-face { font-family: "Workbench"; src: url("fonts/Workbench.woff2") format("woff2"); font-display: swap; }
-#title { --phos: #7fe3ff; --phos-glow: 79, 195, 247; font-family: "Workbench", ui-monospace, monospace; }
+#title { --phos: #7fe3ff; --phos-glow: 79, 195, 247; font-family: var(--font-brand); }
 #title::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
   background: repeating-linear-gradient(to bottom, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); mix-blend-mode: multiply; }
 #title::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3;
@@ -266,7 +267,7 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
     linear-gradient(to bottom, transparent 0, rgba(var(--phos-glow), .07) 48%, rgba(var(--phos-glow), .11) 50%, transparent 52%, transparent 100%) 0 0 / 100% 300% no-repeat,
     radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.5) 100%);
   animation: crt-roll 7s linear infinite; }
-.title-mark { position: relative; margin: 0; font-family: "Workbench", ui-monospace, monospace; font-weight: 400;
+.title-mark { position: relative; margin: 0; font-family: var(--font-brand); font-weight: 400;
   font-size: clamp(44px, 11vw, 104px); line-height: 1; letter-spacing: .08em; padding-left: .08em; color: var(--phos);
   font-variation-settings: "BLED" 35, "SCAN" 45;
   text-shadow:
@@ -306,7 +307,7 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 
 /* ---- prologue (web/js/intro.js): captions over the title's Saturn backdrop --------------- */
 #intro { position: fixed; inset: 0; z-index: 22; display: grid; grid-template-rows: 1fr auto; justify-items: center;
-  padding: 24px 24px 32px; cursor: pointer; font-family: "Workbench", ui-monospace, monospace; --phos: #7fe3ff;
+  padding: 24px 24px 32px; cursor: pointer; font-family: var(--font-brand); --phos: #7fe3ff;
   background: linear-gradient(to bottom, rgba(3,5,12,.06) 0%, rgba(3,5,12,.04) 48%, rgba(3,5,12,.76) 78%, rgba(3,5,12,.94) 100%);
   animation: intro-in .8s ease-out both; }
 #intro[hidden] { display: none; }
