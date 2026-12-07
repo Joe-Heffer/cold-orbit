@@ -22,7 +22,7 @@ from .context import Ctx
 from .events import EK
 from .grid import cheb
 from .physics import throw_path
-from .state import CHARGE, DECOY, GRENADE, Entity
+from .state import AIR_TANK, CHARGE, DECOY, GRENADE, Entity
 
 
 def phase_interact(ctx: Ctx) -> None:
@@ -192,10 +192,11 @@ def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
                 ctx.emit(EK.INTERACT_FAILED, actor=e.id, target="medical_foam", pos=e.pos, reason="no ally there")
                 return
             target = cands[0]
-        if target.status != "wounded":
+        if target.status != "wounded" and target.hp >= target.max_hp:
             ctx.emit(EK.INTERACT_FAILED, actor=e.id, target="medical_foam", pos=e.pos, reason="not wounded")
             return
         target.status = "ok"
+        target.hp = target.max_hp
         ctx.emit(EK.TREATED, actor=e.id, target=target.id, pos=target.pos, caused_by=causes)
     e.item = None
 
@@ -231,34 +232,52 @@ def _set_command(ctx: Ctx, e: Entity, act: Command, causes) -> None:
 
 def phase_environment(ctx: Ctx) -> None:
     s, r = ctx.s, ctx.r
-    # V1 to V3: pressure equalises within zones and drains through breaches.
+    # V1 to V3 (vacuum exterior) or inward dense atmosphere flooding (dust / fog).
     pressure = s.pressure
     vacuum_cause: dict = {}
-    for zone, breaches in s.air_zones():
-        if zone:
-            mean = sum(pressure.get(p, 0.0) for p in zone) / len(zone)
-        else:
-            mean = 0.0
-        if breaches:
-            mean = max(0.0, mean - r.vent_rate * len(breaches) / len(zone))
-        mean = round(mean, 6)
-        pressure.update(dict.fromkeys(zone, mean))
-        if mean <= 0:
-            c = [ctx.env_cause(s.breach_cause_key(w)) for w in breaches] or [None]
-            vacuum_cause.update(dict.fromkeys(zone, c))
+    if s.exterior == "vacuum":
+        for zone, breaches in s.air_zones():
+            if zone:
+                mean = sum(pressure.get(p, 0.0) for p in zone) / len(zone)
+            else:
+                mean = 0.0
+            if breaches:
+                mean = max(0.0, mean - r.vent_rate * len(breaches) / len(zone))
+            mean = round(mean, 6)
+            pressure.update(dict.fromkeys(zone, mean))
+            if mean <= 0:
+                c = [ctx.env_cause(s.breach_cause_key(w)) for w in breaches] or [None]
+                vacuum_cause.update(dict.fromkeys(zone, c))
+    elif s.has_breaches():
+        # Dense cryogenic (dust) or corrosive cloud (fog) worlds flood inward through breaches.
+        for _zone, breaches in s.air_zones():
+            for w in breaches:
+                bp = s.breach_pos(w)
+                ev = ctx.env_cause(s.breach_cause_key(w))
+                if s.exterior == "dust":
+                    for p in _spread(s, bp, r.dust_radius, s.air_tile):
+                        s.dust[p] = max(s.dust.get(p, 0), r.dust_beats)
+                        if ev is not None:
+                            s.causes[f"dust:{p[0]},{p[1]}"] = ev
+                elif s.exterior == "fog":
+                    for p in _spread(s, bp, r.fog_radius, s.air_tile):
+                        s.fog[p] = max(s.fog.get(p, 0), r.fog_beats)
+                        if ev is not None:
+                            s.causes[f"fog:{p[0]},{p[1]}"] = ev
     for u in sorted(s.units(), key=lambda x: x.id):
         if pressure.get(u.pos, 1.0) > 0:
             u.vacuum_beats = 0
-        elif r.vacuum_harm:
+        elif r.vacuum_harm and not (u.sealed or has_ability(u, "sealed", ctx.cfg)):
             c = vacuum_cause.get(u.pos, [None])
-            if u.vacuum_beats < r.suit_air:
+            air = r.suit_air + (r.air_tank_beats if AIR_TANK in u.augments else 0)  # U2
+            if u.vacuum_beats < air:
                 u.vacuum_beats += 1
                 ctx.emit(
                     EK.SUIT_AIR,
                     target=u.id,
                     pos=u.pos,
                     caused_by=tuple(c),
-                    remaining=r.suit_air - u.vacuum_beats,
+                    remaining=air - u.vacuum_beats,
                 )
             else:
                 ev = ctx.emit(EK.VACUUM, target=u.id, pos=u.pos, caused_by=tuple(c))

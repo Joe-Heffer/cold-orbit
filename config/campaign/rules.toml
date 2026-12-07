@@ -12,6 +12,19 @@ cargo_max = 30           # M4
 min_leg_days = 1         # T3
 intercept_steps = 8      # T2
 
+# Manual orbital flight (T6 to T10)
+solar_mu = 0.0002959122082855911   # T7: GM_sun in AU^3 / day^2 (4*pi^2 / 365.256^2)
+gravity_softening = 0.015          # T7: AU softening radius for planetary gravity wells
+manual_thrust = 0.006              # T8: cruise manual thrust acceleration (AU / day^2)
+manual_burn_mult = 3.0             # T8: hard burn thrust multiplier
+manual_fuel_per_dv = 1200.0        # T8: fuel units per AU/day of delta-v
+dock_range = 0.16                  # T9: AU within which the ship may dock at a station
+dock_max_speed = 0.05              # T9: max relative speed (AU/day) to dock
+sun_danger_au = 0.18               # T10: AU from the Sun at which heat warnings trigger
+sun_crash_au = 0.05                # T10: AU from the Sun at which the ship is lost
+fly_step_max_days = 5.0            # T6: largest single manual flight step (days)
+fly_substeps = 8                   # T7: Velocity Verlet substeps per day
+
 segment_days = 5         # E1: one encounter roll per this many days of flight
 belt_inner = 2.1         # E2
 belt_outer = 3.3
@@ -45,6 +58,36 @@ contract_rep_loss = 10      # J5
 contract_fail_rep = 5       # J6
 max_jobs = 3                # J2
 max_days = 730              # Q4: two years
+
+# Orbital survey and exploration (S1 to S10)
+sectors = 6                 # S2: longitude sectors around each body
+watches_per_day = 4         # S3: 6-hour watches per campaign day
+drift_watches = 1           # S4: watches for a high-orbit Drift & Integrate pass
+skim_scan_watches = 1       # S5: watches for a low-orbit Skim scan
+skim_scan_fuel = 2          # S5: fuel burned by a low-orbit Skim scan
+refuel_watches = 2          # S6: watches for a volatile fuel skim
+excursion_watches = 2       # S7: watches for a skiff drop (delve or tactical)
+excursion_fuel = 2          # S7: fuel burned by a skiff drop
+engineer_skim_ratio = 0.5   # S6: share of skim_fuel harvested by a fit engineer without a scoop
+probe_price = 80            # S5: credits per expendable survey probe at outfitters
+probe_max = 4               # S5: maximum survey probes carried aboard ship
+chart_base_pay = 140        # S9: base credits paid for one charted world log
+chart_au_pay = 25           # S9: extra credits per AU of body orbit for a chart log
+chart_rep = 5               # S9: reputation gained with the buying faction per chart log
+outer_frame_au = 15.0       # S10: AU beyond which machine-mind security frames guard vaults
+rumour_price = 120          # S8: credits to buy an exploration lead at a free port
+
+# U5 to U9: chrome and debt. Clinics fit augments (tactical rules U1 to U4 say what
+# they do). Pay cash, or finance through the station's faction.
+augment_slots = 2        # U5: augments per crew member
+loan_fee = 0.25          # U6: financing adds a quarter of the price to the debt
+loan_rep = 0             # U6: reputation with the lender needed to finance
+loan_cap = 3000          # U6: most owed to one faction
+loan_days = 20           # U7: days between instalments
+loan_instalment = 150    # U7: credits collected each time
+loan_missed_fee = 0.1    # U8: a missed instalment adds 10% of the balance
+loan_missed_rep = 8      # U8: reputation lost with the lender per miss
+loan_repossess = 3       # U9: misses in a row before the lender takes chrome back
 
 [throttles.cruise]       # T3, T4
 speed = 0.12
@@ -108,6 +151,44 @@ name = "Jammer suite"
 cost = 800
 evade = 0.15
 text = "+15% to evade and run checks."
+
+[upgrades.scoop]
+name = "Volatile scoop"
+cost = 750
+skim_mult = 1.0
+text = "Harvest full fuel yields when skimming icy moons, rings and comets."
+
+[upgrades.array]
+name = "Deep-space array"
+cost = 650
+sensor_arc = 1
+text = "High-orbit passive arc +1 sector; sharpens signatures on arrival."
+
+[upgrades.shielding]
+name = "Rad-hardened skiff"
+cost = 850
+hazard_mult = 0.5
+text = "Halves environmental hull damage during low-orbit skims."
+
+[augments.mag_boots]
+name = "Mag-boots"
+price = 700
+text = "Walk in zero-G; no drift, no ice slides. Vents still pull."
+
+[augments.air_tank]
+name = "Sub-dermal air tank"
+price = 600
+text = "+2 beats of air in vacuum."
+
+[augments.optic_link]
+name = "Optic link"
+price = 1100
+text = "Sees through fog, smoke and dust. Nobody sees back in."
+
+[augments.wired_reflexes]
+name = "Wired reflexes"
+price = 1400
+text = "+1 square on any move made on beat 1."
 
 [crew_names]             # C6: replacements take the next unused name for their role
 engineer = ["Ines Varga", "Tomasz Okafor", "Reyna Holt", "Pell Ashdown"]

@@ -79,9 +79,9 @@ def test_a2_banked_shot_counts_both_legs():
     s, cfg = scenario(layout, rules={**ON, "aim_falloff": 0.1, "aim_short_range": 1})
     _, ev = run(s, cfg, crew={"g": (Bank((4, 0), (1, 2)), None, None)})
     bank = next(e for e in ev if e.kind.value == "bank_shot")
-    # Two squares up to the bounce, two back down: four travelled, one apart.
-    assert bank.data["chance"] == round(hit_chance(cfg.rules, 4), 4)
-    assert bank.data["chance"] < hit_chance(cfg.rules, 1)
+    # Two squares up to the bounce, two back down: four travelled, one apart (flanking bonus applies).
+    assert bank.data["chance"] == round(hit_chance(cfg.rules, 4, flanked=True), 4)
+    assert bank.data["chance"] < hit_chance(cfg.rules, 1, flanked=True)
 
 
 def test_a4_aim_adds_the_bonus_to_the_next_shot():
@@ -95,14 +95,14 @@ def test_a4_aim_adds_the_bonus_to_the_next_shot():
 
 
 def test_a4_moving_after_aiming_loses_it():
-    s, cfg = scenario(LANE, rules={**ON, "ap": 3})
+    s, cfg = scenario(LANE, rules={**ON, "ap": 3, "flank_bonus": 0.0})
     _, ev = run(s, cfg, crew={"g": (Aim(), Move(((2, 4),)), Shoot((3, 2)))})
     shot = next(e for e in ev if e.kind.value == "shot")
     assert shot.data["chance"] == round(hit_chance(cfg.rules, 2), 4)
 
 
 def test_a4_aim_does_not_carry_into_the_next_turn():
-    s, cfg = scenario(LANE, rules=ON)
+    s, cfg = scenario(LANE, rules={**ON, "flank_bonus": 0.0})
     s2, _ = run(s, cfg, crew={"g": (None, None, Aim())})
     _, ev = run(s2, cfg, crew={"g": (Shoot((3, 2)), None, None)})
     shot = next(e for e in ev if e.kind.value == "shot")

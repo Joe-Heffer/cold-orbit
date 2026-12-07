@@ -38,6 +38,8 @@ aim_base = 0.85    # A2: hit chance up to aim_short_range squares
 aim_short_range = 3
 aim_falloff = 0.06 # A2: chance lost per square beyond aim_short_range (10 squares: 0.43)
 aim_bonus = 0.25   # A4: added by Aim on an earlier beat of the same turn
+cover_penalty = 0.25  # A5: hit chance lost when shooting a unit in cover
+flank_bonus = 0.15    # A5: hit chance added when flanking an uncovered unit
 overwatch_penalty = 0.15
 aim_min = 0.1
 aim_max = 0.95
@@ -67,6 +69,9 @@ listen_multiplier = 2.0
 decoy_beats = 4
 decoy_range = 5
 tag_turns = 2
+air_tank_beats = 2  # U2: an air tank adds this many beats of air in vacuum
+reflex_squares = 1  # U4: wired reflexes add this many squares to a move...
+reflex_beats = 1    # U4: ...on beats 1 to reflex_beats
 charge_fuse = 1    # X3: a breach charge blows this many beats after it is planted
 telegraph = true   # I8: visible enemies telegraph key commitments before planning
 max_turns = 20
@@ -85,34 +90,58 @@ jam = 5
 
 [roles.engineer]
 abilities = ["control", "breach_charge"]
+hp = 3
 charges = 1
 
 [roles.gunner]
 abilities = ["bank_shot", "slow_grenade", "grenade"]
+hp = 3
 grenades = 1
 slow_grenades = 2
 
 [roles.scout]
 abilities = ["listen", "tag", "decoy"]
+hp = 3
 decoys = 2
 
 [roles.leader]
 abilities = ["command"]
+hp = 3
 
 [roles.guard]
 abilities = []
+hp = 1
+aim_offset = -0.15
 grenades = 0
 
 [roles.patroller]
 abilities = []
+hp = 1
+aim_offset = -0.15
 grenades = 0
 
 [roles.suppressor]
 abilities = []
+hp = 2
+aim_offset = -0.15
 grenades = 0
 
 [roles.breacher]
 abilities = ["grenade"]
+hp = 1
+aim_offset = -0.15
+grenades = 1
+
+[roles.frame]
+abilities = ["sealed"]
+hp = 2
+aim_offset = -0.15
+grenades = 0
+
+[roles.frame_breacher]
+abilities = ["sealed", "grenade"]
+hp = 2
+aim_offset = -0.15
 grenades = 1
 
 [[crew]]

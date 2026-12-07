@@ -12,7 +12,7 @@ from typing import Any
 from ..config import CONDITIONS, Config
 from .abilities import ability_for, has_ability
 from .grid import DIRS8, Pos, cheb
-from .state import CHARGE, CONSOLES, GAITS, STANCES, UNIT, WALL, GameState
+from .state import CHARGE, CONSOLES, GAITS, STANCES, UNIT, WALL, WIRED_REFLEXES, GameState
 
 
 @dataclass(frozen=True)
@@ -181,6 +181,16 @@ def gait_range(gait: str, cfg: Config) -> int:
     return {"run": r.move_range, "sneak": r.sneak_range, "crawl": r.crawl_range}.get(gait, r.move_range)
 
 
+def move_reach(e: Any, gait: str, beat: int, cfg: Config) -> int:
+    """B2, U4: the most squares this unit's move may cover on `beat`. Wired reflexes
+    add `reflex_squares` on beats 1 to `reflex_beats`."""
+    r = cfg.rules
+    reach = gait_range(gait, cfg) if r.stance else r.move_range
+    if WIRED_REFLEXES in getattr(e, "augments", ()) and 1 <= beat <= r.reflex_beats:
+        reach += r.reflex_squares
+    return reach
+
+
 def _can_reach_console(state: GameState, at: Pos, console_pos: Pos, cfg: Config) -> bool:
     """D4: adjacent to a console, or in line of sight when remote_control is enabled."""
     if cheb(at, console_pos) <= 1:
@@ -282,7 +292,7 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                     if gait != "run" and not r.stance:
                         errs.append(f"{tag}: stances are switched off in this config")
                         continue
-                    reach = gait_range(gait, cfg)
+                    reach = move_reach(e, gait, beat, cfg)
                     if len(path) > reach:
                         errs.append(f"{tag}: a {gait} covers at most {reach} squares")
                     prev = at
@@ -292,13 +302,13 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                             errs.append(f"{tag}: path step {prev}→{p} is not adjacent")
                             ok = False
                             break
-                        if state.gravity or e.tether > 0:
+                        if e.walks(state.gravity):
                             if not state.can_step(prev, p):
                                 errs.append(f"{tag}: path step into {p} is blocked")
                                 ok = False
                                 break
                         prev = p
-                    if ok and (state.gravity or e.tether > 0):
+                    if ok and e.walks(state.gravity):
                         at = path[-1]
                 case Stance(stance=st):
                     if not r.stance:

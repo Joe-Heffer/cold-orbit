@@ -94,7 +94,13 @@ def scenario(
     ]
     data["transmitter_job"] = None
     # Scenario tests check the S, W and K rules exactly, so shots always hit
-    # unless a test switches accuracy on (A1 to A8).
+    # and units share symmetric 2-HP / neutral-aim baselines unless a test
+    # passes an explicit cfg or overrides rules.
+    if cfg is None:
+        data["roles"] = {
+            name: {**role, "hp": 2, "aim_offset": 0.0}
+            for name, role in data["roles"].items()
+        }
     data["rules"] = {**data["rules"], "accuracy": False, **(rules or {})}
     c = Config.model_validate(data)
     state, _ = new_game(smap, c, seed)

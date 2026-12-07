@@ -140,7 +140,8 @@ def test_preview_shot_reports_hit_chance_on_a_unit():
     out = s.preview_shot("eng", at, [at[0] + 4, at[1]], None, {"sco": [at[0] + 1, at[1]]})
     json.dumps(out)
     assert out["stop"] == {"kind": "unit", "ref": "sco"}
-    assert out["chance"] == s.cfg.rules.aim_base  # one square away
+    assert out["flanked"] is True
+    assert out["chance"] == min(s.cfg.rules.aim_max, s.cfg.rules.aim_base + s.cfg.rules.flank_bonus)
     assert out["aimed_chance"] == s.cfg.rules.aim_max
     wall = s.preview_shot("eng", at, [at[0] - 5, at[1]])
     assert wall["chance"] is None
@@ -307,3 +308,24 @@ def test_campaign_consecutive_waits_coalesce_in_log():
     assert len(waits) == 1
     assert waits[0]["data"]["days"] == 4
     assert "Waited 4 days at " in waits[0]["text"]
+
+
+def test_campaign_manual_orbital_flight_through_web_api():
+    web_api.set_data(json.dumps(campaign_data()))
+    start_out = json.loads(web_api.campaign_new(3))
+    assert "orbital" in start_out["info"] and start_out["info"]["orbital"]["solar_mu"] > 0
+
+    undocked = json.loads(web_api.campaign_act(json.dumps({"type": "Undock"})))
+    assert undocked["view"]["station"] is None
+    assert undocked["view"]["free_flight"] is not None
+    assert undocked["routes"], "autopilot routes remain available from free space"
+
+    stepped = json.loads(web_api.campaign_act(json.dumps({"type": "FlyStep", "dt": 0.5, "thrust_x": 0.002, "thrust_y": 0.0, "heading": 0.0})))
+    assert stepped["view"]["free_flight"]["day_frac"] == 0.5
+
+    reloaded = json.loads(web_api.campaign_load(json.dumps(stepped["save"])))
+    assert reloaded["view"]["free_flight"]["pos"] == stepped["view"]["free_flight"]["pos"]
+
+    docked = json.loads(web_api.campaign_act(json.dumps({"type": "Dock", "station": "tycho"})))
+    assert docked["view"]["station"] == "tycho"
+    assert docked["view"]["free_flight"] is None

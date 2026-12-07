@@ -10,11 +10,16 @@ from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, clamp_dir, sub
 from .movement import resolve_steps
-from .state import CHARGE
+from .state import CHARGE, MAG_BOOTS
 
 
 def _movable(e) -> bool:
     return e.present and e.status != "dead" and e.tether <= 0 and e.kind != CHARGE  # X2
+
+
+def _drifts(e) -> bool:
+    """P3, U1: can gain a drift velocity in zero-G. Mag boots hold a unit to the deck."""
+    return _movable(e) and MAG_BOOTS not in e.augments
 
 
 def phase_shove(ctx: Ctx) -> None:
@@ -44,7 +49,7 @@ def phase_shove(ctx: Ctx) -> None:
         if d == (0, 0) or not _movable(t):
             continue
         causes[tid] = evs
-        if s.gravity:
+        if s.gravity or not _drifts(t):  # U1: a mag-booted unit is shoved one square
             intents[tid] = add(t.pos, d)
         else:
             t.vel = d
@@ -107,10 +112,10 @@ def phase_physics(ctx: Ctx) -> None:
         if not s.gravity:
             e.motion_cause = ev
 
-    # Venting.
+    # Venting (vacuum exterior only; dense atmospheres flood inward instead of pulling out).
     vent_field: dict[str, dict[Pos, int]] = {}
     vent_cause: dict[str, int | None] = {}
-    if s.has_breaches():
+    if s.exterior == "vacuum" and s.has_breaches():
         for zone, breaches in s.air_zones():
             if not breaches:
                 continue
@@ -126,7 +131,7 @@ def phase_physics(ctx: Ctx) -> None:
     drift: set[str] = set()
     if not s.gravity:
         for e in s.entities.values():
-            if e.vel != (0, 0) and _movable(e) and e.id not in vent_field:
+            if e.vel != (0, 0) and _drifts(e) and e.id not in vent_field:
                 drift.add(e.id)
     if not vent_field and not drift:
         return
@@ -183,7 +188,7 @@ def phase_physics(ctx: Ctx) -> None:
         if e.pos != origin[eid]:
             ev = _motion_event(ctx, eid, origin[eid], vent_field, vent_cause, drift)
             e.motion_cause = ev
-            if eid in vent_field and not s.gravity and eid in last_dir and e.tether <= 0:
+            if eid in vent_field and not s.gravity and eid in last_dir and _drifts(e):
                 e.vel = last_dir[eid]
     if s.gravity:
         for eid in vent_field:
@@ -225,7 +230,7 @@ def _collide(ctx: Ctx, eid: str, who: str | None, into: Pos) -> None:
     e.motion_cause = ev
     if who is not None:
         o = s.entities[who]
-        if not s.gravity and _movable(o):
+        if not s.gravity and _drifts(o):
             o.vel = vel  # P4: Newton's cradle
             o.motion_cause = ev
     if r.drift_speed >= r.impact_threshold:

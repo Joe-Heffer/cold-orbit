@@ -29,8 +29,8 @@ export const ACTION_INFO = {
 
 export const TOOLS = [
   ["move", "Move", "➜", "M", "Run up to 3 squares (loud), sneak 2 crouched or crawl 1 prone (silent)."],
-  ["stance", "Stance", "▾", "K", "Stand, crouch or go prone on the spot. Crouched or prone behind a low wall, you are hidden from that side."],
-  ["shoot", "Shoot", "⌖", "F", "Fire at a square. A guard that moves on the same beat dodges; long shots often miss."],
+  ["stance", "Stance", "▾", "K", "Stand, crouch or go prone on the spot. Crouched or prone behind a low wall, crate or console, you are hidden from that side and can shoot over it."],
+  ["shoot", "Shoot", "⌖", "F", "Fire at a square. Lean round doorways and corners from beside a wall; flank uncovered guards for better odds and lethal hits."],
   ["aim", "Aim", "⊕", "A", "Steady your next shot this turn: better odds. Lost if you move first."],
   ["watch", "Overwatch", "◎", "O", "Cover a line for one beat: shoot the first guard that walks into it."],
   ["bank", "Bank shot", "↯", "B", "Ricochet a shot off a wall (gunner)."],

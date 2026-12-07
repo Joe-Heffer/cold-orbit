@@ -9,9 +9,12 @@ from typing import Any
 
 from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
+from .chrome import augment_price, finance_amount, finance_blocked
 from .config import KITS, CampaignConfig
-from .orbits import position, station_position
+from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
+from .orbits import orbital_elements, position
 from .state import CampaignState, Contract
+from .travel import dockable_stations, nearest_station_info
 
 
 def _contract(c: Contract, cc: CampaignConfig) -> dict[str, Any]:
@@ -48,7 +51,13 @@ def bodies_at(cc: CampaignConfig, day: float) -> list[dict[str, Any]]:
                 "period": b.period,
                 "phase": b.phase,
                 "retrograde": b.retrograde,
+                "mass_solar": b.mass_solar,
                 "kind": b.kind,
+                "surveyable": b.surveyable,
+                "world_class": b.world_class,
+                "orbit_hazard": b.orbit_hazard,
+                "skim_fuel": b.skim_fuel,
+                "site_slots": b.site_slots,
                 "size": b.size,
                 "colour": b.colour,
                 "rings": b.rings,
@@ -75,11 +84,24 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
                 "maps": list(s.maps),
                 "goods": dict(s.goods),  # M2: the published price guide
                 "upgrades": list(s.upgrades),
+                "augments": list(s.augments),
             }
             for k, s in cc.stations.items()
         },
         "bodies": bodies_at(cc, 0),
         "upgrades": {k: u.model_dump() for k, u in r.upgrades.items()},
+        "augments": {k: a.model_dump() for k, a in r.augments.items()},
+        "augment_slots": r.augment_slots,
+        "loan": {
+            "fee": r.loan_fee,
+            "rep": r.loan_rep,
+            "cap": r.loan_cap,
+            "days": r.loan_days,
+            "instalment": r.loan_instalment,
+            "missed_fee": r.loan_missed_fee,
+            "missed_rep": r.loan_missed_rep,
+            "repossess": r.loan_repossess,
+        },
         "kits": {k: k_.model_dump() for k, k_ in r.kits.items()},
         "roles": {k: list(v) for k, v in cc.roles.items()},
         "throttles": {k: t.model_dump() for k, t in r.throttles.items()},
@@ -90,6 +112,20 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
         "segment_days": r.segment_days,
         "max_days": r.max_days,
         "start_day": r.start_day,
+        "orbital": {
+            "solar_mu": r.solar_mu,
+            "gravity_softening": r.gravity_softening,
+            "manual_thrust": r.manual_thrust,
+            "manual_burn_mult": r.manual_burn_mult,
+            "manual_fuel_per_dv": r.manual_fuel_per_dv,
+            "dock_range": r.dock_range,
+            "dock_max_speed": r.dock_max_speed,
+            "dock_rep": r.dock_rep,
+            "sun_danger_au": r.sun_danger_au,
+            "sun_crash_au": r.sun_crash_au,
+            "fly_step_max_days": r.fly_step_max_days,
+            "fly_substeps": r.fly_substeps,
+        },
         "ship_name": r.ship_name,
         "crew_names": {k: list(v) for k, v in r.crew_names.items()},
         "start_crew": [m.role for m in cc.start_crew],
@@ -113,6 +149,9 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "cargo_max": eco.cargo_max(s, cc),
             "upgrades": list(s.ship.upgrades),
             "evade": eco.evade(s, cc),
+            "probes": s.probes,
+            "probe_max": r.probe_max,
+            "has_scoop": eco.has_scoop(s, cc),
             "speed": {t: eco.speed(s, cc, t) for t in r.throttles},
         },
         "crew": [
@@ -125,15 +164,33 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
                 "item": m.item,
                 "kit": {k: getattr(m, k) for k in KITS},
                 "missions": m.missions,
+                "sealed": m.sealed,
                 "look": dict(m.look),
                 "bio": m.bio,
+                "augments": list(m.augments),
             }
             for m in s.crew
         ],
+        "loans": {
+            f: {
+                "balance": ln.balance,
+                "due_day": ln.due_day,
+                "missed": ln.missed,
+                "instalment": min(r.loan_instalment, ln.balance),
+                "financed": [{"crew": x.crew, "augment": x.augment} for x in ln.financed],
+            }
+            for f, ln in sorted(s.loans.items())
+        },
+        "debt": s.debt(),
         "rep": dict(s.rep),
         "station": s.station,
-        "position": list(station_position(cc, s.station, s.day) if s.station else s.transit.position()),
+        "position": list(ship_position(s, cc)),
         "transit": None,
+        "free_flight": None,
+        "orbit": orbit_view(s, cc),
+        "charts": list(s.charts),
+        "charts_value": sum(chart_pay(cc, bid) for bid in s.charts),
+        "leads": [dict(ld) for ld in s.leads],
         "jobs": [_contract(c, cc) for c in s.jobs],
         "encounter": None,
         "mission": None,
@@ -168,15 +225,34 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "progress": t.progress,
             "origin": t.origin_station,
         }
+    if s.free_flight is not None:
+        ff = s.free_flight
+        v["free_flight"] = {
+            "pos": list(ff.pos),
+            "vel": list(ff.vel),
+            "heading": ff.heading,
+            "day_frac": ff.day_frac,
+            "fuel_frac": ff.fuel_frac,
+            "days_flown": ff.days_flown,
+            "elements": orbital_elements(ff.pos, ff.vel, r.solar_mu),
+            "max_thrust": {
+                "cruise": eco.manual_thrust(s, cc, False),
+                "burn": eco.manual_thrust(s, cc, True),
+            },
+            "dockable": dockable_stations(s, cc),
+            "orbitable": orbitable_bodies(s, cc),
+            "nearest": nearest_station_info(s, cc),
+        }
     if s.encounter is not None:
         e = s.encounter
-        card = cc.encounters[e.card]
+        card = cc.delves[e.card] if e.delve else cc.encounters[e.card]
         v["encounter"] = {
             "id": e.card,
             "title": card.title,
-            "text": encounter_text(card.text, e.faction, cc),
+            "text": card.text if e.delve else encounter_text(card.text, e.faction, cc),
             "region": e.region,
             "faction": e.faction,
+            "delve": e.delve,
             "choices": [
                 {"label": c.label, "blocked": choice_blocked(s, c, cc), "chance": choice_chance(s, c, cc), "boards": bool(c.success.board)}
                 for c in card.choices
@@ -235,6 +311,24 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     if "outfitter" in st.services:
         d["kit_prices"] = {k: eco.scaled(s, cc, here, kit.price) for k, kit in r.kits.items()}
         d["item_price"] = eco.scaled(s, cc, here, r.item_price)
+        d["probe_price"] = eco.scaled(s, cc, here, r.probe_price)
+    if "contracts" in st.services or "market" in st.services:
+        d["rumour_price"] = eco.scaled(s, cc, here, r.rumour_price)
+    if s.charts:
+        d["charts_value"] = sum(chart_pay(cc, bid) for bid in s.charts)
+        d["charts_rep"] = r.chart_rep * len(s.charts)
+    if "clinic" in st.services:
+        d["clinic"] = [
+            {
+                "id": u,
+                "name": r.augments[u].name,
+                "text": r.augments[u].text,
+                "price": augment_price(s, cc, here, u),
+                "finance": finance_amount(s, cc, here, u),
+                "finance_blocked": finance_blocked(s, cc, here, u),
+            }
+            for u in st.augments
+        ]
     if "shipyard" in st.services:
         d["upgrades"] = [
             {"id": u, **r.upgrades[u].model_dump(), "owned": u in s.ship.upgrades} for u in st.upgrades
@@ -244,7 +338,7 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
 
 def routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
     """Every station's course from here at cruise and burn (for bots and the page)."""
-    if s.station is None:
+    if s.station is None and s.free_flight is None and s.orbit is None:
         return []
     out = []
     for dest in cc.stations:
@@ -255,4 +349,18 @@ def routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
             p["refused"] = eco.docking_refused(s, cc, dest)
             p["affordable"] = p["fuel"] <= s.ship.fuel
             out.append(p)
+    return out
+
+
+def body_routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
+    """Cruise courses to every surveyable body (for bots and the page)."""
+    if s.station is None and s.free_flight is None and s.orbit is None:
+        return []
+    out = []
+    for bid, b in cc.bodies.items():
+        if not b.surveyable or (s.orbit is not None and s.orbit.body == bid):
+            continue
+        p = plot_body(s, bid, "cruise", cc)
+        p["affordable"] = p["fuel"] <= s.ship.fuel
+        out.append(p)
     return out

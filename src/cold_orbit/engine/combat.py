@@ -11,25 +11,30 @@ from .dice import roll
 from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
 from .stance import screen_square
-from .state import CANISTER, CHARGE, GRENADE, PRONE, UNIT, WALL, Entity
+from .state import CANISTER, CHARGE, CRATE, GRENADE, PRONE, UNIT, Entity
 
 
 # ----- harm ------------------------------------------------------------
 def apply_hits(ctx: Ctx) -> None:
-    """H1, H2: apply the hits dealt during this phase, in order. K4: then the pins;
-    a covered hit never wounds and does not count towards H2."""
+    """H1, H2: apply the hits dealt during this phase, in order. Each hit removes 1 HP;
+    at 1 HP the unit is wounded (-1 AP next turn), and at 0 HP it is killed. K4: then
+    the pins; a covered hit never wounds and does not count towards H2."""
     s = ctx.s
     for target, causes, _pos in ctx.hits:
         e = s.entities[target]
         if not e.alive:
             continue
-        if e.status == "ok":
-            e.status = "wounded"
-            ctx.emit(EK.WOUNDED, target=target, pos=e.pos, caused_by=causes)
-        else:
+        if e.status == "wounded" and e.hp > 1:
+            e.hp = 1
+        e.hp = max(0, e.hp - 1)
+        if e.hp <= 0:
             e.status = "dead"
             e.vel = (0, 0)
             ctx.emit(EK.KILLED, target=target, pos=e.pos, caused_by=causes)
+        else:
+            if e.hp == 1:
+                e.status = "wounded"
+            ctx.emit(EK.WOUNDED, target=target, pos=e.pos, caused_by=causes, hp=e.hp, max_hp=e.max_hp)
     ctx.hits.clear()
     pinned: set[str] = set()
     for target, causes, cover in ctx.pins:
@@ -171,18 +176,40 @@ def trace_line(
                     return squares, ("unit", e.id)
                 if e.kind == CANISTER:
                     return squares, ("canister", e.id)
+                if e.kind == CRATE:
+                    continue  # waist-high box: shots pass over it (unless screening a crouched/prone unit)
                 return squares, ("object", e.id)
     return squares, None
 
 
-def hit_chance(rules, travelled: int, aimed: bool = False, reaction: bool = False) -> float:
-    """A2: the chance that a shot hits a unit it reaches after `travelled` squares."""
-    c = rules.aim_base - rules.aim_falloff * max(0, travelled - rules.aim_short_range)
+def hit_chance(
+    rules,
+    travelled: int,
+    aimed: bool = False,
+    reaction: bool = False,
+    *,
+    covered: bool = False,
+    flanked: bool = False,
+    role_offset: float = 0.0,
+) -> float:
+    """A2, A5: the chance that a shot hits a unit it reaches after `travelled` squares."""
+    c = rules.aim_base - rules.aim_falloff * max(0, travelled - rules.aim_short_range) + role_offset
     if aimed:
         c += rules.aim_bonus
     if reaction:
         c -= rules.overwatch_penalty
+    if covered:
+        c -= rules.cover_penalty
+    if flanked:
+        c += rules.flank_bonus
     return min(rules.aim_max, max(rules.aim_min, c))
+
+
+def role_aim_offset(cfg, unit: Entity | None) -> float:
+    if unit is None or not unit.role:
+        return 0.0
+    role = cfg.roles.get(unit.role)
+    return role.aim_offset if role is not None else 0.0
 
 
 def _trace(
@@ -197,17 +224,27 @@ def _trace(
 ) -> tuple[Pos, float | None, set[str]]:
     """Queue the effects of one shot. Returns the square where it stopped, the hit
     chance at the first unit it reached (None if it reached none) and the units it hit.
-    A1 to A3: each unit the line reaches rolls; a miss passes through and carries on."""
+    A1 to A5: each unit the line reaches rolls; a miss passes through and carries on."""
     s, r = ctx.s, ctx.r
     skip: set[str] = set()
     first: float | None = None
     hit: set[str] = set()
+    offset = role_aim_offset(ctx.cfg, s.entities.get(shooter))
     while True:
         squares, stop = trace_line(s, shooter, segments, r.shot_range, screens=r.stance, skip=frozenset(skip))
         if stop is None or stop[0] != "unit" or not r.accuracy:
             break
         tid = stop[1]
-        chance = hit_chance(r, len(squares), aimed, reaction)
+        cov = cover_for(s, r, segments, squares)
+        chance = hit_chance(
+            r,
+            len(squares),
+            aimed,
+            reaction,
+            covered=cov is not None,
+            flanked=r.cover and cov is None,
+            role_offset=offset,
+        )
         if first is None:
             first = chance
         x = roll(s.seed, ctx.turn, ctx.beat, ctx.phase, origin, squares[-1])
@@ -296,21 +333,26 @@ def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list)
         w = s.entities[uid]
         if not w.alive:
             continue
-        _, stop = trace_line(s, uid, [(w.pos, aim)], ctx.r.shot_range, screens=ctx.r.stance)
+        lean = lean_origin(s, w, aim, ctx.r.shot_range, ctx.r.stance) if ctx.r.lean else None
+        origin = lean or w.pos
+        _, stop = trace_line(s, uid, [(origin, aim)], ctx.r.shot_range, screens=ctx.r.stance)
         if stop is None or stop[0] != "unit" or stop[1] not in entered:
             continue
         target = s.entities[stop[1]]
         if target.side == w.side:
             continue
-        shots.append((uid, w, target, set_ev))
-    for uid, w, target, set_ev in shots:
+        shots.append((uid, w, target, set_ev, lean))
+    for uid, w, target, set_ev, lean in shots:
         fired.add(uid)
         ev = ctx.reserve()
         aim, _, aimed = ctx.watchers[uid]
-        end, chance, hit = _trace(ctx, uid, w.pos, [(w.pos, aim)], ev, effects, aimed=aimed, reaction=True)
-        extra = {} if chance is None else {"chance": round(chance, 4)}
+        origin = lean or w.pos
+        end, chance, hit = _trace(ctx, uid, origin, [(origin, aim)], ev, effects, aimed=aimed, reaction=True)
+        extra: dict = {} if chance is None else {"chance": round(chance, 4)}
+        if lean is not None:
+            extra["lean"] = lean
         ctx.emit(EK.OVERWATCH_FIRED, actor=uid, target=target.id, pos=end, caused_by=(set_ev,), event_id=ev,
-                 aim=aim, **{"from": w.pos, "end": end}, **extra)
+                 aim=aim, **{"from": origin, "end": end}, **extra)
         ctx.noise(w.pos, "shot", w.side, ev)
         if target.id in hit:
             stopped.add(target.id)
@@ -345,11 +387,7 @@ def lean_origin(s, e: Entity, aim: Pos, shot_range: int, screens: bool) -> Pos |
     _, stop = trace_line(s, e.id, [(e.pos, aim)], shot_range, screens=screens)
     if stop is None or stop[0] != "wall" or stop[1] == aim:
         return None
-    if not any(s.char(add(e.pos, d)) == WALL for d in DIRS4):
-        return None
-    for p in sorted(add(e.pos, d) for d in DIRS4):
-        if not s.map.in_bounds(p) or s.blocks_effect(p) or any(o.solid for o in s.entities_at(p)):
-            continue
+    for p in s.lean_squares(e.pos):
         _, stop = trace_line(s, e.id, [(p, aim)], shot_range, screens=screens)
         if stop is None or stop[0] != "wall" or stop[1] == aim:
             return p

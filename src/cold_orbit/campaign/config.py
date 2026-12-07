@@ -8,15 +8,15 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..config import ITEMS, Config, default_config
+from ..config import AUGMENTS, ITEMS, Config, default_config
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
-FILES = ("rules", "system", "factions", "goods", "encounters", "arc")
-SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts")
+FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration")
+SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
 REGIONS = ("open", "belt", "faction")
 KITS = ("grenades", "slow_grenades", "decoys", "charges")
 THROTTLES = ("cruise", "burn")
@@ -37,6 +37,14 @@ class Kit(Strict):
     ability: str = Field(description="M6: role ability needed to carry it")
 
 
+class AugmentSpec(Strict):
+    """U5: an augment a clinic fits. What it does in a mission is tactical rule U1 to U4."""
+
+    name: str
+    price: int = Field(ge=0, description="U5: credits, before reputation (F4)")
+    text: str = ""
+
+
 class Upgrade(Strict):
     name: str
     cost: int = Field(ge=0)
@@ -46,6 +54,9 @@ class Upgrade(Strict):
     cargo_max: int = 0
     speed_mult: float = Field(1.0, gt=0)
     evade: float = 0.0
+    skim_mult: float = Field(0.0, ge=0.0)
+    sensor_arc: int = Field(0, ge=0)
+    hazard_mult: float = Field(1.0, gt=0.0, le=1.0)
 
 
 class CampaignRules(Strict):
@@ -60,6 +71,17 @@ class CampaignRules(Strict):
     throttles: dict[str, Throttle]
     min_leg_days: int = Field(1, ge=1, description="T3: shortest possible leg")
     intercept_steps: int = Field(8, ge=1, description="T2: fixed-point steps to find the intercept")
+    solar_mu: float = Field(0.0002959122082855911, gt=0, description="T7: Sun's gravitational parameter (AU^3 / day^2)")
+    gravity_softening: float = Field(0.015, gt=0, description="T7: softening radius for planetary gravity wells (AU)")
+    manual_thrust: float = Field(0.006, gt=0, description="T8: cruise manual thrust acceleration (AU / day^2)")
+    manual_burn_mult: float = Field(3.0, ge=1.0, description="T8: hard burn thrust multiplier")
+    manual_fuel_per_dv: float = Field(1200.0, ge=0, description="T8: fuel units per AU/day of delta-v")
+    dock_range: float = Field(0.16, gt=0, description="T9: AU within which the ship may dock at a station")
+    dock_max_speed: float = Field(0.05, gt=0, description="T9: max relative speed (AU/day) to dock")
+    sun_danger_au: float = Field(0.18, gt=0, description="T10: AU from the Sun at which heat warnings trigger")
+    sun_crash_au: float = Field(0.05, gt=0, description="T10: AU from the Sun at which the ship is lost")
+    fly_step_max_days: float = Field(5.0, gt=0, description="T6: largest single manual flight step (days)")
+    fly_substeps: int = Field(8, ge=1, description="T7: Velocity Verlet substeps per day")
     segment_days: int = Field(gt=0, description="E1: days per encounter roll")
     danger: dict[str, float] = Field(description="E2: chance per segment of an encounter, by region")
     belt_inner: float = Field(gt=0, description="E2: AU from the Sun where the belt starts")
@@ -86,6 +108,16 @@ class CampaignRules(Strict):
     item_price: int = Field(ge=0, description="M6: credits for an escape item")
     kits: dict[str, Kit]
     upgrades: dict[str, Upgrade] = {}
+    augments: dict[str, AugmentSpec] = {}
+    augment_slots: int = Field(2, ge=0, description="U5: most augments one crew member carries")
+    loan_fee: float = Field(0.25, ge=0, description="U6: financing adds this share of the price to the debt")
+    loan_rep: int = Field(0, description="U6: reputation with the lender needed to finance")
+    loan_cap: int = Field(3000, ge=0, description="U6: most that can be owed to one faction")
+    loan_days: int = Field(20, gt=0, description="U7: days between instalments")
+    loan_instalment: int = Field(150, gt=0, description="U7: credits collected each instalment")
+    loan_missed_fee: float = Field(0.1, ge=0, description="U8: a missed instalment adds this share of the balance")
+    loan_missed_rep: int = Field(8, ge=0, description="U8: reputation lost with the lender per missed instalment")
+    loan_repossess: int = Field(3, ge=1, description="U9: missed instalments in a row before the lender takes chrome back")
     contracts_per_station: int = Field(ge=0, description="J1")
     contract_period: int = Field(gt=0, description="J1: days between new offers at a station")
     contract_days: int = Field(gt=0, description="J2: days to finish a contract, on top of the cruise time")
@@ -98,6 +130,22 @@ class CampaignRules(Strict):
     contract_fail_rep: int = Field(ge=0, description="J6: reputation lost with the client on failure or expiry")
     max_jobs: int = Field(gt=0, description="J2: contracts held at once")
     max_days: int = Field(gt=0, description="Q4: days before the campaign is lost")
+    sectors: int = Field(6, ge=2, description="S2: longitude sectors around each body")
+    watches_per_day: int = Field(4, ge=1, description="S3: 6-hour watches per campaign day")
+    drift_watches: int = Field(1, ge=1, description="S4: watches for a high-orbit Drift & Integrate pass")
+    skim_scan_watches: int = Field(1, ge=1, description="S5: watches for a low-orbit Skim scan")
+    skim_scan_fuel: int = Field(2, ge=0, description="S5: fuel burned by a low-orbit Skim scan")
+    refuel_watches: int = Field(2, ge=1, description="S6: watches for a volatile fuel skim")
+    excursion_watches: int = Field(2, ge=1, description="S7: watches for a skiff excursion")
+    excursion_fuel: int = Field(2, ge=0, description="S7: fuel burned by a skiff excursion")
+    engineer_skim_ratio: float = Field(0.5, ge=0.0, le=1.0, description="S6: fuel share harvested by an engineer without a scoop")
+    probe_price: int = Field(80, ge=0, description="S5: credits per survey probe at outfitters")
+    probe_max: int = Field(4, ge=0, description="S5: maximum survey probes carried aboard ship")
+    chart_base_pay: int = Field(140, ge=0, description="S9: base credits per charted world log")
+    chart_au_pay: float = Field(25.0, ge=0.0, description="S9: extra credits per AU of body orbit for a chart log")
+    chart_rep: int = Field(5, ge=0, description="S9: reputation gained with the buying faction per chart log")
+    outer_frame_au: float = Field(15.0, ge=0.0, description="S10: heliocentric AU beyond which frames guard vaults")
+    rumour_price: int = Field(120, ge=0, description="S8: credits to buy a lead at a free port")
     crew_names: dict[str, list[str]] = Field(description="C6: names for each role, used in turn")
 
 
@@ -109,8 +157,17 @@ class Body(Strict):
     period: float = Field(gt=0, description="T1: days per orbit")
     phase: float = Field(0.0, description="T1: mean anomaly in degrees at day 0")
     retrograde: bool = Field(False, description="T1: orbits clockwise when true")
+    mass_solar: float = Field(0.0, ge=0.0, description="T7: body mass in solar masses for gravitational wells")
     parent: str | None = None
     kind: Literal["star", "planet", "moon", "dwarf", "comet", "hulk"] = "planet"
+    surveyable: bool = True
+    world_class: Literal["rock", "ice", "cloud", "asteroid", "comet", "hulk", "star", "giant"] = "rock"
+    orbit_hazard: Literal["none", "radiation", "plume", "solar", "shear", "patrol"] = "none"
+    hazard_hull: int = Field(0, ge=0)
+    hazard_arc: int = Field(0, ge=0)
+    skim_fuel: int = Field(0, ge=0)
+    site_slots: int = Field(0, ge=0)
+    tactical_env: dict[str, Any] = {}
     size: float = Field(4.0, gt=0, description="drawing size (presentation only)")
     colour: str = "#aaaaaa"
     rings: bool = False
@@ -127,6 +184,7 @@ class Station(Strict):
     goods: dict[str, float] = {}  # M2: price multiplier per good
     maps: tuple[str, ...] = ()  # J1: tactical maps a mission here uses
     upgrades: tuple[str, ...] = ()
+    augments: tuple[str, ...] = ()  # U5: what the clinic fits
 
     @model_validator(mode="after")
     def _services(self) -> Station:
@@ -168,7 +226,11 @@ class Outcome(Strict):
     wound: int = 0
     board: str | None = None  # E7: a tactical map to launch
     board_guards: str = "ai"
+    board_frames: bool = False  # S10: replace human guard roles with sealed security frames
     reward: Outcome | None = None  # E7: applied if the boarding mission is won
+    next_delve: str | None = None  # S7: follow-up delve stage card
+    lead: bool = False  # S8: reveals an undiscovered seeded site in the system
+    bionic: str | None = None  # S10: pre-Singularity bionic trait (e.g. "sealed")
 
 
 class Choice(Strict):
@@ -216,6 +278,27 @@ class StartCrew(Strict):
     charges: int = 0
 
 
+class SiteArchetype(Strict):
+    title: str
+    world_classes: tuple[str, ...]
+    signatures: tuple[str, ...]
+    mode: Literal["delve", "tactical"]
+    delve: str | None = None
+    map: str | None = None
+    guards: str = "ai"
+    frames: bool = False
+    min_au: float = 0.0
+    max_au: float = 1000.0
+    weight: float = Field(1.0, gt=0)
+    reward: Outcome | None = None
+
+
+class DelveCard(Strict):
+    title: str
+    text: str
+    choices: tuple[Choice, ...]
+
+
 class CampaignConfig(Strict):
     rules: CampaignRules
     roles: dict[str, tuple[str, ...]] = {}  # role -> abilities, from the tactical config
@@ -229,6 +312,9 @@ class CampaignConfig(Strict):
     arc_title: str = ""
     arc_intro: str = ""
     arc_win: str = ""
+    archetypes: dict[str, SiteArchetype] = {}
+    delves: dict[str, DelveCard] = {}
+    site_names: dict[str, tuple[str, ...]] = {}
 
     @model_validator(mode="after")
     def _links(self) -> CampaignConfig:
@@ -237,6 +323,8 @@ class CampaignConfig(Strict):
             raise ValueError(f"throttles must be {THROTTLES}")
         if set(r.danger) != set(REGIONS):
             raise ValueError(f"danger must give {REGIONS}")
+        if set(r.augments) - set(AUGMENTS):
+            raise ValueError(f"augments must be among {AUGMENTS}")
         if set(r.kits) != set(KITS):
             raise ValueError(f"kits must be {KITS}")
         if r.start_station not in self.stations:
@@ -255,6 +343,11 @@ class CampaignConfig(Strict):
             for u in s.upgrades:
                 if u not in r.upgrades:
                     raise ValueError(f"station {sid}: unknown upgrade {u}")
+            for u in s.augments:
+                if u not in r.augments:
+                    raise ValueError(f"station {sid}: unknown augment {u}")
+            if s.augments and "clinic" not in s.services:
+                raise ValueError(f"station {sid}: augments need the clinic service")
         for eid, e in self.encounters.items():
             if set(e.regions) - set(REGIONS):
                 raise ValueError(f"encounter {eid}: unknown region")

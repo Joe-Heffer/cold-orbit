@@ -14,6 +14,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ITEMS = ("breach_seal", "tether", "smoke", "medical_foam")
+# U1 to U4: augments a crew member carries for good (bought in the campaign).
+AUGMENTS = ("mag_boots", "air_tank", "optic_link", "wired_reflexes")
 ABILITIES = (
     "control",  # engineer: gravity, power and doors at a control point
     "bank_shot",  # gunner
@@ -24,6 +26,7 @@ ABILITIES = (
     "decoy",  # scout
     "command",  # leader
     "breach_charge",  # engineer: plant a fused charge that blows a hole in a wall
+    "sealed",  # V6: vacuum-rated frame or bionic chassis; immune to V3 asphyxiation
 )
 CONDITIONS = ("enemy_seen", "noise_in_area", "ally_wounded")
 
@@ -51,6 +54,8 @@ class Rules(Strict):
     aim_short_range: int = Field(3, ge=0, description="A2: squares a shot can travel before its hit chance falls")
     aim_falloff: float = Field(0.06, ge=0, le=1, description="A2: hit chance lost per square beyond aim_short_range")
     aim_bonus: float = Field(0.25, ge=0, le=1, description="A4: hit chance added by aiming on an earlier beat")
+    cover_penalty: float = Field(0.25, ge=0, le=1, description="A5: hit chance lost when shooting a unit in cover")
+    flank_bonus: float = Field(0.15, ge=0, le=1, description="A5: hit chance added when flanking an uncovered unit")
     overwatch_penalty: float = Field(0.15, ge=0, le=1, description="A2: hit chance lost by an overwatch shot")
     aim_min: float = Field(0.1, ge=0, le=1, description="A2: lowest hit chance")
     aim_max: float = Field(0.95, ge=0, le=1, description="A2: highest hit chance")
@@ -81,6 +86,9 @@ class Rules(Strict):
     decoy_beats: int = Field(4, ge=1)
     decoy_range: int = Field(5, ge=1)
     tag_turns: int = Field(2, ge=1)
+    air_tank_beats: int = Field(2, ge=0, description="U2: extra beats of air in vacuum for a unit with an air tank")
+    reflex_squares: int = Field(1, ge=0, description="U4: extra squares a move with wired reflexes may cover on the early beats")
+    reflex_beats: int = Field(1, ge=0, description="U4: beats (from beat 1) on which wired reflexes add reflex_squares")
     charge_fuse: int = Field(1, ge=0, description="X3: beats from planting a breach charge to its blast (0: same beat)")
     telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
     max_turns: int = Field(20, ge=1)
@@ -110,6 +118,8 @@ class Rules(Strict):
 
 class Role(Strict):
     abilities: tuple[str, ...] = ()
+    hp: int = Field(2, ge=1, description="H1: hits a unit of this role can take before dying")
+    aim_offset: float = Field(0.0, ge=-1.0, le=1.0, description="A2: accuracy modifier for shots fired by this role")
     grenades: int = 0
     slow_grenades: int = 0
     decoys: int = 0
@@ -127,6 +137,7 @@ class CrewMember(Strict):
     id: str
     role: str
     item: Literal["breach_seal", "tether", "smoke", "medical_foam"] | None = None
+    augments: tuple[Literal["mag_boots", "air_tank", "optic_link", "wired_reflexes"], ...] = ()
 
 
 class Config(Strict):

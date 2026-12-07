@@ -112,10 +112,25 @@ def run_campaign(
         "wounds": st.get("wounds", 0),
         "deaths": st.get("deaths", 0),
         "upgrades": len(s.ship.upgrades),
+        "augments_cash": st.get("spent:augment", 0),
+        "augments_financed": st.get("financed:augment", 0),
+        "loan_paid": st.get("spent:loan", 0),
+        "loan_missed": st.get("loan_missed", 0),
+        "repossessed": st.get("repossessed", 0),
+        "debt_end": s.debt(),
         "income_contract": st.get("income:contract", 0),
         "income_arc": st.get("income:arc", 0),
         "income_trade": st.get("income:trade", 0),
-        "income_encounter": sum(v for k, v in st.items() if k.startswith("income:") and k[7:] not in ("contract", "arc", "trade")),
+        "income_charts": st.get("income:charts", 0),
+        "income_encounter": sum(
+            v for k, v in st.items() if k.startswith("income:") and k[7:] not in ("contract", "arc", "trade", "charts")
+        ),
+        "orbits": st.get("orbits_entered", 0),
+        "bodies_charted": st.get("bodies_charted", 0),
+        "delves": st.get("delves_started", 0),
+        "explore_drops": st.get("explore_drops", 0),
+        "fuel_skimmed": st.get("fuel_skimmed", 0),
+        "bionics": st.get("bionics_found", 0),
         "spent_trade": st.get("spent:trade", 0),
         "spent_fuel": st.get("spent:fuel", 0),
         "wages": st.get("wages", 0),
@@ -214,6 +229,10 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
         "final_credits_median": median(r["credits"] for r in rows) if rows else 0,
         "income_share": {k: round(v / total_income, 3) for k, v in income.items()},
         "wages_mean": round(mean(r["wages"] for r in rows), 1) if rows else 0,
+        "chrome": {
+            k: round(mean(r.get(k, 0) for r in rows), 2) if rows else 0
+            for k in ("augments_cash", "augments_financed", "loan_paid", "loan_missed", "repossessed", "debt_end")
+        },
         "missions_by_map": {
             k: {"played": len(v), "win_rate": round(mean(x["win"] for x in v), 3), "dead_per_mission": round(mean(x["dead"] for x in v), 2)}
             for k, v in sorted(by_map.items())
@@ -248,6 +267,9 @@ def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
         f"| Median final credits | {s['final_credits_median']} |",
         f"| Wages per campaign | {s['wages_mean']} |",
         f"| Income share | {', '.join(f'{k} {v:.0%}' for k, v in s['income_share'].items())} |",
+        "| Chrome per campaign (U5 to U9) | "
+        + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in s.get("chrome", {}).items())
+        + " |",
         "",
         "## Missions by map",
         "",

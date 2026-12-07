@@ -2,9 +2,10 @@
 take a seed and use their own `random.Random`.
 
 Styles:
-  mercenary  takes every contract it can reach and fights when it can
-  trader     also trades goods between stations and avoids fights
-  cautious   takes the arc only, never boards, keeps a big reserve
+  mercenary   takes every contract it can reach and fights when it can
+  trader      also trades goods between stations and avoids fights
+  cautious    takes the arc only, never boards, keeps a big reserve
+  prospector  surveys moons and leads, skims volatiles, sells charts and delves
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
-STYLES = ("mercenary", "trader", "cautious")
+STYLES = ("mercenary", "trader", "cautious", "prospector")
 
 
 class CampaignBot:
@@ -29,12 +30,17 @@ class CampaignBot:
     def act(self, v: dict[str, Any], routes: list[dict[str, Any]]) -> dict[str, Any]:
         if v["encounter"]:
             return {"type": "Choose", "choice": self.choose(v)}
+        if v.get("orbit"):
+            return self._act_orbit(v, routes)
         d = v["dock"]
         here = v["station"]
         svc = set(d["services"])
         crew = v["crew"]
         fit = [m for m in crew if m["status"] == "ok"]
         credits = v["credits"]
+        # Sell any compiled orbital charts right away.
+        if v.get("charts") and not d.get("refused"):
+            return {"type": "SellCharts"}
         # Patch up first.
         for m in crew:
             if m["status"] == "wounded" and "medbay" in svc and credits >= d["medbay_price"] + self.reserve:
@@ -60,7 +66,14 @@ class CampaignBot:
             a = self.trade(v, d)
             if a:
                 return a
+        if self.style == "prospector":
+            a = self._prep_prospector(v, d, svc)
+            if a:
+                return a
         a = self.outfit(v, d, svc)
+        if a:
+            return a
+        a = self.chrome(v, d, svc)
         if a:
             return a
         if "fuel" in svc and ship["fuel"] < ship["fuel_max"] and d.get("fill_cost", 0) > 0 and credits > 0:
@@ -73,7 +86,72 @@ class CampaignBot:
                 return hire
         if launch and living:
             return {"type": "Launch", "contract": launch[0]}
+        if self.style == "prospector" and len(fit) >= 3 and ship["fuel"] >= 30:
+            orb_act = self._prospector_target(v, routes)
+            if orb_act:
+                return orb_act
         return self.travel(v, routes, here)
+
+    def _prep_prospector(self, v, d, svc) -> dict[str, Any] | None:
+        ship = v["ship"]
+        if "shipyard" in svc:
+            for u in d.get("upgrades", []):
+                if u["id"] in ("scoop", "shielding", "array") and not u["owned"] and v["credits"] >= u["cost"] + self.reserve:
+                    return {"type": "Upgrade", "upgrade": u["id"]}
+        if "outfitter" in svc and ship.get("probes", 0) < 2 and v["credits"] >= d.get("probe_price", 80) + 500:
+            return {"type": "BuyProbe", "qty": 1}
+        if ("contracts" in svc or "market" in svc) and len(v.get("leads", [])) < 1 and v["credits"] >= d.get("rumour_price", 120) + 500:
+            return {"type": "BuyLead"}
+        return None
+
+    def _prospector_target(self, v, routes) -> dict[str, Any] | None:
+        # Visit an active lead body if we have not yet visited too many orbits, else survey our current body.
+        leads = v.get("leads", [])
+        if leads:
+            ld = leads[0]
+            # Rough fuel check from current position to lead body.
+            pos = v["position"]
+            bpos = next((b["pos"] for b in v["bodies"] if b["id"] == ld["body"]), None)
+            if bpos is not None and self._dist(pos, bpos) * 5.5 + 15 <= v["ship"]["fuel"]:
+                return {"type": "Orbit", "body": ld["body"], "throttle": "cruise"}
+        here_body = self.info["stations"][v["station"]]["body"]
+        if here_body not in v.get("charts", []) and self.rng.random() < 0.35:
+            return {"type": "Orbit", "body": here_body, "throttle": "cruise"}
+        return None
+
+    def _act_orbit(self, v, routes) -> dict[str, Any]:
+        orb = v["orbit"]
+        ship = v["ship"]
+        fit = [m for m in v["crew"] if m["status"] == "ok"]
+        haz = set(orb["hazard_sectors"])
+        safe_secs = [i for i in range(orb["sectors"]) if i not in haz]
+        # Top up fuel when skimming is available and safe.
+        if orb["can_skim_fuel"] and ship["fuel"] < 0.65 * ship["fuel_max"] and safe_secs:
+            return {"type": "SkimFuel", "sector": safe_secs[0]}
+        # Explore any pinpointed site.
+        for st in orb["sites"]:
+            if st["state"] != "pinpointed":
+                continue
+            if ship["fuel"] >= 6 and (st["mode"] == "delve" or len(fit) >= 3):
+                entry = "flank" if st["flank_unlocked"] else "main"
+                return {"type": "ExploreSite", "slot": st["slot"], "entry": entry, "crew": [m["id"] for m in fit]}
+        # Pinpoint narrowed signatures (preferring probes or hazard-free skims).
+        for t in orb["telemetry"]:
+            if t["narrowed"]:
+                sec = t["sectors"][0]
+                if ship.get("probes", 0) > 0:
+                    return {"type": "Survey", "mode": "probe", "sector": sec}
+                if sec not in haz and ship["fuel"] >= 10:
+                    return {"type": "Survey", "mode": "skim", "sector": sec}
+        # Drift to narrow hidden signals or rotate the hazard arc (cap at 5 drifts).
+        if orb["telemetry"] and ship["fuel"] >= 10 and orb["watch"] < 3:
+            return {"type": "Survey", "mode": "drift"}
+        # Leave orbit for the nearest affordable station.
+        ok = [r for r in routes if r["affordable"] and not r["refused"] and r["throttle"] == "cruise"]
+        if ok:
+            dest = min(ok, key=lambda r: r["days"])
+            return {"type": "Travel", "dest": dest["dest"], "throttle": "cruise"}
+        return {"type": "Survey", "mode": "drift"}
 
     def _hire_stop(self, v, routes) -> dict[str, Any] | None:
         stops = [
@@ -98,7 +176,7 @@ class CampaignBot:
             if c["blocked"]:
                 continue
             if c["boards"]:
-                score = {"mercenary": 0.7, "trader": 0.2, "cautious": -1.0}[self.style] if fit >= 3 else -2.0
+                score = {"mercenary": 0.7, "trader": 0.2, "cautious": -1.0, "prospector": 0.4}[self.style] if fit >= 3 else -2.0
             elif c["chance"] is not None:
                 score = c["chance"] - (0.3 if self.style == "cautious" else 0.0)
             else:
@@ -141,6 +219,29 @@ class CampaignBot:
             for k in ("grenades", "charges"):
                 if kits[k]["ability"] in roles[m["role"]] and m["kit"][k] < 1:
                     return {"type": "Outfit", "crew": m["id"], "kit": k, "qty": 1}
+        return None
+
+    # U5, U6: the chrome each role wants first. Bots never plan the extra reflex square
+    # (U4), so they do not buy wired reflexes.
+    CHROME = {"engineer": ("air_tank", "mag_boots"), "scout": ("optic_link",), "gunner": ("mag_boots",), "leader": ("mag_boots",)}
+    DEBT_LIMIT = 1500  # the mercenary finances while it owes less than this
+
+    def chrome(self, v, d, svc) -> dict[str, Any] | None:
+        """Mercenaries finance chrome; traders pay cash with a margin; the cautious buy none."""
+        if "clinic" not in svc or self.style == "cautious":
+            return None
+        offer = {a["id"]: a for a in d["clinic"]}
+        for m in v["crew"]:
+            if m["status"] == "dead" or len(m["augments"]) >= self.info["augment_slots"]:
+                continue
+            for aug in self.CHROME.get(m["role"], ()):
+                a = offer.get(aug)
+                if a is None or aug in m["augments"]:
+                    continue
+                if self.style == "mercenary" and not a["finance_blocked"] and v["debt"] + a["finance"] <= self.DEBT_LIMIT:
+                    return {"type": "Augment", "crew": m["id"], "augment": aug, "finance": True}
+                if self.style == "trader" and v["credits"] >= a["price"] + 1500:
+                    return {"type": "Augment", "crew": m["id"], "augment": aug}
         return None
 
     def travel(self, v, routes, here) -> dict[str, Any]:

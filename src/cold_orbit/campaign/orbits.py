@@ -1,8 +1,9 @@
-"""Where bodies are on a given day (rule T1) and courses between them (T2, T3)."""
+"""Where bodies are on a given day (rule T1), courses (T2, T3) and orbital mechanics (T6 to T10)."""
 
 from __future__ import annotations
 
 import math
+from typing import Any
 
 from .config import Body, CampaignConfig
 
@@ -61,19 +62,25 @@ def lerp(a: Vec, b: Vec, k: float) -> Vec:
     return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
 
 
-def intercept(cc: CampaignConfig, start: Vec, station_id: str, day: int, speed: float) -> tuple[int, Vec, float]:
-    """T2, T3: whole days to reach the station's body where it will be on arrival,
+def intercept_body(cc: CampaignConfig, start: Vec, body_id: str, day: int, speed: float) -> tuple[int, Vec, float]:
+    """T2, T3, S1: whole days to reach `body_id` where it will be on arrival,
     flying straight at `speed` AU a day. Returns (days, arrival point, AU flown)."""
     rules = cc.rules
     days = rules.min_leg_days
     for _ in range(rules.intercept_steps):
-        target = station_position(cc, station_id, day + days)
+        target = position(cc, body_id, day + days)
         need = max(rules.min_leg_days, math.ceil(dist(start, target) / speed - 1e-9))
         if need == days:
             break
         days = need
-    target = station_position(cc, station_id, day + days)
+    target = position(cc, body_id, day + days)
     return days, target, dist(start, target)
+
+
+def intercept(cc: CampaignConfig, start: Vec, station_id: str, day: int, speed: float) -> tuple[int, Vec, float]:
+    """T2, T3: whole days to reach the station's body where it will be on arrival,
+    flying straight at `speed` AU a day. Returns (days, arrival point, AU flown)."""
+    return intercept_body(cc, start, cc.stations[station_id].body, day, speed)
 
 
 def region_of(cc: CampaignConfig, p: Vec, day: float) -> tuple[str, str | None]:
@@ -104,3 +111,165 @@ def nearest_faction(cc: CampaignConfig, p: Vec, day: float) -> str | None:
         if best is None or d < best[0]:
             best = (d, s.faction)
     return best[1] if best else None
+
+
+def body_velocity(cc: CampaignConfig, body_id: str, day: float) -> Vec:
+    """T6: heliocentric Keplerian orbital velocity in AU/day.
+
+    For moons (whose orbits around their parent planet are stretched for legibility),
+    returns the root planet's heliocentric orbital velocity so undocking places the ship
+    in a stable solar orbit co-moving with that planetary system."""
+    b: Body = cc.bodies[body_id]
+    while b.parent is not None:
+        b = cc.bodies[b.parent]
+    if b.orbit == 0:
+        return (0.0, 0.0)
+    direction = -1.0 if b.retrograde else 1.0
+    n = direction * math.tau / b.period  # mean motion (rad/day)
+    m = math.radians(b.phase) + n * day
+    e = b.eccentricity
+    ecc = solve_kepler(m, e)
+    s = math.sin(ecc)
+    c = math.cos(ecc)
+    edot = n / (1.0 - e * c)
+    vx_orb = -b.orbit * s * edot
+    vy_orb = b.orbit * math.sqrt(1.0 - e * e) * c * edot
+    if b.periapsis:
+        w = math.radians(b.periapsis)
+        cw, sw = math.cos(w), math.sin(w)
+        return (vx_orb * cw - vy_orb * sw, vx_orb * sw + vy_orb * cw)
+    return (vx_orb, vy_orb)
+
+
+def station_velocity(cc: CampaignConfig, station_id: str, day: float) -> Vec:
+    return body_velocity(cc, cc.stations[station_id].body, day)
+
+
+def gravity_accel(cc: CampaignConfig, pos: Vec, day: float) -> Vec:
+    """T7: Newtonian gravitational acceleration (AU/day^2) from the Sun and massive bodies."""
+    mu_sun = cc.rules.solar_mu
+    eps2 = cc.rules.gravity_softening ** 2
+    ax, ay = 0.0, 0.0
+    px, py = pos
+    for bid, b in cc.bodies.items():
+        if b.mass_solar <= 0.0:
+            continue
+        mu = mu_sun * b.mass_solar
+        if b.orbit == 0 and b.parent is None:
+            dx, dy = -px, -py
+            r2 = dx * dx + dy * dy
+            if r2 < 1e-12:
+                continue
+            inv_r3 = 1.0 / (r2 * math.sqrt(r2))
+        else:
+            bx, by = position(cc, bid, day)
+            dx, dy = bx - px, by - py
+            r2 = dx * dx + dy * dy + eps2
+            inv_r3 = 1.0 / (r2 * math.sqrt(r2))
+        ax += mu * dx * inv_r3
+        ay += mu * dy * inv_r3
+    return (ax, ay)
+
+
+def step_orbit_checked(
+    cc: CampaignConfig,
+    pos: Vec,
+    vel: Vec,
+    day: float,
+    dt: float,
+    thrust_accel: Vec = (0.0, 0.0),
+) -> tuple[Vec, Vec, float]:
+    """T7: advance (pos, vel) by `dt` days using Velocity Verlet, also returning the closest
+    heliocentric distance `min_r` reached across all substeps."""
+    if dt == 0.0:
+        return pos, vel, math.hypot(*pos)
+    n_steps = max(1, math.ceil(abs(dt) * cc.rules.fly_substeps))
+    h = dt / n_steps
+    tx, ty = thrust_accel
+    x, y = pos
+    vx, vy = vel
+    t = day
+    min_r = math.hypot(x, y)
+    gax, gay = gravity_accel(cc, (x, y), t)
+    ax, ay = gax + tx, gay + ty
+    for _ in range(n_steps):
+        x += vx * h + 0.5 * ax * h * h
+        y += vy * h + 0.5 * ay * h * h
+        t += h
+        r = math.hypot(x, y)
+        if r < min_r:
+            min_r = r
+        gax2, gay2 = gravity_accel(cc, (x, y), t)
+        ax2, ay2 = gax2 + tx, gay2 + ty
+        vx += 0.5 * (ax + ax2) * h
+        vy += 0.5 * (ay + ay2) * h
+        ax, ay = ax2, ay2
+    return (x, y), (vx, vy), min_r
+
+
+def step_orbit(
+    cc: CampaignConfig,
+    pos: Vec,
+    vel: Vec,
+    day: float,
+    dt: float,
+    thrust_accel: Vec = (0.0, 0.0),
+) -> tuple[Vec, Vec]:
+    """T7: advance (pos, vel) by `dt` days under solar/planetary gravity and constant thrust
+    using symplectic Velocity Verlet integration."""
+    npos, nvel, _ = step_orbit_checked(cc, pos, vel, day, dt, thrust_accel)
+    return npos, nvel
+
+
+def orbital_elements(pos: Vec, vel: Vec, mu: float) -> dict[str, Any]:
+    """Osculating heliocentric Keplerian elements from position (AU) and velocity (AU/day)."""
+    x, y = pos
+    vx, vy = vel
+    r = math.hypot(x, y)
+    speed = math.hypot(vx, vy)
+    if r < 1e-9 or mu <= 0.0:
+        return {
+            "r": r,
+            "speed": speed,
+            "energy": 0.0,
+            "h": 0.0,
+            "e": 0.0,
+            "a": None,
+            "periapsis_arg": 0.0,
+            "perihelion": r,
+            "aphelion": None,
+            "period": None,
+            "escaped": False,
+        }
+    h = x * vy - y * vx  # specific angular momentum (z-component)
+    energy = 0.5 * speed * speed - mu / r
+    # Eccentricity vector: e_vec = (v x h_vec) / mu - r_vec / r
+    # With h_vec = (0, 0, h), v x h_vec = (vy * h, -vx * h)
+    ex = (vy * h) / mu - x / r
+    ey = (-vx * h) / mu - y / r
+    e = math.hypot(ex, ey)
+    periapsis_arg = math.atan2(ey, ex) if e > 1e-9 else 0.0
+    escaped = energy >= 0.0 or e >= 1.0
+    if abs(energy) < 1e-12:
+        a = None
+        perihelion = 0.5 * h * h / mu
+        aphelion = None
+        period = None
+    else:
+        a = -mu / (2.0 * energy)
+        perihelion = a * (1.0 - e) if not escaped else abs(a) * (e - 1.0)
+        aphelion = a * (1.0 + e) if not escaped else None
+        period = math.tau * math.sqrt((a ** 3) / mu) if not escaped and a > 0.0 else None
+    return {
+        "r": r,
+        "speed": speed,
+        "energy": energy,
+        "h": h,
+        "e": e,
+        "a": a,
+        "periapsis_arg": periapsis_arg,
+        "perihelion": max(0.0, perihelion),
+        "aphelion": aphelion,
+        "period": period,
+        "escaped": escaped,
+    }

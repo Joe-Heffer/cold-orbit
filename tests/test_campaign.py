@@ -12,6 +12,8 @@ from cold_orbit.campaign.actions import (
     Buy,
     Choose,
     Debrief,
+    Dock,
+    FlyStep,
     Heal,
     Hire,
     Launch,
@@ -21,6 +23,7 @@ from cold_orbit.campaign.actions import (
     Sell,
     Take,
     Travel,
+    Undock,
     Upgrade,
     Wait,
     action_from_dict,
@@ -29,7 +32,16 @@ from cold_orbit.campaign.actions import (
 from cold_orbit.campaign.apply import CampaignError, apply, new_campaign, plot, validate
 from cold_orbit.campaign.config import load_campaign
 from cold_orbit.campaign.events import CK
-from cold_orbit.campaign.orbits import dist, intercept, position, region_of, station_position
+from cold_orbit.campaign.orbits import (
+    body_velocity,
+    dist,
+    intercept,
+    orbital_elements,
+    position,
+    region_of,
+    station_position,
+    step_orbit,
+)
 from cold_orbit.campaign.state import CampaignState, PendingEncounter
 from cold_orbit.campaign.view import make_view, routes, static_info
 
@@ -411,7 +423,15 @@ def test_view_is_json_safe_and_hides_the_seed(cc):
 
 
 def test_actions_round_trip_through_dicts():
-    for a in (Travel("titan", "burn"), Launch("x", ("eng",)), Outfit("gun", "grenades", 2), Debrief({"outcome": "crew_win"})):
+    for a in (
+        Travel("titan", "burn"),
+        Undock(),
+        FlyStep(0.5, 0.002, -0.001, 1.2, True),
+        Dock("tycho"),
+        Launch("x", ("eng",)),
+        Outfit("gun", "grenades", 2),
+        Debrief({"outcome": "crew_win"}),
+    ):
         assert action_from_dict(json.loads(json.dumps(action_to_dict(a)))) == a
 
 
@@ -448,3 +468,131 @@ def test_terminal_campaign_flies_and_plays_a_bot_mission(cc, tmp_path):
     assert "Ceres Hollow" in text and "Cold Ledger" in text
     assert s.station == "hollow" and s.stats.get("missions", 0) == 1 or s.outcome
     assert (tmp_path / "s.json").exists() or s.outcome
+
+
+# ----- T6 to T10: manual orbital flight ----------------------------------------------------
+def test_body_velocity_matches_kepler_derivative_and_moons_inherit_parent(cc):
+    dt = 1e-4
+    for bid in ("mercury", "earth", "mars", "jupiter"):
+        p0 = position(cc, bid, 42.0 - dt)
+        p1 = position(cc, bid, 42.0 + dt)
+        num_v = ((p1[0] - p0[0]) / (2 * dt), (p1[1] - p0[1]) / (2 * dt))
+        vx, vy = body_velocity(cc, bid, 42.0)
+        assert vx == pytest.approx(num_v[0], rel=1e-5)
+        assert vy == pytest.approx(num_v[1], rel=1e-5)
+    # Moons inherit their root planet's heliocentric velocity so undocking stays in stable solar orbit.
+    assert body_velocity(cc, "luna", 10.0) == body_velocity(cc, "earth", 10.0)
+    assert body_velocity(cc, "titan", 10.0) == body_velocity(cc, "saturn", 10.0)
+
+
+def test_step_orbit_conserves_energy_and_angular_momentum(cc):
+    # Circular 1 AU orbit around the Sun (far from any planet).
+    mu = cc.rules.solar_mu
+    pos = (1.0, 0.0)
+    v_circ = math.sqrt(mu / 1.0)
+    vel = (0.0, v_circ)
+    el0 = orbital_elements(pos, vel, mu)
+    assert el0["a"] == pytest.approx(1.0, rel=1e-6)
+    assert el0["e"] == pytest.approx(0.0, abs=1e-6)
+    assert el0["period"] == pytest.approx(365.256, rel=1e-3)
+    assert not el0["escaped"]
+
+    # Coast a full year in 5-day steps.
+    day = 0.0
+    p, v = pos, vel
+    for _ in range(73):
+        p, v = step_orbit(cc, p, v, day, 5.0)
+        day += 5.0
+    el1 = orbital_elements(p, v, mu)
+    assert el1["energy"] == pytest.approx(el0["energy"], rel=2e-3)
+    assert el1["h"] == pytest.approx(el0["h"], rel=2e-3)
+    assert dist(p, pos) < 0.08
+
+
+def test_orbital_elements_detects_escape_trajectory(cc):
+    mu = cc.rules.solar_mu
+    v_esc = math.sqrt(2.0 * mu / 1.0)
+    el = orbital_elements((1.0, 0.0), (0.0, v_esc * 1.2), mu)
+    assert el["escaped"] is True
+    assert el["e"] > 1.0
+    assert el["aphelion"] is None
+
+
+def test_jupiter_gravity_well_bends_flyby_trajectory(cc):
+    jp = position(cc, "jupiter", 0.0)
+    # Start 0.08 AU outside Jupiter, moving tangentially past it.
+    pos = (jp[0] + 0.08, jp[1])
+    vel = (0.0, 0.01)
+    _, v_after = step_orbit(cc, pos, vel, 0.0, 3.0)
+    # Jupiter sits in the -x direction relative to the ship, so Jupiter's gravity pulls vx strongly negative.
+    sun_only_ax = -cc.rules.solar_mu * pos[0] / (math.hypot(*pos) ** 3)
+    assert v_after[0] < sun_only_ax * 3.0 - 1e-4
+
+
+def test_undock_thrust_dock_and_autopilot_resume(cc):
+    s = start(cc, 7)
+    before_json = json.dumps(s.to_dict(), sort_keys=True)
+    s1, evs = apply(s, Undock(), cc)
+    assert json.dumps(s.to_dict(), sort_keys=True) == before_json
+    assert s1.station is None and s1.free_flight is not None
+    assert "undocked" in kinds(evs)
+
+    # Immediately after undocking from Tycho, Tycho is in docking range.
+    v1 = make_view(s1, cc)
+    assert v1["free_flight"]["dockable"][0]["can_dock"] is True
+    assert any(d["id"] == "tycho" for d in v1["free_flight"]["dockable"])
+
+    # Burn prograde to raise aphelion and consume fuel.
+    vx, vy = s1.free_flight.vel
+    vmag = math.hypot(vx, vy)
+    el_before = orbital_elements(s1.free_flight.pos, s1.free_flight.vel, cc.rules.solar_mu)
+    accel = cc.rules.manual_thrust
+    s2, _ = apply(s1, FlyStep(1.0, accel * vx / vmag, accel * vy / vmag, math.atan2(vy, vx), False), cc)
+    el_after = orbital_elements(s2.free_flight.pos, s2.free_flight.vel, cc.rules.solar_mu)
+    assert el_after["aphelion"] is None or el_after["aphelion"] > el_before["aphelion"]
+    assert s2.ship.fuel < s1.ship.fuel
+    assert s2.day == s1.day + 1
+
+    # Save/load round-trip preserves free_flight.
+    restored = CampaignState.from_dict(s2.to_dict())
+    assert restored.free_flight == s2.free_flight
+
+    # Re-engaging autopilot via Travel works directly from free flight.
+    s_auto, evs_auto = apply(s2, Travel("gateway", "cruise"), cc)
+    assert s_auto.free_flight is None
+    assert s_auto.station == "gateway" or s_auto.encounter is not None
+    assert "departed" in kinds(evs_auto)
+
+    # Docking back at Tycho from right beside it succeeds.
+    s_docked, evs_dock = apply(s1, Dock("tycho"), cc)
+    assert s_docked.station == "tycho" and s_docked.free_flight is None
+    assert "arrived" in kinds(evs_dock)
+
+
+def test_dock_rejects_too_far_too_fast_or_refused(cc):
+    s, _ = apply(start(cc), Undock(), cc)
+    assert validate(s, Dock("titan"), cc), "Titan is far away"
+    s_fast = s.clone()
+    s_fast.free_flight.vel = (s_fast.free_flight.vel[0] + cc.rules.dock_max_speed * 2, s_fast.free_flight.vel[1])
+    assert validate(s_fast, Dock("tycho"), cc), "moving too fast relative to Tycho"
+    s_bad_rep = s.clone()
+    s_bad_rep.rep["inner"] = cc.rules.dock_rep - 1
+    assert validate(s_bad_rep, Dock("tycho"), cc), "Inner Compact refuses docking"
+
+
+def test_manual_flight_cuts_thrust_without_fuel_and_crashes_into_sun(cc):
+    s, _ = apply(start(cc), Undock(), cc)
+    s.ship.fuel = 0
+    s_coast, _ = apply(s, FlyStep(1.0, 0.01, 0.0), cc)
+    s_zero, _ = apply(s, FlyStep(1.0, 0.0, 0.0), cc)
+    assert s_coast.free_flight.pos == pytest.approx(s_zero.free_flight.pos)
+    assert s_coast.ship.fuel == 0
+
+    # Falling into the Sun ends the campaign.
+    s_sun = s.clone()
+    s_sun.free_flight.pos = (cc.rules.sun_crash_au * 1.1, 0.0)
+    s_sun.free_flight.vel = (-0.1, 0.0)
+    s_dead, evs = apply(s_sun, FlyStep(0.5, 0.0, 0.0), cc)
+    assert s_dead.outcome == "campaign_loss"
+    assert "Sun" in (s_dead.outcome_reason or "")
+    assert "campaign_over" in kinds(evs)

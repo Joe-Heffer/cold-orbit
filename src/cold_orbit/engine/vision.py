@@ -8,7 +8,7 @@ from ..config import Rules
 from .events import EK
 from .grid import Pos, line
 from .stance import unit_sees_unit
-from .state import DOOR, PIPE, SIDES, WALL, WINDOW, GameState, StaticMap, other
+from .state import DOOR, OPTIC_LINK, PIPE, SIDES, WALL, WINDOW, Entity, GameState, StaticMap, other
 
 
 def sight_range(state: GameState, a: Pos, b: Pos, rules: Rules) -> int:
@@ -87,8 +87,10 @@ def _clear(state: GameState, pts: tuple[Pos, ...]) -> bool:
     return True
 
 
-def can_see(state: GameState, a: Pos, b: Pos, rules: Rules) -> bool:
-    """Symmetric line of sight: can_see(a, b) == can_see(b, a)."""
+def can_see(state: GameState, a: Pos, b: Pos, rules: Rules, haze: bool = True) -> bool:
+    """Symmetric line of sight: can_see(a, b) == can_see(b, a).
+
+    `haze=False` ignores fog, smoke and dust (U3: an optic link sees through them)."""
     if a == b:
         return True
     dx = a[0] - b[0]
@@ -100,8 +102,8 @@ def can_see(state: GameState, a: Pos, b: Pos, rules: Rules) -> bool:
     limit = rules.sight_range if (state.all_lit() or (state.lit(a) and state.lit(b))) else rules.dark_sight_range
     if d > limit:
         return False
-    fog = state.fog
-    dust = state.dust
+    fog = state.fog if haze else None
+    dust = state.dust if haze else None
     if not fog and not dust:
         if d <= 1:
             return True
@@ -113,15 +115,23 @@ def can_see(state: GameState, a: Pos, b: Pos, rules: Rules) -> bool:
     return _clear(state, line(a, b)) or _clear(state, line(b, a))
 
 
+def unit_can_see(state: GameState, viewer: Entity, p: Pos, rules: Rules, origin: Pos | None = None) -> bool:
+    """I1, U3: what one unit sees. An optic link sees through fog, smoke and dust, so
+    sight is no longer symmetric: a unit with one in smoke sees out, nobody sees in."""
+    return can_see(state, viewer.pos if origin is None else origin, p, rules, haze=OPTIC_LINK not in viewer.augments)
+
+
 def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
-    """Squares any living unit of `side` can see. Enemy units on these squares may
-    still be hidden by stance (B5, B6); see `compute_visible_enemies`."""
+    """Squares any living unit of `side` can see (including peeking round corners, Y3).
+    Peeking never extends sight range beyond `sight_range` from the unit's own square.
+    Enemy units on these squares may still be hidden by stance (B5, B6); see `compute_visible_enemies`."""
     out: set[Pos] = set()
     r = max(rules.sight_range, rules.dark_sight_range)
     m = state.map
     w, h = m.width, m.height
     for u in state.units(side):
         ux, uy = u.pos
+        lean_pts = tuple(lp for lp in state.lean_squares(u.pos) if not state.opaque(lp)) if rules.lean else ()
         y0 = max(0, uy - r)
         y1 = min(h, uy + r + 1)
         x0 = max(0, ux - r)
@@ -129,13 +139,25 @@ def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
         for y in range(y0, y1):
             for x in range(x0, x1):
                 p = (x, y)
-                if p not in out and can_see(state, u.pos, p, rules):
+                if p in out:
+                    continue
+                if unit_can_see(state, u, p, rules):
                     out.add(p)
+                elif lean_pts and max(abs(ux - x), abs(uy - y)) <= sight_range(state, u.pos, p, rules):
+                    if any(unit_can_see(state, u, p, rules, origin=lp) for lp in lean_pts):
+                        out.add(p)
     return frozenset(out)
 
 
 def seen_by(state: GameState, side: str, pos: Pos, rules: Rules) -> bool:
-    return any(can_see(state, u.pos, pos, rules) for u in state.units(side))
+    for u in state.units(side):
+        if unit_can_see(state, u, pos, rules):
+            return True
+        if rules.lean and max(abs(u.pos[0] - pos[0]), abs(u.pos[1] - pos[1])) <= sight_range(state, u.pos, pos, rules):
+            for lp in state.lean_squares(u.pos):
+                if not state.opaque(lp) and unit_can_see(state, u, pos, rules, origin=lp):
+                    return True
+    return False
 
 
 def compute_visible_enemies(state: GameState, side: str, rules: Rules) -> set[str]:

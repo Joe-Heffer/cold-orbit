@@ -33,7 +33,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 * M5. Rotations of three or more units, each moving into the next one’s square, all succeed.
 * M6. Moving into a square occupied by a unit that is not leaving blocks the mover (including enemies the mover could not see). Bump noise.
 * M7. A door sealed in phase 1 blocks movement in phase 2 of the same beat. A door opened in phase 1 can be passed in phase 2.
-* M8. A walker that steps onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6.
+* M8. A walker that steps onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6. A unit in mag boots does not slide (U1).
 
 ## Doors, switches and power
 
@@ -44,7 +44,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 
 ## Shooting
 
-* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, object, closed door, window or pipe on the line is hit; a unit must first be hit by a roll (A1 to A3). Friendly fire applies. A low wall can take a shot meant for a unit keeping low behind it (B5); that unit can shoot over the wall.
+* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, canister, closed door, window or pipe on the line is hit; a unit must first be hit by a roll (A1 to A3). Friendly fire applies. Waist-high objects (low walls, crates and consoles) do not stop shots passing over them, except that low cover can take a shot meant for a unit keeping low behind it (B5); that unit can shoot over its own cover.
 * S2. A target that moves away in phase 2 is not hit. A unit is only hit where it stands after movement, never mid-path.
 * S3. Shots between shooters on the same beat all resolve, so mutual kills are possible.
 * S4. A door sealed in phase 1 blocks a shot in phase 3.
@@ -58,10 +58,10 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 Added because a shot at a still, visible, uncovered unit always wounded, so firefights felt automatic. This is the only randomness in the rules. Rolls come from a hidden seed, so the same state and plans still give the same result and replays re-run exactly. Switch: `accuracy` in `[rules]`.
 
 * A1. When a shot’s line reaches a unit, the shot rolls to hit. Windows, pipes, canisters, doors, walls and objects are hit without a roll. Blasts, collisions, ignition and vacuum never roll.
-* A2. Hit chance is `aim_base` − `aim_falloff` × max(0, d − `aim_short_range`), where d is the squares the shot has travelled (a banked shot counts both legs). Add `aim_bonus` for an aimed shot (A4); take off `overwatch_penalty` for an overwatch shot. The result is clamped to [`aim_min`, `aim_max`].
+* A2. Hit chance is `aim_base` − `aim_falloff` × max(0, d − `aim_short_range`) + role `aim_offset`, where d is the squares the shot has travelled (a banked shot counts both legs). Add `aim_bonus` for an aimed shot (A4); take off `overwatch_penalty` for an overwatch shot; take off `cover_penalty` when the target is in cover (K1 to K3), or add `flank_bonus` when flanking an uncovered target. The result is clamped to [`aim_min`, `aim_max`].
 * A3. A miss passes through the unit and carries on along the line to its aim square, so it can hit what lies behind (S1, S7). Each unit it reaches rolls separately.
 * A4. Aim costs 1 AP and names no target. The unit’s next Shoot, Bank or Overwatch later in the same turn adds `aim_bonus`, if the unit stands on the square where it aimed. Any other AP action first drops the aim, and it does not carry into the next turn.
-* A5. A shot that hits then applies cover as before (K1 to K4): pin or wound. Cover does not change the chance.
+* A5. A shot that hits then applies cover as before (K1 to K4): pin or wound. Cover lowers the hit chance by `cover_penalty`, while flanking an uncovered target adds `flank_bonus` (A2).
 * A6. Overwatch triggers as in W2, then rolls. A miss does not stop the mover, and the watcher has still fired for the beat (W4).
 * A7. The roll is a hash of the game seed, turn, beat, phase and the squares of shooter and target. It does not use unit ids, so swapping which side owns a body does not change its rolls.
 * A8. The seed is hidden from both sides: views carry no seed, and bots that simulate a turn roll their own dice.
@@ -81,9 +81,9 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 
 Added so a unit beside a doorway or wall end can lean out and shoot round the corner, as in X-COM, instead of having to step into the open. Switch: `lean` in `[rules]`.
 
-* Y1. A Shoot whose direct line from the shooter is stopped by a wall short of the aim square leans out, if a wall (`#`) is orthogonally next to the shooter. Banked shots, overwatch and thrown objects do not lean.
+* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall short of the aim square leans out, if a wall (`#`) is orthogonally next to the shooter. Banked shots and thrown objects do not lean.
 * Y2. The shot is traced from the lean square: an open square orthogonally next to the shooter, free of solid units and objects. The first in (x, y) order whose line to the aim is not stopped by a wall short of the aim is used. If none qualifies, the shot is traced from the shooter and stops on the wall as before.
-* Y3. Leaning does not move the unit, and it needs no AP. The shot event carries a `lean` square. Range, hit chance (A2) and cover (K3) count from the lean square. The shot noise (S8) is at the shooter. The lean does not change sight (I1): the target cannot see the shooter, and the shooter sees the target only if it could before, so the shot is aimed at a square the shooter knows or guesses.
+* Y3. Leaning does not move the unit, and it needs no AP. The shot or overwatch event carries a `lean` square. Range, hit chance (A2) and cover (K3) count from the lean square. The shot noise (S8) is at the shooter. A unit beside a wall also peeks from its open lean squares (within normal sight and prone-detection ranges from its own square), so it can spot enemies round corners and through doorways without stepping out of cover.
 
 ## Cover
 
@@ -103,16 +103,16 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 * B2. A move has a gait: `run` (stand, up to `move_range`), `sneak` (crouch, up to `sneak_range`) or `crawl` (prone, up to `crawl_range`). The mover takes the gait’s stance at the start of phase 2, before the first sub-step, so it holds for the whole move and for overwatch checks (W2). A gravity-off push-off (P5) also takes it.
 * B3. A Stance action (1 AP) sets the stance in phase 1 without moving, so the same beat’s shots use it. Like D1 it sets, never toggles.
 * B4. Only a run makes running noise (I3, `run_threshold`). Sneaking and crawling are silent; bumps (M2, M6) still make noise.
-* B5. Screening: a crouched or prone unit with a low wall orthogonally next to it, in the K2 cone facing a square at least 2 away, is screened from that square. Observers cannot see it, and a shot whose last segment ends there stops on the low wall (nothing breaks; a `screened` event is emitted). Sight is one way: the screened unit sees out normally and can shoot over its own low wall without standing. Only low walls screen. (Flagged for playtest: shooting from behind a low wall may be too strong.)
+* B5. Screening: a crouched or prone unit with waist-high cover (a low wall, standing crate or console) orthogonally next to it, in the K2 cone facing a square at least 2 away, is screened from that square. Observers cannot see it, and a shot whose last segment ends there stops on the low cover (nothing breaks; a `screened` event is emitted). Sight is one way: the screened unit sees out normally and can shoot over its own cover without standing.
 * B6. A prone unit is seen only within `prone_sight_range` (and never beyond the normal or dark range). It sees normally, so for units I1 is no longer symmetric; squares still are.
 * B7. Blasts (G3) and ignition (C2) pin a prone unit (K4) instead of hitting it, unless it is on the blast’s centre square. Collisions (H3) and vacuum (V3) are unchanged.
 
 ## Harm
 
-* H1. The first hit wounds (−1 AP from the next turn). A hit on a wounded unit kills.
-* H2. A unit hit twice in the same phase is killed.
+* H1. Every role has a starting hit-point pool (`hp` in `[roles.*]`; default 3 for crew, 1 for patrollers and breachers, 2 for suppressors). Each uncovered hit removes 1 HP: at 1 HP the unit becomes wounded (−1 AP from the next turn), and at 0 HP it is killed.
+* H2. Multiple uncovered hits in the same phase each remove 1 HP in order.
 * H3. A collision at speed at or above `impact_threshold` counts as a hit, for every entity involved that can be harmed.
-* H4. Medical foam removes a wound in phase 1.
+* H4. Medical foam restores a hurt or wounded unit to full HP and clears its wound in phase 1.
 
 ## Shoves and physics
 
@@ -124,6 +124,7 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 * P6. Two drifting entities entering the same square both stop in their previous squares. Velocities do not merge.
 * P7. Switching gravity on clears all velocities at the start of phase 5. Switching it off leaves everything at rest until pushed, shoved, thrown or pulled.
 * P8. Tethered entities ignore drift and venting pull, and cannot push off.
+* P9. A unit in mag boots (U1) walks with gravity off and never drifts; see U1 for shoves and venting.
 
 ## Grenades
 
@@ -151,6 +152,7 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 * V3. Pressure falls each beat by `vent_rate` × breaches ÷ squares in the zone, so a sealed-off small room empties fast and a whole open station slowly. At zero the zone is a vacuum: the pull stops, sound does not carry, and nothing ignites. Each living unit’s suit holds `suit_air` beats of air (default 2): each beat spent in vacuum uses one beat of suit air (`suit_air` event) without harm, and only later beats in vacuum wound the unit (`vacuum_harm`). Stepping back into pressurised air refills the suit’s air immediately.
 * V4. Sealing a door splits the zone immediately; the side without a breach keeps its air.
 * V5. A breach seal used in phase 1 on an unbroken window does nothing. A window broken later in that beat stays broken. (Harsh; flagged for playtest.)
+* V6. **Sealed units and non-vacuum exteriors:** a unit carrying the `sealed` ability (`frame` / `frame_breacher` roles) or `Entity.sealed = True` (a salvaged Sealed Vacuum Chassis) does not breathe and never suffers V3 vacuum asphyxiation; decompression pull (V2), hull ejection, zero-G drift, cover and blasts apply to it identically to any other unit. On worlds with a dense exterior (`GameState.exterior` of `"dust"` or `"fog"`, e.g. Titan, Europa or Venus), breaking an outer window or hull wall does not vent pressure or pull entities; instead it floods squares within `dust_radius` / `fog_radius` of the breach with flammable dust or opaque fog each beat.
 
 ## Coolant and ice dust
 
@@ -159,7 +161,7 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 
 ## Senses and information
 
-* I1. Line of sight between squares is symmetric: if A can see B’s square, B can see A’s. Walls, closed doors, fog and dust block it. Sight range is `sight_range` in lit rooms and `dark_sight_range` in unlit rooms. Stance can hide a unit on a square that is in sight (B5, B6).
+* I1. Line of sight between squares is symmetric: if A can see B’s square, B can see A’s (except for an optic link, U3). Walls, closed doors, fog and dust block it. Sight range is `sight_range` in lit rooms and `dark_sight_range` in unlit rooms. Stance can hide a unit on a square that is in sight (B5, B6).
 * I2. Views update in phase 8 of each beat and are recorded for the replay. Planning uses the view at the end of the previous turn.
 * I3. Noise creates a marker covering the coarse `noise_cell` block (for example 3 × 3, aligned to a fixed grid) containing the source. Deterministic, never the exact square. A side receives the marker if any of its units is within `hearing_radius` path distance through air. Vacuum carries no sound.
 * I4. Listen doubles the scout’s hearing radius for that beat and halves the noise cell size for markers it hears.
@@ -167,6 +169,15 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 * I6. Tag marks a visible enemy; its exact square is shown to the tagging side for `tag_turns` turns.
 * I7. When an enemy leaves sight, its last known position is the last square seen, stamped with the turn and beat.
 * I8. Telegraphed intent (switch `telegraph`): before planning, each enemy unit currently in direct sight reveals its key commitments for the coming turn on the viewer’s `SideView`: Overwatch lanes (beat and covered squares), aimed shots (`Aim` followed by `Shoot` or `Bank`, firing beat and target), aggressive rushes (a `run` move of at least `run_threshold` squares, or any `run` by a breacher), and primed grenade throws (`Throw`, landing square and blast area). Hidden enemies, tagged enemies out of sight, quiet patrols, plain snap shots, stances and interactions are never telegraphed.
+
+## Augments
+
+Added for the campaign’s chrome (campaign rules U5 to U9): a crew member can carry up to two augments for good. They are never used up and cost no AP. An augment belongs to the entity, never to a side: a guard fitted with one behaves the same. Config: `air_tank_beats`, `reflex_squares`, `reflex_beats`. Outside a campaign nobody has any unless the config’s crew lists them (`augments` on a crew member).
+
+* U1. **Mag-boots.** With gravity off the unit walks like a tethered one (P8): no push-off, no velocity and no drift. A shove moves it one square, as with gravity on. It does not slide on ice (M8). Venting still pulls it (V2): boots do not hold against a decompression. A tether is still the answer to venting.
+* U2. **Sub-dermal air tank.** The unit has `suit_air + air_tank_beats` beats of air in vacuum (V3) instead of `suit_air`.
+* U3. **Optic link.** The unit’s own sight ignores fog, smoke and ice dust (C1, C2). Walls, closed doors, darkness and range still block it. Sight is then one-way: a unit with an optic link inside smoke sees out, and nobody without one sees in. It changes only what the side knows; shots never needed sight and are unchanged.
+* U4. **Wired reflexes.** A move resolved on beats 1 to `reflex_beats` (default beat 1) may cover `reflex_squares` more squares (default 1) whatever the gait: run 4, sneak 3, crawl 2. A move a leader command retimes to a later beat keeps only its gait’s normal range.
 
 ## Leader command (conditional trigger)
 
@@ -185,7 +196,7 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 These apply only when a campaign starts the mission (see [`campaign-rules.md`](campaign-rules.md)). A mission started any other way uses the config's crew, unhurt, with their role's kit.
 
 * C1. The mission's crew is the roster members sent (C3 in the campaign rules), each in their own post, taking the map's crew spawns in order.
-* C2. A member sent wounded starts wounded (`wounded_ap`, a second hit kills). Grenades, slow grenades, decoys, breach charges and the escape item are what the roster carries, not the role's defaults.
+* C2. A member sent wounded starts wounded (`wounded_ap`, a second hit kills). Grenades, slow grenades, decoys, breach charges, the escape item and augments (U1 to U4) are what the roster carries, not the role's defaults.
 * C3. Dead members are never placed. Guards and every other rule are unchanged.
 * C4. When the mission ends, the debrief reads each crew unit's status (a unit that is gone counts as dead), remaining kit and escape item. Replays keep the roster, so `replay verify` re-runs them.
 
@@ -197,5 +208,6 @@ These apply only when a campaign starts the mission (see [`campaign-rules.md`](c
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
 * Breach charges (X1 to X7): whether a hull breach that cannot be sealed is too strong against guard rooms, and whether one charge per mission is right. The crew bots never plant one yet.
+* Augments (U1 to U4): whether mag boots make cutting gravity and breaking pipes a crew-only weapon (guards have none), whether one-way sight through smoke (U3) is readable on the plan screen, and whether a fourth square on beat 1 lets a unit cross an overwatch lane too cheaply. Crew bots never plan the extra reflex square.
 * Stance (B1 to B7): whether prone is too strong at range (seen only within 3 squares, shrugs off blasts) given that crawling covers one square. No current map has a low wall, so screening (B5) is untested in play.
 * Whether coarse noise cells give too much or too little information; the predictability metric should tell.

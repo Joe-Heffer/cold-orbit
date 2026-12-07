@@ -62,6 +62,23 @@ class Upgrade:
 
 
 @dataclass(frozen=True)
+class Augment:
+    """U5, U6: fit an augment at a clinic, for cash or on credit from the station's faction."""
+
+    crew: str
+    augment: str
+    finance: bool = False
+
+
+@dataclass(frozen=True)
+class Repay:
+    """U7: pay a faction back early. None pays as much as credits allow."""
+
+    faction: str
+    amount: int | None = None
+
+
+@dataclass(frozen=True)
 class Take:
     contract: str
 
@@ -86,8 +103,139 @@ class Wait:
     days: int = 1
 
 
-ACTIONS = {c.__name__: c for c in (Travel, Choose, Buy, Sell, Refuel, Repair, Heal, Hire, Outfit, Upgrade, Take, Launch, Debrief, Wait)}
-Action = Travel | Choose | Buy | Sell | Refuel | Repair | Heal | Hire | Outfit | Upgrade | Take | Launch | Debrief | Wait
+@dataclass(frozen=True)
+class Undock:
+    """T6: disengage autopilot and leave the current station into manual orbital flight."""
+
+
+@dataclass(frozen=True)
+class FlyStep:
+    """T6 to T8: advance manual orbital flight by `dt` days with thrust acceleration (AU/day^2)."""
+
+    dt: float
+    thrust_x: float = 0.0
+    thrust_y: float = 0.0
+    heading: float | None = None
+    burn: bool = False
+
+
+@dataclass(frozen=True)
+class Dock:
+    """T9: dock at a nearby station from manual orbital flight."""
+
+    station: str
+
+
+@dataclass(frozen=True)
+class Orbit:
+    """S1: fly to and enter local orbit around any surveyable celestial body."""
+
+    body: str
+    throttle: str = "cruise"
+
+
+@dataclass(frozen=True)
+class Survey:
+    """S4, S5: run an orbital pass (drift, skim, or probe) in local orbit."""
+
+    mode: str = "drift"  # drift | skim | probe
+    sector: int | None = None
+
+
+@dataclass(frozen=True)
+class SkimFuel:
+    """S6: harvest volatile fuel from an icy moon, ring, or comet in low orbit."""
+
+    sector: int | None = None
+
+
+@dataclass(frozen=True)
+class ExploreSite:
+    """S7: drop the skiff onto a pinpointed site (delve or tactical drop)."""
+
+    slot: int
+    entry: str = "main"  # main | flank
+    crew: tuple[str, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.crew is not None and not isinstance(self.crew, tuple):
+            object.__setattr__(self, "crew", tuple(self.crew))
+
+
+@dataclass(frozen=True)
+class BuyProbe:
+    """S5: buy expendable survey probes at an outfitter."""
+
+    qty: int = 1
+
+
+@dataclass(frozen=True)
+class SellCharts:
+    """S9: sell uncollected orbital survey charts to the current station's faction."""
+
+
+@dataclass(frozen=True)
+class BuyLead:
+    """S8: purchase an exploration lead at a station with contracts or a market."""
+ACTIONS = {
+    c.__name__: c
+    for c in (
+        Travel,
+        Choose,
+        Buy,
+        Sell,
+        Refuel,
+        Repair,
+        Heal,
+        Hire,
+        Outfit,
+        Upgrade,
+        Augment,
+        Repay,
+        Take,
+        Launch,
+        Debrief,
+        Wait,
+        Undock,
+        FlyStep,
+        Dock,
+        Orbit,
+        Survey,
+        SkimFuel,
+        ExploreSite,
+        BuyProbe,
+        SellCharts,
+        BuyLead,
+    )
+}
+Action = (
+    Travel
+    | Choose
+    | Buy
+    | Sell
+    | Refuel
+    | Repair
+    | Heal
+    | Hire
+    | Outfit
+    | Upgrade
+    | Augment
+    | Repay
+    | Take
+    | Launch
+    | Debrief
+    | Wait
+    | Undock
+    | FlyStep
+    | Dock
+    | Orbit
+    | Survey
+    | SkimFuel
+    | ExploreSite
+    | BuyProbe
+    | SellCharts
+    | BuyLead
+)
 
 
 def action_to_dict(a: Action) -> dict[str, Any]:
