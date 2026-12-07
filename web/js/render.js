@@ -634,10 +634,14 @@ export function drawUnit(ctx, cam, scene, u, t) {
   ctx.stroke();
   label(ctx, lx, ly, badge, bc, (badge.length > 1 ? 9 : 10) * Math.max(1, s));
   // health pips
-  const hp = u.status === "wounded" ? 1 : 2;
-  for (let i = 0; i < 2; i++) {
-    ctx.fillStyle = i < hp ? (hp === 2 ? "#5fe08a" : "#ff5a5a") : "rgba(255,255,255,.18)";
-    ctx.fillRect(lx - 9 * s + i * 10 * s, ly + 11 * Math.max(1, s), 8 * s, 3 * s);
+  const maxHp = u.max_hp ?? 2;
+  const hp = u.hp ?? (u.status === "wounded" ? 1 : maxHp);
+  const pipW = Math.min(8, 24 / maxHp) * s;
+  const gap = 2 * s;
+  const x0 = lx - (maxHp * pipW + (maxHp - 1) * gap) / 2;
+  for (let i = 0; i < maxHp; i++) {
+    ctx.fillStyle = i < hp ? (hp > 1 ? "#5fe08a" : "#ff5a5a") : "rgba(255,255,255,.18)";
+    ctx.fillRect(x0 + i * (pipW + gap), ly + 11 * Math.max(1, s), pipW, 3 * s);
   }
   ctx.globalAlpha = 1;
 }
