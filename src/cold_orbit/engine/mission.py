@@ -60,6 +60,7 @@ def new_game(
             slow_grenades=role.slow_grenades if m.slow_grenades is None else m.slow_grenades,
             decoys=role.decoys if m.decoys is None else m.decoys,
             charges=role.charges if m.charges is None else m.charges,
+            flashbangs=role.flashbangs if m.flashbangs is None else m.flashbangs,
             hp=1 if m.status == "wounded" else role.hp,
             max_hp=role.hp,
             augments=tuple(m.augments),
@@ -83,6 +84,7 @@ def new_game(
             slow_grenades=grole.slow_grenades,
             decoys=grole.decoys,
             charges=grole.charges,
+            flashbangs=grole.flashbangs,
             patrol=g.patrol,
             hp=grole.hp,
             max_hp=grole.hp,
@@ -207,7 +209,8 @@ def debrief(state: GameState) -> MissionResult:
         status = u.status if u.status in ("ok", "wounded") else "dead"
         crew.append(
             CrewStart(
-                u.id, u.role or "", u.item, status, u.grenades, u.slow_grenades, u.decoys, u.charges, u.augments, sealed=u.sealed
+                u.id, u.role or "", u.item, status, u.grenades, u.slow_grenades, u.decoys, u.charges, u.augments,
+                sealed=u.sealed, flashbangs=u.flashbangs,
             )
         )
     kills = sum(1 for u in state.units(GUARD, alive=False) if not u.alive)

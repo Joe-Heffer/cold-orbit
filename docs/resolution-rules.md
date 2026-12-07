@@ -6,18 +6,18 @@ All rules are provisional. The guiding principle: a player looking at the plan s
 
 * T1. A turn has 3 beats. Each unit has 2 AP (1 if wounded, and `pinned_ap_loss` fewer if pinned, never below 0; K4). Every action costs 1 AP and occupies one beat. A unit has at most one action per beat.
 * T2. Both sides submit plans secretly. Plans are validated against the submitting side’s view only.
-* T3. Wounds, pins and AP changes take effect from the next turn. The current plan stands, except that dead units do nothing.
+* T3. Wounds, pins and AP changes take effect from the next turn. The current plan stands, except that dead units do nothing and stunned units do nothing while stunned (F4).
 
 ## Phase order within a beat
 
 Every beat runs these phases in order. Within a phase, everything happens simultaneously against the state at the start of that phase.
 
-1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, breach charges (X2), leader commands, grenade throws (launch), then stance changes (B3), aiming (A4) and setting overwatch (W1).
+1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, breach charges (X2), leader commands, grenade and flashbang throws (launch), then stance changes (B3), aiming (A4) and setting overwatch (W1).
 2. **Movement**: movers take their gait’s stance (B2), then walkers advance one square per sub-step, up to 3 sub-steps; ice slides happen here.
 3. **Shots**: all shots and banked shots, traced from post-movement positions; each unit reached rolls to hit (A1).
 4. **Shoves**.
 5. **Physics**: drift, venting pull and thrown objects in flight, in sub-steps.
-6. **Detonations and ignition**: grenades and breach charges due this beat (X3, X4), ice dust ignition.
+6. **Detonations and ignition**: grenades, flashbangs and breach charges due this beat (X3, X4, F2), ice dust ignition.
 7. **Environment update**: air zones and pressure, fog spread, darkness.
 8. **Senses**: vision, noise markers, last known positions.
 9. **Mission check**: objectives, deaths, win or loss.
@@ -145,6 +145,20 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 * X6. A hole in a wall on the map edge is a hull breach and behaves as a broken window: it vents the zone (V2, V3), ejects whatever reaches it, blocks sight and shots and gives cover. It cannot be sealed: the breach seal fits only a window frame. (Flagged for playtest.)
 * X7. Holes are structural and loud, so both sides know every hole wherever it is.
 
+## Flashbangs
+
+Added at the designer’s request so a crew can storm a defended room, as in Counter-Strike: stun the occupants, then go through the door before they recover. Switch: `flashbang` in `[rules]`. Config: `flash_radius`, `flash_beats`, `flashbangs` per role (leader 2) and the ability `flashbang`.
+
+* F1. `Throw(aim, flash)` costs 1 AP and needs the `flashbang` ability and a flashbang left. It cannot also be slow. Range is `throw_range`. It flies and lands as a grenade (G1) and is an object until it goes off (G4). It goes off in phase 6 of the beat it is thrown.
+* F2. It stuns every living unit within `flash_radius` (default 2) of where it goes off with line of effect (G3’s test), on either side, the thrower included. Walls, closed doors and door jambs stop it, so the stack waits round the corner of the doorway, not in it.
+* F3. It does no harm, breaks nothing, ignites nothing and sets nothing off. A grenade blast or breach charge that reaches it sets it off at once (G3, X4). It makes `flash` noise, heard through air only (I3).
+* F4. A stunned unit is stunned for the rest of the beat and the next `flash_beats` beats (default 2), carrying into the next turn when needed: an exception to T3. Its planned actions on those beats are dropped (a `stun_dropped` event for each), so it fires no shot or overwatch, and its aim is lost (A4). A second flash restarts the count if that runs longer; stuns do not add up. A unit stunned at the end of a turn shows how many beats of the next turn it will lose.
+* F5. A stunned unit sees and hears nothing: it gives its side no sight (I1, Y3) and no noise markers (I3). A unit that comes round at the end of a turn looks again before planning.
+* F6. A stunned unit gets no cover (K1 to K4) and no screening (B5): a hit wounds, and a shooter gets the flank bonus (A2).
+* F7. Stun belongs to the body, never to a side: guards and crew are stunned alike (`tests/test_properties.py`). A primed flashbang throw is telegraphed (I8) like a grenade.
+
+Storming, for example: on beat 1 the engineer opens the door (phase 1) and the leader throws a flashbang through it (it flies in phase 5, after the door is open, and goes off in phase 6). On beat 2 the crew go in past the guards’ overwatch lanes, which are dropped; on beat 3 they shoot guards who cannot shoot back and have no cover. A hole blown by a breach charge (X5) works the same way a beat later.
+
 ## Air and venting
 
 * V1. An air zone is the set of squares connected through open doors. Zones are recomputed in phase 1 after door changes and again in phase 7.
@@ -216,6 +230,7 @@ These apply only when a campaign starts the mission (see [`campaign-rules.md`](c
 * Cover (K1 to K5): whether pins make firefights stall, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
+* Flashbangs (F1 to F7): whether 2 beats of stun is too strong (a stunned room is close to a free kill), and whether line of effect is readable on the plan screen. The crew and guard bots never throw one yet, so batch metrics do not show them.
 * Breach charges (X1 to X7): whether a hull breach that cannot be sealed is too strong against guard rooms, and whether one charge per mission is right. The crew bots never plant one yet.
 * Augments (U1 to U4): whether mag boots make cutting gravity and breaking pipes a crew-only weapon (guards have none), whether one-way sight through smoke (U3) is readable on the plan screen, and whether a fourth square on beat 1 lets a unit cross an overwatch lane too cheaply. Crew bots never plan the extra reflex square.
 * Stance (B1 to B7): whether prone is too strong at range (seen only within 3 squares, shrugs off blasts) given that crawling covers one square. No current map has a low wall, so screening (B5) is untested in play.

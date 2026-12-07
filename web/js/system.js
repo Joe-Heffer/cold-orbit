@@ -13,7 +13,7 @@ const QUICK_KEY = "cold-orbit.quick-menus"; // open the dock menus instead of wa
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
 const SERVICE_NAME = { fuel: "Fuel", repair: "Repairs", market: "Market", outfitter: "Outfitter", medbay: "Medbay", hire: "Hiring", shipyard: "Shipyard", contracts: "Contracts" };
-const KIT_NAME = { grenades: "grenade", slow_grenades: "slow grenade", decoys: "decoy", charges: "breach charge" };
+const KIT_NAME = { grenades: "grenade", slow_grenades: "slow grenade", decoys: "decoy", charges: "breach charge", flashbangs: "flashbang" };
 const ITEMS = ["breach_seal", "tether", "smoke", "medical_foam"];
 const REGION_COLOUR = { open: "rgba(120,170,255,.75)", belt: "rgba(255,190,90,.9)" };
 

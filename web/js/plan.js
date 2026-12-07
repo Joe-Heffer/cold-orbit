@@ -36,6 +36,7 @@ export const TOOLS = [
   ["bank", "Bank shot", "↯", "B", "Ricochet a shot off a wall (gunner)."],
   ["throw", "Grenade", "●", "G", "Blast everything around where it lands."],
   ["slow", "Slow gren.", "◐", "H", "Slow grenade: goes off a beat later (gunner)."],
+  ["flash", "Flashbang", "✺", "J", "Stun everyone in sight of where it lands for 2 beats: they can’t act, see or keep cover. Stand round the door jamb, not in the doorway (leader)."],
   ["interact", "Use", "⚙", "I", "Doors, consoles and the drill, from the next square."],
   ["shove", "Shove", "✋", "X", "Push a crate or unit next to you."],
   ["listen", "Listen", "◉", "L", "Hear further and more precisely this beat (scout)."],
@@ -169,7 +170,7 @@ export function describeAction(S, a, i = null) {
     case "Aim": return "Aim";
     case "Overwatch": return `Overwatch → ${p(a.aim)}`;
     case "Bank": return `Bank via ${p(a.bounce)}`;
-    case "Throw": return `${a.slow ? "Slow gren." : "Grenade"} ${p(a.aim)}`;
+    case "Throw": return `${a.flash ? "Flashbang" : a.slow ? "Slow gren." : "Grenade"} ${p(a.aim)}`;
     case "Interact": return interactLabel(a.feature, a.value);
     case "Shove": return `Shove ${a.dirName || p(a.dir)}`;
     case "Listen": return "Listen";
@@ -195,7 +196,8 @@ export function squaresWithin(S, at, range) {
 
 export function toolCount(S, u, t) {
   const slots = S.plan[u.id] || [];
-  if (t === "throw") return Math.max(0, (u.grenades || 0) - slots.filter((a) => a && a.type === "Throw" && !a.slow).length);
+  if (t === "throw") return Math.max(0, (u.grenades || 0) - slots.filter((a) => a && a.type === "Throw" && !a.slow && !a.flash).length);
+  if (t === "flash") return Math.max(0, (u.flashbangs || 0) - slots.filter((a) => a && a.type === "Throw" && a.flash).length);
   if (t === "slow") return Math.max(0, (u.slow_grenades || 0) - slots.filter((a) => a && a.type === "Throw" && a.slow).length);
   if (t === "decoy") return Math.max(0, (u.decoys || 0) - slots.filter((a) => a && a.type === "PlantDecoy").length);
   if (t === "charge") return Math.max(0, chargesLeft(S, u));
@@ -211,6 +213,7 @@ export function toolAvailable(S, u, t) {
     case "bank": return ab.includes("bank_shot");
     case "throw": return u.grenades > 0;
     case "slow": return u.slow_grenades > 0;
+    case "flash": return S.info.rules.flashbang !== false && ab.includes("flashbang") && u.flashbangs > 0;
     case "listen": return ab.includes("listen");
     case "tag": return ab.includes("tag");
     case "decoy": return ab.includes("decoy") && u.decoys > 0;

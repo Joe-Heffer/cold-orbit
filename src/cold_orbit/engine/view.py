@@ -20,7 +20,7 @@ class Telegraph:
 
     unit: str
     role: str | None
-    kind: str  # "overwatch" | "aim" | "rush" | "throw"
+    kind: str  # "overwatch" | "aim" | "rush" | "throw" | "flash"
     beat: int  # 1-based beat when it fires / happens
     origin: Pos
     target: Pos
@@ -115,8 +115,9 @@ def extract_telegraphs(state: GameState, enemy_plan: Plan | None, side: str, cfg
                 aimed_at = None
                 path = throw_path(state, at, act.aim)
                 land = path[-1] if path else act.aim
-                blast = tuple(blast_squares(state, land, r.blast_radius))
-                out.append(Telegraph(uid, e.role, "throw", beat, at, land, (beat,), blast))
+                radius = r.flash_radius if act.flash else r.blast_radius  # F7: a flashbang is telegraphed too
+                blast = tuple(blast_squares(state, land, radius))
+                out.append(Telegraph(uid, e.role, "flash" if act.flash else "throw", beat, at, land, (beat,), blast))
             elif act is not None and costs_ap(act):
                 aimed_at = None
         for (origin, end), (beats, sqs) in sorted(ow_groups.items(), key=lambda kv: kv[1][0][0]):

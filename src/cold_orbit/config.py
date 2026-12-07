@@ -26,6 +26,7 @@ ABILITIES = (
     "decoy",  # scout
     "command",  # leader
     "breach_charge",  # engineer: plant a fused charge that blows a hole in a wall
+    "flashbang",  # leader: F1 to F7, stun a room before storming it
     "sealed",  # V6: vacuum-rated frame or bionic chassis; immune to V3 asphyxiation
 )
 CONDITIONS = ("enemy_seen", "noise_in_area", "ally_wounded")
@@ -90,6 +91,9 @@ class Rules(Strict):
     reflex_squares: int = Field(1, ge=0, description="U4: extra squares a move with wired reflexes may cover on the early beats")
     reflex_beats: int = Field(1, ge=0, description="U4: beats (from beat 1) on which wired reflexes add reflex_squares")
     charge_fuse: int = Field(1, ge=0, description="X3: beats from planting a breach charge to its blast (0: same beat)")
+    flashbang: bool = Field(True, description="F1 to F7: flashbangs stun units in sight of where they go off")
+    flash_radius: int = Field(2, ge=0, description="F2: squares from a flashbang that it stuns, with line of effect")
+    flash_beats: int = Field(2, ge=1, description="F4: beats a stunned unit loses after the flash")
     telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
     max_turns: int = Field(20, ge=1)
     noise: dict[str, int] = Field(
@@ -105,6 +109,7 @@ class Rules(Strict):
             "ignition": 12,
             "window": 10,
             "jam": 5,
+            "flash": 10,
         },
         description="Hearing radius (path squares through air) per noise kind",
     )
@@ -125,6 +130,7 @@ class Role(Strict):
     slow_grenades: int = 0
     decoys: int = 0
     charges: int = Field(0, ge=0, description="X1: breach charges carried")
+    flashbangs: int = Field(0, ge=0, description="F1: flashbangs carried")
 
     @model_validator(mode="after")
     def _known(self) -> Role:

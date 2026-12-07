@@ -21,7 +21,7 @@ REQUIRED: dict[str, str | None] = {
     "Stance": None,
     "Shoot": None,
     "Bank": "bank_shot",
-    "Throw": None,  # checked against grenade stock and the slow_grenade ability below
+    "Throw": None,  # checked against grenade stock and the slow_grenade or flashbang ability below
     "Interact": None,  # gravity and power need `control`; checked in interact_requirement
     "Shove": None,
     "Listen": "listen",
@@ -37,6 +37,8 @@ REQUIRED: dict[str, str | None] = {
 def ability_for(action: Any) -> str | None:
     name = type(action).__name__
     if name == "Throw":
+        if getattr(action, "flash", False):
+            return "flashbang"
         return "slow_grenade" if action.slow else "grenade"
     return REQUIRED.get(name)
 

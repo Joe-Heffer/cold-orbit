@@ -16,6 +16,7 @@ designed_combos = [
   ["pipe_broken", "ice_slid"],
   ["dust_released", "ignited"],
   ["shoved", "ejected"],
+  ["thrown", "flashed", "stunned"],
 ]
 
 [rules]
@@ -73,6 +74,9 @@ air_tank_beats = 2  # U2: an air tank adds this many beats of air in vacuum
 reflex_squares = 1  # U4: wired reflexes add this many squares to a move...
 reflex_beats = 1    # U4: ...on beats 1 to reflex_beats
 charge_fuse = 1    # X3: a breach charge blows this many beats after it is planted
+flashbang = true   # F1 to F7: flashbangs stun everyone in sight of the flash
+flash_radius = 2   # F2: squares a flashbang reaches, with line of effect
+flash_beats = 2    # F4: beats a stunned unit loses after the flash
 telegraph = true   # I8: visible enemies telegraph key commitments before planning
 max_turns = 20
 
@@ -88,6 +92,7 @@ decoy = 6
 ignition = 12
 window = 10
 jam = 5
+flash = 10         # F3: a flashbang going off
 
 [roles.engineer]
 abilities = ["control", "breach_charge"]
@@ -106,8 +111,9 @@ hp = 3
 decoys = 2
 
 [roles.leader]
-abilities = ["command"]
+abilities = ["command", "flashbang"]
 hp = 3
+flashbangs = 2
 
 [roles.guard]
 abilities = []

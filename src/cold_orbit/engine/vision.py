@@ -121,6 +121,11 @@ def unit_can_see(state: GameState, viewer: Entity, p: Pos, rules: Rules, origin:
     return can_see(state, viewer.pos if origin is None else origin, p, rules, haze=OPTIC_LINK not in viewer.augments)
 
 
+def observers(state: GameState, side: str) -> list[Entity]:
+    """Living units of `side` that can see. F5: a stunned unit sees nothing."""
+    return [u for u in state.units(side) if not u.stunned]
+
+
 def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
     """Squares any living unit of `side` can see (including peeking round corners, Y3).
     Peeking never extends sight range beyond `sight_range` from the unit's own square.
@@ -129,7 +134,7 @@ def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
     r = max(rules.sight_range, rules.dark_sight_range)
     m = state.map
     w, h = m.width, m.height
-    for u in state.units(side):
+    for u in observers(state, side):
         ux, uy = u.pos
         lean_pts = tuple(lp for lp in state.lean_squares(u.pos) if not state.opaque(lp)) if rules.lean else ()
         y0 = max(0, uy - r)
@@ -150,7 +155,7 @@ def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
 
 
 def seen_by(state: GameState, side: str, pos: Pos, rules: Rules) -> bool:
-    for u in state.units(side):
+    for u in observers(state, side):
         if unit_can_see(state, u, pos, rules):
             return True
         if rules.lean and max(abs(u.pos[0] - pos[0]), abs(u.pos[1] - pos[1])) <= sight_range(state, u.pos, pos, rules):
@@ -162,7 +167,7 @@ def seen_by(state: GameState, side: str, pos: Pos, rules: Rules) -> bool:
 
 def compute_visible_enemies(state: GameState, side: str, rules: Rules) -> set[str]:
     out = set()
-    watchers = state.units(side)
+    watchers = observers(state, side)
     for e in state.units(other(side)):
         if any(unit_sees_unit(state, w, e, rules) for w in watchers):
             out.add(e.id)
@@ -172,7 +177,8 @@ def compute_visible_enemies(state: GameState, side: str, rules: Rules) -> set[st
 def refresh_knowledge(state: GameState, rules: Rules, emit=None, beat: int = 0) -> None:
     """Update each side's visible set and last known positions.
 
-    `emit(kind, target, pos, side)` is called for sightings when given."""
+    `emit(kind, target, pos, side)` is called for sightings when given. F5: stunned
+    units see nothing."""
     for side in SIDES:
         k = state.knowledge[side]
         now = compute_visible_enemies(state, side, rules)

@@ -294,6 +294,17 @@ def test_outfit_respects_role_abilities_and_limits(cc):
     assert validate(s2, Outfit("eng", "item:smoke"), cc), "already carries an item"
 
 
+def test_flashbangs_are_a_leader_kit_carried_into_the_mission(cc):
+    s = start(cc)
+    s.credits = 5000
+    assert s.member("lea").flashbangs == 2  # F1: the leader's starting kit
+    assert validate(s, Outfit("gun", "flashbangs"), cc), "only the leader has the ability"
+    s2, _ = apply(s, Outfit("lea", "flashbangs"), cc)
+    assert s2.member("lea").flashbangs == 3
+    assert validate(s2, Outfit("lea", "flashbangs"), cc), "at the limit"
+    assert s2.member("lea").start().flashbangs == 3
+
+
 def test_wounds_heal_with_time_or_medbay(cc):
     s = start(cc)
     m = s.member("eng")

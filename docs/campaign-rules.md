@@ -44,7 +44,7 @@ Like the tactical engine, the campaign is a pure function: `apply(state, action,
 * **M3** Each price drifts within ±`price_drift`, changing every `price_period` days. A station buys at `sell_spread` below its selling price.
 * **M4** The hold carries `cargo_max` units of goods.
 * **M5** Repairs cost `repair_price` per hull point; fuel costs the station's `fuel_price` per unit, with drift (M3) and reputation (F4).
-* **M6** An outfitter sells grenades, slow grenades, decoys and breach charges (`kits`: price, most a crew member can carry, the ability a role needs to carry it) and escape items (`item_price`, one per crew member).
+* **M6** An outfitter sells grenades, slow grenades, decoys, breach charges and flashbangs (tactical F1; leader only) (`kits`: price, most a crew member can carry, the ability a role needs to carry it) and escape items (`item_price`, one per crew member).
 * **M7** Every `wage_days` days, each living crew member is paid `wage`, in flight or docked.
 * **M8** The campaign is lost if debt passes `debt_limit`, or if the ship is docked where it cannot afford fuel to reach any other station and has no job to do there.
 * **M9** A shipyard fits upgrades: more hull, fuel or cargo, a faster drive, or an evade bonus for E4.

@@ -647,6 +647,14 @@ export function drawUnit(ctx, cam, scene, u, t) {
   ctx.lineWidth = 2;
   ctx.stroke();
   label(ctx, lx, ly, badge, bc, (badge.length > 1 ? 9 : 10) * Math.max(1, s));
+  // F4: stunned by a flashbang: small stars circle the badge
+  if (u.stunned > 0 && u.status !== "dead") {
+    for (let i = 0; i < 3; i++) {
+      const ang = t / 260 + (i * Math.PI * 2) / 3;
+      const sx = lx + Math.cos(ang) * (br + 7 * s), sy = ly - 4 * s + Math.sin(ang) * (br + 7 * s) * 0.45;
+      label(ctx, sx, sy, "✺", "#e3f2fd", 9 * Math.max(1, s));
+    }
+  }
   // health pips (none for colony base people)
   const maxHp = u.max_hp ?? 2;
   const hp = u.hp ?? (u.status === "wounded" ? 1 : maxHp);
@@ -910,14 +918,14 @@ function drawFx(ctx, cam, fx) {
     for (const p of b.squares) {
       const d = diamond(cam, p[0], p[1]);
       poly(ctx, d);
-      ctx.fillStyle = `rgba(255,${120 + 100 * (1 - b.k)},40,${0.6 * b.a})`;
+      ctx.fillStyle = b.flash ? `rgba(235,245,255,${0.7 * b.a})` : `rgba(255,${120 + 100 * (1 - b.k)},40,${0.6 * b.a})`;
       ctx.fill();
     }
     const [cx, cy] = cam.toScreen(b.pos[0], b.pos[1], 14);
     const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, (20 + 60 * b.k) * s);
-    g.addColorStop(0, `rgba(255,255,200,${b.a})`);
-    g.addColorStop(0.4, `rgba(255,150,40,${0.8 * b.a})`);
-    g.addColorStop(1, "rgba(255,80,20,0)");
+    g.addColorStop(0, `rgba(255,255,${b.flash ? 255 : 200},${b.a})`);
+    g.addColorStop(0.4, b.flash ? `rgba(220,235,255,${0.8 * b.a})` : `rgba(255,150,40,${0.8 * b.a})`);
+    g.addColorStop(1, b.flash ? "rgba(200,220,255,0)" : "rgba(255,80,20,0)");
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(cx, cy, (20 + 60 * b.k) * s, 0, Math.PI * 2);

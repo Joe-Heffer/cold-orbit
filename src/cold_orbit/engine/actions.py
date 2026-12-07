@@ -55,6 +55,7 @@ class Bank:
 class Throw:
     aim: Pos
     slow: bool = False
+    flash: bool = False  # F1: a flashbang stuns instead of harming
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,8 @@ def action_to_dict(a: Any) -> dict[str, Any] | None:
     if a is None:
         return None
     d = {k: _enc(v) for k, v in asdict(a).items()}
+    if isinstance(a, Throw) and not a.flash:
+        del d["flash"]  # F1: keep plain throws as they were stored before flashbangs
     d["type"] = type(a).__name__
     return d
 
@@ -290,6 +293,7 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
             errs.append(f"{uid}: {used} actions but only {unit_ap(e, cfg)} AP")
         at = e.pos
         grenades, slow, decoys, items = e.grenades, e.slow_grenades, e.decoys, 0
+        flashbangs = getattr(e, "flashbangs", 0)
         charges: set[Pos] = set()
         for i, a in enumerate(slots):
             beat = i + 1
@@ -354,8 +358,16 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                         errs.append(f"{tag}: bounce square {b} is not a wall")
                     elif cheb(at, b) + cheb(b, aim) > r.shot_range:
                         errs.append(f"{tag}: banked shot longer than {r.shot_range}")
-                case Throw(aim=aim, slow=is_slow):
-                    if is_slow:
+                case Throw(aim=aim, slow=is_slow, flash=is_flash):
+                    if is_flash:
+                        flashbangs -= 1
+                        if not r.flashbang:
+                            errs.append(f"{tag}: flashbangs are switched off in this config")
+                        elif is_slow:
+                            errs.append(f"{tag}: a flashbang cannot be slow")
+                        elif flashbangs < 0:
+                            errs.append(f"{tag}: no flashbangs left")
+                    elif is_slow:
                         slow -= 1
                         if slow < 0:
                             errs.append(f"{tag}: no slow grenades left")

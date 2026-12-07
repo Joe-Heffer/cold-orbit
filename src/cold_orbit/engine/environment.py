@@ -57,21 +57,31 @@ def phase_interact(ctx: Ctx) -> None:
                         did, DECOY, land, owner=uid, side=None, emit=r.decoy_beats, motion_cause=ev
                     )
                     s.causes[f"decoy:{did}"] = ev
-            case Throw(aim=aim, slow=slow):
-                ok = (e.slow_grenades > 0 and has_ability(e, "slow_grenade", cfg)) if slow else (
-                    e.grenades > 0 and has_ability(e, "grenade", cfg)
-                )
+            case Throw(aim=aim, slow=slow, flash=flash):
+                if flash:  # F1
+                    slow = False
+                    ok = r.flashbang and e.flashbangs > 0 and has_ability(e, "flashbang", cfg)
+                elif slow:
+                    ok = e.slow_grenades > 0 and has_ability(e, "slow_grenade", cfg)
+                else:
+                    ok = e.grenades > 0 and has_ability(e, "grenade", cfg)
                 if not ok:
-                    ctx.emit(EK.INTERACT_FAILED, actor=uid, target="grenade", pos=e.pos, reason="none left")
+                    what = "flashbang" if flash else "grenade"
+                    ctx.emit(EK.INTERACT_FAILED, actor=uid, target=what, pos=e.pos, reason="none left")
                     continue
-                if slow:
+                if flash:
+                    e.flashbangs -= 1
+                elif slow:
                     e.slow_grenades -= 1
                 else:
                     e.grenades -= 1
                 gid = f"grenade.{uid}.t{ctx.turn}b{ctx.beat}"
-                ev = ctx.emit(EK.THROWN, actor=uid, pos=e.pos, caused_by=causes, aim=aim, slow=slow, grenade=gid)
+                extra = {"flash": True} if flash else {}
+                ev = ctx.emit(EK.THROWN, actor=uid, pos=e.pos, caused_by=causes, aim=aim, slow=slow, grenade=gid, **extra)
                 fuse = ctx.abs_beat + (1 if slow else 0)
-                s.entities[gid] = Entity(gid, GRENADE, e.pos, owner=uid, fuse=fuse, flight=aim, motion_cause=ev)
+                s.entities[gid] = Entity(
+                    gid, GRENADE, e.pos, owner=uid, fuse=fuse, flight=aim, motion_cause=ev, flash=flash
+                )
                 s.causes[f"grenade:{gid}"] = ev
             case PlantCharge(wall=w):
                 _plant_charge(ctx, e, w, causes)

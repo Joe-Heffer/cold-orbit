@@ -177,6 +177,7 @@ class CrewStart:
     charges: int | None = None
     augments: tuple[str, ...] = ()  # U1 to U4
     sealed: bool = False  # V6: vacuum-rated chassis (frame or salvaged bionic)
+    flashbangs: int | None = None  # F1
 
     def to_dict(self) -> dict[str, Any]:
         d = {f: getattr(self, f) for f in self.__slots__}
@@ -218,6 +219,9 @@ class Entity:
     max_hp: int = 2  # H1: starting hits for this role
     augments: tuple[str, ...] = ()  # U1 to U4: fitted for good, never used up
     sealed: bool = False  # V6: immune to V3 vacuum asphyxiation; still subject to V2 vent pull
+    flashbangs: int = 0  # F1: flashbangs carried
+    flash: bool = False  # F1: this grenade is a flashbang
+    stunned: int = 0  # F4: beats of stun left, counting the current beat (0: not stunned)
 
     def clone(self) -> Entity:
         return Entity(
@@ -247,6 +251,9 @@ class Entity:
             self.max_hp,
             self.augments,
             self.sealed,
+            self.flashbangs,
+            self.flash,
+            self.stunned,
         )
 
     def walks(self, gravity: bool) -> bool:

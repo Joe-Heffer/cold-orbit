@@ -25,7 +25,7 @@ HELP = """Commands (docked unless noted):
   market | buy GOOD N | sell GOOD N
   fuel [N] | repair [N]       fill up (or buy N)
   heal CREW | hire CREW       medbay, or replace a dead crew member
-  outfit CREW KIT [N]         KIT: grenades, slow_grenades, decoys, charges, item:<escape item>
+  outfit CREW KIT [N]         KIT: grenades, slow_grenades, decoys, charges, flashbangs, item:<escape item>
   upgrade ID                  shipyard
   clinic                      augments on offer here, cash and financed prices
   chrome CREW AUGMENT [credit]  fit an augment (pay cash, or on the faction's credit)
