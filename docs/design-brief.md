@@ -28,7 +28,7 @@ A post-Singularity Solar System, about a century after machine minds woke up. No
 * **Ring Miners’ Union** (Callisto, Titan, Saturn’s rings): cuts the system’s ice; poor, proud, tired of being bought.
 * **The *Long Patience***: a colony ship with eleven thousand sleepers and a mind to watch them, silent for forty years.
 
-The prologue narration ([`intro-narration.md`](intro-narration.md)) is the player’s first sight of this. Bionic and neural upgrades for crew are planned but have no rules yet; when they arrive they belong in the campaign layer (bought at stations, carried between missions) and their numbers in `config/`.
+The prologue narration ([`intro-narration.md`](intro-narration.md)) is the player’s first sight of this. Chrome is now in the rules: clinics fit augments (mag-boots, sub-dermal air tanks, optic links, wired reflexes) that bend the tactical rules (U1 to U4 in [`resolution-rules.md`](resolution-rules.md)), and the campaign lets the player finance them through a faction, which then collects whether or not the crew can pay (U5 to U9 in [`campaign-rules.md`](campaign-rules.md)). The aim is the setting’s hook as a choice: chrome now, debt later, and a reason to take the dangerous alert-guard jobs that pay more.
 
 ## Rules (version 0.1, all provisional)
 
@@ -137,4 +137,4 @@ Decision record:
 * Bases, fleets, ship-to-ship tactical combat and a longer campaign than the four-job arc
 * Dialogue and the traitor mechanic, except a stub for the optional transmitter job, which one crew member can offer during the mission. The story is limited to the arc’s short briefings
 * Bond abilities, multiple decks and destructible stations
-* Bionic and neural crew upgrades (lore only so far: see Setting)
+* Augments beyond the first four (U1 to U4), and any for guards; neural upgrades are still lore only
