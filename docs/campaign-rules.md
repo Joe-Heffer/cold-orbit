@@ -57,6 +57,7 @@ Like the tactical engine, the campaign is a pure function: `apply(state, action,
 * **J4** A share `alert_share` of jobs are guarded by alert guards (`ai:alert`) and pay `alert_pay` times more.
 * **J5** A won job pays, adds `contract_rep_gain` with the client and takes `contract_rep_loss` from the target.
 * **J6** A lost or expired job costs `contract_fail_rep` with the client.
+* **J7** Side jobs (tactical rules O3 to O5) pay on top of the contract, won or lost, if the crew member responsible came back by themselves: `cache_pay` for each salvage cache carried out and `transmitter_pay` for the transmitter job. A crew member carried out under C7 brings nothing back. Boarding missions pay side jobs too.
 
 ## The crew (C)
 

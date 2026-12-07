@@ -21,8 +21,9 @@ python3 -m http.server -d web 8000        # then open http://localhost:8000
 * **Camera:** isometric view — rotate with `Q` and `E`, zoom with the mouse wheel, pan with the right mouse button.
 * **Planning:** click a crew member, then click a lit square to move, a guard to shoot, or Shift-click to set overwatch; the action buttons on the right cover everything else.
 * **Previews:** hovering shows what an action would do — the path, where a shot stops (counting where your other crew will be on that beat), a grenade's blast, or where a guard could walk.
+* **Side jobs:** the objective chip lists optional side jobs under the objective (rules O3 to O5): a gold SALVAGE cache any crew member can take with **Use**, and a purple TRANSMITTER point only the named crew member can plant. Both pay only if whoever did them gets out alive.
 * **Timeline:** the bar at the bottom shows every crew member's action on each beat, and flags shots that would hit an ally and moves that will bump into one.
-* **Playback:** after **End turn**, each beat is animated with tracers, blasts and captions, then the game goes straight back to planning. **Replay last turn** (or `R`) plays the previous turn again without touching the plan in progress. A first game shows five short tips.
+* **Playback:** after **End turn**, each beat is animated with tracers, blasts and captions, then the game goes straight back to planning. **Replay last turn** (or `R`) plays the previous turn again without touching the plan in progress. A first game shows six short tips.
 * **Replays & feedback:** a finished game can be downloaded as a replay and opened with `cold-orbit replay view`; the replay records how long the player planned each turn. **Feedback** (top bar, campaign map and end-of-mission banner) opens a short form that downloads the answers with the replay and opens a prefilled GitHub issue (`web/js/feedback.js`, questions in `src/cold_orbit/feedback.py`, workflow in [`feedback-loop.md`](feedback-loop.md)).
 
 ### Campaign screen

@@ -14,7 +14,8 @@ BG = {"yellow": "\x1b[43m", "blue": "\x1b[44m", "red": "\x1b[41m", "grey": "\x1b
 LEGEND = (
     "Legend: E G S L crew (lower case = wounded)  1-6 guards  ? last known position  x body\n"
     "        # wall  + closed door  ' open door  W window  X breach  = sealed window  ^ blown wall  ~ pipe\n"
-    "        V gravity  P power  K door control  C drill  o crate  * canister  ! grenade  d decoy\n"
+    "        V gravity  P power  K door control  C drill  $ salvage cache  T transmitter point\n"
+    "        o crate  * canister  ! grenade  d decoy\n"
     "        % fog  , ice dust  : ice   noise markers are highlighted, dark rooms are dim"
 )
 
@@ -165,4 +166,16 @@ def env_line(s: GameState, turn: int | None = None) -> str:
     power = " ".join(f"{c}:{'on' if on else 'off'}" for c, on in sorted(s.power.items()))
     return f"Turn {turn if turn is not None else s.turn}  gravity {'on' if s.gravity else 'OFF'}  power {power}  doors {doors}  windows {wins}" + (
         "  objective DONE" if s.objective_done else ""
-    )
+    ) + side_jobs_text(s)
+
+
+def side_jobs_text(s: GameState) -> str:
+    """O3, O4: what is left of the side jobs, for the status line."""
+    parts = []
+    for c in s.map.consoles.values():
+        if c.kind == "cache":
+            who = s.loot.get(c.id)
+            parts.append(f"{c.id}:{'carried by ' + who if who else 'untouched'}")
+    if s.transmitter_job and "transmitter" in s.map.consoles:
+        parts.append(f"transmitter ({s.transmitter_job}):{'planted' if s.transmitter else 'not yet'}")
+    return ("  side jobs " + " ".join(parts)) if parts else ""

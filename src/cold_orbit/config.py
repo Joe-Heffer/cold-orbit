@@ -98,6 +98,7 @@ class Rules(Strict):
             "shot": 10,
             "door": 5,
             "drill": 8,
+            "cache": 6,
             "bump": 3,
             "blast": 12,
             "decoy": 6,
@@ -147,7 +148,7 @@ class Config(Strict):
     crew: tuple[CrewMember, ...]
     guard_role: str = "guard"
     transmitter_job: str | None = Field(
-        None, description="Crew id that offers the optional transmitter job (stub)"
+        None, description="O4: crew id that offers the optional transmitter job, the only one who can plant it"
     )
     designed_combos: tuple[tuple[str, ...], ...] = ()
 

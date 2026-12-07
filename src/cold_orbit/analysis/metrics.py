@@ -47,6 +47,10 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
     approach = sorted(
         {e.kind.value for e in events if e.kind in COMBO_KINDS and "crew" in contrib.get(e.id, set())}
     )
+    # O3 to O5: side jobs, and whether whoever did them got out alive.
+    lost = {e.target for e in events if e.kind in (EK.KILLED, EK.EJECTED) and e.target in crew_ids}
+    loot = [e for e in events if e.kind == EK.LOOT_TAKEN]
+    planted = [e for e in events if e.kind == EK.TRANSMITTER_PLANTED]
     row = {
         "seed": rec.seed,
         "config_hash": rec.cfg.hash(),
@@ -72,6 +76,10 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
         "pred_top5_rate": round(sum(top5) / len(top5), 4) if top5 else None,
         "crew_plan_seconds_mean": round(mean(plan_s), 3) if plan_s else None,
         "invalid_plans": sum(1 for t in turns if t.meta.get("invalid")),
+        "caches_taken": len(loot),
+        "caches_out": sum(1 for e in loot if e.actor not in lost),
+        "transmitter": len(planted),
+        "transmitter_out": sum(1 for e in planted if e.actor not in lost),
         "approach": "|".join(approach),
         "action_mix": "|".join(f"{k}:{v}" for k, v in sorted(action_mix.items())),
     }

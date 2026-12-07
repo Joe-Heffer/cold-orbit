@@ -56,7 +56,7 @@ Each analysis tool tests one of the claims in [`design-brief.md`](design-brief.m
 
 `cold-orbit playtest` runs a panel of players on several missions and checks for symptoms that make tactics games boring or annoying: one trick that wins, missions too easy or too hard for a skill level, a small gap between planners and walkers, timing that rarely matters, unused or pointless abilities, dead turns, endings that drag, few swings in estimated win chance, harm from guards the crew had no clue about, self-inflicted harm, hopeless early setbacks and surprising no-op outcomes. Each finding has a severity, evidence and replays to watch. These are symptoms, not a measure of fun; thresholds are first guesses and are revised in [`tuning-log.md`](tuning-log.md) when wrong. Round reports live in `docs/rounds/`.
 
-**Maps:** `repossession`, `cold-storage` and `relay` are used for diagnosis; `salvage` is held out and only used to check that a kept change does not make other missions worse. `derelict` is a campaign map (boarding actions and one story job) and is not in the panel.
+**Maps:** `repossession`, `cold-storage` and `relay` are used for diagnosis; `salvage` is held out and only used to check that a kept change does not make other missions worse. `derelict` is a campaign map (boarding actions and one story job) and is not in the panel. `hollow-vault` is the first story job, built to be forgiving, and is not in the panel either. Use `--crew greedy:looter` to play a crew that goes for every side job (O3, O4).
 
 ## Tuning loop
 

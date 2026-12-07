@@ -91,8 +91,31 @@ def distance_field(s: GameState, targets: tuple[Pos, ...]) -> dict[Pos, int]:
 
 
 def goal_squares(s: GameState) -> tuple[Pos, ...]:
-    """Where the crew needs to be: next to the drill, then the dock."""
+    """Where the crew needs to be: next to the drill, then inside the dock."""
     if not s.objective_done and "drill" in s.map.consoles:
         c = s.map.consoles["drill"].pos
         return tuple(add(c, d) for d in DIRS8 if s.map.char(add(c, d)) == ".")
-    return tuple(sorted(s.map.rooms[s.map.extraction_room]))
+    return _dock_inside(s.map, tuple(sorted(s.holes)))
+
+
+@lru_cache(maxsize=64)
+def _dock_inside(smap, holes: tuple[Pos, ...]) -> tuple[Pos, ...]:
+    """The dock squares not next to any way in (door or hole), or the whole dock if none.
+    Crew who stop just inside a door block a team-mate in the doorway, whose only step
+    into the room may be the occupied square, so the goal is a step further in."""
+    dock = smap.rooms[smap.extraction_room]
+    ways_in = list(smap.doors.values()) + [h for h in holes if not smap.is_hull(h)]
+    inside = tuple(sorted(p for p in dock if all(max(abs(p[0] - w[0]), abs(p[1] - w[1])) >= 2 for w in ways_in)))
+    return inside or tuple(sorted(dock))
+
+
+def side_squares(s: GameState, uid: str) -> tuple[Pos, ...]:
+    """O3, O4: where crew member `uid` could take an open side job: next to a cache nobody
+    has taken, or next to the transmitter point if the job is theirs and not yet done."""
+    out: list[Pos] = []
+    for c in s.map.consoles.values():
+        if (c.kind == "cache" and c.id not in s.loot) or (
+            c.kind == "transmitter" and s.transmitter is None and s.transmitter_job == uid
+        ):
+            out.extend(add(c.pos, d) for d in DIRS8 if s.map.char(add(c.pos, d)) == ".")
+    return tuple(out)

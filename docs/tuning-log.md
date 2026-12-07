@@ -211,3 +211,40 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Why: 25 of the 38 orbiting bodies in `system.toml` had no stations and no gameplay purpose, and tactical drops had no connection to planetary environments or orbital reconnaissance.
 * Smoke run: `campaign-sim --campaigns 10 --bot prospector --crew advance` (seeds 0–9): 0 stuck campaigns; exercised orbiting, volatile fuel skimming (up to +50 fuel on icy moons), multi-stage delves, bionic salvage (`sealed`), tactical drops, and chart sales (590 cr on seed 3).
 * Decision: keep, flagged provisional. Next: run a 60-campaign `greedy` comparison across `prospector`, `mercenary`, `trader`, and `cautious` to tune `chart_base_pay`, `skim_fuel`, and delve risk/reward.
+
+## 2026-12-07: crew bot deadlock in the dock doorway (bot only)
+
+* Change: `src/cold_orbit/ai/paths.py` `goal_squares`: after the objective the crew bot aims for dock squares at least two steps from any door or interior hole (the whole dock if there are none), not any dock square. No rule changes.
+* Why: on the new Hollow Vault map every timed-out loss had the drill started and every guard dead. The first crew member home stopped on the dock square just inside the door, at distance 0 from the goal, so the bot never moved them; a team-mate on the door square could only step into that occupied square (no diagonal steps through a door frame). The bot then sat out the clock. The same deadlock appeared in Cold Storage replays (seed 22).
+* Runs compared: Cold Storage, greedy crew against guard AI, seeds 0 to 59, `simulate --no-measure`: old code (`runs/cs` in a clean worktree) vs a fix in `advance_plan` (crew already home step deeper) vs this fix. Hollow Vault, seeds 0 to 59, the same three.
+* Result: Cold Storage crew win 30.0% (26 timeouts) → 36.7% (22) → 38.3% (22); Hollow Vault 80.0% (40 games, 8 timeouts) → 90.0% (6) → 83.3% (10). Both fixes are within noise of each other and of the old code (±12 points); the deadlock itself is gone from the traced seeds. The `advance_plan` version was dropped because the plan search could override it (the scorer did not value stepping deeper), and `goal_squares` feeds both the plan and the scorer.
+* Still open: most remaining timeouts have guards alive that the crew cannot see, or a unit (often wounded) sliding back and forth on ice. Logged in `AGENTS.md`.
+* Decision: keep.
+
+## 2026-12-07: side jobs (rules O3 to O6, campaign J7) and a forgiving first story job
+
+* Change:
+  * Rules O3 to O6 (`docs/resolution-rules.md`): salvage caches (`$`) any crew member can take (1 AP, `cache = 6` noise) and the transmitter job (`T`), which only the crew member named by `transmitter_job` (the scout) can plant, quietly. Neither is needed to win. Each counts only if whoever did it gets out alive, won or lost; salvage is lost with its carrier. Campaign J7: `cache_pay = 300` per cache, `transmitter_pay = 250`. The `job_offered` stub event now offers a real job, only on maps with a transmitter point.
+  * Maps: one cache and one transmitter point on Cold Storage (cache in the store room by guard g4, transmitter in the bay), Relay (cache in the relay room beside the pipe and canister, transmitter in the workshop), Derelict (cache in the engine room, transmitter in a corner of the quarters) and Repossession (cache in the quarters beside the canister, transmitter in the airlock).
+  * New map `maps/hollow-vault.toml` for the first story job (`config/campaign/arc.toml`, “Cold Ledger”), replacing Cold Storage there: three guards, a short route to the drill, and a coolant pipe in the dock wall beside the only door out, in sight of the spawn. The salvage sits in the cold room beside a window and a guard; the transmitter in an unguarded office. The brief hints at the pipe.
+  * Bots: `W["loot"]`, `W["transmitter"]` and `W["side_distance"]` are 0, and a crew whose weights are all 0 is offered no side-job candidates, so the default crew plays the maps as before. New style `greedy:looter` (`loot` 60, `transmitter` 40, `side_distance` −3) chases them.
+* Why: requested feature. Missions were binary (drill, then dock), so there was no reason to push one more room. Cold Storage, the first story job, is the hardest map for the bots (30 to 40%), which made the campaign opening steep (2026-12-05 entry).
+* Runs compared: greedy crew against guard AI, `simulate --no-measure`, maps as committed vs the same maps without side-job consoles (`runs/side-off-*`, old map files, same code), seeds 0 to 79 on the panel maps, 0 to 39 on Derelict; `greedy:looter` on seeds 0 to 39; `campaign-sim --campaigns 60 --bot mercenary` (greedy, then `greedy:looter` crew) against the old code and maps.
+* Result, side jobs on the panel maps (default crew, 80 games each): Relay 71.3% → 66.3%, Repossession 52.5% → 51.3%, Cold Storage 42.5% → 32.5%, Derelict (40) 62.5% → 65.0%. All within noise (about ±15 points on a difference at 80 games); Cold Storage is the one to watch. Two placement lessons on the way:
+  * The first Relay transmitter point, at (12, 1) in the barracks, dropped Relay to 52.5% (80 games): consoles give cover (K1), and that square handed the barracks guards new cover on the crew's route. Moved to (12, 10) in the workshop. A cache-only Relay variant played at 82.5% (40 games).
+  * Offering side-job candidates to the default crew even at zero weight cost Relay 15 to 20 points (the extra move towards the transmitter pulled the scout off the route); with the move left out it played at 67.5%. Hence the gating above.
+* Result, greed (paired seeds 0 to 39, default crew → looter; looter caches taken / carried out, transmitters planted / carried out per game):
+
+  | Map | Crew win | Looter caches | Looter transmitters |
+  | --- | --- | --- | --- |
+  | Hollow Vault | 90.0% → 72.5% | 0.30 / 0.23 | 0.23 / 0.18 |
+  | Cold Storage | 27.5% → 40.0% | 0.43 / 0.20 | 0.15 / 0.08 |
+  | Relay | 57.5% → 32.5% | 0.13 / 0.13 | 0.20 / 0.15 |
+  | Derelict | 65.0% → 42.5% | 0.50 / 0.43 | 0.58 / 0.43 |
+  | Repossession | 52.5% → 20.0% | 0.33 / 0.28 | 0.03 / 0.03 |
+
+  Chasing side jobs costs 17 to 33 points of win rate on four maps; Cold Storage moved the other way within noise. On Cold Storage half the salvage taken never gets out (the store room guard). An earlier looter with `side_distance` −1 almost never went for a cache (0 to 0.25 a game), so it could not show the trade-off.
+* Result, opening: Hollow Vault, default crew, 60 games: 85.0% (95% CI 74% to 92%), 1.45 crew dead a game, wins in 7.0 turns; the pipe was broken in 38 of 40 games of an earlier batch (who broke it and when was not checked), and the other pipe positions tried either lost the bot's interest (pipe on the far hall wall: broken in 4 of 40) or changed nothing (pipe by the vault door: 75%).
+* Result, campaign (60 mercenary campaigns, greedy crew): old code and maps → now: arc stage 0.30 → 1.02, median length 54.5 → 106.5 days, mission win rate 32.4% → 52.4%, campaigns ended by a whole-crew wipe 54 → 43, deaths 4.35 → 4.53 (longer campaigns), campaign wins 0 → 0. Hollow Vault won 85% of 60 attempts. With the looter crew: side jobs are 20.8% of income, but mission wins fall to 45.6%, arc stage to 0.95 and median final credits from 249 to 139: for the bots, greed does not pay at these prices. (The default-crew campaign ran with the first Relay transmitter position.)
+* Recheck after merging main (combat rebalance #59, exploration): Hollow Vault, default crew, seeds 0 to 39: 85.0% (95% CI 71% to 93%), 0.62 crew dead a game (was 1.45). The other numbers above predate the rebalance. The Derelict transmitter point moved to (4, 1), clear of the new flank spawns.
+* Decision: keep all of it, numbers provisional. Whether 300 and 250 cr tempt a person into the dilemma, and whether the pipe on Hollow Vault is the “aha” it is meant to be, are questions for human playtests. Next: put a side-job question in the feedback form; try a carry penalty (salvage slows the carrier) if players take caches too freely; make guards react to an empty cache.

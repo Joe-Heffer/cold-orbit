@@ -75,6 +75,8 @@ function caption(ev, crewIds) {
     case "spotted": return d.side === "crew" ? { text: `Spotted ${who(ev.target)}`, bg: "rgba(229,72,77,.9)" } : null;
     case "blocked": return d.reason && d.reason !== "wall" ? { text: "Bump", bg: "rgba(60,60,70,.85)" } : null;
     case "objective": return { text: "Drill started! Get to the dock", bg: "#2e7d32" };
+    case "loot_taken": return { text: `${who(ev.actor)} grabs the salvage: get it out!`, bg: "#f9a825", ink: "#201500" };
+    case "transmitter_planted": return { text: "Transmitter planted", bg: "#8e24aa" };
     case "gravity_changed": return { text: `Gravity ${d.on ? "on" : "OFF"}`, bg: "#1565c0" };
     case "power_changed": return { text: `Power ${d.on ? "on" : "OFF"}`, bg: "#f9a825", ink: "#201500" };
     case "interact_failed": return { text: `Can't: ${d.reason || ""}`.slice(0, 40), bg: "rgba(90,40,40,.9)" };
@@ -159,7 +161,7 @@ function buildBarks(events, prev) {
         break;
       case "heard": if (d.side === "guard") add("g1", "heard", ev); break;
       case "vacuum": if (ev.target && !isCrew(ev.target)) add(ev.target, "alarm", ev); break;
-      case "objective": add(ev.actor, "objective", ev); break;
+      case "objective": case "loot_taken": case "transmitter_planted": add(ev.actor, "objective", ev); break;
       case "door_changed": if (roleOf.get(ev.actor) === "engineer") add(ev.actor, "ability", ev); break;
       default: if (ABILITY_KINDS.has(ev.kind) && isCrew(ev.actor)) add(ev.actor, "ability", ev);
     }

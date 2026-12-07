@@ -31,7 +31,7 @@ from ..engine.grid import DIRS4, DIRS8, Pos, add, cheb, line
 from ..engine.stance import screen_square
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
-from .paths import bfs, distance_field, goal_squares, path_to
+from .paths import bfs, distance_field, goal_squares, path_to, side_squares
 
 
 def enemy_targets(view: SideView) -> list[Pos]:
@@ -51,7 +51,11 @@ def reachable(view: SideView, at: Pos) -> dict[Pos, Pos | None]:
     return bfs(s, at, frozenset(blockers), limit=view.cfg.rules.move_range)
 
 
-def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_moves: int = 6) -> list:
+def unit_options(
+    view: SideView, uid: str, at: Pos, rng: random.Random, max_moves: int = 6, side_jobs: bool = False
+) -> list:
+    """Candidate actions for one unit. Side jobs (O3, O4) are offered only with `side_jobs`:
+    a bot that does not value them plays better without the extra candidates."""
     s = view.state
     cfg = view.cfg
     r = cfg.rules
@@ -84,6 +88,10 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
         rest = sorted(dests)
         rng.shuffle(rest)
         chosen.extend(rest[: max(0, max_moves - len(chosen))])
+        side = side_squares(s, uid) if side_jobs else ()
+        if side:  # O3, O4: one more move, towards the nearest open side job
+            sf = distance_field(s, side)
+            chosen.append(min(dests, key=lambda p: (sf.get(p, 999), p)))
         for d in dict.fromkeys(chosen):
             opts.append(Move(tuple(path_to(parent, d))))
         if r.stance:
@@ -133,6 +141,11 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
                 opts.append(Interact(cid, want))
     if not s.objective_done and interact_requirement(s, e, "drill", "start", at, cfg) is None:
         opts.append(Interact("drill", "start"))
+    for cid, c in s.map.consoles.items() if side_jobs else ():  # O3, O4: side jobs
+        if c.kind == "cache" and interact_requirement(s, e, cid, "take", at, cfg) is None:
+            opts.append(Interact(cid, "take"))
+        elif c.kind == "transmitter" and interact_requirement(s, e, cid, "plant", at, cfg) is None:
+            opts.append(Interact(cid, "plant"))
 
     for d in DIRS8:
         n = add(at, d)
@@ -308,9 +321,8 @@ def count_unit_plans(view: SideView, uid: str) -> int:
     n = len([p for p in reachable(view, at) if p != at])
     n += sum(1 for p in view.visible if cheb(at, p) <= r.shot_range and p != at)
     n += 8  # shoves
-    n += len(unit_options(view, uid, at, random.Random(0), max_moves=0)) - sum(
-        1 for o in unit_options(view, uid, at, random.Random(0), max_moves=0) if isinstance(o, (Shoot, Overwatch, Shove))
-    )
+    opts = unit_options(view, uid, at, random.Random(0), max_moves=0, side_jobs=True)
+    n += len(opts) - sum(1 for o in opts if isinstance(o, (Shoot, Overwatch, Shove)))
     ap = unit_ap(e, cfg)
     beats = r.beats
     return sum(comb(beats, k) * n**k for k in range(0, min(ap, beats) + 1))

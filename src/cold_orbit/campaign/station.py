@@ -187,6 +187,26 @@ def _sync_kit(m, c: dict) -> None:
             setattr(m, k, max(0, min(getattr(m, k), int(c[k]))))
 
 
+def _pay_side_jobs(ctx: Ctx, res: dict, sent: set[str], cause: int | None) -> None:
+    """J7 (tactical O5): side jobs pay whether or not the mission is won, if the crew member
+    responsible came back alive by themselves (a crew member carried out under C7 does not count)."""
+    r = ctx.cc.rules
+    back = {c["id"] for c in res.get("crew", []) if c.get("id") in sent and c.get("status") in ("ok", "wounded")}
+    caches = sum(1 for who in (res.get("loot") or {}).values() if who in back)
+    if caches and r.cache_pay:
+        n = caches * r.cache_pay
+        credits(ctx, n, cause, "side")
+        ctx.emit(CK.SIDE_PAID, f"Sold the salvage for {n} cr.", caused_by=cause, job="salvage", caches=caches)
+        ctx.stat("caches", caches)
+    if res.get("transmitter") in back and r.transmitter_pay:
+        credits(ctx, r.transmitter_pay, cause, "side")
+        name = ctx.s.member(res["transmitter"]).name
+        ctx.emit(
+            CK.SIDE_PAID, f"{name}'s transmitter job paid {r.transmitter_pay} cr.", caused_by=cause, job="transmitter"
+        )
+        ctx.stat("transmitters")
+
+
 def apply_debrief(ctx: Ctx, a: Debrief) -> None:
     """C4, J5, J6, E7, Q2: a mission's result comes back to the roster and the books."""
     s, r = ctx.s, ctx.cc.rules
@@ -242,6 +262,7 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
         elif status == "ok" and before == "wounded":
             m.status, m.heal_day = "ok", None  # medical foam in the field
         _sync_kit(m, c)
+    _pay_side_jobs(ctx, res, sent, cause)
     s.mission = None
     ctx.stat("missions")
     ctx.stat("missions_won", int(win))

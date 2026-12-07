@@ -20,7 +20,7 @@ def random_plan(view: SideView, rng: random.Random) -> Plan:
         slots: list = [None] * beats
         at = u.pos
         for b in chosen_beats:
-            opts = [o for o in unit_options(view, u.id, at, rng, max_moves=4) if type(o).__name__ != "Command"]
+            opts = [o for o in unit_options(view, u.id, at, rng, max_moves=4, side_jobs=True) if type(o).__name__ != "Command"]
             if not opts:
                 continue
             a = rng.choice(opts)

@@ -63,6 +63,8 @@ def run_campaign(
                     "win": int(res["outcome"] == "crew_win"),
                     "turns": res["turns"],
                     "dead": sum(1 for c in res["crew"] if c["status"] == "dead"),
+                    "caches": len(res.get("loot") or {}),
+                    "transmitter": int(res.get("transmitter") is not None),
                 }
             )
             s, _ = apply(s, action_from_dict({"type": "Debrief", "result": res}), cc)
@@ -121,9 +123,10 @@ def run_campaign(
         "income_contract": st.get("income:contract", 0),
         "income_arc": st.get("income:arc", 0),
         "income_trade": st.get("income:trade", 0),
+        "income_side": st.get("income:side", 0),
         "income_charts": st.get("income:charts", 0),
         "income_encounter": sum(
-            v for k, v in st.items() if k.startswith("income:") and k[7:] not in ("contract", "arc", "trade", "charts")
+            v for k, v in st.items() if k.startswith("income:") and k[7:] not in ("contract", "arc", "trade", "side", "charts")
         ),
         "orbits": st.get("orbits_entered", 0),
         "bodies_charted": st.get("bodies_charted", 0),
@@ -203,7 +206,7 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
     outcomes = Counter(r["outcome"] for r in rows)
     reasons = Counter(r["reason"] for r in rows if r["outcome"] == "campaign_loss")
     wins = [r for r in rows if r["outcome"] == "campaign_win"]
-    income = {k: sum(r[f"income_{k}"] for r in rows) for k in ("contract", "arc", "trade", "encounter")}
+    income = {k: sum(r[f"income_{k}"] for r in rows) for k in ("contract", "arc", "trade", "side", "encounter")}
     total_income = sum(income.values()) or 1
     by_map: dict[str, list] = {}
     for m in mrows:
@@ -234,7 +237,13 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
             for k in ("augments_cash", "augments_financed", "loan_paid", "loan_missed", "repossessed", "debt_end")
         },
         "missions_by_map": {
-            k: {"played": len(v), "win_rate": round(mean(x["win"] for x in v), 3), "dead_per_mission": round(mean(x["dead"] for x in v), 2)}
+            k: {
+                "played": len(v),
+                "win_rate": round(mean(x["win"] for x in v), 3),
+                "dead_per_mission": round(mean(x["dead"] for x in v), 2),
+                "caches_taken": round(mean(x.get("caches", 0) for x in v), 2),
+                "transmitter_rate": round(mean(x.get("transmitter", 0) for x in v), 2),
+            }
             for k, v in sorted(by_map.items())
         },
         "encounters_by_card": {
@@ -273,11 +282,14 @@ def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
         "",
         "## Missions by map",
         "",
-        "| Map | Played | Win rate | Dead per mission |",
-        "|---|---|---|---|",
+        "| Map | Played | Win rate | Dead per mission | Caches taken | Transmitter planted |",
+        "|---|---|---|---|---|---|",
     ]
     for k, v in s["missions_by_map"].items():
-        lines.append(f"| {k} | {v['played']} | {v['win_rate']:.0%} | {v['dead_per_mission']} |")
+        lines.append(
+            f"| {k} | {v['played']} | {v['win_rate']:.0%} | {v['dead_per_mission']} "
+            f"| {v['caches_taken']} | {v['transmitter_rate']:.0%} |"
+        )
     lines += ["", "## Encounters", "", "| Card | Seen | Choices | Checks passed |", "|---|---|---|---|"]
     for k, v in s["encounters_by_card"].items():
         ch = ", ".join(f"{a}: {b}" for a, b in v["choices"].items())

@@ -8,11 +8,11 @@ arc_win = "Drill 9 is back in Union hands, and the Compact broker's name is on e
 title = "Cold Ledger"
 offer = "tycho"
 site = "hollow"
-map = "cold-storage"
+map = "hollow-vault"
 client = "inner"
 target = "belt"
 pay = 900
-brief = "A Compact broker wants a ledger core from a cold store in Ceres Hollow. It belongs to a Free Ports factor who will not hand it over."
+brief = "A Compact broker wants a ledger core from a cold store in Ceres Hollow. It belongs to a Free Ports factor who will not hand it over. Three hired guns, one door out of the dock, and a coolant main in the dock wall: a burst line fills a hall with fog and ice in seconds. The factor keeps salvage in the cold room, if you are greedy."
 done = "The ledger lists payments from a Compact account to an Ares officer: the codes for a relay at Ganymede. The broker did not want you to read it. Phobos Yard will pay to know more."
 
 [[stage]]
