@@ -237,3 +237,28 @@ def test_storm_through_a_blown_hole():
     assert not {"l", "e"} & {e.target for e in _ev(ev, "stunned")}
     s3, ev = run(s2, cfg, guard={"g1": (Shoot((1, 2)), None, None)})
     assert _ev(ev, "stun_dropped") and s3.entities["l"].status == "ok"
+
+
+# Y5: the leader stands beside the door frame and cannot throw straight down at g1.
+DOORWAY = """
+    #######
+    #.L...#
+    ###+###
+    #.....#
+    #..1..#
+    #.....#
+    #######
+"""
+
+
+def test_y5_throw_leans_round_a_doorway():
+    s, cfg = scenario(DOORWAY)
+    _, ev = run(s, cfg, crew={"l": (Throw((3, 4), flash=True), None, None)})
+    thrown = _ev(ev, "thrown")[0]
+    assert thrown.data["lean"] == (3, 1)
+    assert {e.target for e in _ev(ev, "stunned")} >= {"g1"}
+
+    off, cfg2 = scenario(DOORWAY, rules={"lean": False})
+    _, ev2 = run(off, cfg2, crew={"l": (Throw((3, 4), flash=True), None, None)})
+    assert "lean" not in _ev(ev2, "thrown")[0].data
+    assert "g1" not in {e.target for e in _ev(ev2, "stunned")}

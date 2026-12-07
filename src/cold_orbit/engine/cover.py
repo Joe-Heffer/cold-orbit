@@ -23,8 +23,8 @@ def cover_dirs(source: Pos, target: Pos) -> list[Pos]:
 def covered(state: GameState, source: Pos, target: Pos) -> Pos | None:
     """K1 to K3: the cover square protecting a unit at `target` from a shot whose
     last segment starts at `source`, or None if the shot flanks it. When two
-    squares qualify, the lowest (x, y) is returned, so the result is fixed."""
+    squares qualify, a door frame (Y4) wins, then the lowest (x, y), so the result is fixed."""
     if source == target:
         return None
     found = [add(target, d) for d in cover_dirs(source, target) if state.gives_cover(add(target, d))]
-    return min(found) if found else None
+    return min(found, key=lambda p: (not state.door_frame(p), p)) if found else None

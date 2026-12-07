@@ -32,6 +32,7 @@ from .engine.combat import (
     bank_segments,
     blast_squares,
     cover_for,
+    heavy_cover,
     hit_chance,
     lean_origin,
     role_aim_offset,
@@ -41,7 +42,7 @@ from .engine.events import EK
 from .engine.grid import DIRECTIONS, DIRS4, add, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
-from .engine.physics import throw_path
+from .engine.physics import throw_origin, throw_path
 from .engine.resolve import iter_turn
 from .engine.state import (
     CANISTER,
@@ -154,6 +155,7 @@ class Session:
                 "overwatch": r.overwatch,
                 "cover": r.cover,
                 "cover_penalty": r.cover_penalty,
+                "heavy_cover_penalty": r.heavy_cover_penalty,
                 "flank_bonus": r.flank_bonus,
                 "accuracy": r.accuracy,
                 "lean": r.lean,
@@ -400,11 +402,12 @@ class Session:
             "cover": _pos(cover) if cover else None,  # K4: the unit hit would be pinned, not wounded
             "flanked": flanked,
             # A2, A5: hit chance at the first unit on the line, plain and after Aim (A4).
-            "chance": hit_chance(r, len(squares), covered=cover is not None, flanked=flanked, role_offset=offset)
+            "chance": hit_chance(r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset)
             if reached
             else None,
             "aimed_chance": hit_chance(
-                r, len(squares), aimed=True, covered=cover is not None, flanked=flanked, role_offset=offset
+                r, len(squares), aimed=True, covered=cover is not None, heavy=heavy_cover(s, r, cover),
+                flanked=flanked, role_offset=offset
             )
             if reached
             else None,
@@ -415,9 +418,11 @@ class Session:
         a flashbang landing there would stun (F2)."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
-        path = throw_path(s, tuple(at), tuple(aim))
+        origin = throw_origin(s, tuple(at), tuple(aim), self.cfg.rules.lean)  # Y5
+        path = throw_path(s, origin, tuple(aim))
         land = path[-1]
         return {
+            "lean": _pos(origin) if origin != tuple(at) else None,
             "path": [_pos(p) for p in path],
             "land": _pos(land),
             "blast": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.blast_radius)],

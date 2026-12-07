@@ -8,7 +8,7 @@ from .actions import Shove
 from .combat import kill_ejected
 from .context import Ctx
 from .events import EK
-from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, clamp_dir, sub
+from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, cheb, clamp_dir, sub
 from .movement import resolve_steps
 from .state import CHARGE, MAG_BOOTS
 
@@ -96,6 +96,25 @@ def throw_path(s, origin: Pos, aim: Pos, max_len: int = 40) -> list[Pos]:
             break
         out.append(p)
     return out
+
+
+def throw_origin(s, pos: Pos, aim: Pos, lean: bool = True) -> Pos:
+    """Y5: the square a grenade leaves from. A unit beside a wall (a door frame, a
+    corner) leans out when its direct throw stops short of the aim: the first lean
+    square (x, y order) whose throw lands nearer the aim is used, else the unit's own."""
+    if not lean or pos == aim:
+        return pos
+    land = throw_path(s, pos, aim)[-1]
+    if land == aim:
+        return pos
+    best, best_d = pos, cheb(land, aim)
+    for p in s.lean_squares(pos):
+        d = cheb(throw_path(s, p, aim)[-1], aim)
+        if d < best_d:
+            best, best_d = p, d
+            if d == 0:
+                break
+    return best
 
 
 def phase_physics(ctx: Ctx) -> None:

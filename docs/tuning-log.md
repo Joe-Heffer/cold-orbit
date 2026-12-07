@@ -279,3 +279,11 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
   * Mercenary: 0 engagements (it always takes the boarding choice instead), so the shift is in boardings (0.72 → 1.27 a campaign) because the boarding choice no longer competes with a checked fight. Campaign wins 1 → 5 of 60, whole-crew wipes 43 → 47, deaths 5.30 → 5.87.
   * Cautious: 1.23 engagements a campaign, 4.5 rounds and 15.9 hull lost on average; ends: win 14%, escape 12%, board 39%, standoff 31%, yield 4%, ship lost 0%. Campaign wins 7 → 20 of 60, median final credits −581 → 83, bankruptcies 18 → 10. Two causes: the bot now picks the fight (its old score penalised checked choices), and engagements wound no crew where a failed check wounded one or two.
 * Decision: keep, numbers provisional. The cautious bot's campaign gain is too large to pin on the battle rules alone; it is the next thing to look at. Next: decide whether heavy hits should wound crew at the station they strike (which would also make B5 bite harder), and put an engagement question in the feedback form so human players can say whether reading the enemy feels like a decision.
+
+## 2026-12-07: door frames as heavy cover (rule Y4)
+
+* Change: `config/default.toml` & `src/cold_orbit/config.py`: `doorway_cover = true`, `heavy_cover_penalty = 0.15`; `engine/state.py` `door_frame`, `engine/combat.py` `heavy_cover`, `engine/cover.py` prefers a frame when choosing the cover square; web preview applies the same penalty.
+* Why: designer request. Leaning (Y1 to Y3) already lets a unit beside a doorway see and shoot round it, but its cover was no better than any wall. A door frame is now heavy cover.
+* Runs compared: not run. Only the hit chance of covered shots beside doorways changes, and no `playtest --compare` was made. Scenario test in `tests/test_tactical_combat.py`.
+* Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong.
+* Addition (Y5): grenade and flashbang throws lean like shots, so a thrower beside a door frame can lob through or round the doorway. `engine/physics.py` `throw_origin`; telegraphs, the web throw preview and the breacher bot use it. Test in `tests/test_flashbang.py`. No `playtest --compare` run yet.
