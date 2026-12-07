@@ -75,6 +75,15 @@ def speed(s: CampaignState, cc: CampaignConfig, throttle: str) -> float:
     return cc.rules.throttles[throttle].speed * m
 
 
+def manual_thrust(s: CampaignState, cc: CampaignConfig, burn: bool = False) -> float:
+    """T8: maximum manual thrust acceleration (AU/day^2), boosted by drive upgrades and hard burn."""
+    m = 1.0
+    for u in _upgrades(s, cc):
+        m *= u.speed_mult
+    base = cc.rules.manual_thrust * m
+    return base * cc.rules.manual_burn_mult if burn else base
+
+
 def evade(s: CampaignState, cc: CampaignConfig) -> float:
     return sum(u.evade for u in _upgrades(s, cc))
 

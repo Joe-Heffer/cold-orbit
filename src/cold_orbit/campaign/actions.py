@@ -86,8 +86,70 @@ class Wait:
     days: int = 1
 
 
-ACTIONS = {c.__name__: c for c in (Travel, Choose, Buy, Sell, Refuel, Repair, Heal, Hire, Outfit, Upgrade, Take, Launch, Debrief, Wait)}
-Action = Travel | Choose | Buy | Sell | Refuel | Repair | Heal | Hire | Outfit | Upgrade | Take | Launch | Debrief | Wait
+@dataclass(frozen=True)
+class Undock:
+    """T6: disengage autopilot and leave the current station into manual orbital flight."""
+
+
+@dataclass(frozen=True)
+class FlyStep:
+    """T6 to T8: advance manual orbital flight by `dt` days with thrust acceleration (AU/day^2)."""
+
+    dt: float
+    thrust_x: float = 0.0
+    thrust_y: float = 0.0
+    heading: float | None = None
+    burn: bool = False
+
+
+@dataclass(frozen=True)
+class Dock:
+    """T9: dock at a nearby station from manual orbital flight."""
+
+    station: str
+
+
+ACTIONS = {
+    c.__name__: c
+    for c in (
+        Travel,
+        Choose,
+        Buy,
+        Sell,
+        Refuel,
+        Repair,
+        Heal,
+        Hire,
+        Outfit,
+        Upgrade,
+        Take,
+        Launch,
+        Debrief,
+        Wait,
+        Undock,
+        FlyStep,
+        Dock,
+    )
+}
+Action = (
+    Travel
+    | Choose
+    | Buy
+    | Sell
+    | Refuel
+    | Repair
+    | Heal
+    | Hire
+    | Outfit
+    | Upgrade
+    | Take
+    | Launch
+    | Debrief
+    | Wait
+    | Undock
+    | FlyStep
+    | Dock
+)
 
 
 def action_to_dict(a: Action) -> dict[str, Any]:

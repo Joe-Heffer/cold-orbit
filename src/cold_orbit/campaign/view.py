@@ -10,8 +10,9 @@ from typing import Any
 from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
 from .config import KITS, CampaignConfig
-from .orbits import position, station_position
+from .orbits import orbital_elements, position, station_position
 from .state import CampaignState, Contract
+from .travel import dockable_stations, nearest_station_info
 
 
 def _contract(c: Contract, cc: CampaignConfig) -> dict[str, Any]:
@@ -48,6 +49,7 @@ def bodies_at(cc: CampaignConfig, day: float) -> list[dict[str, Any]]:
                 "period": b.period,
                 "phase": b.phase,
                 "retrograde": b.retrograde,
+                "mass_solar": b.mass_solar,
                 "kind": b.kind,
                 "size": b.size,
                 "colour": b.colour,
@@ -90,6 +92,20 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
         "segment_days": r.segment_days,
         "max_days": r.max_days,
         "start_day": r.start_day,
+        "orbital": {
+            "solar_mu": r.solar_mu,
+            "gravity_softening": r.gravity_softening,
+            "manual_thrust": r.manual_thrust,
+            "manual_burn_mult": r.manual_burn_mult,
+            "manual_fuel_per_dv": r.manual_fuel_per_dv,
+            "dock_range": r.dock_range,
+            "dock_max_speed": r.dock_max_speed,
+            "dock_rep": r.dock_rep,
+            "sun_danger_au": r.sun_danger_au,
+            "sun_crash_au": r.sun_crash_au,
+            "fly_step_max_days": r.fly_step_max_days,
+            "fly_substeps": r.fly_substeps,
+        },
         "ship_name": r.ship_name,
         "crew_names": {k: list(v) for k, v in r.crew_names.items()},
         "start_crew": [m.role for m in cc.start_crew],
@@ -132,8 +148,15 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
         ],
         "rep": dict(s.rep),
         "station": s.station,
-        "position": list(station_position(cc, s.station, s.day) if s.station else s.transit.position()),
+        "position": list(
+            station_position(cc, s.station, s.day)
+            if s.station is not None
+            else s.free_flight.pos
+            if s.free_flight is not None
+            else s.transit.position()
+        ),
         "transit": None,
+        "free_flight": None,
         "jobs": [_contract(c, cc) for c in s.jobs],
         "encounter": None,
         "mission": None,
@@ -167,6 +190,23 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "days": t.days,
             "progress": t.progress,
             "origin": t.origin_station,
+        }
+    if s.free_flight is not None:
+        ff = s.free_flight
+        v["free_flight"] = {
+            "pos": list(ff.pos),
+            "vel": list(ff.vel),
+            "heading": ff.heading,
+            "day_frac": ff.day_frac,
+            "fuel_frac": ff.fuel_frac,
+            "days_flown": ff.days_flown,
+            "elements": orbital_elements(ff.pos, ff.vel, r.solar_mu),
+            "max_thrust": {
+                "cruise": eco.manual_thrust(s, cc, False),
+                "burn": eco.manual_thrust(s, cc, True),
+            },
+            "dockable": dockable_stations(s, cc),
+            "nearest": nearest_station_info(s, cc),
         }
     if s.encounter is not None:
         e = s.encounter
@@ -244,7 +284,7 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
 
 def routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
     """Every station's course from here at cruise and burn (for bots and the page)."""
-    if s.station is None:
+    if s.station is None and s.free_flight is None:
         return []
     out = []
     for dest in cc.stations:
