@@ -2,7 +2,7 @@
 
 The campaign joins missions together: the crew fly their ship around the Solar System, take jobs, trade and deal with whatever they meet on the way, and the roster carries its wounds, deaths and kit from one mission to the next.
 
-Every number lives in `config/campaign/rules.toml` (pydantic model `CampaignRules` in `src/cold_orbit/campaign/config.py`). Bodies and stations are in `system.toml`, factions in `factions.toml`, goods in `goods.toml`, encounter cards in `encounters.toml` and the story jobs in `arc.toml`. Roles and the founding crew come from the tactical config (`config/default.toml`), so they are defined once.
+Every number lives in `config/campaign/rules.toml` (pydantic model `CampaignRules` in `src/cold_orbit/campaign/config.py`). Bodies and stations are in `system.toml`, factions in `factions.toml`, goods in `goods.toml`, encounter cards in `encounters.toml`, enemy ships in `battle.toml` and the story jobs in `arc.toml`. Roles and the founding crew come from the tactical config (`config/default.toml`), so they are defined once.
 
 Like the tactical engine, the campaign is a pure function: `apply(state, action, cc)` clones the state, never mutates its input, and reports every effect as a `CampaignEvent` with `caused_by` links. The only chance is a hash of the hidden campaign seed with named keys (`campaign/rng.py`), so the same choices from the same state always give the same result. The player and the bots see only `campaign/view.py`, which leaves out the seed.
 
@@ -28,6 +28,24 @@ Like the tactical engine, the campaign is a pure function: `apply(state, action,
 * **E5** Rolls hash the campaign seed with the leg, segment and choice, so a choice's result is fixed but unknown until made.
 * **E6** An outcome can change credits, fuel, hull, cargo and reputation, cost days, or wound crew. A wound hits a fit crew member; with none fit, a wounded one dies. A hull at 0 loses the campaign.
 * **E7** Some choices board a ship: a tactical mission starts with the roster, and a win pays the card's reward. The flight continues after the debrief.
+* **E8** Some choices start a ship engagement (B1 to B12) instead of a single check. The flight continues when it ends.
+
+## Ship engagements (B)
+
+A fight with another ship is a short battle of a few rounds, planned like a tactical turn: both ships choose in secret, then both plans resolve at once. The skill is reading what the enemy wants (to grapple you, or to shoot you from range) and timing your burns and shots around your reactor heat. Numbers are in `[battle]` in `rules.toml`; enemy ships are in `battle.toml` (`ShipProfile`). The code is `src/cold_orbit/campaign/battle.py`.
+
+* **B1** An outcome with `battle` (a ship id) starts an engagement. While it is on, the only actions are `BattleOrder` and `Yield`.
+* **B2** Range has four bands: 0 Grapple, 1 Close, 2 Medium, 3 Long. The ship's profile sets the starting band. Both ships start cold (heat 0).
+* **B3** Each round both sides choose one manoeuvre (Close, Hold, Break) and one order (Fire, Jam, Brace, Vent), in secret. Manoeuvres resolve first, then orders, and both ships' orders take effect at the same moment.
+* **B4** Range change: Close and Close −2; Close and Hold −1; Hold and Hold 0; Break and Hold +1; Break and Break +2. Close against Break is a helm contest: the higher helm rating moves the range one band its way, and a tie leaves it where it is. Range never goes below Grapple.
+* **B5** The crew man four stations: Helm (leader), Guns (gunner), Engines (engineer) and Sensors (scout). A fit crew member rates `rating_fit`, a wounded one `rating_wounded`, and a dead one 0. Augments in `[battle.augments]` add 1 to their wearer's station: wired reflexes for the helm, an optic link for sensors. Upgrades with `helm` (the tuned drive) add to the helm. Enemy ships have fixed ratings.
+* **B6** Fire is one shot, rolled once (`roll(seed, "battle", leg, segment, round, side)`). Its chance is `hit[band]` plus `guns_per` per guns point, minus the target's evade upgrades (E4), minus `jam` and `sensors_per` per sensors point if the target jams, plus `vent_exposure` if the target vents, clamped between 0 and 1. A hit takes `damage[band]` off the hull, or `brace` of that (rounded up) if the target braces. Nobody shoots at Grapple.
+* **B7** Heat: Fire adds `fire_heat`, Jam `jam_heat`, and Close or Break `burn_heat` and burns `burn_fuel` fuel. Vent removes `vent` plus the engines rating, and a ship that vents cannot burn: its manoeuvre is Hold. Every ship loses `passive_cool` each round. A ship with too little fuel for a burn can only hold.
+* **B8** A ship above `heat_max` at the end of a round scrams: it loses `scram_hull` hull, and its next round is Hold and Vent whatever it planned.
+* **B9** With a fit scout the player sees the enemy's exact heat and the order it gave last round; without one, its heat shows only as cool, warm (above `heat_warm`) or hot (above `heat_hot`). The enemy's last manoeuvre, its hull, its station ratings and the bands it prefers are always shown. Its plan for the coming round never is.
+* **B10** At the end of a round the engagement ends, checking in this order: the player's hull at 0 loses the campaign (E6); the enemy's hull at 0 gives the profile's `win` outcome; range past Long gives `escape`; range at Grapple gives `board` (usually a tactical mission, E7); after `max_rounds` rounds, `standoff` (the enemy breaks off).
+* **B11** Instead of giving orders the player may Yield and take the profile's `surrender` outcome.
+* **B12** An enemy plans with a fixed, seeded policy. It closes to the bands it prefers (`preferred`) and chases a ship breaking away at the edge of them, breaks away below `flee_below` of its hull, vents at `vent_at` heat, fires with chance `aggression` when it can do so without scramming, and braces or jams if the player fired last round. With chance `wander` it picks a different manoeuvre. It reads only what the player's ship shows: range, its own state and the player's last orders.
 
 ## Factions and reputation (F)
 

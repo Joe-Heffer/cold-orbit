@@ -104,6 +104,7 @@ Between missions the crew fly their ship, the Kittiwake, around the Solar System
 * **The system map:** real planets, moons and the asteroid belt, moving on their orbits day by day. Twelve stations belong to four factions: the Inner Compact (Earth, Luna, Venus), the Ares Directorate (Mars, Mercury), the Belt Free Ports (Ceres, Vesta, Ganymede) and the Ring Miners’ Union (Callisto, Titan, Saturn’s rings), plus one derelict ship nobody owns.
 * **Flying:** the player plots a straight intercept course to where a station will be on arrival. Cruise is cheap; a hard burn is about twice as fast and burns more than twice the fuel. Planets keep moving while the ship flies.
 * **Encounters:** every few days in flight something may happen, more often in the belt and near patrolled stations. Each encounter is a card with choices (fight, run, pay, help, board) and shows the chance of anything left to luck. Some choices board a ship and start a tactical mission.
+* **Ship engagements:** choosing to fight raiders or a gunship starts a short battle (rules B1 to B12). Each round both ships secretly pick a manoeuvre (close, hold, break away) and an order (fire, jam, brace, vent). Range decides who boards whom and who gets away; reactor heat forces a rhythm of firing and venting, and a venting ship cannot burn, which is the opening to catch or lose it. The crew man the helm, guns, engines and sensors, so a wounded gunner shoots worse and a dead scout leaves you blind to the enemy's heat.
 * **Trade and upkeep:** stations buy and sell four goods at drifting prices, sell fuel, repairs, kit, escape items and ship upgrades, and treat or replace crew. Wages are due every ten days.
 * **Reputation:** each faction remembers what you did. Good standing lowers prices; bad standing brings gunships and, eventually, closed ports.
 * **Contracts:** stations offer jobs at other factions’ stations, played as tactical missions on the existing maps. Pay grows with distance and with alert guards.
@@ -112,7 +113,7 @@ Between missions the crew fly their ship, the Kittiwake, around the Solar System
 
 Decision record:
 
-* Ship-to-ship fights are resolved in the encounter card (fight, run, pay) rather than as a tactical mode of their own. Boarding uses the existing tactical engine, on a new derelict-ship map.
+* Ship-to-ship fights stay out of the tactical engine. They began as a single check on the encounter card; they are now short engagements of a few rounds (B1 to B12) with simultaneous plans, range, heat and crew stations, so they keep the game's plan-then-commit identity without a grid mode. Grappling hands over to the tactical engine as a boarding action, on the derelict-ship map.
 * Each crew post is tied to a role, so the tactical game always sees at most one engineer, gunner, scout and leader. A dead crew member is replaced by a new hire in the same post.
 * The campaign uses the same purity and determinism rules as the tactical engine: one seeded hash for all chance, every effect an event, a bot and a batch command (`cold-orbit campaign-sim`) to measure it.
 
@@ -136,7 +137,7 @@ Decision record:
 ## Out of scope for now
 
 * Art, sound, animation and polish
-* Bases, fleets, ship-to-ship tactical combat and a longer campaign than the four-job arc
+* Bases, fleets, ship-to-ship combat on a grid and a longer campaign than the four-job arc
 * Dialogue and the traitor mechanic. The transmitter job (O4) is a plain side job that one crew member offers; it has no hidden loyalty or betrayal yet. The story is limited to the arc’s short briefings
 * Bond abilities, multiple decks and destructible stations
 * Augments beyond the first four (U1 to U4), and any for guards; neural upgrades are still lore only

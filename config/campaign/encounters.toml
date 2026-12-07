@@ -15,7 +15,7 @@ weight = 3
 
 [[encounters.raiders.choices]]
 label = "Open fire"
-success = { text = "Guns hot. The tugs split and come at you from long range.", battle = "raider_tugs" }
+success = { text = "Guns hot. The tugs split and come at you from medium range.", battle = "raider_tugs" }
 
 [[encounters.raiders.choices]]
 label = "Run for it"

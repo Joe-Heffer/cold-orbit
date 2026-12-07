@@ -265,3 +265,17 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Runs compared: `playtest --quick 0.25 --no-heldout --no-replays` on the commit before (b6a49ac) vs this change, same panel and seeds.
 * Result: every cell identical (win rates paired by seed all +0%, 4 findings before and after). Expected: no bot throws a flashbang yet, and nothing else in play changed. Scenario tests cover the door and breach storms (`tests/test_flashbang.py`), and side-swap symmetry holds with flashbangs (`tests/test_properties.py`).
 * Decision: keep. Next: teach the crew bots (and perhaps breacher guards) to flash a room before entering, then measure whether 2 beats is too strong.
+
+## 2026-12-07: ship engagements (campaign rules B1 to B12, E8)
+
+* Change: the raiders' “Open fire” and the hostile gunship's “Fight” start an engagement instead of rolling one check. New `[battle]` block in `config/campaign/rules.toml`, two ship profiles in `config/campaign/battle.toml` (converted tugs: hull 40, helm 2, want to grapple; patrol gunship: hull 45, helm 3, fights at Medium and Long), `helm = 1` on the tuned drive, engine in `src/cold_orbit/campaign/battle.py`, a battle panel in the browser.
+* Why: requested feature (“a fun and engaging spaceship battle mechanic”). The old fights were one click and one roll, with nothing to decide after the click.
+* Tuning while building (200 forced engagements per row, bots and fixed order sequences, `tests/test_battle.py` covers the rules):
+  * First pass: breaking away and jamming every round escaped the tugs 100% of the time for 0.2 hull, so running was free. Burns now cost 2 heat and 1 fuel, a venting ship cannot burn, the tugs' helm went from 1 to 2 (a tie holds the range) and the gunship chases a ship breaking away at the edge of its range.
+  * Gunship hull 80 could not be beaten inside 6 rounds (wins 0 to 2%). At hull 45 and helm 3: closing and firing every round wins 41% for 45 hull, holding and firing wins 16%, running escapes 40% for 14 hull, and the rest end in a standoff.
+  * Tugs, final: closing always ends in a boarding (the old “Let them dock” route); holding and firing boards 87% and wins 10%; breaking and jamming escapes 53% for 11 hull and 1 fuel a round. No fixed sequence wins every engagement, and the bots see four or five different endings.
+* Runs compared: `campaign-sim --campaigns 60 --seed 1`, commit before (fb684c0) vs this change, bots `mercenary` and `cautious`.
+* Result:
+  * Mercenary: 0 engagements (it always takes the boarding choice instead), so the shift is in boardings (0.72 → 1.27 a campaign) because the boarding choice no longer competes with a checked fight. Campaign wins 1 → 5 of 60, whole-crew wipes 43 → 47, deaths 5.30 → 5.87.
+  * Cautious: 1.23 engagements a campaign, 4.5 rounds and 15.9 hull lost on average; ends: win 14%, escape 12%, board 39%, standoff 31%, yield 4%, ship lost 0%. Campaign wins 7 → 20 of 60, median final credits −581 → 83, bankruptcies 18 → 10. Two causes: the bot now picks the fight (its old score penalised checked choices), and engagements wound no crew where a failed check wounded one or two.
+* Decision: keep, numbers provisional. The cautious bot's campaign gain is too large to pin on the battle rules alone; it is the next thing to look at. Next: decide whether heavy hits should wound crew at the station they strike (which would also make B5 bite harder), and put an engagement question in the feedback form so human players can say whether reading the enemy feels like a decision.

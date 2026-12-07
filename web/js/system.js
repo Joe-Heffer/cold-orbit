@@ -424,7 +424,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   function canTick() {
     return C.open && C.speed > 0 && !C.anim && !!(C.view && C.view.station)
-      && !C.view.outcome && !C.view.encounter && !C.view.mission
+      && !C.view.outcome && !C.view.encounter && !C.view.battle && !C.view.mission
       && !document.hidden && !anyDialogOpen();
   }
   function stepClock(now) {
@@ -452,7 +452,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       top();
       courseCard();
       const v = C.view;
-      if (v.outcome || v.encounter || v.mission) {
+      if (v.outcome || v.encounter || v.battle || v.mission) {
         setSpeed(0, true);
         C.clockFrac = 0;
         afterAct(out);
@@ -542,7 +542,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       take(out);
       top();
       const v = C.view;
-      if (v.outcome || v.encounter || v.mission) {
+      if (v.outcome || v.encounter || v.battle || v.mission) {
         setSpeed(0, true);
         if (C.manual) { C.manual.pendingDt = 0; C.manual.pendingIx = 0; C.manual.pendingIy = 0; }
         afterAct(out);
@@ -570,7 +570,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     finally { if (m.syncing === job) m.syncing = null; }
   }
   async function toggleAutopilot() {
-    if (!C.view || C.view.outcome || C.view.encounter || C.view.mission || C.anim || C.busy) return;
+    if (!C.view || C.view.outcome || C.view.encounter || C.view.battle || C.view.mission || C.anim || C.busy) return;
     if (C.autopilot) {
       // Turn autopilot OFF -> manual orbital flight
       C.sel = null;
@@ -618,7 +618,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   function isManualActive() {
     return C.open && !C.autopilot && !C.anim && !!(C.view && C.view.free_flight && C.manual)
-      && !C.view.outcome && !C.view.encounter && !C.view.mission
+      && !C.view.outcome && !C.view.encounter && !C.view.battle && !C.view.mission
       && !document.hidden && !anyDialogOpen();
   }
   function stepManual(now, dtSec) {
@@ -1759,7 +1759,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const hasBase = (sid) => !!(sid && C.info && C.info.stations[sid] && C.info.stations[sid].base);
   async function enterBase() {
     const v = C.view;
-    if (!C.open || !v || !hasBase(v.station) || v.encounter || v.mission || v.outcome || v.transit) return;
+    if (!C.open || !v || !hasBase(v.station) || v.encounter || v.battle || v.mission || v.outcome || v.transit) return;
     const info = await callJson("campaign_base");
     if (info.error) { flash(info.error, true); return; }
     if (!C.view.station || C.view.station !== info.station) return;
@@ -1782,7 +1782,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const v = C.view;
     if (!v) return;
     if (!v.station) { leaveBase(false); C.landedAt = null; return; }
-    if (v.station !== C.landedAt && !v.encounter && !v.mission && !v.outcome) {
+    if (v.station !== C.landedAt && !v.encounter && !v.battle && !v.mission && !v.outcome) {
       C.landedAt = v.station;
       if (!quickMenus() && hasBase(v.station)) enterBase();
     }
@@ -1815,7 +1815,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     finally { C.busy = false; }
     if (out.error) { flash(out.error, true); return; }
     cueFor(action);
-    const moving = action.type === "Travel" || (action.type === "Choose" && before.transit) || (action.type === "Debrief" && before.transit);
+    const ended = (action.type === "BattleOrder" || action.type === "Yield") && !out.view.battle;
+    const moving = action.type === "Travel" || ((action.type === "Choose" || ended) && before.transit) || (action.type === "Debrief" && before.transit);
     if (moving) animateFlight(before, out, action);
     else if (action.type === "Wait" && out.view.day > before.day && !reduced()) animateWait(before, out);
     else { take(out); afterAct(out); }
@@ -1841,7 +1842,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       case "Buy": sfx.campaign("buy"); return void setTimeout(() => sfx.campaign("load"), 140);
       case "Sell": return sfx.campaign("sell");
       case "Refuel": case "Repair": return sfx.campaign("refuel");
-      case "Choose": case "Debrief": case "FlyStep": return;
+      case "Choose": case "Debrief": case "FlyStep": case "BattleOrder": case "Yield": return;
       default: return sfx.campaign("confirm");
     }
   }
@@ -1873,6 +1874,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const v = C.view;
     if (v.outcome) return showOver();
     if (v.encounter) return showEncounter(out);
+    if (v.battle) return showBattle(out);
     if (v.mission) return showMission(out);
     syncBase();
     const notes = (out.events || []).filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "crew_wounded", "crew_killed"].includes(e.kind));
@@ -2315,7 +2317,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   function logClass(e) {
     if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused", "loan_instalment_missed", "augment_repossessed"].includes(e.kind)) return "bad";
     if (["contract_paid", "arc_advanced", "crew_healed", "crew_hired"].includes(e.kind)) return "good";
-    if (e.kind === "encounter") return "info";
+    if (e.kind === "encounter" || e.kind === "battle_started") return "info";
     return "";
   }
 
@@ -2340,6 +2342,89 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       })),
     );
     $("space-dialog").oncancel = (ev) => ev.preventDefault();
+  }
+  // B1 to B12: one round of a ship engagement. The plan is picked here and sent as one
+  // BattleOrder; every number shown comes from the view, so the page invents no rule.
+  const MANOEUVRE = { close: "Close", hold: "Hold", break: "Break away" };
+  const ORDER = { fire: "Fire", jam: "Jam", brace: "Brace", vent: "Vent" };
+  const STATION = { helm: "Helm", guns: "Guns", engines: "Engines", sensors: "Sensors" };
+  function battleCue(out) {
+    const evs = out.events || [];
+    if (evs.some((e) => e.kind === "battle_started")) return sfx.campaign("sting", "raiders");
+    if (evs.some((e) => e.kind === "battle_scram")) return sfx.campaign("battle_scram");
+    if (evs.some((e) => e.kind === "battle_shot" && e.data.hit)) return sfx.campaign("battle_hit");
+    if (evs.some((e) => e.kind === "battle_shot")) return sfx.campaign("battle_fire");
+  }
+  function showBattle(out) {
+    const b = C.view.battle;
+    if (out) battleCue(out);
+    const pick = C.battlePick && C.battlePick.round === b.round ? C.battlePick : { round: b.round, m: "hold", o: "fire" };
+    if (b.scram) { pick.m = "hold"; pick.o = "vent"; }
+    C.battlePick = pick;
+    const c = b.heat_costs;
+    const noFuel = C.view.ship.fuel < c.burn_fuel;
+    if (pick.o === "vent" || noFuel) pick.m = "hold";
+    const n = b.bands.length;
+    const shift = { close: -1, hold: 0, break: 1 }[pick.m];
+    const next = Math.max(0, b.range + shift); // if they hold
+    const bandName = (i) => (i >= n ? "Clear" : b.bands[i]);
+    const pct = (x) => `${Math.round(x * 100)}%`;
+    const clampP = (x) => Math.min(1, Math.max(0, x));
+    // Heat after this plan (B7), before a scram.
+    let heat = b.heat + (pick.m !== "hold" ? c.burn : 0) + (pick.o === "fire" ? c.fire : pick.o === "jam" ? c.jam : 0) - (pick.o === "vent" ? c.vent : 0);
+    heat = Math.max(0, heat - c.passive);
+    // Their shot at the new range, adjusted by your order (B6).
+    let theirs = next > 0 && next < n ? b.their_hit[next] : 0;
+    if (pick.o === "jam") theirs -= b.your_jam;
+    if (pick.o === "vent") theirs += b.vent_exposure;
+    theirs = clampP(theirs);
+    const dmgIn = next > 0 && next < n ? Math.ceil(b.damage[next] * (pick.o === "brace" ? b.brace : 1)) : 0;
+    const mine = next > 0 && next < n ? b.your_hit[next] : 0;
+    const bar = (val, max, cls, mark) => `<div class="bt-bar ${cls}"><i style="width:${Math.min(100, (100 * val) / max)}%"></i>${mark ? `<s style="left:${Math.min(100, (100 * mark) / max)}%"></s>` : ""}</div>`;
+    const e = b.enemy;
+    const theirHeat = e.heat !== null ? `${e.heat}/${b.heat_max}` : e.heat_band;
+    const track = b.bands.concat(["Clear"]).map((name, i) => {
+      const cls = [i === b.range ? "here" : "", i >= e.preferred[0] && i <= e.preferred[1] ? "want" : "", i === next && shift ? "next" : ""].join(" ");
+      return `<span class="${cls}">${esc(name)}</span>`;
+    }).join("");
+    const stations = Object.entries(b.stations).map(([st, x]) => `<span class="chip ${x.rating ? "" : "off"}" title="${esc(ROLE_NAME[x.role] || x.role)}">${STATION[st]} ${x.rating}</span>`).join("");
+    const recent = (out && out.events || []).filter((x) => x.kind === "choice_made" && x.data.outcome).map((x) => `<p class="outcome">${esc(x.text)}</p>`).join("");
+    const log = b.log.slice(-4).map((l) => `<div>${esc(l)}</div>`).join("");
+    const lastSeen = e.last_order ? ` · last order: ${ORDER[e.last_order]}` : e.last_manoeuvre ? ` · last move: ${MANOEUVRE[e.last_manoeuvre]}` : "";
+    const mBtn = (k) => {
+      const off = b.scram || noFuel || pick.o === "vent" ? k !== "hold" : false;
+      return `<button data-man="${k}" class="${pick.m === k ? "on" : ""}" ${off ? "disabled" : ""}>${MANOEUVRE[k]}<span class="pct">${bandName(Math.max(0, b.range + { close: -1, hold: 0, break: 1 }[k]))}</span></button>`;
+    };
+    const oNote = { fire: next > 0 && next < n ? `${pct(mine)} · ${b.damage[next]} dmg` : "no shot", jam: `their shot −${pct(b.your_jam)}`, brace: "half damage", vent: `−${c.vent} heat, no burn` };
+    const oBtn = (k) => `<button data-ord="${k}" class="${pick.o === k ? "on" : ""}" ${b.scram && k !== "vent" ? "disabled" : ""}>${ORDER[k]}<span class="pct">${oNote[k]}</span></button>`;
+    const hot = heat > b.heat_max;
+    dialog(
+      `${recent}<div class="k">Engagement · round ${b.round + 1} of ${b.max_rounds} · day ${C.view.day}</div><h2>${esc(b.name)}</h2>`
+      + (b.round === 0 ? `<p class="small">${esc(b.text)}</p>` : "")
+      + `<div class="bt-track">${track}</div>`
+      + `<div class="bt-sides"><div><b>${esc(C.view.ship.name)}</b> <span class="small muted">helm ${b.helm}</span>`
+      + `<div class="small">Hull ${b.hull}/${b.hull_max}</div>${bar(b.hull, b.hull_max, "hull")}`
+      + `<div class="small">Heat ${b.heat}/${b.heat_max}${b.scram ? " <b class='bad'>SCRAM</b>" : ""}</div>${bar(b.heat, b.heat_max + 2, "heat", b.heat_max)}`
+      + `<div class="bt-stations">${stations}</div></div>`
+      + `<div><b>Them</b> <span class="small muted">helm ${b.their_helm}</span>`
+      + `<div class="small">Hull ${e.hull}/${e.hull_max}</div>${bar(e.hull, e.hull_max, "hull them")}`
+      + `<div class="small">Heat ${theirHeat}${e.scram ? " <b class='bad'>SCRAM</b>" : ""}${b.sensed ? "" : " <span class='muted'>(no fit scout)</span>"}</div>${e.heat !== null ? bar(e.heat, b.heat_max + 2, "heat", b.heat_max) : ""}`
+      + `<div class="small muted">${b.round ? lastSeen.slice(3) : ""}</div></div></div>`
+      + (log ? `<div class="bt-log small">${log}</div>` : "")
+      + `<div class="k">Manoeuvre</div><div class="bt-row">${["close", "hold", "break"].map(mBtn).join("")}</div>`
+      + `<div class="k">Order</div><div class="bt-row">${["fire", "jam", "brace", "vent"].map(oBtn).join("")}</div>`
+      + `<p class="small bt-plan">If they hold: range ${esc(bandName(next))}. `
+      + (next === 0 ? "They grapple: boarding action. " : next >= n ? "You are clear. " : `Their shot ${pct(theirs)} for ${dmgIn}. `)
+      + `Your heat ${heat}/${b.heat_max}${hot ? " <b class='bad'>Scram: hull damage, then hold and vent</b>" : ""}.</p>`,
+      [
+        { label: "Commit orders", primary: true, run: () => act({ type: "BattleOrder", manoeuvre: pick.m, order: pick.o }) },
+        { label: `Yield <span class="pct">${esc(b.outcomes.surrender)}</span>`, run: () => act({ type: "Yield" }) },
+      ],
+    );
+    const d = $("space-dialog");
+    d.oncancel = (ev) => ev.preventDefault();
+    d.querySelectorAll("[data-man]").forEach((el) => (el.onclick = () => { pick.m = el.dataset.man; showBattle(null); }));
+    d.querySelectorAll("[data-ord]").forEach((el) => (el.onclick = () => { pick.o = el.dataset.ord; showBattle(null); }));
   }
   function showMission(out) {
     const m = C.view.mission;
