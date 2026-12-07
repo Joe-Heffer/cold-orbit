@@ -91,7 +91,10 @@ class Rules(Strict):
     reflex_beats: int = Field(1, ge=0, description="U4: beats (from beat 1) on which wired reflexes add reflex_squares")
     charge_fuse: int = Field(1, ge=0, description="X3: beats from planting a breach charge to its blast (0: same beat)")
     telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
-    max_turns: int = Field(20, ge=1)
+    max_turns: int = Field(20, ge=1, description="O2, O7: the most turns any mission allows")
+    min_turns: int = Field(8, ge=1, description="O7: the fewest turns a mission allows")
+    turn_pace: float = Field(3.0, gt=0, description="O7: squares of route the crew cover in a turn")
+    turn_slack: int = Field(10, ge=0, description="O7: turns on top of the walk, for fighting and detours")
     noise: dict[str, int] = Field(
         default_factory=lambda: {
             "run": 5,

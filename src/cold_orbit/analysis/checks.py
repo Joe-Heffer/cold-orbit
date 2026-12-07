@@ -142,7 +142,8 @@ def _worst(cell: Cell, key, k: int = 3) -> list[str]:
 
 def _bucket(f: dict, max_turns: int) -> tuple:
     d = _i(f.get("goal_dist"))
-    left = max_turns - _i(f["turn"])
+    # O7: each game carries its own limit; features from older runs fall back to `max_turns`.
+    left = (_i(f.get("turn_limit")) or max_turns) - _i(f["turn"])
     return (
         _i(f["crew_alive"]),
         _i(f["crew_wounded"]),

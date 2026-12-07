@@ -74,7 +74,10 @@ reflex_squares = 1  # U4: wired reflexes add this many squares to a move...
 reflex_beats = 1    # U4: ...on beats 1 to reflex_beats
 charge_fuse = 1    # X3: a breach charge blows this many beats after it is planted
 telegraph = true   # I8: visible enemies telegraph key commitments before planning
-max_turns = 20
+max_turns = 20     # O2, O7: the most turns any mission allows
+min_turns = 8      # O7: the fewest turns a mission allows
+turn_pace = 3.0    # O7: squares of route (spawn to drill to dock) the crew cover in a turn
+turn_slack = 10    # O7: turns added to the walk, for fighting and detours
 
 [rules.noise]   # hearing radius in path squares through air
 run = 5

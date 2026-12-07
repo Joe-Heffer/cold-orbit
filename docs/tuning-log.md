@@ -15,6 +15,15 @@ Template:
 * Decision:
 ```
 
+## 2026-12-07: per-mission turn limit (O7) and a clearer clock in the browser
+
+* Change: `max_turns` 20 stays as the cap; new `rules.min_turns` 8, `turn_pace` 3.0 and `turn_slack` 10 in `config/default.toml`. The limit is now `ceil(route / turn_pace) + turn_slack` (route: nearest crew to the drill, then to the dock), clamped to `min_turns`..`max_turns`, and `env["turn_limit"]` can override it. The browser shows `Turn n/limit · Dock in/alive · guards` and, from 6 turns left, a warning naming the missing half of O2.
+* Why: players ran out of time without seeing the limit approach or knowing which half of O2 was missing. One fixed 20 also suits no map in particular.
+* Runs compared: fixed 20 (`min_turns = 20`) vs the new default; `playtest --quick 0.5 --no-heldout`, the 28-cell bot panel on the three tuning maps, same seeds. The held-out map was not run.
+* Result: limits are 20 on repossession (route 30), 19 on cold-storage (25) and 19 on relay (26), and 15 on hollow-vault (13, a campaign map, not in the panel). Mean panel win rate 0.750 → 0.741 and mean turns 11.66 → 11.56. No cell changed outside its 95% interval. Largest drops were relay-greedy_saboteur 80% → 70% and relay-greedy_cautious 80% → 75% (timeouts in that cell 0.18 → 0.38). Repossession is unchanged because its limit is still 20.
+* Feedback: player report of unexplained out-of-time losses.
+* Decision: kept for the first round with deliberately loose settings. Bots finish near 12 turns and plan faster than people, so the margin for a human is the thing to watch. Next: playtest with people, then consider raising `turn_slack` if relay timeouts persist.
+
 ## 2026-12-06: suit air buffer (V3), remote console control (D4), mid-room consoles and map low walls
 
 * Change:
