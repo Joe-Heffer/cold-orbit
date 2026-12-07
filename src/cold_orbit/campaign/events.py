@@ -10,6 +10,7 @@ from typing import Any
 class CK(StrEnum):
     STARTED = "campaign_started"
     DEPARTED = "departed"
+    UNDOCKED = "undocked"
     ARRIVED = "arrived"
     DOCK_REFUSED = "dock_refused"
     ENCOUNTER = "encounter"

@@ -12,6 +12,19 @@ cargo_max = 30           # M4
 min_leg_days = 1         # T3
 intercept_steps = 8      # T2
 
+# Manual orbital flight (T6 to T10)
+solar_mu = 0.0002959122082855911   # T7: GM_sun in AU^3 / day^2 (4*pi^2 / 365.256^2)
+gravity_softening = 0.015          # T7: AU softening radius for planetary gravity wells
+manual_thrust = 0.006              # T8: cruise manual thrust acceleration (AU / day^2)
+manual_burn_mult = 3.0             # T8: hard burn thrust multiplier
+manual_fuel_per_dv = 1200.0        # T8: fuel units per AU/day of delta-v
+dock_range = 0.16                  # T9: AU within which the ship may dock at a station
+dock_max_speed = 0.05              # T9: max relative speed (AU/day) to dock
+sun_danger_au = 0.18               # T10: AU from the Sun at which heat warnings trigger
+sun_crash_au = 0.05                # T10: AU from the Sun at which the ship is lost
+fly_step_max_days = 5.0            # T6: largest single manual flight step (days)
+fly_substeps = 8                   # T7: Velocity Verlet substeps per day
+
 segment_days = 5         # E1: one encounter roll per this many days of flight
 belt_inner = 2.1         # E2
 belt_outer = 3.3

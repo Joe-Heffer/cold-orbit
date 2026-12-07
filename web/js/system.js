@@ -42,7 +42,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const ZOOM_MIN = 0.36;
   const ZOOM_MAX = 18;
   const DEFAULT_SPEED = 1 / 24; // 1 day every 24 seconds (1 game hour a second)
-  const SPEEDS = [0, DEFAULT_SPEED, 0.25, 1]; // days a second while docked; 0 is paused
+  const SPEEDS = [0, DEFAULT_SPEED, 0.25, 1, 10, 30]; // days a second while docked or in manual flight; 0 is paused
+  const AU_DAY_TO_KMS = 1731.4568; // 1 AU/day in km/s
   const speedEq = (a, b) => Math.abs(a - b) < 1e-9;
   const parseSpeed = (s) => {
     if (typeof s === "string" && s.includes("/")) {
@@ -57,9 +58,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     zoom: 1, panX: 0, panY: 0, tzoom: 1, tpanX: 0, tpanY: 0, follow: null,
     drag: null, justDragged: false, lastFrame: 0,
     speed: DEFAULT_SPEED, lastSpeed: DEFAULT_SPEED, clockFrac: 0, clockLast: 0, ticking: null,
+    autopilot: true, manual: null, manualLastUi: 0,
     report: null, launchCrew: null, trail: [], burst: null,
   };
   const keys = new Set();
+  // Keys are held unshifted: with Shift (hard burn) W arrives as "W" but may be released
+  // as "w" after Shift, which would otherwise leave the thrust key stuck down.
+  const SHIFTED = { "+": "=", "_": "-" };
+  const heldKey = (ev) => SHIFTED[ev.key] || (ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
   const reduced = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Three-layer parallax starfield with subtle spectral colours.
   const STAR_COLS = ["210,225,255", "240,244,255", "255,240,210", "255,215,180"];
@@ -136,6 +142,123 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const [dx, dy] = ellipseLocal(b, bodyAnomaly(b, day));
     return [px + dx, py + dy];
   }
+  // Heliocentric orbital velocity (AU/day) mirrored from campaign/orbits.py (rule T6).
+  function bodyVelocity(id, day) {
+    let b = body(id);
+    while (b && b.parent) b = body(b.parent);
+    if (!b || !b.orbit) return [0, 0];
+    const dir = b.retrograde ? -1 : 1;
+    const n = dir * Math.PI * 2 / b.period;
+    const M = b.phase * Math.PI / 180 + n * day;
+    const e = b.eccentricity || 0;
+    const E = solveKepler(M, e);
+    const s = Math.sin(E), c = Math.cos(E);
+    const edot = n / (1 - e * c);
+    const vx0 = -b.orbit * s * edot;
+    const vy0 = b.orbit * Math.sqrt(1 - e * e) * c * edot;
+    if (!b.periapsis) return [vx0, vy0];
+    const w = b.periapsis * Math.PI / 180;
+    const cw = Math.cos(w), sw = Math.sin(w);
+    return [vx0 * cw - vy0 * sw, vx0 * sw + vy0 * cw];
+  }
+  function gravityAccel(pos, day) {
+    const orb = C.info.orbital;
+    const muSun = orb.solar_mu;
+    const eps2 = orb.gravity_softening * orb.gravity_softening;
+    let ax = 0, ay = 0;
+    const [px, py] = pos;
+    for (const b of C.info.bodies) {
+      if (!b.mass_solar || b.mass_solar <= 0) continue;
+      const mu = muSun * b.mass_solar;
+      let dx, dy, r2;
+      if (!b.orbit && !b.parent) {
+        dx = -px; dy = -py;
+        r2 = dx * dx + dy * dy;
+        if (r2 < 1e-12) continue;
+      } else {
+        const [bx, by] = auPos(b.id, day);
+        dx = bx - px; dy = by - py;
+        r2 = dx * dx + dy * dy + eps2;
+      }
+      const invR3 = 1 / (r2 * Math.sqrt(r2));
+      ax += mu * dx * invR3;
+      ay += mu * dy * invR3;
+    }
+    return [ax, ay];
+  }
+  function stepOrbitLocal(pos, vel, day, dt, thrust) {
+    if (!dt) return [pos, vel];
+    const sub = C.info.orbital.fly_substeps || 8;
+    const n = Math.max(1, Math.ceil(Math.abs(dt) * sub));
+    const h = dt / n;
+    let [x, y] = pos, [vx, vy] = vel;
+    const [tx, ty] = thrust;
+    let t = day;
+    let [gax, gay] = gravityAccel([x, y], t);
+    let ax = gax + tx, ay = gay + ty;
+    for (let i = 0; i < n; i++) {
+      x += vx * h + 0.5 * ax * h * h;
+      y += vy * h + 0.5 * ay * h * h;
+      t += h;
+      const [gax2, gay2] = gravityAccel([x, y], t);
+      const ax2 = gax2 + tx, ay2 = gay2 + ty;
+      vx += 0.5 * (ax + ax2) * h;
+      vy += 0.5 * (ay + ay2) * h;
+      ax = ax2; ay = ay2;
+    }
+    return [[x, y], [vx, vy]];
+  }
+  function orbitalElementsLocal(pos, vel) {
+    const mu = C.info.orbital.solar_mu;
+    const [x, y] = pos, [vx, vy] = vel;
+    const r = Math.hypot(x, y);
+    const speed = Math.hypot(vx, vy);
+    if (r < 1e-9 || mu <= 0) return { r, speed, energy: 0, h: 0, e: 0, a: null, periapsis_arg: 0, perihelion: r, aphelion: null, period: null, escaped: false };
+    const h = x * vy - y * vx;
+    const energy = 0.5 * speed * speed - mu / r;
+    const ex = (vy * h) / mu - x / r;
+    const ey = (-vx * h) / mu - y / r;
+    const e = Math.hypot(ex, ey);
+    const periapsis_arg = e > 1e-9 ? Math.atan2(ey, ex) : 0;
+    const escaped = energy >= 0 || e >= 1;
+    let a = null, perihelion = r, aphelion = null, period = null;
+    if (Math.abs(energy) < 1e-12) {
+      perihelion = 0.5 * h * h / mu;
+    } else {
+      a = -mu / (2 * energy);
+      perihelion = !escaped ? a * (1 - e) : Math.abs(a) * (e - 1);
+      aphelion = !escaped ? a * (1 + e) : null;
+      period = !escaped && a > 0 ? Math.PI * 2 * Math.sqrt((a * a * a) / mu) : null;
+    }
+    return { r, speed, energy, h, e, a, periapsis_arg, perihelion: Math.max(0, perihelion), aphelion, period, escaped };
+  }
+  function auDirScreenAngle(pos, angle) {
+    const p0 = toScreen(pos);
+    const eps = Math.max(0.002, Math.hypot(pos[0], pos[1]) * 0.004);
+    const p1 = toScreen([pos[0] + Math.cos(angle) * eps, pos[1] + Math.sin(angle) * eps]);
+    return Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
+  }
+  function manualPos() {
+    if (C.manual) return C.manual.pos;
+    if (C.view && C.view.free_flight) return C.view.free_flight.pos;
+    return C.view ? C.view.position : [0, 0];
+  }
+  function localApproaches(pos, vel, day) {
+    const orb = C.info.orbital;
+    const list = [];
+    for (const [sid, s] of Object.entries(C.info.stations)) {
+      const sp = auPos(s.body, day);
+      const sv = bodyVelocity(s.body, day);
+      const d = Math.hypot(pos[0] - sp[0], pos[1] - sp[1]);
+      const rel = Math.hypot(vel[0] - sv[0], vel[1] - sv[1]);
+      const refused = !!(s.faction && (C.view.rep[s.faction] || 0) < orb.dock_rep);
+      const inRange = d <= orb.dock_range;
+      const tooFast = rel > orb.dock_max_speed;
+      list.push({ id: sid, name: s.name, dist: d, rel_speed: rel, in_range: inRange, too_fast: tooFast, refused, can_dock: inRange && !tooFast && !refused });
+    }
+    list.sort((a, b) => a.dist - b.dist);
+    return list;
+  }
   const W = () => innerWidth, H = () => innerHeight;
   const sideW = () => (innerWidth > 900 ? 360 : 0);
   // the part of the screen the map shows, clear of the top bar and the side panel
@@ -210,7 +333,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return;
     }
     const z = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
-    const [ox, oy] = auOffset(C.view.position, z);
+    const [ox, oy] = auOffset(manualPos(), z);
     C.tzoom = z; C.tpanX = -ox; C.tpanY = -oy;
     C.follow = "ship";
     if (reduced()) snapCamera(C.tzoom, C.tpanX, C.tpanY);
@@ -259,6 +382,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       btn.classList.toggle("on", on);
       btn.setAttribute("aria-pressed", String(on));
     });
+    const apBtn = $("sp-autopilot");
+    if (apBtn) {
+      const on = C.autopilot;
+      apBtn.textContent = on ? "Autopilot: ON" : "Autopilot: OFF";
+      apBtn.classList.toggle("on", on);
+      apBtn.classList.toggle("manual", !on);
+      apBtn.setAttribute("aria-pressed", String(on));
+    }
   }
   const anyDialogOpen = () => !!document.querySelector("dialog[open]");
   function setSpeed(s, silent = false) {
@@ -340,9 +471,244 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   window.addEventListener("resize", resize);
   resize();
 
+  function initManualFromView() {
+    const ff = C.view && C.view.free_flight;
+    if (!ff) { C.manual = null; return; }
+    const sas = C.manual ? C.manual.sas : "free";
+    C.manual = {
+      pos: [...ff.pos],
+      vel: [...ff.vel],
+      heading: ff.heading,
+      dayFrac: ff.day_frac,
+      fuelFrac: ff.fuel_frac,
+      fuel: C.view.ship.fuel,
+      thrusting: 0,
+      burning: false,
+      sas,
+      pendingDt: 0,
+      pendingIx: 0,
+      pendingIy: 0,
+      pendingBurn: false,
+      syncing: null,
+      wasThrusting: false,
+    };
+  }
+  async function flushManual() {
+    const m = C.manual;
+    if (!m) return;
+    if (m.syncing) await m.syncing;
+    if (!C.manual || C.manual.pendingDt <= 1e-6) return;
+    await syncManual();
+  }
+  async function syncManual() {
+    const m = C.manual;
+    if (!m || m.syncing || C.busy || m.pendingDt <= 1e-6) return;
+    const maxStep = C.info.orbital.fly_step_max_days || 5;
+    const dt = Math.min(m.pendingDt, maxStep);
+    const ratio = dt / m.pendingDt;
+    const ix = m.pendingIx * ratio, iy = m.pendingIy * ratio;
+    const burn = m.pendingBurn;
+    const heading = m.heading;
+    m.pendingDt -= dt;
+    m.pendingIx -= ix;
+    m.pendingIy -= iy;
+    if (m.pendingDt < 1e-6) { m.pendingDt = 0; m.pendingIx = 0; m.pendingIy = 0; m.pendingBurn = false; }
+    const beforeDay = C.view.day;
+    const job = (async () => {
+      C.busy = true;
+      let out;
+      try {
+        out = await callJson("campaign_act", JSON.stringify({
+          type: "FlyStep",
+          dt,
+          thrust_x: ix / dt,
+          thrust_y: iy / dt,
+          heading,
+          burn,
+        }));
+      } finally { C.busy = false; }
+      if (out.error) { setSpeed(0, true); flash(out.error, true); return; }
+      take(out);
+      top();
+      const v = C.view;
+      if (v.outcome || v.encounter || v.mission) {
+        setSpeed(0, true);
+        if (C.manual) { C.manual.pendingDt = 0; C.manual.pendingIx = 0; C.manual.pendingIy = 0; }
+        afterAct(out);
+        return;
+      }
+      if (v.free_flight && C.manual) {
+        const advancedDays = v.day - beforeDay;
+        if (C.manual.pendingDt <= 1e-6) {
+          C.manual.pos = [...v.free_flight.pos];
+          C.manual.vel = [...v.free_flight.vel];
+          C.manual.dayFrac = v.free_flight.day_frac;
+          C.manual.fuelFrac = v.free_flight.fuel_frac;
+          C.manual.fuel = v.ship.fuel;
+        } else {
+          C.manual.dayFrac = Math.max(0, C.manual.dayFrac - advancedDays);
+          C.manual.fuel = v.ship.fuel;
+        }
+      }
+      const evs = out.events || [];
+      const notes = evs.filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "crew_wounded", "crew_killed"].includes(e.kind));
+      if (notes.length) flash(notes.map((e) => e.text).join(" "));
+    })();
+    m.syncing = job;
+    try { await job; }
+    finally { if (m.syncing === job) m.syncing = null; }
+  }
+  async function toggleAutopilot() {
+    if (!C.view || C.view.outcome || C.view.encounter || C.view.mission || C.anim || C.busy) return;
+    if (C.autopilot) {
+      // Turn autopilot OFF -> manual orbital flight
+      C.sel = null;
+      courseCard();
+      if (C.view.station) {
+        await act({ type: "Undock" });
+        if (!C.view || !C.view.free_flight) return;
+      }
+      C.autopilot = false;
+      initManualFromView();
+      if (C.speed === 0) setSpeed(C.lastSpeed || DEFAULT_SPEED, true);
+      focusShip(clamp(C.tzoom, 1.4, 3.2));
+      updateNavUi();
+      side();
+      syncAudio();
+      flash("Autopilot disengaged — manual orbital helm active.");
+    } else {
+      // Turn autopilot ON -> pause manual thrust, flush physics, allow plotting a course
+      await flushManual();
+      C.autopilot = true;
+      setSpeed(0, true);
+      updateNavUi();
+      side();
+      syncAudio();
+      flash("Autopilot engaged — click any station to plot a course, or dock if nearby.");
+    }
+  }
+  async function dockAt(sid) {
+    if (!C.view || !C.view.free_flight || C.busy || C.anim) return;
+    await flushManual();
+    C.autopilot = true;
+    setSpeed(0, true);
+    updateNavUi();
+    await act({ type: "Dock", station: sid });
+    if (C.view && C.view.station) {
+      sfx.campaign("arrive");
+      C.trail.length = 0;
+    }
+  }
+  function setSas(mode) {
+    if (!C.manual) return;
+    C.manual.sas = mode;
+    ui("select");
+    updateManualPanel();
+  }
+  function isManualActive() {
+    return C.open && !C.autopilot && !C.anim && !!(C.view && C.view.free_flight && C.manual)
+      && !C.view.outcome && !C.view.encounter && !C.view.mission
+      && !document.hidden && !anyDialogOpen();
+  }
+  function stepManual(now, dtSec) {
+    if (!isManualActive()) {
+      if (C.manual) { C.manual.thrusting = 0; C.manual.burning = false; }
+      return;
+    }
+    const m = C.manual;
+    const ff = C.view.free_flight;
+    const orb = C.info.orbital;
+    // Allow steering even while paused so the player can orient before burning.
+    const rotLeft = keys.has("ArrowLeft") || keys.has("a");
+    const rotRight = keys.has("ArrowRight") || keys.has("d");
+    const rotRate = 2.6; // rad/s
+    if (rotLeft) { m.heading -= rotRate * dtSec; m.sas = "free"; }
+    if (rotRight) { m.heading += rotRate * dtSec; m.sas = "free"; }
+    if (m.sas !== "free") {
+      const [vx, vy] = m.vel;
+      const [px, py] = m.pos;
+      let target = m.heading;
+      if (m.sas === "prograde" && Math.hypot(vx, vy) > 1e-9) target = Math.atan2(vy, vx);
+      else if (m.sas === "retrograde" && Math.hypot(vx, vy) > 1e-9) target = Math.atan2(-vy, -vx);
+      else if (m.sas === "radial_out" && Math.hypot(px, py) > 1e-9) target = Math.atan2(py, px);
+      else if (m.sas === "radial_in" && Math.hypot(px, py) > 1e-9) target = Math.atan2(-py, -px);
+      let diff = ((target - m.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const step = clamp(diff, -rotRate * 2.2 * dtSec, rotRate * 2.2 * dtSec);
+      m.heading += step;
+    }
+
+    const fwd = keys.has("ArrowUp") || keys.has("w");
+    const rev = keys.has("ArrowDown") || keys.has("s");
+    // Thrust needs the clock running: a thrust key while paused (Space, an encounter, a
+    // mission) resumes at the last warp rather than doing nothing.
+    if (C.speed <= 0 && (fwd || rev)) setSpeed(C.lastSpeed || DEFAULT_SPEED, true);
+    if (C.speed <= 0) {
+      m.thrusting = 0;
+      m.burning = false;
+      if (m.pendingDt > 1e-6 && !m.syncing) syncManual();
+      return;
+    }
+
+    const burn = keys.has("Shift");
+    const dir = (fwd ? 1 : 0) - (rev ? 1 : 0);
+    const dt = Math.min(0.35, dtSec * C.speed);
+    const maxAccel = burn ? ff.max_thrust.burn : ff.max_thrust.cruise;
+    const availFuel = Math.max(0, m.fuel - m.fuelFrac);
+
+    let tx = 0, ty = 0;
+    if (dir !== 0 && availFuel > 1e-9) {
+      tx = Math.cos(m.heading) * maxAccel * dir;
+      ty = Math.sin(m.heading) * maxAccel * dir;
+      const needFuel = maxAccel * dt * orb.manual_fuel_per_dv;
+      if (needFuel > availFuel) {
+        const k = availFuel / needFuel;
+        tx *= k; ty *= k;
+        m.fuelFrac += availFuel;
+      } else {
+        m.fuelFrac += needFuel;
+      }
+      if (m.fuelFrac >= 1) {
+        const whole = Math.floor(m.fuelFrac);
+        m.fuel = Math.max(0, m.fuel - whole);
+        m.fuelFrac -= whole;
+      }
+      m.thrusting = dir;
+      m.burning = burn;
+    } else {
+      m.thrusting = 0;
+      m.burning = false;
+    }
+
+    const dayBefore = C.view.day + m.dayFrac;
+    const [npos, nvel] = stepOrbitLocal(m.pos, m.vel, dayBefore, dt, [tx, ty]);
+    m.pos = npos;
+    m.vel = nvel;
+    m.dayFrac += dt;
+    m.pendingDt += dt;
+    m.pendingIx += tx * dt;
+    m.pendingIy += ty * dt;
+    if (burn && dir !== 0) m.pendingBurn = true;
+
+    const stoppedThrust = m.wasThrusting && dir === 0;
+    m.wasThrusting = dir !== 0;
+
+    if (!m.syncing && (m.pendingDt >= 0.45 || m.dayFrac >= 1.0 || stoppedThrust || Math.hypot(m.pos[0], m.pos[1]) <= orb.sun_crash_au)) {
+      syncManual();
+    }
+
+    if (now - C.manualLastUi > 110) {
+      C.manualLastUi = now;
+      updateManualPanel();
+      syncAudio(m.thrusting ? (m.burning ? "burn" : true) : false);
+    }
+  }
+
   function dayNow(now) {
     const a = C.anim;
-    if (!a) return C.view ? C.view.day + C.clockFrac : 0;
+    if (!a) {
+      if (C.view && C.view.free_flight && C.manual) return C.view.day + C.manual.dayFrac;
+      return C.view ? C.view.day + C.clockFrac : 0;
+    }
     const k = ease((now - a.start) / a.ms);
     return a.fromDay + (a.toDay - a.fromDay) * k;
   }
@@ -351,16 +717,19 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   function stepCamera(now, day) {
     const dt = C.lastFrame ? Math.min(0.05, (now - C.lastFrame) / 1000) : 0.016;
     C.lastFrame = now;
-    // Smooth keyboard panning & zooming.
+    stepManual(now, dt);
+    // Smooth keyboard panning & zooming (when autopilot is on, WASD/arrows pan; when off, they fly the ship).
     const panStep = 520 * dt;
     let dx = 0, dy = 0;
-    if (keys.has("ArrowLeft") || keys.has("a")) dx += panStep;
-    if (keys.has("ArrowRight") || keys.has("d")) dx -= panStep;
-    if (keys.has("ArrowUp") || keys.has("w")) dy += panStep;
-    if (keys.has("ArrowDown") || keys.has("s")) dy -= panStep;
+    if (C.autopilot || !(C.view && C.view.free_flight)) {
+      if (keys.has("ArrowLeft") || keys.has("a")) dx += panStep;
+      if (keys.has("ArrowRight") || keys.has("d")) dx -= panStep;
+      if (keys.has("ArrowUp") || keys.has("w")) dy += panStep;
+      if (keys.has("ArrowDown") || keys.has("s")) dy -= panStep;
+    }
     if (dx || dy) { C.follow = null; C.tpanX += dx; C.tpanY += dy; }
-    if (keys.has("=") || keys.has("+")) zoomBy(Math.pow(2.2, dt));
-    if (keys.has("-") || keys.has("_")) zoomBy(Math.pow(1 / 2.2, dt));
+    if (keys.has("=")) zoomBy(Math.pow(2.2, dt));
+    if (keys.has("-")) zoomBy(Math.pow(1 / 2.2, dt));
 
     if (C.follow && C.view && C.info) {
       let ox = 0, oy = 0;
@@ -373,7 +742,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         } else if (C.view.station) {
           [ox, oy] = bodyOffset(C.info.stations[C.view.station].body, day, C.tzoom);
         } else {
-          [ox, oy] = auOffset(C.view.position, C.tzoom);
+          [ox, oy] = auOffset(manualPos(), C.tzoom);
         }
       } else if (body(C.follow)) {
         [ox, oy] = bodyOffset(C.follow, day, C.tzoom);
@@ -573,6 +942,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     g.fillStyle = corona; g.beginPath(); g.arc(cx, cy, sunR * 2.1, 0, Math.PI * 2); g.fill();
     g.fillStyle = "#fff8dc"; g.beginPath(); g.arc(cx, cy, sunR * 0.42, 0, Math.PI * 2); g.fill();
 
+    drawFreeOrbit(day, now);
     drawCourse(day, now);
 
     // bodies and stations
@@ -741,6 +1111,84 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     g.restore();
   }
 
+  function drawFreeOrbit(day, now) {
+    const v = C.view;
+    if (!v || !v.free_flight || C.anim) return;
+    const pos = C.manual ? C.manual.pos : v.free_flight.pos;
+    const vel = C.manual ? C.manual.vel : v.free_flight.vel;
+    const el = orbitalElementsLocal(pos, vel);
+    const orb = C.info.orbital;
+    g.save();
+    if (!el.escaped && el.a && el.a > 0 && el.e < 0.995) {
+      // Predicted closed Keplerian ellipse
+      const cw = Math.cos(el.periapsis_arg), sw = Math.sin(el.periapsis_arg);
+      const bSemi = el.a * Math.sqrt(Math.max(0, 1 - el.e * el.e));
+      const steps = 128;
+      g.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const E = (i / steps) * Math.PI * 2;
+        const x0 = el.a * (Math.cos(E) - el.e);
+        const y0 = bSemi * Math.sin(E);
+        const pt = toScreen([x0 * cw - y0 * sw, x0 * sw + y0 * cw]);
+        if (i === 0) g.moveTo(pt[0], pt[1]);
+        else g.lineTo(pt[0], pt[1]);
+      }
+      g.closePath();
+      g.strokeStyle = "rgba(79,225,247,.58)";
+      g.lineWidth = 1.6;
+      g.setLineDash([5, 4]);
+      g.stroke();
+      g.setLineDash([]);
+
+      // Perihelion (Pe) and Aphelion (Ap) markers
+      const pePt = toScreen([el.perihelion * cw, el.perihelion * sw]);
+      const apPt = toScreen([-el.aphelion * cw, -el.aphelion * sw]);
+      const peHot = el.perihelion <= orb.sun_danger_au;
+      g.fillStyle = peHot ? "#ff6b6b" : "#4fe1f7";
+      g.beginPath(); g.arc(pePt[0], pePt[1], 3.2, 0, Math.PI * 2); g.fill();
+      g.font = "600 10px system-ui, sans-serif"; g.textAlign = "left";
+      g.fillText(`Pe ${el.perihelion.toFixed(2)} AU`, pePt[0] + 6, pePt[1] + 3);
+      g.fillStyle = "#8eeeff";
+      g.beginPath(); g.arc(apPt[0], apPt[1], 3.2, 0, Math.PI * 2); g.fill();
+      g.fillText(`Ap ${el.aphelion.toFixed(2)} AU`, apPt[0] + 6, apPt[1] + 3);
+    } else if (el.escaped && el.h !== 0) {
+      // Predicted hyperbolic solar-escape trajectory
+      const pSemi = (el.h * el.h) / orb.solar_mu;
+      const maxCos = -1 / Math.max(1.001, el.e);
+      const maxNu = Math.acos(clamp(maxCos + 0.04, -0.99, 0.99));
+      const cw = Math.cos(el.periapsis_arg), sw = Math.sin(el.periapsis_arg);
+      const steps = 96;
+      g.beginPath();
+      let started = false;
+      for (let i = 0; i <= steps; i++) {
+        const nu = -maxNu + (2 * maxNu * i) / steps;
+        const r = pSemi / (1 + el.e * Math.cos(nu));
+        if (r <= 0 || r > 55) continue;
+        const x0 = r * Math.cos(nu), y0 = r * Math.sin(nu);
+        const pt = toScreen([x0 * cw - y0 * sw, x0 * sw + y0 * cw]);
+        if (!started) { g.moveTo(pt[0], pt[1]); started = true; }
+        else g.lineTo(pt[0], pt[1]);
+      }
+      g.strokeStyle = "rgba(255,195,95,.65)";
+      g.lineWidth = 1.6;
+      g.setLineDash([6, 4]);
+      g.stroke();
+      g.setLineDash([]);
+    }
+
+    // Pulsing green docking rings around stations within docking range
+    const apps = localApproaches(pos, vel, day);
+    const pulse = 0.5 + 0.5 * Math.sin(now / 260);
+    for (const ap of apps) {
+      if (!ap.in_range || ap.refused) continue;
+      const sp = stationScreen(ap.id, day);
+      g.strokeStyle = ap.can_dock ? `rgba(102,217,143,${0.45 + 0.45 * pulse})` : `rgba(255,183,77,${0.45 + 0.35 * pulse})`;
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(sp[0], sp[1], 14 + pulse * 5, 0, Math.PI * 2); g.stroke();
+    }
+    g.restore();
+  }
+
   function drawCourse(day, now) {
     const v = C.view;
     const t = C.anim ? C.anim.transit : v.transit;
@@ -750,7 +1198,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       g.strokeStyle = "rgba(79,195,247,.75)"; g.lineWidth = 1.6; g.setLineDash([]);
       g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.stroke();
     }
-    if (!v.station || C.anim) return;
+    if ((!v.station && !v.free_flight) || !C.autopilot || C.anim) return;
     // the chosen course, or a faint preview of the one under the pointer
     const preview = !C.sel && C.hover && C.hover !== v.station;
     const target = C.sel || (preview ? C.hover : null);
@@ -804,38 +1252,80 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   function drawShip(day, now) {
     const v = C.view;
     let p, ang = -Math.PI / 2;
+    let thrustDir = 0, burning = false;
     const t = C.anim ? C.anim.transit : v.transit;
+    const ff = !t && v.free_flight;
     if (t) {
       const k = C.anim ? C.anim.k0 + (C.anim.k1 - C.anim.k0) * ease((now - C.anim.start) / C.anim.ms) : t.progress / t.days;
       p = courseScreen(t.from, t.to, k, t.depart_day, 0, t.origin, t.dest, t.depart_day + t.days);
       const q = courseScreen(t.from, t.to, Math.min(1, k + 0.01), t.depart_day, 0, t.origin, t.dest, t.depart_day + t.days);
       ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      thrustDir = 1;
+    } else if (ff) {
+      const pos = C.manual ? C.manual.pos : ff.pos;
+      const vel = C.manual ? C.manual.vel : ff.vel;
+      const heading = C.manual ? C.manual.heading : ff.heading;
+      p = toScreen(pos);
+      ang = auDirScreenAngle(pos, heading);
+      thrustDir = C.manual ? C.manual.thrusting : 0;
+      burning = !!(C.manual && C.manual.burning);
+      // Prograde & retrograde ticks around the ship in free flight
+      if (Math.hypot(vel[0], vel[1]) > 1e-9) {
+        const proAng = auDirScreenAngle(pos, Math.atan2(vel[1], vel[0]));
+        const retAng = proAng + Math.PI;
+        const rad = 22;
+        g.save();
+        g.strokeStyle = "rgba(102,217,143,.75)"; g.lineWidth = 1.3;
+        g.beginPath(); g.arc(p[0] + Math.cos(proAng) * rad, p[1] + Math.sin(proAng) * rad, 3.2, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = "rgba(255,183,77,.7)";
+        const rx = p[0] + Math.cos(retAng) * rad, ry = p[1] + Math.sin(retAng) * rad;
+        g.beginPath(); g.moveTo(rx - 3, ry - 3); g.lineTo(rx + 3, ry + 3); g.moveTo(rx + 3, ry - 3); g.lineTo(rx - 3, ry + 3); g.stroke();
+        g.restore();
+      }
     } else if (v.station) {
       const b = body(C.info.stations[v.station].body);
       p = stationScreen(v.station, day);
       p = [p[0] + b.size * 1.2 + 10, p[1] - b.size - 8];
       ang = -Math.PI / 4;
     } else return;
-    if (C.anim && C.anim.transit) {
-      C.trail.push(p);
-      if (C.trail.length > 70) C.trail.shift();
-    } else C.trail.length = 0;
+    if ((C.anim && C.anim.transit) || (ff && C.speed > 0)) {
+      const last = C.trail[C.trail.length - 1];
+      if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 2.5) {
+        C.trail.push([p[0], p[1], thrustDir !== 0]);
+        if (C.trail.length > 90) C.trail.shift();
+      }
+    } else if (!ff) {
+      C.trail.length = 0;
+    }
     C.trail.forEach((q, i) => {
       const a = i / C.trail.length;
-      g.fillStyle = `rgba(255,${150 + 80 * a},${80 + 120 * a},${0.5 * a})`;
-      g.beginPath(); g.arc(q[0], q[1], 0.6 + 2 * a, 0, Math.PI * 2); g.fill();
+      g.fillStyle = q[2]
+        ? `rgba(255,${150 + 80 * a},${80 + 120 * a},${0.55 * a})`
+        : `rgba(110,${195 + 45 * a},255,${0.32 * a})`;
+      g.beginPath(); g.arc(q[0], q[1], 0.6 + (q[2] ? 2 : 1.3) * a, 0, Math.PI * 2); g.fill();
     });
     g.save(); g.translate(p[0], p[1]); g.rotate(ang);
     const glow = g.createRadialGradient(0, 0, 0, 0, 0, 14);
-    glow.addColorStop(0, "rgba(79,195,247,.55)"); glow.addColorStop(1, "rgba(79,195,247,0)");
+    glow.addColorStop(0, ff && !C.autopilot ? "rgba(255,195,95,.55)" : "rgba(79,195,247,.55)");
+    glow.addColorStop(1, "rgba(79,195,247,0)");
     g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "#e8f6ff"; g.strokeStyle = "#4fc3f7"; g.lineWidth = 1.2;
+    g.fillStyle = "#e8f6ff"; g.strokeStyle = ff && !C.autopilot ? "#ffb74d" : "#4fc3f7"; g.lineWidth = 1.2;
     g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, -5); g.lineTo(-3, 0); g.lineTo(-6, 5); g.closePath(); g.fill(); g.stroke();
-    if (t) {
-      const flame = C.anim ? 9 + 4 * Math.sin(now / 40) : 2.2;
+    if (thrustDir > 0) {
+      const flame = (C.anim || ff) ? (burning ? 16 : 10) + 4 * Math.sin(now / 35) : 2.2;
       const fl = g.createLinearGradient(-5, 0, -5 - flame, 0);
-      fl.addColorStop(0, "rgba(255,235,180,.95)"); fl.addColorStop(1, "rgba(255,120,40,0)");
+      if (burning) {
+        fl.addColorStop(0, "rgba(255,240,185,.98)"); fl.addColorStop(1, "rgba(255,95,30,0)");
+      } else {
+        fl.addColorStop(0, t ? "rgba(255,235,180,.95)" : "rgba(180,240,255,.95)");
+        fl.addColorStop(1, t ? "rgba(255,120,40,0)" : "rgba(79,195,247,0)");
+      }
       g.fillStyle = fl; g.beginPath(); g.moveTo(-4, -2.5); g.lineTo(-5 - flame, 0); g.lineTo(-4, 2.5); g.closePath(); g.fill();
+    } else if (thrustDir < 0) {
+      const flame = (burning ? 10 : 6) + 2.5 * Math.sin(now / 35);
+      const fl = g.createLinearGradient(8, 0, 8 + flame, 0);
+      fl.addColorStop(0, "rgba(255,220,160,.9)"); fl.addColorStop(1, "rgba(255,140,60,0)");
+      g.fillStyle = fl; g.beginPath(); g.moveTo(7, -2); g.lineTo(8 + flame, 0); g.lineTo(7, 2); g.closePath(); g.fill();
     }
     g.restore();
   }
@@ -906,7 +1396,17 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (C.justDragged) { C.justDragged = false; return; }
     const sid = stationUnder(ev.clientX, ev.clientY);
     if (sid) {
-      if (C.anim || C.busy || !C.view.station) return;
+      if (C.anim || C.busy) return;
+      if (C.view.free_flight && !C.autopilot) {
+        const day = currentDay();
+        const pos = C.manual ? C.manual.pos : C.view.free_flight.pos;
+        const vel = C.manual ? C.manual.vel : C.view.free_flight.vel;
+        const ap = localApproaches(pos, vel, day).find((x) => x.id === sid);
+        if (ap && ap.can_dock) return dockAt(sid);
+        focusBody(C.info.stations[sid].body);
+        return;
+      }
+      if (!C.view.station && !C.view.free_flight) return;
       if (sid === C.sel) return engage(); // click the chosen station again to go
       selectDest(sid === C.view.station ? null : sid);
       return;
@@ -932,8 +1432,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }, { passive: false });
   window.addEventListener("keydown", (ev) => {
     if (!C.open || anyDialogOpen() || ev.target.closest("input, select, textarea")) return;
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "=", "+", "-", "_"].includes(ev.key)) {
-      keys.add(ev.key);
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "Shift", "=", "-"].includes(heldKey(ev))) {
+      keys.add(heldKey(ev));
       if (ev.key.startsWith("Arrow")) ev.preventDefault();
     }
     if (ev.key === " " && !ev.target.closest("button")) { ev.preventDefault(); togglePause(); }
@@ -942,6 +1442,16 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (ev.key === "Escape") selectDest(null);
     if (ev.key === "Enter" && C.sel) { ev.preventDefault(); engage(); }
     if ((ev.key === "b" || ev.key === "B") && C.sel) setThrottle(C.throttle === "burn" ? "cruise" : "burn");
+    if (ev.key === "g" || ev.key === "G") { ev.preventDefault(); toggleAutopilot(); }
+    if ((ev.key === "e" || ev.key === "E") && C.view && C.view.free_flight) {
+      const pos = C.manual ? C.manual.pos : C.view.free_flight.pos;
+      const vel = C.manual ? C.manual.vel : C.view.free_flight.vel;
+      const can = localApproaches(pos, vel, currentDay()).find((x) => x.can_dock);
+      if (can) { ev.preventDefault(); dockAt(can.id); }
+    }
+    if ((ev.key === "z" || ev.key === "Z") && C.manual && !C.autopilot) setSas("prograde");
+    if ((ev.key === "x" || ev.key === "X") && C.manual && !C.autopilot) setSas("retrograde");
+    if ((ev.key === "c" || ev.key === "C") && C.manual && !C.autopilot) setSas("free");
     if (ev.key === "0") setPreset("full");
     if (ev.key === "1") setPreset("inner");
     if (ev.key === "2") setPreset("belt");
@@ -949,7 +1459,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (ev.key === "4") setPreset("outer");
     if (ev.key === "f" || ev.key === "F" || ev.key === "Home") focusShip();
   });
-  window.addEventListener("keyup", (ev) => keys.delete(ev.key));
+  window.addEventListener("keyup", (ev) => keys.delete(heldKey(ev)));
   window.addEventListener("blur", () => keys.clear());
 
   document.querySelectorAll("#space-nav [data-view]").forEach((btn) => {
@@ -961,6 +1471,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   document.querySelectorAll("#space-nav [data-speed]").forEach((btn) => {
     btn.onclick = () => setSpeed(parseSpeed(btn.dataset.speed));
   });
+  const apBtn = $("sp-autopilot");
+  if (apBtn) apBtn.onclick = () => toggleAutopilot();
 
   function fmtPeriod(days) {
     if (days >= 730) return `${(days / 365.256).toFixed(1)} yr`;
@@ -1036,7 +1548,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return;
     }
     ui("place");
-    const p = stationScreen(C.view.station, currentDay());
+    const p = C.view.station ? stationScreen(C.view.station, currentDay()) : toScreen(manualPos());
     if (!reduced()) C.burst = { x: p[0], y: p[1], start: performance.now() };
     act({ type: "Travel", dest: C.sel, throttle: C.throttle });
   }
@@ -1045,7 +1557,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   function courseCard() {
     const el = $("space-course");
     const v = C.view;
-    const r = C.sel && v && v.station && !v.outcome && C.routes.find((x) => x.dest === C.sel && x.throttle === C.throttle);
+    const r = C.sel && C.autopilot && v && (v.station || v.free_flight) && !v.outcome && C.routes.find((x) => x.dest === C.sel && x.throttle === C.throttle);
     if (!r) { el.hidden = true; return; }
     const s = C.info.stations[C.sel];
     const f = s.faction ? C.info.factions[s.faction] : null;
@@ -1091,6 +1603,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     C.view = out.view; C.routes = out.routes || []; C.log = out.log || C.log;
     if (out.info) C.info = out.info;
     if (out.save) storage.setJson(SAVE_KEY, out.save);
+    if (C.view && C.view.free_flight) {
+      if (!C.manual) initManualFromView();
+    } else {
+      C.manual = null;
+      if (C.view && C.view.station) C.autopilot = true;
+    }
+    updateNavUi();
     syncAudio();
   }
   async function act(action) {
@@ -1124,10 +1643,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   function cueFor(action) {
     switch (action.type) {
       case "Travel": return sfx.campaign(action.throttle === "burn" ? "ignition_burn" : "ignition");
+      case "Undock": return sfx.campaign("ignition");
+      case "Dock": return sfx.campaign("arrive");
       case "Buy": sfx.campaign("buy"); return void setTimeout(() => sfx.campaign("load"), 140);
       case "Sell": return sfx.campaign("sell");
       case "Refuel": case "Repair": return sfx.campaign("refuel");
-      case "Choose": case "Debrief": return;
+      case "Choose": case "Debrief": case "FlyStep": return;
       default: return sfx.campaign("confirm");
     }
   }
@@ -1194,9 +1715,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       $("sp-again").onclick = newRun;
       return;
     }
-    if (flying || !v.station) {
+    if (flying || (!v.station && !v.free_flight)) {
       const d = dest || (v.transit && v.transit.dest);
       el.innerHTML = `<h2>In flight</h2><p class="muted">Bound for <b>${esc(d ? C.info.stations[d].name : "?")}</b>.</p>${logHtml()}`;
+      return;
+    }
+    if (v.free_flight) {
+      renderManualSide();
       return;
     }
     const d = v.dock;
@@ -1217,12 +1742,84 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const ids = [...el.querySelectorAll(`[data-pick="${b.dataset.launch}"]:checked`)].map((x) => x.value);
       act({ type: "Launch", contract: b.dataset.launch, crew: ids });
     }));
+    const undockBtn = el.querySelector("#sp-undock");
+    if (undockBtn) undockBtn.onclick = () => toggleAutopilot();
     const sel = el.querySelector("#sp-outfit");
     if (sel) sel.onchange = () => { if (sel.value) act(JSON.parse(sel.value)); };
   }
 
+  function renderManualSide() {
+    const el = $("space-side");
+    const v = C.view;
+    if (!v || !v.free_flight) return;
+    const manualOn = !C.autopilot;
+    let h = `<div class="st-head"><h2>${manualOn ? "Manual helm" : "Free space"}</h2><button id="sp-side-ap" class="${manualOn ? "" : "primary"}">${manualOn ? "Autopilot ON (G)" : "Manual helm (G)"}</button></div>`;
+    if (!manualOn) {
+      h += `<div class="course hint"><span>${C.sel ? `Course plotted to <b>${esc(C.info.stations[C.sel].name)}</b>. Engage from the card on the map.` : "Autopilot ready. Click any station on the map to plot a course from here."}</span></div>`;
+    }
+    h += `<div id="sp-dock-box"></div>`;
+    h += `<div id="sp-helm-telemetry" class="helm-grid"></div>`;
+    if (manualOn) {
+      const sas = C.manual ? C.manual.sas : "free";
+      const modes = [["free", "Free (C)"], ["prograde", "Prograde (Z)"], ["retrograde", "Retro (X)"], ["radial_out", "Rad +"], ["radial_in", "Rad −"]];
+      h += `<h3>Attitude hold (SAS)</h3><div class="sas-row">${modes.map(([k, lbl]) => `<button data-sas="${k}" class="${sas === k ? "on" : ""}">${lbl}</button>`).join("")}</div>`;
+      h += `<div class="helm-keys"><kbd>W</kbd>/<kbd>↑</kbd> thrust · <kbd>S</kbd>/<kbd>↓</kbd> retro · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>Shift</kbd> hard burn · <kbd>Space</kbd> pause · <kbd>[</kbd>/<kbd>]</kbd> warp · <kbd>E</kbd> dock</div>`;
+    }
+    h += `<h3>Log</h3>${logHtml()}`;
+    el.innerHTML = h;
+    const ap = el.querySelector("#sp-side-ap");
+    if (ap) ap.onclick = () => toggleAutopilot();
+    el.querySelectorAll("[data-sas]").forEach((b) => (b.onclick = () => setSas(b.dataset.sas)));
+    updateManualPanel();
+  }
+
+  function updateManualPanel() {
+    const v = C.view;
+    if (!v || !v.free_flight) return;
+    const tel = $("sp-helm-telemetry");
+    const dockBox = $("sp-dock-box");
+    if (!tel || !dockBox) return;
+    const pos = C.manual ? C.manual.pos : v.free_flight.pos;
+    const vel = C.manual ? C.manual.vel : v.free_flight.vel;
+    const day = currentDay();
+    const el = orbitalElementsLocal(pos, vel);
+    const orb = C.info.orbital;
+    const kms = el.speed * AU_DAY_TO_KMS;
+    const sunHot = el.r <= orb.sun_danger_au;
+    const peHot = el.perihelion <= orb.sun_danger_au;
+    const apTxt = el.escaped || el.aphelion === null ? "ESCAPE" : `${el.aphelion.toFixed(2)} AU`;
+    const perTxt = el.escaped || el.period === null ? "Hyperbolic" : fmtPeriod(el.period);
+    tel.innerHTML =
+      `<div class="helm-cell"><span class="k">Speed</span><b>${kms.toFixed(1)} km/s</b><div class="small muted">${el.speed.toFixed(4)} AU/d</div></div>`
+      + `<div class="helm-cell ${sunHot ? "warn" : ""}"><span class="k">Sun distance</span><b>${el.r.toFixed(2)} AU</b><div class="small muted">${sunHot ? "HEAT WARNING" : "heliocentric"}</div></div>`
+      + `<div class="helm-cell ${peHot ? "warn" : ""}"><span class="k">Perihelion (Pe)</span><b>${el.perihelion.toFixed(2)} AU</b><div class="small muted">e = ${el.e.toFixed(3)}</div></div>`
+      + `<div class="helm-cell"><span class="k">Aphelion (Ap)</span><b>${apTxt}</b><div class="small muted">${perTxt}</div></div>`;
+
+    const apps = localApproaches(pos, vel, day);
+    const inRange = apps.filter((x) => x.in_range);
+    const nearest = apps[0];
+    if (inRange.length) {
+      const a = inRange[0];
+      if (a.can_dock) {
+        dockBox.innerHTML = `<div class="dock-card"><div><b>${esc(a.name)}</b> in docking range (${a.dist.toFixed(2)} AU · ${(a.rel_speed * AU_DAY_TO_KMS).toFixed(1)} km/s rel)</div><button class="primary wide" id="sp-dock-btn">Dock at ${esc(a.name)} (E)</button></div>`;
+        const db = $("sp-dock-btn");
+        if (db) db.onclick = () => dockAt(a.id);
+      } else if (a.refused) {
+        dockBox.innerHTML = `<div class="dock-card warn"><b>${esc(a.name)}</b> refuses docking (${a.dist.toFixed(2)} AU).</div>`;
+      } else {
+        dockBox.innerHTML = `<div class="dock-card warn"><b>${esc(a.name)}</b> nearby (${a.dist.toFixed(2)} AU) — slow down to dock (${(a.rel_speed * AU_DAY_TO_KMS).toFixed(1)} km/s; max ${(orb.dock_max_speed * AU_DAY_TO_KMS).toFixed(0)} km/s).</div>`;
+      }
+    } else if (nearest) {
+      dockBox.innerHTML = `<div class="small muted">Nearest port: <b>${esc(nearest.name)}</b> · ${nearest.dist.toFixed(2)} AU · ${(nearest.rel_speed * AU_DAY_TO_KMS).toFixed(1)} km/s rel</div>`;
+    } else {
+      dockBox.innerHTML = "";
+    }
+    const sas = C.manual ? C.manual.sas : "free";
+    document.querySelectorAll("#space-side [data-sas]").forEach((b) => b.classList.toggle("on", b.dataset.sas === sas));
+  }
+
   function courseBox() {
-    if (!C.sel) return `<div class="course hint"><span>Click a station on the map to plot a course.</span></div>`;
+    if (!C.sel) return `<div class="course hint"><span>Click a station on the map to plot a course.</span><button id="sp-undock" title="Turn off autopilot and fly manually under orbital mechanics (G)">Manual helm</button></div>`;
     return `<div class="course hint"><span>Course plotted to <b>${esc(C.info.stations[C.sel].name)}</b>. Engage from the card on the map.</span></div>`;
   }
 
@@ -1456,6 +2053,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     C.sel = null; C.tab = "jobs"; C.follow = null;
     C.speed = DEFAULT_SPEED; C.lastSpeed = DEFAULT_SPEED; C.clockFrac = 0; C.clockLast = 0;
+    C.autopilot = !(out.view && out.view.free_flight);
+    C.manual = null;
     snapCamera(1, 0, 0);
     updateNavUi();
     take(out);
@@ -1495,7 +2094,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     start, open, close, afterMission, isOpen: () => C.open, state: C, hasSave: () => !!storage.get(SAVE_KEY),
     screenOf: (sid) => stationScreen(sid, currentDay()), // for automated checks
     bodyScreenOf: (bid) => bodyScreen(bid, currentDay()),
-    focusBody, setPreset, setSpeed,
+    focusBody, setPreset, setSpeed, toggleAutopilot, dockAt,
   };
 }
 

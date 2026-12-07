@@ -13,6 +13,11 @@ Like the tactical engine, the campaign is a pure function: `apply(state, action,
 * **T3** Each throttle has a speed in AU per day. A leg takes whole days, at least `min_leg_days`. A hard burn is about twice as fast as cruising.
 * **T4** Fuel is `ceil(AU × fuel_per_au)` for the throttle and is paid on departure. No leg can be started without the fuel for it.
 * **T5** Days pass one at a time in flight (healing, wages and expiry happen each day, see C5, M7 and J6).
+* **T6** The player may disengage autopilot (`Undock`) to leave the current station into free orbital flight, starting at the station's position with its root body's heliocentric Keplerian velocity. Autopilot can be re-engaged from free space (`Travel`) to plot an intercept to any station.
+* **T7** In manual flight (`FlyStep`, up to `fly_step_max_days` per step), the ship moves under Newtonian gravity from the Sun (`solar_mu`) and massive planets (`mass_solar`, softened by `gravity_softening`), integrated with symplectic Velocity Verlet (`fly_substeps` substeps per day).
+* **T8** Manual thrust accelerates the ship up to `manual_thrust` AU/day² (multiplied by `manual_burn_mult` on a hard burn and by drive upgrades), burning `manual_fuel_per_dv` fuel per AU/day of delta-v. When fuel reaches 0, the ship coasts ballistically.
+* **T9** From manual flight, the ship may dock (`Dock`) at any station within `dock_range` AU whose relative speed is at most `dock_max_speed` AU/day, provided docking is not refused (F2).
+* **T10** Whole days crossed in manual flight run daily ticks (T5) and roll encounters every `segment_days` days based on the ship's region (E1, E2). Flying within `sun_crash_au` AU of the Sun destroys the ship.
 
 ## Encounters (E)
 

@@ -125,6 +125,7 @@
   <h3>Flying</h3>
   <ul>
     <li><b>Click a station</b> to plot a course, then press <b>Engage</b> on the card beside it, click the station again or press <kbd>Enter</kbd>. <kbd>B</kbd> switches between cruise and hard burn. The ship flies straight to where the station <b>will be</b> when you arrive; planets keep moving while you fly.</li>
+    <li><b>Manual helm (Autopilot OFF):</b> press <kbd>G</kbd> or click <b>Autopilot</b> on the toolbar to undock and fly freely under Newtonian solar and planetary gravity. Use <kbd>W</kbd>/<kbd>↑</kbd> to thrust, <kbd>S</kbd>/<kbd>↓</kbd> for reverse thrust, <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> to steer, and hold <kbd>Shift</kbd> for a hard burn. Use <kbd>Z</kbd> (prograde), <kbd>X</kbd> (retrograde) or <kbd>C</kbd> (free) for attitude hold, and press <kbd>E</kbd> to dock when close to a station. Re-engage Autopilot (<kbd>G</kbd>) at any time to plot an intercept from deep space.</li>
     <li><b>Cruise</b> is cheap on fuel; a <b>hard burn</b> is about twice as fast and burns more than twice the fuel. Fuel is paid when you leave.</li>
     <li>The course is coloured by region: blue open space, amber the asteroid belt, and a faction’s colour near its stations. The belt is the most dangerous; patrols watch faction space.</li>
     <li>Every few days in flight something may happen. Each choice shows its chance where luck is involved; crew roles and ship upgrades improve the odds.</li>
@@ -213,7 +214,11 @@
       <button data-speed="1/24" class="on" title="Play: 1 day every 24 seconds ([ / ])" aria-pressed="true">▶</button>
       <button data-speed="0.25" title="1 day every 4 seconds ([ / ])" aria-pressed="false">6×</button>
       <button data-speed="1" title="1 day a second ([ / ])" aria-pressed="false">24×</button>
+      <button data-speed="10" title="10 days a second ([ / ])" aria-pressed="false">10d</button>
+      <button data-speed="30" title="30 days a second ([ / ])" aria-pressed="false">30d</button>
     </span>
+    <span class="nav-sep"></span>
+    <button id="sp-autopilot" class="on" title="Toggle autopilot on or off for manual orbital flight (G)" aria-pressed="true">Autopilot: ON</button>
   </div>
   <aside id="space-side"></aside>
   <div id="space-story"></div>
