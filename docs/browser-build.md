@@ -1,0 +1,49 @@
+# Browser build
+
+The engine runs in the browser through Pyodide, so a playtester needs only a link. You command the crew and the guard AI plays the guards; the page shows only what the crew can see or hear.
+
+## Running locally and publishing
+
+```bash
+uv run python scripts/build_web.py        # copies the Python sources and data into web/
+python3 -m http.server -d web 8000        # then open http://localhost:8000
+```
+
+* Generated files in `web/py`, `web/data` and `web/manifest.json` are not committed.
+* The held-out map (`salvage`) is left out of the map list.
+* The page loads Pyodide (`0.27.7`) and its `pydantic` package from `cdn.jsdelivr.net`, so it needs network access to that host.
+* `.github/workflows/pages.yml` publishes `web/` to GitHub Pages on every push to `main` (enable it once under Settings → Pages → Source: GitHub Actions).
+
+## Controls and interface
+
+### Tactical view
+
+* **Camera:** isometric view — rotate with `Q` and `E`, zoom with the mouse wheel, pan with the right mouse button.
+* **Planning:** click a crew member, then click a lit square to move, a guard to shoot, or Shift-click to set overwatch; the action buttons on the right cover everything else.
+* **Previews:** hovering shows what an action would do — the path, where a shot stops (counting where your other crew will be on that beat), a grenade's blast, or where a guard could walk.
+* **Timeline:** the bar at the bottom shows every crew member's action on each beat, and flags shots that would hit an ally and moves that will bump into one.
+* **Playback:** after **End turn**, each beat is animated with tracers, blasts and captions, then the game goes straight back to planning. **Replay last turn** (or `R`) plays the previous turn again without touching the plan in progress. A first game shows five short tips.
+* **Replays & feedback:** a finished game can be downloaded as a replay and opened with `cold-orbit replay view`; the replay records how long the player planned each turn. **Feedback** (top bar, campaign map and end-of-mission banner) opens a short form that downloads the answers with the replay and opens a prefilled GitHub issue (`web/js/feedback.js`, questions in `src/cold_orbit/feedback.py`, workflow in [`feedback-loop.md`](feedback-loop.md)).
+
+### Campaign screen
+
+* The page opens on a title screen over a view of Saturn, its moons and the Kittiwake passing (drawn in the browser by `web/js/vista.js`; still under reduced motion).
+* **Continue campaign** (when a save exists) or **New campaign** enters the campaign layer (`Campaign ✦` in a skirmish's top bar switches back). A new campaign first plays the skippable narrated prologue ([`intro-narration.md`](intro-narration.md)) and opens the crew manifest.
+* Click a station to plot an intercept course: the line runs to where the station will be on arrival and is coloured by region (open space, the belt, a faction's space), and the panel shows days, fuel and risk at cruise or hard burn.
+* Docked, the station panel has jobs, a market, the ship and the crew. **Withdraw** in the top bar ends a mission early (crew in the dock get away, anyone outside is left behind). The campaign saves itself in the browser.
+
+## Architecture
+
+* **Python bridge:** `src/cold_orbit/web_api.py` (`Session` and `CampaignSession`) wraps the engine for the page (JSON in and out, crew view only) and changes no rules.
+* **Front end:** plain ES modules in `web/js/` with no build step — `iso.js` (projection and picking), `render.js` (canvas drawing), `anim.js` (playback), `main.js` (planning, input and panels), `sprites.js` (the sprite atlas), `system.js` (Solar System map and station screens), `feel.js` (game-feel helpers).
+* **Sprites:** walls, doors, windows, pipes, consoles, loose objects and figures are sprites in `web/sprites/atlas.png`, modelled in [Forma](https://github.com/wrong-nebula/forma) and rendered to match the projection; see [`art/README.md`](../art/README.md). `A` or the `◆` button switches to the plain procedural shapes, which are also drawn if the atlas fails to load.
+
+## Audio and game feel
+
+All audio and visual feedback is presentation only, and the browser's `prefers-reduced-motion` setting turns off screen shake, hit-stop and CSS motion.
+
+* **Mission music:** three tracks by jheffer (48 kbps Opus with an AAC fallback, about 5 MB) in `web/audio/` play as a shuffled loop after the first click; `P` or the `♪` button mutes it. Re-encode with `uv run python scripts/encode_music.py DIR_OF_SOURCE_MP3S`.
+* **Campaign audio:** faction music scenes that cross-fade (`web/js/music.js`, `web/audio/campaign/`), generated ship ambience (`web/js/ambience.js`) and synthesised cues (`web/js/sfx.js`); see [`campaign-audio.md`](campaign-audio.md). `P` and `M` work on the campaign screen too.
+* **Sound effects:** generated with ElevenLabs by `scripts/generate_sfx.py` (about 300 KB in `web/audio/sfx/`) and played during turn playback; `M` or the speaker button mutes them.
+* **Voice barks:** ElevenLabs text-to-speech, generated by `scripts/generate_voices.py` from `ELEVENLABS_TEXT_TO_SPEECH_TOKEN` (about 1 MB in `web/audio/voice/`), played one at a time when units spot, wound, kill, die or use abilities; `V` or the `🗣` button mutes them.
+* **Game feel (`web/js/feel.js`):** screen shake scaled to impact, hit flashes, knockback, brief hit-stop, toppling on death, sparks/debris, gliding planning cursor and synthesised interface ticks.

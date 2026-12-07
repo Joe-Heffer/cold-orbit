@@ -1,0 +1,92 @@
+# CLI, bots and tooling
+
+Reference for running Cold Orbit from the terminal, running bot batches, automated playtesting, tuning configs, authoring maps and navigating the Python package.
+
+## Commands
+
+Run via `uv run cold-orbit ...`.
+
+| Command | What it does |
+|---|---|
+| `cold-orbit play [--guards ai\|human] [--crew human\|greedy] [--seed N]` | Hot-seat game in the terminal. Each side sees only what its units can see. Resolution plays back beat by beat. Saves a replay to `replays/`. |
+| `cold-orbit simulate [--games 1000] [--crew greedy] [--jobs N] [--config F] [--compare RUN]` | Headless batch. Writes a run directory under `runs/` with CSVs, `summary.json`, `report.md` and a replay per game. |
+| `cold-orbit search [--games 100]` | Same as `simulate`, with the beam-search crew bot, to look for strategies that win too easily. |
+| `cold-orbit report RUN_DIR` | Rebuild a run's report from its CSVs. |
+| `cold-orbit report replays/` | Build a report from replay files, for example a folder of human playtests. |
+| `cold-orbit feedback pull [--report]` / `cold-orbit feedback report [PATHS] [--since DATE] [--build SHA]` | Collect feedback players sent from the browser build (GitHub issues, with replays attached) into `playtests/inbox/`, and write `feedback.md`: ratings, human planning time, answers grouped by claim, replays to watch. See [`feedback-loop.md`](feedback-loop.md). |
+| `cold-orbit compare RUN_A RUN_B` | Side-by-side metrics, config differences and trick shares. |
+| `cold-orbit replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. |
+| `cold-orbit replay verify FILE` | Re-run a replay and check every event matches. |
+| `cold-orbit check-map [MAP]` | Validate and draw a map. |
+| `cold-orbit campaign [--seed N] [--crew human\|greedy] [--load FILE]` | The campaign in the terminal: fly between stations, trade, take jobs; each mission opens in the hot-seat interface. Type `help` at the prompt. |
+| `cold-orbit campaign-sim [--campaigns 40] [--bot mercenary\|trader\|cautious] [--crew greedy]` | Run many campaigns with a campaign bot, missions played by a crew bot. Writes `campaigns.csv`, `missions.csv`, `encounters.csv`, `summary.json` and `report.md` under `runs/`. About 1.5 minutes for 60 campaigns on 4 cores. |
+| `cold-orbit playtest [--config F] [--quick 0.25] [--compare ROUND] [--target ID]` | One improvement round: the bot panel (`config/panel.toml`) plays every tuning map and the held-out map, the checks (`config/checks.toml`) rank problems, and `round.md` lists the evidence and replays to watch. With `--compare`, `verdict.md` judges this round against a previous one game by game. |
+
+### Terminal hot-seat prompt
+
+Type `help` at the prompt. Each unit has two actions to place on three beats, for example:
+
+* `eng 1 move 3,8`
+* `gun 2 shoot 9,4`
+* `gun 2 watch 9,4` (overwatch)
+* `eng 3 set D2 closed`
+* `sco 1 listen`
+
+`auto` asks the greedy bot for a suggestion; `done` commits. Two people can share the keyboard with `--guards human`.
+
+## Bot policies
+
+Every player and bot sees only its side's `SideView`.
+
+* **Crew policies:** `random`, `advance` (walk to the goal), `novice` (greedy with few candidates), `greedy` (one-turn lookahead against sampled guard positions), `lookahead` (greedy that also plays one follow-up turn, to see delayed payoffs), `beam` (beam search over the crew's joint plan), `hunter:<event kind>` (greedy that tries to use one trick as often as it can).
+* **Crew planner styles** (append after a colon, e.g. `greedy:cautious`): `cautious`, `aggressive`, `saboteur` (likes environment changes), `rusher` (ignores kills).
+* **Guard policies:** `ai` (scripted), `ai:alert` (longer memory, faster follow-up shot), `random`.
+
+## Automated playtesting and analysis
+
+Each analysis tool tests one of the claims in [`design-brief.md`](design-brief.md):
+
+| Claim | How the sandbox tests it |
+|---|---|
+| Players invent combinations we did not plan | Causal combination chains in every batch report; chains missing from `designed_combos` in the config are listed as candidate unplanned combinations |
+| A success feels earned and a failure can be explained | Every outcome links back through the event log to the actions that caused it; replays step through it beat by beat; diversity of winning approaches; predictability of hidden guards from the clues |
+| Planning a turn takes under two minutes | Branching factor per turn in every report; human planning time is recorded in each replay |
+| Players want another go | Hot-seat play plus [`playtest-template.md`](playtest-template.md); reports show mission length, near misses and win rate as proxies |
+| No single trick wins every time | Trick dominance table: share of wins and win rate with and without each environment change or ability; `search` runs the strongest bot to hunt for dominant tricks |
+
+`cold-orbit playtest` runs a panel of players on several missions and checks for symptoms that make tactics games boring or annoying: one trick that wins, missions too easy or too hard for a skill level, a small gap between planners and walkers, timing that rarely matters, unused or pointless abilities, dead turns, endings that drag, few swings in estimated win chance, harm from guards the crew had no clue about, self-inflicted harm, hopeless early setbacks and surprising no-op outcomes. Each finding has a severity, evidence and replays to watch. These are symptoms, not a measure of fun; thresholds are first guesses and are revised in [`tuning-log.md`](tuning-log.md) when wrong. Round reports live in `docs/rounds/`.
+
+**Maps:** `repossession`, `cold-storage` and `relay` are used for diagnosis; `salvage` is held out and only used to check that a kept change does not make other missions worse. `derelict` is a campaign map (boarding actions and one story job) and is not in the panel.
+
+## Tuning loop
+
+1. Copy a config and override what you want to test (`config/short-shots.toml` shows how: `extends = "default.toml"` and only the changed values).
+2. Run a batch and compare with the last one:
+
+```bash
+uv run cold-orbit simulate --config config/short-shots.toml --games 500 --compare runs/<previous run>
+```
+
+3. Record the change, the reason and the numbers in [`tuning-log.md`](tuning-log.md).
+
+## Maps
+
+Maps are TOML files with an ASCII layout; see `maps/repossession.toml`.
+
+* `#` wall, `.` floor, `_` low wall
+* `+` sealable door, `W` window
+* `~` coolant pipe, `V` gravity switch, `P` power panel, `K` door control, `C` drill console
+* `o` crate, `*` ice-dust canister
+
+Rooms are flood-filled from one seed square each. In play, `^` marks a wall blown open by a breach charge and `X` a breach to space. `cold-orbit check-map` validates a map and draws it.
+
+## Package layout
+
+* `src/cold_orbit/engine/`: the tactical rules. `resolve_turn(state, plans, config) -> (new_state, events)` is pure and deterministic. Every beat runs the phases in [`resolution-rules.md`](resolution-rules.md) and emits typed events with causal links (`caused_by`).
+* `src/cold_orbit/campaign/`: the travel layer ([`campaign-rules.md`](campaign-rules.md)). Follows the same purity, seeded-hash and event rules as the tactical engine.
+* `src/cold_orbit/ai/`: guard AI, crew bots, the belief model for hidden guards, path finding.
+* `src/cold_orbit/analysis/`: batch runs, per-game metrics, combination chains, reports and comparisons.
+* `src/cold_orbit/ui/`: plain-text renderer, hot-seat play and the replay viewer. No dependencies beyond the standard library.
+* `src/cold_orbit/game.py` and `replay.py`: running a game and saving or re-running it.
+
+Dependencies are kept light: `pydantic` for validating config and maps, standard library for everything else; `pyarrow` is optional (`uv sync --extra parquet`, then `--parquet`).
