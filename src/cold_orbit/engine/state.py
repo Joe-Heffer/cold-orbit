@@ -44,6 +44,12 @@ STANCES = (STAND, CROUCH, PRONE)
 GAITS = ("run", "sneak", "crawl")
 GAIT_STANCE = {"run": STAND, "sneak": CROUCH, "crawl": PRONE}
 
+# U1 to U4: augments. They belong to the entity, never to a side.
+MAG_BOOTS = "mag_boots"
+AIR_TANK = "air_tank"
+OPTIC_LINK = "optic_link"
+WIRED_REFLEXES = "wired_reflexes"
+
 
 def other(side: str) -> str:
     return GUARD if side == CREW else CREW
@@ -168,12 +174,17 @@ class CrewStart:
     slow_grenades: int | None = None
     decoys: int | None = None
     charges: int | None = None
+    augments: tuple[str, ...] = ()  # U1 to U4
 
     def to_dict(self) -> dict[str, Any]:
-        return {f: getattr(self, f) for f in self.__slots__}
+        d = {f: getattr(self, f) for f in self.__slots__}
+        d["augments"] = list(self.augments)
+        return d
 
     @staticmethod
     def from_dict(d: dict[str, Any]) -> CrewStart:
+        d = dict(d)
+        d["augments"] = tuple(d.get("augments") or ())
         return CrewStart(**d)
 
 
@@ -201,6 +212,7 @@ class Entity:
     pinned: bool = False  # K4: loses AP next turn
     stance: str = STAND  # B1: stand | crouch | prone
     vacuum_beats: int = 0  # V3: consecutive beats spent in vacuum (buffer up to rules.suit_air)
+    augments: tuple[str, ...] = ()  # U1 to U4: fitted for good, never used up
 
     def clone(self) -> Entity:
         return Entity(
@@ -226,7 +238,12 @@ class Entity:
             self.pinned,
             self.stance,
             self.vacuum_beats,
+            self.augments,
         )
+
+    def walks(self, gravity: bool) -> bool:
+        """P5, U1: walks step by step (gravity, a tether or mag boots) rather than pushing off."""
+        return gravity or self.tether > 0 or MAG_BOOTS in self.augments
 
     @property
     def solid(self) -> bool:
@@ -246,6 +263,7 @@ class Entity:
         d["vel"] = list(self.vel)
         d["flight"] = list(self.flight) if self.flight else None
         d["patrol"] = [list(p) for p in self.patrol]
+        d["augments"] = list(self.augments)
         return d
 
     @staticmethod
@@ -255,6 +273,7 @@ class Entity:
         d["vel"] = tuple(d["vel"])
         d["flight"] = tuple(d["flight"]) if d.get("flight") else None
         d["patrol"] = tuple(tuple(p) for p in d.get("patrol", ()))
+        d["augments"] = tuple(d.get("augments") or ())
         return Entity(**d)
 
 

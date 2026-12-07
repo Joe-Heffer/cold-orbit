@@ -14,6 +14,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ITEMS = ("breach_seal", "tether", "smoke", "medical_foam")
+# U1 to U4: augments a crew member carries for good (bought in the campaign).
+AUGMENTS = ("mag_boots", "air_tank", "optic_link", "wired_reflexes")
 ABILITIES = (
     "control",  # engineer: gravity, power and doors at a control point
     "bank_shot",  # gunner
@@ -81,6 +83,9 @@ class Rules(Strict):
     decoy_beats: int = Field(4, ge=1)
     decoy_range: int = Field(5, ge=1)
     tag_turns: int = Field(2, ge=1)
+    air_tank_beats: int = Field(2, ge=0, description="U2: extra beats of air in vacuum for a unit with an air tank")
+    reflex_squares: int = Field(1, ge=0, description="U4: extra squares a move with wired reflexes may cover on the early beats")
+    reflex_beats: int = Field(1, ge=0, description="U4: beats (from beat 1) on which wired reflexes add reflex_squares")
     charge_fuse: int = Field(1, ge=0, description="X3: beats from planting a breach charge to its blast (0: same beat)")
     telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
     max_turns: int = Field(20, ge=1)
@@ -127,6 +132,7 @@ class CrewMember(Strict):
     id: str
     role: str
     item: Literal["breach_seal", "tether", "smoke", "medical_foam"] | None = None
+    augments: tuple[Literal["mag_boots", "air_tank", "optic_link", "wired_reflexes"], ...] = ()
 
 
 class Config(Strict):

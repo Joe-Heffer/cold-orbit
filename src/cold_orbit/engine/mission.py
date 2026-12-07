@@ -14,7 +14,7 @@ from .vision import refresh_knowledge
 
 def default_crew(cfg: Config) -> list[CrewStart]:
     """The crew a mission starts with outside a campaign: the config's crew, unhurt, with role kit."""
-    return [CrewStart(m.id, m.role, m.item) for m in cfg.crew]
+    return [CrewStart(m.id, m.role, m.item, augments=tuple(m.augments)) for m in cfg.crew]
 
 
 def new_game(
@@ -42,6 +42,7 @@ def new_game(
             slow_grenades=role.slow_grenades if m.slow_grenades is None else m.slow_grenades,
             decoys=role.decoys if m.decoys is None else m.decoys,
             charges=role.charges if m.charges is None else m.charges,
+            augments=tuple(m.augments),
         )
     for g in smap.guard_spawns:
         rname = g.role or cfg.guard_role
@@ -145,6 +146,8 @@ def debrief(state: GameState) -> MissionResult:
     crew = []
     for u in state.units(CREW, alive=False):
         status = u.status if u.status in ("ok", "wounded") else "dead"
-        crew.append(CrewStart(u.id, u.role or "", u.item, status, u.grenades, u.slow_grenades, u.decoys, u.charges))
+        crew.append(
+            CrewStart(u.id, u.role or "", u.item, status, u.grenades, u.slow_grenades, u.decoys, u.charges, u.augments)
+        )
     kills = sum(1 for u in state.units(GUARD, alive=False) if not u.alive)
     return MissionResult(state.outcome, state.outcome_reason, state.objective_done, state.turn, crew, kills)

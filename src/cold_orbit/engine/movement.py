@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 
-from .actions import Move, gait_range
+from .actions import Move, move_reach
 from .combat import finish_overwatch, overwatch_check
 from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, Pos, add, sub, unit_dir
 from .stance import set_stance
-from .state import GAIT_STANCE, GameState
+from .state import GAIT_STANCE, MAG_BOOTS, GameState
 
 
 def resolve_steps(
@@ -85,8 +85,8 @@ def phase_move(ctx: Ctx) -> None:
             set_stance(ctx, e, GAIT_STANCE.get(act.gait, "stand"), ctx.act_causes(uid))
         if act.gait == "run" or not r.stance:
             running.add(uid)
-        if not s.gravity and e.tether <= 0:
-            # P5: push-off and drift.
+        if not e.walks(s.gravity):
+            # P5, U1: push-off and drift.
             if s.support_adjacent(e.pos, ignore=uid):
                 d = unit_dir(e.pos, act.path[0])
                 ev = ctx.emit(
@@ -101,7 +101,7 @@ def phase_move(ctx: Ctx) -> None:
             else:
                 ctx.emit(EK.BLOCKED, actor=uid, pos=e.pos, reason="nothing to push off")
             continue
-        walkers[uid] = deque(act.path[: gait_range(act.gait, ctx.cfg) if r.stance else r.move_range])
+        walkers[uid] = deque(act.path[: move_reach(e, act.gait, ctx.beat, ctx.cfg)])
         start[uid] = e.pos
         acts[uid] = 0
         trail[uid] = []
@@ -112,7 +112,7 @@ def phase_move(ctx: Ctx) -> None:
     slid: dict[str, Pos] = {}
     slide_from: dict[str, Pos] = {}
     bumped: dict[str, tuple[str, str | None, Pos]] = {}
-    for _ in range(r.move_range + 2):
+    for _ in range(r.move_range + r.reflex_squares + 2):
         intents = {u: q[0] for u, q in walkers.items() if q}
         if not intents:
             break
@@ -126,8 +126,8 @@ def phase_move(ctx: Ctx) -> None:
             acts[u] += 1
             if u in slide_from and u not in slid:
                 slid[u] = e.pos
-            elif e.pos in s.ice and u not in slide_from:
-                # M8: lose the rest of the path and slide one more square.
+            elif e.pos in s.ice and u not in slide_from and MAG_BOOTS not in e.augments:
+                # M8: lose the rest of the path and slide one more square (U1: not in mag boots).
                 walkers[u].clear()
                 walkers[u].append(add(e.pos, sub(e.pos, old)))
                 slide_from[u] = e.pos
