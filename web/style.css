@@ -248,7 +248,7 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 /* ---- prologue (web/js/intro.js): captions over the title's Saturn backdrop --------------- */
 #intro { position: fixed; inset: 0; z-index: 22; display: grid; grid-template-rows: 1fr auto; justify-items: center;
   padding: 24px 24px 32px; cursor: pointer; font-family: "Workbench", ui-monospace, monospace; --phos: #7fe3ff;
-  background: linear-gradient(to bottom, rgba(3,5,12,.25) 0%, rgba(3,5,12,.15) 40%, rgba(3,5,12,.82) 78%, rgba(3,5,12,.94) 100%);
+  background: linear-gradient(to bottom, rgba(3,5,12,.06) 0%, rgba(3,5,12,.04) 48%, rgba(3,5,12,.76) 78%, rgba(3,5,12,.94) 100%);
   animation: intro-in .8s ease-out both; }
 #intro[hidden] { display: none; }
 #intro.leaving { animation: intro-out .45s ease-in both; }
