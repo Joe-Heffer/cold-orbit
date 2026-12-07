@@ -16,6 +16,7 @@ Campaign pieces (`web/audio/campaign/`), re-encoded the same way:
 * `ring`: Cold Plant, jheffer
 * `hulk`: Forty Years Quiet, jheffer
 * `intro` (the prologue, made with Suno): Long Patience (Deeper Sub-Bass), jheffer
+* `title` (the title screen): Cold Orbit, jheffer
 
 The campaign's ambience is generated in the browser by `web/js/ambience.js`, and its interface and travel cues are synthesised in `web/js/sfx.js`.
 

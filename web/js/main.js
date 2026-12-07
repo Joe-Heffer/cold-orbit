@@ -1385,6 +1385,7 @@ function showTitle() {
   $("t-continue").classList.toggle("primary", saved);
   $("t-new").classList.toggle("primary", !saved);
   $("title").hidden = false;
+  music.setScene("title");
   vista.start();
   (saved ? $("t-continue") : $("t-new")).focus();
   setStatus("Ready");
@@ -1421,7 +1422,7 @@ $("t-intro").onclick = async () => {
   await prologue();
   $("t-intro").focus();
 };
-$("t-skirmish").onclick = () => leaveTitle(newGame);
+$("t-skirmish").onclick = () => leaveTitle(() => { music.setScene("mission"); return newGame(); });
 $("t-help").onclick = () => $("space-help").showModal();
 
 // ---- start --------------------------------------------------------------------------------

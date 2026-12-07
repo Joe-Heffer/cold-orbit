@@ -8,7 +8,7 @@ upload prefix) and writes web/audio/<slug>.ogg (Opus) and web/audio/<slug>.m4a (
 for older Safari). Both are 48 kbps, loudness-matched, with tags and cover art removed.
 The encoded files are committed; the sources are not.
 
-With --campaign, reads the campaign pieces (map, inner, ares, belt, ring, hulk, intro: any of
+With --campaign, reads the campaign pieces (map, inner, ares, belt, ring, hulk, intro, title: any of
 mp3, wav, flac, ogg or m4a, matched by file name containing the piece's name) and writes
 web/audio/campaign/<piece>.ogg and .m4a the same way. Pieces that are missing are skipped,
 because the page falls back to the map piece, then the mission tracks (see docs/campaign-audio.md).
@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "web" / "audio"
 TRACKS = {"Ice_and_Static": "ice-and-static", "Red_Grit": "red-grit", "Linked_Moves": "linked-moves"}
-CAMPAIGN_PIECES = ("map", "inner", "ares", "belt", "ring", "hulk", "intro")
+CAMPAIGN_PIECES = ("map", "inner", "ares", "belt", "ring", "hulk", "intro", "title")
 CAMPAIGN_EXTENSIONS = ("mp3", "wav", "flac", "ogg", "m4a")
 # Quiet enough to sit under game sound effects; the same for every track.
 LOUDNESS = "loudnorm=I=-18:TP=-1.5:LRA=11"

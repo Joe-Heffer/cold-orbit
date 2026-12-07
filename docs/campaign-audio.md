@@ -6,6 +6,7 @@ The campaign (Solar System map and station screens) sounds like a small, tired s
 
 | Where | Music | Ambience |
 | --- | --- | --- |
+| The opening title screen | `title` (falls back to `map`). Loops. | Off. |
 | Solar System map, in flight | `map` | Ship bed. Thrum rises in cruise, rises further with a roar on a hard burn. |
 | Docked at an Inner Compact station | `inner` | Ship bed plus soft airflow and a faint bright hum. |
 | Docked at an Ares Directorate station | `ares` | Ship bed plus low machinery with a slow pulse. |
@@ -15,7 +16,7 @@ The campaign (Solar System map and station screens) sounds like a small, tired s
 | The prologue (new campaign, or **Prologue** on the title) | `intro` (see [`intro-narration.md`](intro-narration.md)) | Off. |
 | A mission (including boarding) | the three mission tracks, shuffled | Off. |
 
-Scenes cross-fade over three seconds. A missing campaign piece falls back to `map`, then to the mission tracks, so the page is never silent for want of a file.
+Scenes cross-fade over three seconds. A missing campaign piece falls back to `map`, then to the mission tracks, so the page is never silent for want of a file. Skirmish from the title switches to the mission tracks; the campaign hands over to the map scene as soon as the ship is under way.
 
 ## Ambience (`web/js/ambience.js`)
 
