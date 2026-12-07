@@ -1,4 +1,4 @@
-![Cold Orbit: Survive the Void. Title lettering over a blue ringed planet, ice-covered space stations and ships](docs/images/cover.jpg)
+![Cold Orbit: glowing blue title lettering and tagline beside a ringed planet in deep space](docs/images/cover.jpg)
 
 [![CI](https://github.com/Joe-Heffer/cold-orbit/actions/workflows/ci.yml/badge.svg)](https://github.com/Joe-Heffer/cold-orbit/actions/workflows/ci.yml)
 
