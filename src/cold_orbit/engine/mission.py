@@ -157,7 +157,10 @@ def check_turn_end(state: GameState, cfg: Config) -> tuple[str, str] | None:
     if crew_extracted(state):
         return ("crew_win", "objective complete and crew extracted")
     if state.turn >= cfg.rules.max_turns:
-        return ("guard_win", "out of time")
+        # Say which half of O2 was missing, so a player knows what they left undone.
+        if not state.objective_done:
+            return ("guard_win", "out of time: the objective console was never started")
+        return ("guard_win", "out of time: not every survivor got back to the dock")
     return None
 
 

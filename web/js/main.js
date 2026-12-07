@@ -468,8 +468,10 @@ function drawPrompt(u, planning) {
     getOpts().then((o) => {
       if (S.tool !== "interact") return;
       const items = o.interacts.map((i) => [interactLabel(i.feature, i.value), () => place({ type: "Interact", feature: i.feature, value: i.value })]);
-      pr.textContent = items.length ? "Choose:" : "Nothing here to use. Move next to a door or console on an earlier beat first.";
+      const why = (o.blocked || []).map((b) => blockedText(b)).join(" ");
+      pr.textContent = items.length ? "Choose:" : why || "Nothing here to use. Move next to a door or console on an earlier beat first.";
       choice(items);
+      if (items.length && why) pr.appendChild(Object.assign(document.createElement("div"), { className: "small muted", textContent: why }));
     });
   } else if (S.tool === "shove") {
     getOpts().then((o) => choice(Object.entries(o.dirs).map(([n, d]) => [n.toUpperCase(), () => place({ type: "Shove", dir: d, dirName: n })])));
@@ -496,6 +498,19 @@ function drawPrompt(u, planning) {
   } else if (S.tool === "command") {
     commandForm(u, pr);
   }
+}
+
+// Why a console next to the unit cannot be used (O1, O3, O4), in player terms.
+function blockedText(b) {
+  if (b.feature === "transmitter") {
+    const job = S.view.env.transmitter && S.view.env.transmitter.job;
+    if (/only the crew member/.test(b.reason) && job) return `Only ${unitName(job)} can plant the transmitter. It is an optional side job: the mission goal is the green objective console.`;
+    if (/already planted/.test(b.reason)) return "The transmitter is already planted.";
+    return "No transmitter job on this mission.";
+  }
+  if (/^cache\d+$/.test(b.feature)) return /empty/.test(b.reason) ? "The salvage cache is empty." : "Only the crew can take salvage.";
+  if (b.feature === "gravity" || b.feature.startsWith("power:")) return "Only the engineer can work this console.";
+  return b.reason.charAt(0).toUpperCase() + b.reason.slice(1) + ".";
 }
 
 function commandForm(u, pr) {

@@ -284,7 +284,8 @@ class Session:
             for p in s.map.all_positions()
             if cheb(here, p) <= r.shot_range and s.blocks_effect(p) and s.map.char(p) != "+"
         ]
-        interacts = []
+        interacts: list[dict[str, Any]] = []
+        blocked: list[dict[str, Any]] = []
         feats = [*s.map.doors, *(["gravity"] if "gravity" in s.map.consoles else []),
                  *(c for c in s.map.consoles if c.startswith("power:")),
                  *(["drill"] if "drill" in s.map.consoles else []),
@@ -299,8 +300,12 @@ class Session:
                 else ("on", "off")
             )
             for val in vals:
-                if interact_requirement(s, e, f, val, here, self.cfg) is None:
+                why = interact_requirement(s, e, f, val, here, self.cfg)
+                if why is None:
                     interacts.append({"feature": f, "value": val})
+                elif con is not None and cheb(here, con.pos) <= 1:
+                    # Next to a console this unit cannot work: say why, so "Use" never fails silently.
+                    blocked.append({"feature": f, "value": val, "reason": why})
         allies = [u.id for u in s.units(CREW) if u.id != uid]
         charges = []
         if e.charges and "breach_charge" in self.cfg.roles[e.role].abilities:
@@ -313,6 +318,7 @@ class Session:
             "moves": moves,
             "banks": banks,
             "interacts": interacts,
+            "blocked": blocked,
             "tags": sorted(v.knowledge.visible),
             "allies": allies,
             "dirs": {n: list(d) for n, d in DIRECTIONS.items()},

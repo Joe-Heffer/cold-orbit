@@ -12,7 +12,7 @@ map = "hollow-vault"
 client = "inner"
 target = "belt"
 pay = 900
-brief = "A Compact broker wants a ledger core from a cold store in Ceres Hollow. It belongs to a Free Ports factor who will not hand it over. Three hired guns, one door out of the dock, and a coolant main in the dock wall: a burst line fills a hall with fog and ice in seconds. The factor keeps salvage in the cold room, if you are greedy."
+brief = "A Compact broker wants a ledger core from a cold store in Ceres Hollow. It belongs to a Free Ports factor who will not hand it over. Three hired guns, one door out of the dock, and a coolant main in the dock wall: a burst line fills a hall with fog and ice in seconds. Start the ledger download at the vault console (marked OBJECTIVE), then get everyone back to the dock. The factor keeps salvage in the cold room, and your scout can plant a transmitter in the office: both optional, if you are greedy."
 done = "The ledger lists payments from a Compact account to an Ares officer: the codes for a relay at Ganymede. The broker did not want you to read it. Phobos Yard will pay to know more."
 
 [[stage]]

@@ -227,3 +227,37 @@ def test_browser_session_shows_side_jobs_and_offers_them_from_next_to_them():
     assert {"feature": "cache1", "value": "take"} in sess.options("eng", [14, 3])["interacts"]
     assert {"feature": "transmitter", "value": "plant"} in sess.options("sco", [11, 9])["interacts"]
     assert {"feature": "transmitter", "value": "plant"} not in sess.options("eng", [11, 9])["interacts"]
+
+
+TWO_ROOMS = """
+#######
+#..#S.#
+#..+..#
+#######
+"""
+
+
+def test_o2_running_out_of_time_says_what_was_left_undone():
+    s, cfg = scenario(TWO_ROOMS, rules={"max_turns": 1})
+    s2, _ = run(s, cfg)
+    assert s2.outcome == "guard_win"
+    assert "out of time" in s2.outcome_reason and "never started" in s2.outcome_reason
+    done = s.clone()
+    done.objective_done = True
+    s3, _ = run(done, cfg)
+    assert "out of time" in s3.outcome_reason and "dock" in s3.outcome_reason
+
+
+def test_o4_use_next_to_the_transmitter_explains_who_can_plant_it():
+    from cold_orbit import web_api
+    from cold_orbit.config import DEFAULT_CONFIG_PATH
+
+    sess = web_api.Session((MAPS / "hollow-vault.toml").read_text(), DEFAULT_CONFIG_PATH.read_text(), 0)
+    tx = sess.state.map.consoles["transmitter"].pos
+    beside = [tx[0] - 1, tx[1]]
+    lead = sess.options("lea", beside)
+    assert not any(i["feature"] == "transmitter" for i in lead["interacts"])
+    assert any(b["feature"] == "transmitter" and "only the crew member" in b["reason"] for b in lead["blocked"])
+    scout = sess.options("sco", beside)
+    assert {"feature": "transmitter", "value": "plant"} in scout["interacts"]
+    assert not scout["blocked"]
