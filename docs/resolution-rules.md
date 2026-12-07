@@ -189,7 +189,7 @@ Added for the campaign’s chrome (campaign rules U5 to U9): a crew member can c
 ## Mission
 
 * O1. Interacting with the drill console in drill control completes the objective. A unit killed in the same beat it interacts still completes it (phase 1 precedes harm), which is deliberate.
-* O2. The crew win when the objective is complete and every surviving crew member stands on a dock square at the end of a turn. They lose if all crew are dead or the turn limit (`max_turns`) passes.
+* O2. The crew win when the objective is complete and every surviving crew member stands on a dock square at the end of a turn. They lose if all crew are dead or the turn limit (`max_turns`) passes. A loss on time says which half was missing: the objective console never started, or survivors not back in the dock. Reaching a side-job point (O3, O4) never counts towards O2.
 
 ### Side jobs
 

@@ -2174,7 +2174,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return `<span class="going">${portraitHtml(who, 52)}<span>${esc(who.name.split(" ")[0])}${c.status === "wounded" ? "<br><i>wounded</i>" : ""}</span></span>`;
     }).join("");
     dialog(
-      `${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2><p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green, start it, and get everyone back to the dock."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}.</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
+      `${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2><p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green (OBJECTIVE), start it, and get everyone back to the dock. Salvage and transmitter side jobs are optional extras."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}.</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
       [{ label: "Begin ▶", primary: true, run: launch }],
     );
     $("space-dialog").oncancel = (ev) => ev.preventDefault();
