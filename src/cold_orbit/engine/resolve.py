@@ -69,7 +69,10 @@ def iter_turn(state: GameState, plans: dict[str, Plan], cfg: Config) -> Iterator
     for e in s.entities.values():
         if e.vel == (0, 0):
             e.motion_cause = None
-        e.pinned = False  # K4: last turn's pin was spent on this turn's AP
+        # K4: last turn's pin was spent on this turn's AP, but the unit is still
+        # pinned down this turn: a covered hit on it wounds.
+        e.exposed = e.pinned
+        e.pinned = False
     for beat in range(1, cfg.rules.beats + 1):
         ctx.beat = beat
         ctx.beat_start_index = len(ctx.events)

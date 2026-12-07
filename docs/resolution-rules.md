@@ -94,7 +94,7 @@ Added so units can hide behind low walls, consoles and corners, as in X-COM. Whe
 * K1. Cover squares: low walls (`_`), consoles, standing crates and canisters, walls, pipes, windows and closed doors. All give the same cover.
 * K2. A cover square orthogonally next to a unit protects it from a shooter inside the 90° cone that cover faces. With v = shooter − unit and d the direction to the cover: v·d > 0 and v·d ≥ |v × d|. The 45° diagonals count as inside. Two covers at a corner face two cones. A shooter outside every cone is flanking.
 * K3. Cover is judged from the start of the shot’s last segment: the shooter’s square, or the bounce square of a banked shot (S6), so a bank can flank. It uses the state when the shot is traced: after movement for phase 3, at the sub-step for overwatch (W2). An overwatch shot that pins still stops the mover.
-* K4. A covered hit pins: no wound, and the unit has `pinned_ap_loss` fewer AP next turn (T1, T3). Several covered hits in one phase give one pin, and covered hits do not count towards H2. Blasts (G rules), collisions (H3) and vacuum (V3) ignore cover.
+* K4. A covered hit pins: no wound, and the unit has `pinned_ap_loss` fewer AP next turn (T1, T3). Several covered hits in one phase give one pin, and they do not count towards H2. Cover saves a unit once: a unit stays pinned down for the rest of the turn it was pinned and all of its next turn, and a covered hit on a unit that is pinned down wounds it as if uncovered (the `hit` event carries `cover` and `pinned`). So a unit that sits behind the same cover under fire is worn down; moving or flanking is still the quicker way. Blasts (G rules), collisions (H3) and vacuum (V3) ignore cover.
 * K5. A low wall blocks movement and thrown objects, like a console. It does not block sight, shots or air, and belongs to its room.
 
 ## Stance
@@ -238,7 +238,7 @@ These apply only when a campaign starts the mission (see [`campaign-rules.md`](c
 * Turn limit (O7): whether `turn_pace` 3 and `turn_slack` 10 leave a human enough time on a long map and whether the warning from 6 turns left is early enough; watch out-of-time losses and the `timeouts` finding per map. Short routes now get fewer turns than before (hollow-vault: 15).
 * Whether overwatch (W1 to W5) makes moving through sight lines too punishing; watch its usage and share of wins.
 * Accuracy (A1 to A8): whether misses read as fair or as bad luck, whether Aim is worth its AP, and whether cover should lower the hit chance instead of (or as well as) pinning.
-* Cover (K1 to K5): whether pins make firefights stall, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
+* Cover (K1 to K5): pins made firefights stall (a 1-HP guard took nine covered hits in a Hollow Vault playtest), so a pinned-down unit is now wounded through cover; watch whether cover is now too weak, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
 * Flashbangs (F1 to F7): whether 2 beats of stun is too strong (a stunned room is close to a free kill), and whether line of effect is readable on the plan screen. The crew and guard bots never throw one yet, so batch metrics do not show them.

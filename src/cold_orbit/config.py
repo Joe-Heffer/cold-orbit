@@ -49,7 +49,7 @@ class Rules(Strict):
     run_threshold: int = Field(3, ge=1, description="Squares moved in one action that count as running")
     shot_range: int = Field(10, ge=1)
     overwatch: bool = Field(True, description="W1 to W5: the Overwatch action exists")
-    cover: bool = Field(True, description="K1 to K5: a shot at a unit in cover facing the shooter pins instead of wounding")
+    cover: bool = Field(True, description="K1 to K5: a shot at a unit in cover facing the shooter pins instead of wounding, unless the unit is already pinned down")
     pinned_ap_loss: int = Field(1, ge=0, description="K4: AP a pinned unit loses next turn")
     accuracy: bool = Field(True, description="A1 to A8: a shot that reaches a unit rolls to hit, and the Aim action exists")
     aim_base: float = Field(0.85, ge=0, le=1, description="A2: hit chance at or inside aim_short_range")

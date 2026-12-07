@@ -222,6 +222,7 @@ class Entity:
     flashbangs: int = 0  # F1: flashbangs carried
     flash: bool = False  # F1: this grenade is a flashbang
     stunned: int = 0  # F4: beats of stun left, counting the current beat (0: not stunned)
+    exposed: bool = False  # K4: pinned last turn; a covered hit this turn wounds
 
     def clone(self) -> Entity:
         return Entity(
@@ -254,6 +255,7 @@ class Entity:
             self.flashbangs,
             self.flash,
             self.stunned,
+            self.exposed,
         )
 
     def walks(self, gravity: bool) -> bool:

@@ -277,7 +277,8 @@ function intentAt(p) {
         const hitG = s.kind === "unit" && s.ref.startsWith("g") ? guardsInSight().find((e) => e.id === s.ref) : null;
         const st = guardStatusNote(hitG);
         what = s.kind === "unit" ? (s.ref.startsWith("g")
-          ? (pv.cover ? ` – <b>${guardLabel(s.ref)}</b>${st} is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – <b>flanked!</b> Hits <b>${guardLabel(s.ref)}</b>${st} if it stays put${odds}`)
+          ? (pv.cover && pv.pinned_down ? ` – <b>${guardLabel(s.ref)}</b>${st} is pinned down behind cover: a hit <b>wounds</b> it${odds}`
+            : pv.cover ? ` – <b>${guardLabel(s.ref)}</b>${st} is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Hit it again while it is pinned, or flank it, to wound` : ` – <b>flanked!</b> Hits <b>${guardLabel(s.ref)}</b>${st} if it stays put${odds}`)
           : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
           : s.kind === "screen" ? " – stops on low cover: whoever is there is keeping low"
           : s.kind === "wall" ? ` – <b style="color:#ff8a80">blocked: stops at a wall${same(pv.end, p) ? "" : " before it gets there"}</b>`
@@ -1214,8 +1215,9 @@ function planningScene() {
           if (s.kind === "unit" && !s.ref.startsWith("g")) {
             sc.badges.push({ pos: pv.end, text: `⚠ ALLY (${ROLE_NAME[unitById(s.ref)?.role] || s.ref})`, colour: "#ff5252", ink: "#fff", z: 62 });
           } else if (s.kind === "unit") {
-            const txt = pv.cover ? `${leanTag}${pct || "HIT"} · PIN` : `${leanTag}${pct || "HIT"}`;
-            sc.badges.push({ pos: pv.end, text: txt, colour: pv.cover ? "#ffb74d" : "#ff6b6b", ink: pv.cover ? "#1a1000" : "#fff", z: 62 });
+            const pin = pv.cover && !pv.pinned_down;
+            const txt = pin ? `${leanTag}${pct || "HIT"} · PIN` : pv.cover ? `${leanTag}${pct || "HIT"} · WOUNDS (pinned)` : `${leanTag}${pct || "HIT"}`;
+            sc.badges.push({ pos: pv.end, text: txt, colour: pin ? "#ffb74d" : "#ff6b6b", ink: pin ? "#1a1000" : "#fff", z: 62 });
           } else if (s.kind === "screen") {
             sc.badges.push({ pos: pv.end, text: "SCREENED", colour: "#78909c", ink: "#fff", z: 56 });
           } else if (s.kind === "window" || s.kind === "pipe" || s.kind === "canister") {

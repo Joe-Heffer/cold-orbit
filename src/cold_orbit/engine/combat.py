@@ -18,7 +18,8 @@ from .state import CANISTER, CHARGE, CRATE, GRENADE, PRONE, UNIT, Entity
 def apply_hits(ctx: Ctx) -> None:
     """H1, H2: apply the hits dealt during this phase, in order. Each hit removes 1 HP;
     at 1 HP the unit is wounded (-1 AP next turn), and at 0 HP it is killed. K4: then
-    the pins; a covered hit never wounds and does not count towards H2."""
+    the pins; a covered hit on a unit not yet pinned down does not wound and does not
+    count towards H2."""
     s = ctx.s
     for target, causes, _pos in ctx.hits:
         e = s.entities[target]
@@ -45,6 +46,11 @@ def apply_hits(ctx: Ctx) -> None:
         e.pinned = True
         ctx.emit(EK.PINNED, target=target, pos=e.pos, caused_by=causes, cover=cover)
     ctx.pins.clear()
+
+
+def pinned_down(e: Entity) -> bool:
+    """K4: pinned earlier this turn, or last turn. A covered hit on such a unit wounds."""
+    return e.pinned or e.exposed
 
 
 def shot_source(segments: list[tuple[Pos, Pos]], n: int) -> Pos:
@@ -477,7 +483,11 @@ def _apply_effects(ctx: Ctx, effects: list) -> None:
             ctx.hit(tid, (cause,), p)
         elif kind == "pin":
             _, tid, cause, p, cover = eff
-            ctx.pin(tid, (cause,), p, cover)
+            if cover is not None and pinned_down(s.entities[tid]):
+                # K4: cover saves a unit once; one already pinned down is wounded through it.
+                ctx.hit(tid, (cause,), p, cover=cover, pinned=True)
+            else:
+                ctx.pin(tid, (cause,), p, cover)
         elif kind == "screen":
             _, tid, cause, wall = eff
             ctx.emit(EK.SCREENED, target=tid, pos=wall, caused_by=(cause,))
