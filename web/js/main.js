@@ -22,14 +22,14 @@ import { initWorker } from "./worker_client.js";
 import { initCoach } from "./coach.js";
 import { initLoading } from "./loading.js";
 import {
-  ROLE_NAME, ROLE_ABOUT, STANCE_NAME, ACTION_INFO, TOOLS,
+  ROLE_NAME, ROLE_ABOUT, STANCE_NAME, ITEM_NAME, ACTION_INFO, TOOLS,
   alive, unitById as unitByIdOf, livingUnits as livingUnitsOf, guardsInSight as guardsInSightOf,
   atFor as atForOf, stanceFor as stanceForOf, stanceDuring as stanceDuringOf,
-  gaitRange as gaitRangeOf, apUsed as apUsedOf, apLeft as apLeftOf,
+  gaitRange as gaitRangeOf, apUsed as apUsedOf, apLeft as apLeftOf, totalApLeft as totalApLeftOf,
   crewPositionsAt as crewPositionsAtOf, crewBumps as crewBumpsOf,
   chargeBlows as chargeBlowsOf, chargeVictims as chargeVictimsOf, chargesLeft as chargesLeftOf,
   roomName, nameList as nameListOf, describeAction, squaresWithin as squaresWithinOf,
-  toolAvailable as toolAvailableOf,
+  toolCount as toolCountOf, toolAvailable as toolAvailableOf,
 } from "./plan.js";
 
 const setStatus = (t) => ($("status").textContent = t);
@@ -41,7 +41,7 @@ const { ready, call, callJson } = initWorker({
 
 // ---- state --------------------------------------------------------------------------
 const S = {
-  info: null, view: null, plan: {}, sel: null, beat: 0, tool: null, step: null,
+  info: null, view: null, plan: {}, history: [], sel: null, beat: 0, tool: null, step: null,
   opts: new Map(), previews: new Map(), reach: new Map(),
   hover: null, shift: false, problems: [], validateToken: 0, busy: false,
   pb: null, showLabels: false, log: [], gait: "run",
@@ -50,7 +50,7 @@ let cam = null;
 // Game feel (feel.js): screen shake, planning ripples, and timings of small reactions.
 const trauma = new Trauma();
 const bursts = new Bursts();
-const FEEL = { hop: null, selAt: 0, denyAt: -1e9, just: null, hoverDraw: null, lastNow: 0 };
+const FEEL = { hop: null, selAt: 0, denyAt: -1e9, just: null, hoverDraw: null, panTarget: null, lastNow: 0 };
 
 const unitById = (uid) => unitByIdOf(S, uid);
 const livingUnits = () => livingUnitsOf(S);
@@ -61,6 +61,7 @@ const stanceDuring = (uid, idx) => stanceDuringOf(S, uid, idx);
 const gaitRange = (g) => gaitRangeOf(S, g);
 const apUsed = (uid) => apUsedOf(S, uid);
 const apLeft = (uid) => apLeftOf(S, uid);
+const totalApLeft = () => totalApLeftOf(S);
 const crewPositionsAt = (idx) => crewPositionsAtOf(S, idx);
 const crewBumps = (idx) => crewBumpsOf(S, idx);
 const chargeBlows = (i) => chargeBlowsOf(S, i);
@@ -69,11 +70,41 @@ const chargesLeft = (u) => chargesLeftOf(S, u);
 const nameList = (ids) => nameListOf(S, ids);
 const describe = (a, i = null) => describeAction(S, a, i);
 const squaresWithin = (at, range) => squaresWithinOf(S, at, range);
+const toolCount = (u, t) => toolCountOf(S, u, t);
 const toolAvailable = (u, t) => toolAvailableOf(S, u, t);
 
-function emptyPlan() {
+function clonePlan(p = S.plan) {
+  return JSON.parse(JSON.stringify(p));
+}
+function pushUndo() {
+  S.history.push({ plan: clonePlan(), sel: S.sel, beat: S.beat });
+  if (S.history.length > 40) S.history.shift();
+}
+function undoPlan() {
+  if (S.pb || S.busy || !S.view || S.view.outcome || !S.history.length) return;
+  const prev = S.history.pop();
+  S.plan = prev.plan;
+  if (prev.sel && S.plan[prev.sel]) S.sel = prev.sel;
+  S.beat = prev.beat ?? 0;
+  S.tool = null; S.step = null;
+  sfx.ui("select");
+  setStatus("Undid last plan change.");
+  planChanged();
+}
+function clearUnit() {
+  if (S.pb || S.busy || !S.sel || !S.plan[S.sel]) return;
+  if (!S.plan[S.sel].some((a) => a)) return;
+  pushUndo();
+  S.plan[S.sel] = Array(S.info.rules.beats).fill(null);
+  S.beat = 0; S.tool = null; S.step = null;
+  sfx.ui("select");
+  planChanged();
+}
+
+function emptyPlan(resetHistory = true) {
   S.plan = {};
   for (const u of livingUnits()) S.plan[u.id] = Array(S.info.rules.beats).fill(null);
+  if (resetHistory) S.history = [];
 }
 
 function chargeInfo(uid, i, wall) {
@@ -140,6 +171,14 @@ function guardLabel(gid) {
   const name = g && g.role ? (GUARD_ROLE_NAME[g.role] || "Guard") : "Guard";
   return `${name} ${num}`;
 }
+function guardStatusNote(g) {
+  if (!g) return "";
+  const tags = [];
+  if (g.status === "wounded") tags.push("wounded");
+  if (g.pinned) tags.push("pinned");
+  if (g.stance && g.stance !== "stand") tags.push(STANCE_NAME[g.stance]);
+  return tags.length ? ` (${tags.join(", ")})` : "";
+}
 function telegraphSummary(gid) {
   const tgs = (S.view?.telegraphs || []).filter((t) => t.unit === gid);
   if (!tgs.length) return "";
@@ -187,15 +226,17 @@ function intentAt(p) {
         ? ` (<b>${pct(pv.chance)}</b> to hit, ${pct(pv.aimed_chance)} after Aim)` : "";
       if (pv && pv.stop) {
         const s = pv.stop;
+        const hitG = s.kind === "unit" && s.ref.startsWith("g") ? guardsInSight().find((e) => e.id === s.ref) : null;
+        const st = guardStatusNote(hitG);
         what = s.kind === "unit" ? (s.ref.startsWith("g")
-          ? (pv.cover ? ` – <b>${guardLabel(s.ref)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – <b>flanked!</b> Hits <b>${guardLabel(s.ref)}</b> if it stays put${odds}`)
+          ? (pv.cover ? ` – <b>${guardLabel(s.ref)}</b>${st} is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – <b>flanked!</b> Hits <b>${guardLabel(s.ref)}</b>${st} if it stays put${odds}`)
           : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
           : s.kind === "screen" ? " – stops on low cover: whoever is there is keeping low"
           : s.kind === "wall" ? " – stops at a wall" : ` – hits the ${s.kind}`;
       }
       const leanNote = pv && pv.lean ? " (leaning round the corner)" : "";
       const tgNote = guard ? telegraphSummary(guard.id) : "";
-      if (tool === "watch") return { kind: "watch", aim: p, pv, text: `<b>Overwatch</b> this line ${beatTxt}${leanNote}: fires at the first guard that walks into it${tgNote}` };
+      if (tool === "watch") return { kind: "watch", aim: p, pv, text: `<b>Overwatch</b> this line ${beatTxt}${leanNote}: fires at the first guard that walks into it${guard ? ` · ${guardLabel(guard.id)}${guardStatusNote(guard)}` : ""}${tgNote}` };
       return { kind: "shoot", aim: p, pv, text: `<b>Shoot</b> ${beatTxt}${leanNote}${what}${tgNote}${guard ? ". Guards that move on this beat dodge – Shift-click for overwatch" : ""}` };
     }
     case "bank": {
@@ -276,6 +317,7 @@ function actionTarget(uid, idx, a) {
 
 function place(action) {
   if (!S.sel) return;
+  pushUndo();
   S.plan[S.sel][S.beat] = action;
   const now = performance.now();
   bursts.spawn({ pos: actionTarget(S.sel, S.beat, action), colour: ROLE_COLOUR[unitById(S.sel).role] });
@@ -322,32 +364,75 @@ function setTool(name) {
 function drawSide() {
   const u = S.sel && unitById(S.sel);
   const planning = !S.pb && !S.view.outcome && alive(u);
+  $("action-bar").hidden = !planning;
   $("sel-title").innerHTML = planning
-    ? `<span style="color:${ROLE_COLOUR[u.role]}">●</span> ${ROLE_NAME[u.role]} <span class="beat">beat <b>${S.beat + 1}</b> · ${apLeft(u.id)} action${apLeft(u.id) === 1 ? "" : "s"} left</span>`
+    ? `<span style="color:${ROLE_COLOUR[u.role]}">●</span> ${ROLE_NAME[u.role]} <span class="beat">Beat <b>${S.beat + 1}</b> · ${apLeft(u.id)} AP left${STANCE_NAME[stanceFor(u.id, S.beat)] ? ` · ${STANCE_NAME[stanceFor(u.id, S.beat)]}` : ""}</span>`
     : S.pb ? "Watching the turn" : S.view.outcome ? "Mission over" : "Select a crew member";
+  const gaits = $("gaits");
+  gaits.innerHTML = "";
+  if (planning && S.info.rules.stance !== false) {
+    const r = S.info.rules;
+    for (const [g, label, tip] of [
+      ["run", "Run", `Stand, up to ${r.move_range} squares (loud)`],
+      ["sneak", "Sneak", `Crouch, up to ${r.sneak_range} squares (silent)`],
+      ["crawl", "Crawl", `Prone, up to ${r.crawl_range} square (silent)`],
+    ]) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.title = tip;
+      b.dataset.gait = g;
+      if ((S.gait || "run") === g) b.className = "on";
+      b.onclick = () => { S.gait = g; drawSide(); };
+      gaits.appendChild(b);
+    }
+  }
   const box = $("actions");
   box.innerHTML = "";
   if (planning) {
+    const slotAction = S.plan[u.id]?.[S.beat];
+    const canSpend = apLeft(u.id) > 0 || (slotAction && slotAction.type !== "Wait");
     for (const [name, label, ic, k, tip] of TOOLS) {
       if (!toolAvailable(u, name)) continue;
       const b = document.createElement("button");
-      b.innerHTML = `<span class="ic">${ic}</span>${label}<span class="k">${k}</span>`;
-      b.title = tip;
-      b.className = (S.tool === name || (S.tool === "bank2" && name === "bank") ? "on " : "") + (name === "watch" ? "watch" : "");
+      const text = name === "item" && u.item ? (ITEM_NAME[u.item] || label) : label;
+      const cnt = toolCount(u, name);
+      const cntHtml = cnt !== null ? `<span class="cnt">×${cnt}</span>` : "";
+      const noAp = !canSpend && name !== "wait";
+      b.innerHTML = `<span class="ic">${ic}</span><span class="lbl">${esc(text)}</span>${cntHtml}<span class="k">${k}</span>`;
+      b.title = noAp ? `${tip} (No actions left on this beat — clear one in the timeline first.)` : tip;
+      b.className = (S.tool === name || (S.tool === "bank2" && name === "bank") ? "on " : "")
+        + (name === "watch" ? "watch " : "")
+        + (noAp ? "noap" : "");
       b.onclick = () => setTool(name);
       box.appendChild(b);
     }
   }
   drawPrompt(u, planning);
   const lock = S.busy || !!S.pb || !!S.view.outcome;
-  $("end").disabled = $("auto").disabled = $("clear").disabled = lock;
+  const anyPlanned = Object.values(S.plan).some((sl) => sl.some((a) => a));
+  const unitPlanned = !!(u && S.plan[u.id] && S.plan[u.id].some((a) => a));
+  $("end").disabled = $("auto").disabled = lock;
+  $("clear").disabled = lock || !anyPlanned;
+  $("clear-unit").disabled = lock || !unitPlanned;
+  $("undo").disabled = lock || !S.history.length;
   $("replay-last").disabled = S.busy || !!S.pb || !S.lastPb;
+  const badge = $("ap-badge");
+  if (!lock && S.view && !S.view.outcome) {
+    const rem = totalApLeft();
+    badge.textContent = rem === 0 ? "All set" : `${rem} AP left`;
+    badge.className = rem === 0 ? "ready" : "";
+    $("end").classList.toggle("ready", rem === 0);
+  } else {
+    badge.textContent = "";
+    badge.className = "";
+    $("end").classList.remove("ready");
+  }
 }
 
 function drawPrompt(u, planning) {
   const pr = $("prompt");
   pr.innerHTML = "";
-  if (!planning) return;
+  if (!planning || !S.tool) return;
   const r = S.info.rules;
   const choice = (items) => {
     const row = document.createElement("div");
@@ -361,8 +446,8 @@ function drawPrompt(u, planning) {
     pr.appendChild(row);
   };
   const text = {
-    move: "Pick a gait, then click a lit square.",
-    shoot: `Click a square up to ${r.shot_range} away. Hover to see what the shot hits.`,
+    move: "Pick a gait above, then click a lit square to move.",
+    shoot: `Click a square up to ${r.shot_range} away. Hover to see hit odds.`,
     watch: "Click a square to cover the line to it for this beat.",
     bank: "Click a highlighted wall square to bounce off.",
     bank2: "Now click the square to aim at.",
@@ -374,28 +459,7 @@ function drawPrompt(u, planning) {
     charge: "Click a marked wall straight next to you (not diagonal). It blows on the next beat, so plan a move away.",
     item: u.item === "breach_seal" ? "Click a window next to you to seal it." : u.item === "smoke" ? "Click a square for smoke." : "Click yourself or an adjacent ally.",
   }[S.tool];
-  const gaitRow = () => {
-    if (r.stance === false) return;
-    const row = document.createElement("div");
-    row.className = "choices gaits";
-    for (const [g, label, tip] of [["run", "Run", `stand, up to ${r.move_range}, loud`], ["sneak", "Sneak", `crouch, up to ${r.sneak_range}, silent`], ["crawl", "Crawl", `prone, up to ${r.crawl_range}, silent`]]) {
-      const b = document.createElement("button");
-      b.textContent = label;
-      b.title = tip;
-      b.dataset.gait = g;
-      if ((S.gait || "run") === g) b.className = "on";
-      b.onclick = () => { S.gait = g; drawSide(); };
-      row.appendChild(b);
-    }
-    pr.appendChild(row);
-  };
-  if (!S.tool) {
-    pr.innerHTML = `${STANCE_NAME[stanceFor(u.id, S.beat)] ? `<i>${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}.</i> ` : ""}Click a lit square to move, a guard to shoot, or <kbd>Shift</kbd>-click for overwatch. Or pick an action.`;
-    gaitRow();
-    return;
-  }
   if (text) pr.textContent = text;
-  if (S.tool === "move") gaitRow();
   if (S.tool === "stance") {
     pr.textContent = `${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}. Set a stance (1 action):`;
     choice([["Stand", () => place({ type: "Stance", stance: "stand" })], ["Crouch", () => place({ type: "Stance", stance: "crouch" })], ["Prone", () => place({ type: "Stance", stance: "prone" })]]);
@@ -466,28 +530,38 @@ function drawCrew() {
   el.innerHTML = "";
   S.view.units.forEach((u, i) => {
     const ok = alive(u);
+    const left = ok && S.plan[u.id] ? apLeft(u.id) : 0;
     const d = document.createElement("div");
-    d.className = "card" + (S.sel === u.id && !S.pb ? " sel" : "") + (ok ? "" : " dead");
+    d.className = "card" + (S.sel === u.id && !S.pb ? " sel" : "") + (ok && left === 0 && !S.pb ? " ready" : "") + (ok ? "" : " dead");
     const used = ok && S.plan[u.id] ? apUsed(u.id) : 0;
     const maxHp = u.max_hp ?? 2;
     const hp = u.hp ?? (u.status === "ok" ? maxHp : u.status === "wounded" ? 1 : 0);
     const pips = [...Array(maxHp)].map((_, i) => `<span class="pip ${i < hp ? (hp > 1 ? "hp" : "hurt") : ""}"></span>`).join("")
       + "&nbsp;" + [...Array(u.ap)].map((_, i) => `<span class="pip ${i < u.ap - used ? "ap" : "used"}"></span>`).join("");
+    const tags = [];
+    if (ok && u.suit_air_max > 0 && u.suit_air < u.suit_air_max) {
+      tags.push(`<span class="tag ${u.suit_air <= 1 ? "danger" : "warn"}" title="Suit air beats left in vacuum">O₂ ${u.suit_air}/${u.suit_air_max}</span>`);
+    }
+    if (ok && u.drifting) tags.push(`<span class="tag info" title="Drifting in zero-G">Drift</span>`);
+    if (ok && u.tether) tags.push(`<span class="tag info" title="Tethered against vacuum pull">Tether</span>`);
     const kit = [];
     if (u.grenades) kit.push(`${u.grenades} grenade${u.grenades > 1 ? "s" : ""}`);
     if (u.slow_grenades) kit.push(`${u.slow_grenades} slow`);
     if (u.decoys) kit.push(`${u.decoys} decoy${u.decoys > 1 ? "s" : ""}`);
     if (u.charges) kit.push(`${u.charges} breach charge${u.charges > 1 ? "s" : ""}`);
-    if (u.item) kit.push(u.item.replace("_", " "));
+    if (u.item) kit.push(ITEM_NAME[u.item] || u.item.replace("_", " "));
     if (ok && u.stance && u.stance !== "stand") kit.unshift(STANCE_NAME[u.stance]);
     const who = S.campaign && S.campaign.crew[u.id];
     d.innerHTML = (who
       ? `<span class="badge face" style="border-color:${ROLE_COLOUR[u.role]}">${portraitHtml({ ...who, role: u.role, status: u.status }, 24)}</span>`
       : `<span class="badge" style="border-color:${ROLE_COLOUR[u.role]};color:${ROLE_COLOUR[u.role]}">${ROLE_LETTER[u.role]}</span>`)
-      + `<span class="name">${who ? `${esc(who.name.split(" ")[0])} <span class="role-tag" style="color:${ROLE_COLOUR[u.role]}">${ROLE_NAME[u.role]}</span>` : ROLE_NAME[u.role]} ${ok ? (u.pinned ? `<span style="color:#ffcc4d" title="Pinned by fire from behind cover: fewer actions this turn">(pinned)</span>` : "") : `<span style="color:#ff8a80">(${u.status})</span>`}<span class="pips" title="health · actions left">${ok ? pips : ""}</span></span>`
-      + `<span class="meta" title="${ROLE_ABOUT[u.role]}">${ok ? kit.join(" · ") || ROLE_ABOUT[u.role] : ""}</span>`;
-    d.title = `${ROLE_ABOUT[u.role]} (F${i + 1} or Shift+${i + 1})`;
-    if (ok) d.onclick = () => !S.pb && selectUnit(u.id);
+      + `<span class="name">${who ? `${esc(who.name.split(" ")[0])} <span class="role-tag" style="color:${ROLE_COLOUR[u.role]}">${ROLE_NAME[u.role]}</span>` : ROLE_NAME[u.role]} ${ok ? (u.pinned ? `<span class="tag warn" title="Pinned by fire from behind cover: fewer actions this turn">Pinned</span>` : "") : `<span style="color:#ff8a80">(${u.status})</span>`}<span class="pips" title="health · actions left">${ok ? pips : ""}</span></span>`
+      + `<span class="meta" title="${ROLE_ABOUT[u.role]}">${tags.join("")}${ok ? `<span>${esc(kit.join(" · ") || ROLE_ABOUT[u.role])}</span>` : ""}</span>`;
+    d.title = `${ROLE_ABOUT[u.role]} (F${i + 1} or Shift+${i + 1}; double-click to centre)`;
+    if (ok) {
+      d.onclick = () => !S.pb && selectUnit(u.id);
+      d.ondblclick = () => centreOn(u.pos);
+    }
     el.appendChild(d);
   });
   if (S.campaign) paintAll(el);
@@ -510,7 +584,7 @@ function drawTimeline() {
   const curBeat = S.pb ? S.pb.i : S.beat;
   const { cells, general } = problemsByCell();
   const bumps = [...Array(n)].map((_, i) => (S.pb ? {} : crewBumps(i)));
-  let h = `<table><tr><th class="who"></th>${[...Array(n)].map((_, i) => `<th class="${i === curBeat ? "cur" : ""}">Beat ${i + 1}${S.pb && i === curBeat ? " ▶" : ""}</th>`).join("")}</tr>`;
+  let h = `<table><tr><th class="who"></th>${[...Array(n)].map((_, i) => `<th class="${S.pb ? "" : "beat-hdr "}${i === curBeat ? "cur" : ""}" data-b="${i}" title="${S.pb ? "" : `Switch to beat ${i + 1} (${i + 1})`}">Beat ${i + 1}${S.pb && i === curBeat ? " ▶" : ""}</th>`).join("")}</tr>`;
   for (const u of S.view.units) {
     if (!S.plan[u.id]) continue;
     const left = apLeft(u.id);
@@ -538,16 +612,35 @@ function drawTimeline() {
     h += "</tr>";
   }
   h += "</table>";
-  h += `<div class="note">Everyone acts at once on each beat. ${S.pb ? "" : "Click a cell to plan it."}</div>`;
+  h += `<div class="note">Everyone acts at once on each beat. ${S.pb ? "" : "Click a cell to plan · right-click to clear."}</div>`;
   el.innerHTML = h;
+  el.querySelectorAll("th.beat-hdr").forEach((th) => {
+    th.onclick = () => {
+      if (S.pb || !S.sel) return;
+      S.beat = +th.dataset.b; S.tool = null; S.step = null;
+      getOpts().then(drawHud).catch(() => {});
+      drawHud();
+    };
+  });
   el.querySelectorAll("td.slot").forEach((td) => {
     td.onclick = (ev) => {
       if (S.pb) return;
       const uid = td.dataset.u, i = +td.dataset.b;
-      if (ev.target.dataset.x) { S.plan[uid][i] = null; planChanged(); return; }
+      if (ev.target.dataset.x) { pushUndo(); S.plan[uid][i] = null; planChanged(); return; }
       S.sel = uid; S.beat = i; S.tool = null; S.step = null;
       getOpts().then(drawHud).catch(() => {});
       drawHud();
+    };
+    td.oncontextmenu = (ev) => {
+      if (S.pb) return;
+      ev.preventDefault();
+      const uid = td.dataset.u, i = +td.dataset.b;
+      if (S.plan[uid] && S.plan[uid][i]) {
+        pushUndo();
+        S.plan[uid][i] = null;
+        sfx.ui("select");
+        planChanged();
+      }
     };
   });
   el.querySelectorAll("td.who").forEach((td) => (td.onclick = () => !S.pb && selectUnit(td.dataset.u)));
@@ -557,13 +650,23 @@ function drawTimeline() {
 function drawTop() {
   const v = S.view;
   const done = v.env.objective_done;
-  $("objective").innerHTML = `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock</span>`;
+  const live = livingUnits();
+  const inDock = live.filter((u) => S.info.room_grid[u.pos[1]]?.[u.pos[0]] === S.info.extraction_room).length;
+  const dockCount = done ? ` (${inDock}/${live.length})` : "";
+  $("objective").innerHTML = `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>`;
   const t = Math.min(v.turn, S.info.rules.max_turns);
   const left = S.info.rules.max_turns - t;
-  $("turn").innerHTML = `Turn <b>${t}</b>/${S.info.rules.max_turns}` + ` · guards left ${v.enemy_roster.length}`
-    + (v.env.gravity ? "" : " · <b>gravity off</b>")
-    + Object.entries(v.env.power).filter(([, on]) => !on).map(([c]) => ` · <b>${c} dark</b>`).join("");
+  $("turn").innerHTML = `Turn <b>${t}</b>/${S.info.rules.max_turns} · <b>${v.enemy_roster.length}</b> guard${v.enemy_roster.length === 1 ? "" : "s"}`;
   $("turn").className = "chip" + (left <= 3 ? " late" : "");
+  const alerts = [];
+  const venting = Object.values(v.env.windows || {}).some((w) => w.state === "broken")
+    || (v.env.holes || []).some((h) => h.hull);
+  if (venting) alerts.push(`<span class="env-pill danger" title="At least one room is open to space">⚠ Vacuum venting</span>`);
+  if (!v.env.gravity) alerts.push(`<span class="env-pill info" title="Zero gravity: moves and shoves drift">Zero-G</span>`);
+  for (const [c, on] of Object.entries(v.env.power || {})) {
+    if (!on) alerts.push(`<span class="env-pill" title="Circuit power is off">Dark: ${esc(c)}</span>`);
+  }
+  $("env-alerts").innerHTML = alerts.join("");
   $("labels").className = "icon" + (S.showLabels ? " on" : "");
   $("art").className = "icon" + (sprites.enabled ? " on" : "");
   $("art").hidden = sprites.failed;
@@ -633,6 +736,7 @@ function appendLog(turn, beats) {
   if (!any) h += '<div class="ev">Moves only. Nothing else you could see or hear.</div>';
   block.innerHTML = h;
   log.prepend(block);
+  if ($("log-drawer").hidden) $("log-badge").hidden = false;
 }
 
 // ---- plan checks ----------------------------------------------------------------------
@@ -739,10 +843,13 @@ function planningScene() {
     slots.forEach((a, i) => {
       if (!a) return;
       const at = atFor(uid, i);
-      const dim = S.sel === uid ? 1 : 0.55;
-      const c = col + (dim === 1 ? "" : "99");
+      const isCurBeat = i === S.beat;
+      const isSel = S.sel === uid;
+      const alphaHex = isSel && isCurBeat ? "" : isCurBeat ? "bb" : isSel ? "88" : "55";
+      const lineAlpha = isSel && isCurBeat ? 0.95 : isCurBeat ? 0.72 : isSel ? 0.55 : 0.35;
+      const c = col + alphaHex;
       if (a.type === "Move") {
-        sc.paths.push({ pts: [at, ...a.path], colour: c, width: 4, arrow: true });
+        sc.paths.push({ pts: [at, ...a.path], colour: c, width: isCurBeat ? 4 : 2.8, arrow: true });
         sc.badges.push({ pos: a.path[a.path.length - 1], text: `${i + 1}`, colour: col, z: 4 });
         if (bumps[i][uid]) sc.badges.push({ pos: a.path[a.path.length - 1], text: `⚠ bumps ${ROLE_NAME[unitById(bumps[i][uid]).role]}`, colour: "#ffb74d", ink: "#1a1000", z: 26 });
       } else if (a.type === "Shoot" || a.type === "Bank" || a.type === "Overwatch") {
@@ -752,11 +859,11 @@ function planningScene() {
         if (ff) sc.badges.push({ pos: end, text: `⚠ hits ${ROLE_NAME[unitById(ff).role]}`, colour: "#ff5252", ink: "#fff", z: 52 });
         const pts = a.bounce ? [at, a.bounce, end] : pv && pv.lean ? [at, pv.lean, end] : [at, end];
         if (a.type === "Overwatch") {
-          if (pv) for (const p of pv.squares) mark(p, "rgba(255,154,60,.22)", null);
-          sc.lines.push({ pts, colour: "rgba(255,154,60,.95)", width: 2.5, dash: [8, 5] });
+          if (pv) for (const p of pv.squares) mark(p, `rgba(255,154,60,${isCurBeat ? 0.24 : 0.10})`, null);
+          sc.lines.push({ pts, colour: `rgba(255,154,60,${lineAlpha})`, width: isCurBeat ? 2.5 : 1.8, dash: [8, 5] });
           sc.badges.push({ pos: at, text: `◎${i + 1}`, colour: "#ff9a3c", z: 70 });
         } else {
-          sc.lines.push({ pts, colour: "rgba(255,90,90,.95)", width: 2.5, dash: [6, 4], endMark: true });
+          sc.lines.push({ pts, colour: `rgba(255,90,90,${lineAlpha})`, width: isCurBeat ? 2.5 : 1.8, dash: [6, 4], endMark: true });
           sc.badges.push({ pos: end, text: `⌖${i + 1}`, colour: "#ff8a80", z: 30 });
         }
       } else if (a.type === "PlantCharge") {
@@ -818,14 +925,37 @@ function planningScene() {
   if (it && S.sel) {
     const at = atFor(S.sel, S.beat);
     if (it.kind === "move") {
+      const dest = it.path[it.path.length - 1];
       sc.paths.push({ pts: [at, ...it.path], colour: "#ffffff", width: 3, dash: [6, 5], arrow: true });
-      sc.ghosts.push({ pos: it.path[it.path.length - 1], colour: "#ffffff", alpha: 0.8 });
+      sc.ghosts.push({ pos: dest, colour: "#ffffff", alpha: 0.8 });
+      if (it.gait === "run" && it.path.length >= S.info.rules.run_threshold) {
+        sc.badges.push({ pos: dest, text: "LOUD", colour: "#ffb74d", ink: "#1a1000", z: 54 });
+      } else if (it.gait === "sneak" || it.gait === "crawl") {
+        sc.badges.push({ pos: dest, text: "SILENT", colour: "#5fe0a0", ink: "#052014", z: 54 });
+      }
     } else if (it.kind === "shoot" || it.kind === "watch" || it.kind === "bank") {
       const pv = it.pv;
       if (pv) {
         if (it.kind === "watch") for (const p of pv.squares) mark(p, "rgba(255,154,60,.28)", "rgba(255,154,60,.6)", 1);
         const pts = it.bounce ? [at, it.bounce, pv.end] : pv.lean ? [at, pv.lean, pv.end] : [at, pv.end];
         sc.lines.push({ pts, colour: it.kind === "watch" ? "#ffb066" : "#ff6b6b", width: 3, endMark: it.kind !== "watch" });
+        if (it.kind === "watch") {
+          sc.badges.push({ pos: pv.end, text: "◎ WATCH", colour: "#ff9a3c", ink: "#1a0d00", z: 58 });
+        } else if (pv.stop) {
+          const s = pv.stop;
+          const pct = pv.chance != null ? `${Math.round(100 * pv.chance)}%` : "";
+          const leanTag = pv.lean ? "LEAN · " : "";
+          if (s.kind === "unit" && !s.ref.startsWith("g")) {
+            sc.badges.push({ pos: pv.end, text: `⚠ ALLY (${ROLE_NAME[unitById(s.ref)?.role] || s.ref})`, colour: "#ff5252", ink: "#fff", z: 62 });
+          } else if (s.kind === "unit") {
+            const txt = pv.cover ? `${leanTag}${pct || "HIT"} · PIN` : `${leanTag}${pct || "HIT"}`;
+            sc.badges.push({ pos: pv.end, text: txt, colour: pv.cover ? "#ffb74d" : "#ff6b6b", ink: pv.cover ? "#1a1000" : "#fff", z: 62 });
+          } else if (s.kind === "screen") {
+            sc.badges.push({ pos: pv.end, text: "SCREENED", colour: "#78909c", ink: "#fff", z: 56 });
+          } else if (s.kind === "window" || s.kind === "pipe" || s.kind === "canister") {
+            sc.badges.push({ pos: pv.end, text: s.kind.toUpperCase(), colour: "#4fc3f7", ink: "#051524", z: 56 });
+          }
+        }
       }
     } else if (it.kind === "charge") {
       const c = it.info;
@@ -838,6 +968,19 @@ function planningScene() {
     } else if ((it.kind === "throw" || it.kind === "slow") && it.pv) {
       for (const p of it.pv.blast) mark(p, "rgba(255,110,40,.35)", "rgba(255,110,40,.8)", 1.5);
       sc.lines.push({ pts: [at, it.pv.land], colour: "#ffab40", width: 2.5, dash: [3, 4], z: 30 });
+      const gHits = guardsInSight().filter((e) => it.pv.blast.some((b) => same(b, e.pos))).length;
+      const cPos = crewPositionsAt(S.beat);
+      const aHits = Object.values(cPos).filter((pos) => it.pv.blast.some((b) => same(b, pos))).length;
+      const parts = [];
+      if (aHits) parts.push(`⚠ ${aHits} ally`);
+      if (gHits) parts.push(`${gHits} guard${gHits > 1 ? "s" : ""}`);
+      sc.badges.push({
+        pos: it.pv.land,
+        text: parts.length ? `● ${parts.join(" · ")}` : it.kind === "slow" ? "◐ slow blast" : "● blast",
+        colour: aHits ? "#ff5252" : "#ffab40",
+        ink: aHits ? "#fff" : "#1a0d00",
+        z: 58,
+      });
     }
   }
   // hovering a guard: where it could walk this beat
@@ -885,10 +1028,28 @@ function resize() {
 }
 function frameCamera() {
   cam.zoomTarget = null;
+  FEEL.panTarget = null;
   const wide = innerWidth > 900;
-  const left = 10, top = 52, right = wide ? 320 : 10, bottom = wide ? 180 : innerHeight * 0.46 + 120;
+  const left = 20, top = 64, right = 20, bottom = wide ? 255 : 290;
   cam.frame(innerWidth - left - right, innerHeight - top - bottom);
   cam.panX += left; cam.panY += top;
+}
+function centreOn(pos) {
+  if (!cam || !pos) return;
+  FEEL.coast = null;
+  cam.zoomTarget = null;
+  const [sx, sy] = cam.toScreen(pos[0], pos[1], 16);
+  const tx = innerWidth / 2;
+  const ty = (innerHeight - 190) / 2;
+  FEEL.panTarget = [cam.panX + (tx - sx), cam.panY + (ty - sy)];
+}
+function zoomStep(factor) {
+  if (!cam) return;
+  FEEL.panTarget = null;
+  const ax = innerWidth / 2;
+  const ay = (innerHeight - 160) / 2;
+  cam.zoomTarget = Math.max(0.4, Math.min(2.5, (cam.zoomTarget || cam.zoom) * factor));
+  cam.zoomAnchor = [ax, ay];
 }
 
 function frame(now) {
@@ -974,6 +1135,15 @@ function feelCamera(dt, now) {
     cam.panY = ay - (ay - cam.panY) * k;
     cam.zoom = z;
   }
+  if (FEEL.panTarget) {
+    const [tx, ty] = FEEL.panTarget;
+    if (reducedMotion() || Math.hypot(tx - cam.panX, ty - cam.panY) < 0.8) {
+      cam.panX = tx; cam.panY = ty; FEEL.panTarget = null;
+    } else {
+      cam.panX = approach(cam.panX, tx, 14, dt);
+      cam.panY = approach(cam.panY, ty, 14, dt);
+    }
+  }
   if (!drag && FEEL.coast) {
     const [vx, vy] = FEEL.coast;
     cam.panX += vx * dt; cam.panY += vy * dt;
@@ -1008,6 +1178,7 @@ canvas.addEventListener("mouseleave", () => { S.hover = null; });
 canvas.addEventListener("mousedown", (ev) => {
   if (ev.button === 2 || ev.button === 1) {
     FEEL.coast = null;
+    FEEL.panTarget = null;
     cam.zoomTarget = null;
     drag = { x: ev.clientX, y: ev.clientY, px: cam.panX, py: cam.panY, moved: false };
   }
@@ -1022,6 +1193,7 @@ window.addEventListener("mouseup", (ev) => {
 });
 canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
 canvas.addEventListener("click", (ev) => {
+  if (!$("menu-drawer").hidden || !$("log-drawer").hidden) closeDrawers();
   if (S.pb || !S.view || S.view.outcome) return;
   S.shift = ev.shiftKey;
   const p = cam.pick(ev.clientX, ev.clientY);
@@ -1041,7 +1213,36 @@ canvas.addEventListener("wheel", (ev) => {
   cam.zoomAnchor = [ev.clientX, ev.clientY];
 }, { passive: false });
 
+function closeDrawers() {
+  $("menu-drawer").hidden = true;
+  $("menu-btn").setAttribute("aria-expanded", "false");
+  $("menu-btn").classList.remove("on");
+  $("log-drawer").hidden = true;
+  $("log-btn").setAttribute("aria-expanded", "false");
+  $("log-btn").classList.remove("on");
+}
+function toggleMenuDrawer() {
+  const open = $("menu-drawer").hidden;
+  closeDrawers();
+  if (open) {
+    $("menu-drawer").hidden = false;
+    $("menu-btn").setAttribute("aria-expanded", "true");
+    $("menu-btn").classList.add("on");
+  }
+}
+function toggleLogDrawer() {
+  const open = $("log-drawer").hidden;
+  closeDrawers();
+  if (open) {
+    $("log-drawer").hidden = false;
+    $("log-btn").setAttribute("aria-expanded", "true");
+    $("log-btn").classList.add("on");
+    $("log-badge").hidden = true;
+  }
+}
+
 function cancel() {
+  if (!$("menu-drawer").hidden || !$("log-drawer").hidden) { closeDrawers(); return; }
   if (S.tool) { S.tool = null; S.step = null; drawSide(); }
 }
 
@@ -1063,14 +1264,17 @@ window.addEventListener("keydown", (ev) => {
   if (!$("title").hidden) return;
   if (ev.target.closest("input, textarea, select, dialog[open]")) return;
   const mod = ev.ctrlKey || ev.metaKey || ev.altKey;
-  // Music and sound switches also work on the campaign screen; the rest are for missions.
-  if (!mod && ev.key.toLowerCase() === "p") return music.toggle();
-  if (!mod && ev.key.toLowerCase() === "m") return sfx.toggle();
+  const k = ev.key.toLowerCase();
+  // Music works everywhere; on the campaign screen M toggles SFX, while in combat Shift+M toggles SFX so M selects Move.
+  if (!mod && k === "p") return music.toggle();
+  if (!mod && k === "m" && (space.isOpen() || ev.shiftKey)) return sfx.toggle();
   if (space.isOpen()) return;
   if (ev.key === "Shift") S.shift = true;
-  if (!mod && ev.key.toLowerCase() === "v") return voice.toggle();
+  if (!mod && k === "v") return voice.toggle();
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && k === "z") { ev.preventDefault(); return undoPlan(); }
   if (S.pb) {
     if (ev.key === " ") { ev.preventDefault(); togglePause(); }
+    else if (ev.key === "ArrowLeft") prevBeat();
     else if (ev.key === "ArrowRight") stepBeat();
     else if (ev.key === "Enter") finishPlayback();
     return;
@@ -1083,13 +1287,32 @@ window.addEventListener("keydown", (ev) => {
     if (u) selectUnit(u.id);
     return;
   }
-  const k = ev.key.toLowerCase();
   if (!mod && k === "q") return rotate(-1);
-  if (!mod && k === "a") return toggleArt();
+  if (!mod && k === "a" && ev.shiftKey) return toggleArt();
   if (!mod && k === "e") return rotate(1);
+  if (!mod && (k === "0" || ev.key === "Home") && cam) { ev.preventDefault(); return frameCamera(); }
+  if (!mod && (ev.key === "+" || ev.key === "=")) return zoomStep(1.22);
+  if (!mod && (ev.key === "-" || ev.key === "_")) return zoomStep(1 / 1.22);
+  if (!mod && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(ev.key) && cam) {
+    ev.preventDefault();
+    FEEL.coast = null;
+    FEEL.panTarget = null;
+    const step = 70;
+    if (ev.key === "ArrowLeft") cam.panX += step;
+    else if (ev.key === "ArrowRight") cam.panX -= step;
+    else if (ev.key === "ArrowUp") cam.panY += step;
+    else if (ev.key === "ArrowDown") cam.panY -= step;
+    return;
+  }
   if (!mod && k === "?") return $("help").showModal();
   if (!mod && k === "r") return replayLast();
   if (!S.view || S.view.outcome) return;
+  if (ev.key === " " && !mod && S.sel && S.plan[S.sel]) {
+    ev.preventDefault();
+    centreOn(atFor(S.sel, S.beat));
+    return;
+  }
+  if (!mod && k === "z") return undoPlan();
   if (k === "escape") return cancel();
   if (k === "enter") return endTurn();
   if (k === "tab") {
@@ -1117,6 +1340,7 @@ async function newGame() {
   loading.show("Starting a game…");
   setStatus("Starting a game…");
   $("log").innerHTML = "";
+  $("log-badge").hidden = true;
   Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
   $("playback").hidden = true;
   const out = await callJson("start", $("map").value, Number($("seed").value) || 0);
@@ -1128,6 +1352,7 @@ async function newGame() {
 function beginCampaignMission(out) {
   S.busy = true;
   $("log").innerHTML = "";
+  $("log-badge").hidden = true;
   Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
   $("playback").hidden = true;
   S.campaign = { title: out.title, crew: out.crew || {} };
@@ -1136,10 +1361,8 @@ function beginCampaignMission(out) {
 
 function campaignControls() {
   const on = !!S.campaign;
-  for (const id of ["map", "new"]) $(id).hidden = on;
-  $("seed").parentElement.hidden = on;
+  $("skirmish-controls").hidden = on;
   $("withdraw").hidden = !on;
-  $("campaign-btn").hidden = on;
 }
 
 function syncMissionMusic(view, phase) {
@@ -1220,7 +1443,23 @@ async function endTurn() {
 function drawPlayback() {
   const pb = S.pb;
   if (!pb) return;
-  $("pb-label").textContent = `Turn ${pb.turn} · beat ${pb.beats[pb.i].beat} of ${S.info.rules.beats}`;
+  $("pb-label").textContent = `Turn ${pb.turn}`;
+  const pills = $("pb-beats");
+  pills.innerHTML = "";
+  pb.beats.forEach((b, idx) => {
+    const btn = document.createElement("button");
+    btn.textContent = `B${b.beat}`;
+    btn.title = `Jump to beat ${b.beat}`;
+    btn.className = idx === pb.i ? "on" : idx < pb.i ? "done" : "";
+    btn.onclick = () => {
+      pb.i = idx; pb.k = 0; pb.ended = false; pb.last = null; pb.stopUntil = 0;
+      lastBeatShown = -1;
+      syncMissionMusic(pb.anims[pb.i].prev, "watch");
+      drawPlayback();
+    };
+    pills.appendChild(btn);
+  });
+  $("pb-prev").disabled = pb.i <= 0;
   $("pb-pause").textContent = pb.paused && !pb.ended ? "▶" : "⏸";
   $("pb-pause").disabled = pb.ended;
   $("pb-step").disabled = pb.ended;
@@ -1229,6 +1468,13 @@ function drawPlayback() {
 function togglePause() {
   if (!S.pb || S.pb.ended) return;
   S.pb.paused = !S.pb.paused;
+  drawPlayback();
+}
+function prevBeat() {
+  const pb = S.pb;
+  if (!pb || pb.i <= 0) return;
+  pb.i--; pb.k = 0; pb.paused = true; pb.ended = false; pb.last = null; pb.stopUntil = 0;
+  lastBeatShown = -1;
   drawPlayback();
 }
 function stepBeat() {
@@ -1292,6 +1538,7 @@ async function downloadReplay() {
   a.click();
 }
 
+$("pb-prev").onclick = prevBeat;
 $("pb-pause").onclick = togglePause;
 $("pb-step").onclick = stepBeat;
 $("pb-replay").onclick = replayTurn;
@@ -1299,12 +1546,21 @@ $("pb-done").onclick = finishPlayback;
 $("replay-last").onclick = replayLast;
 $("pb-speed").onchange = () => { if (S.pb) S.pb.speed = +$("pb-speed").value; };
 $("end").onclick = endTurn;
-$("clear").onclick = () => { emptyPlan(); S.problems = []; S.tool = null; planChanged(); };
+$("undo").onclick = undoPlan;
+$("clear-unit").onclick = clearUnit;
+$("clear").onclick = () => {
+  if (!Object.values(S.plan).some((sl) => sl.some((a) => a))) return;
+  pushUndo();
+  emptyPlan(false);
+  S.problems = []; S.tool = null;
+  planChanged();
+};
 $("auto").onclick = async () => {
   S.busy = true; drawSide();
   setStatus("Thinking of a plan…");
   const p = await callJson("auto_plan");
-  emptyPlan();
+  pushUndo();
+  emptyPlan(false);
   for (const [uid, slots] of Object.entries(p)) if (S.plan[uid]) S.plan[uid] = slots;
   S.busy = false;
   setStatus("Suggested plan: check it in the timeline, then End turn.");
@@ -1364,10 +1620,16 @@ $("withdraw").onclick = async () => {
   if (S.pb || S.busy) return;
   if (await ask("Withdraw now? Crew standing in the dock get away; anyone outside it is left behind and lost.", { yes: "Withdraw" })) returnToShip();
 };
-$("campaign-btn").onclick = () => space.start().catch((e) => setStatus(String(e)));
-$("help-btn").onclick = () => $("help").showModal();
+$("menu-btn").onclick = toggleMenuDrawer;
+$("log-btn").onclick = toggleLogDrawer;
+$("log-close").onclick = closeDrawers;
+$("new").onclick = () => { closeDrawers(); newGame().catch((e) => setStatus(String(e))); };
+$("campaign-btn").onclick = () => { closeDrawers(); space.start().catch((e) => setStatus(String(e))); };
+$("help-btn").onclick = () => { closeDrawers(); $("help").showModal(); };
+$("fb-btn").onclick = () => { closeDrawers(); feedback.open(); };
 $("rot-l").onclick = () => rotate(-1);
 $("rot-r").onclick = () => rotate(1);
+$("fit-view").onclick = () => cam && frameCamera();
 $("labels").onclick = () => { S.showLabels = !S.showLabels; drawTop(); };
 $("art").onclick = toggleArt;
 loadSprites().then(() => { if (S.view) drawTop(); });
