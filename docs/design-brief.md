@@ -71,7 +71,7 @@ These rules apply to crew, guards and loose objects alike. Unplanned combination
 | Engineer | Switch gravity, power and doors at a control point; one breach charge that blows a hole in a wall a beat after it is planted (a gap between rooms, or a hull breach that vents the room) |
 | Gunner | Banked shots (ricochet off walls), slow grenades (detonate a beat later) |
 | Scout | Listen, tag an enemy, plant decoy |
-| Leader | Conditional command: shift one ally’s action to another beat if a condition is met during the turn |
+| Leader | Conditional command: shift one ally’s action to another beat if a condition is met during the turn; two flashbangs that stun everyone in sight of the flash for two beats, so the crew can storm a room (rules F1 to F7) |
 
 Decision record: the leader’s ability was ambiguous in the original brief (“move one ally’s action to a different beat”). We chose a conditional trigger set at plan time (rules L1 to L4), which keeps resolution a pure function of the two plans.
 

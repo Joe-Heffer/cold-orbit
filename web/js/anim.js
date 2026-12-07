@@ -34,6 +34,7 @@ const CLIP_OF = {
   collided: "collided", moved: "moved", spotted: "spotted", noise: "noise", heard: "noise",
   objective: "objective", mission_end: "mission_end", wall_breached: "detonated",
   stance_changed: "stance_changed", treated: "treated", thrown: "thrown", charge_planted: "charge_planted",
+  flashed: "detonated",
 };
 
 import { hash01 } from "./feel.js";
@@ -58,6 +59,7 @@ function caption(ev, crewIds) {
     case "killed": return { text: `${who(ev.target)} KILLED`, bg: ours(ev.target) ? "#8e0000" : "#1b5e20" };
     case "overwatch_set": return { text: "Overwatch", bg: "rgba(255,140,40,.85)", ink: "#1a0d00" };
     case "overwatch_fired": return { text: "Overwatch fires!", bg: "rgba(255,140,40,.9)", ink: "#1a0d00" };
+    case "stunned": return { text: `${who(ev.target)} STUNNED`, bg: ours(ev.target) ? "#c62828" : "#1565c0" };
     case "aimed": return { text: "Aim", bg: "rgba(120,200,255,.85)", ink: "#001a26" };
     case "shot_missed": return { text: `Shot misses ${who(ev.target)}`, bg: "rgba(200,200,200,.85)", ink: "#111" };
     case "door_changed": return { text: `${ev.target} ${d.state === "open" ? "opens" : "closes"}`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
@@ -306,6 +308,18 @@ export class BeatAnim {
           this.shakes.push({ t: a, amount: SHAKE.blast, dir: null });
           break;
         }
+        case "flashed": {
+          // F2: a white flash over the squares it reaches, no debris.
+          const r = this.info.rules.flash_radius ?? 2;
+          const sq = [];
+          for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) sq.push([ev.pos[0] + dx, ev.pos[1] + dy]);
+          this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a, flash: true, seed: this.seedOf(ev), r });
+          this.shakes.push({ t: a, amount: SHAKE.shot, dir: null });
+          break;
+        }
+        case "stunned":
+          say(ev.pos, a + 0.04, caption(ev, crewIds));
+          break;
         case "wall_breached": {
           // X4: the wall goes first, then the blast covers both sides of it.
           const r = this.info.rules.blast_radius ?? 1;
@@ -536,6 +550,7 @@ export class BeatAnim {
     }
     // debris from blasts: thrown up and out, falling back under gravity
     for (const b of this.blasts) {
+      if (b.flash) continue;
       const f = (k - b.t) / 0.3;
       if (f < 0 || f > 1) continue;
       for (let i = 0; i < 14; i++) {

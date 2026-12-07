@@ -188,6 +188,7 @@ function telegraphSummary(gid) {
     if (t.kind === "aim") return `<b>Aimed shot</b> beat ${b}`;
     if (t.kind === "rush") return `<b>Rushing</b> beat ${b}`;
     if (t.kind === "throw") return `<b>Grenade</b> beat ${b}`;
+    if (t.kind === "flash") return `<b>Flashbang</b> beat ${b}`;
     return t.kind;
   };
   return ` · Intent: ${tgs.map(fmt).join(", ")}`;
@@ -196,7 +197,7 @@ function telegraphSummary(gid) {
 function intentAt(p) {
   if (!p || S.pb || S.view.outcome) return null;
   const crewHere = S.view.units.find((u) => alive(u) && same(u.pos, p));
-  if (crewHere && (!S.tool || crewHere.id !== S.sel) && !["shoot", "watch", "bank2", "throw", "slow", "item", "charge"].includes(S.tool))
+  if (crewHere && (!S.tool || crewHere.id !== S.sel) && !["shoot", "watch", "bank2", "throw", "slow", "flash", "item", "charge"].includes(S.tool))
     return { kind: "select", uid: crewHere.id, text: `Select <b>${ROLE_NAME[crewHere.role]}</b>` };
   if (!S.sel || !S.plan[S.sel]) return null;
   const u = unitById(S.sel);
@@ -249,9 +250,12 @@ function intentAt(p) {
       if (!b || same(p, b) || cheb(at, b) + cheb(b, p) > r.shot_range) return null;
       return { kind: "bank", bounce: b, aim: p, pv: preview("shot", S.sel, at, p, b, S.beat, false), text: `Bank shot via ${key(b)}` };
     }
-    case "throw": case "slow": {
+    case "throw": case "slow": case "flash": {
       if (cheb(at, p) === 0 || cheb(at, p) > r.throw_range) return null;
-      return { kind: tool, aim: p, pv: preview("throw", S.sel, at, p), text: tool === "slow" ? "Slow grenade: goes off a beat later" : `Grenade ${beatTxt}: wounds everything in the blast` };
+      const text = tool === "flash"
+        ? `Flashbang ${beatTxt}: everyone in sight of it is stunned for ${r.flash_beats} beats (no actions, no sight, no cover). Allies too.`
+        : tool === "slow" ? "Slow grenade: goes off a beat later" : `Grenade ${beatTxt}: wounds everything in the blast`;
+      return { kind: tool, aim: p, pv: preview("throw", S.sel, at, p), text };
     }
     case "decoy":
       if (cheb(at, p) === 0 || cheb(at, p) > r.decoy_range) return null;
@@ -296,6 +300,7 @@ function applyIntent(it) {
     case "bank1": S.tool = "bank2"; S.step = it.bounce; drawSide(); return;
     case "bank": place({ type: "Bank", bounce: it.bounce, aim: it.aim }); return;
     case "throw": case "slow": place({ type: "Throw", aim: it.aim, slow: it.kind === "slow" }); return;
+    case "flash": place({ type: "Throw", aim: it.aim, flash: true }); return;
     case "decoy": place({ type: "PlantDecoy", aim: it.aim }); return;
     case "shove": {
       const names = { "0,-1": "n", "1,-1": "ne", "1,0": "e", "1,1": "se", "0,1": "s", "-1,1": "sw", "-1,0": "w", "-1,-1": "nw" };
@@ -453,6 +458,7 @@ function drawPrompt(u, planning) {
     bank2: "Now click the square to aim at.",
     throw: `Click a square up to ${r.throw_range} away.`,
     slow: `Click a square up to ${r.throw_range} away.`,
+    flash: `Click a square up to ${r.throw_range} away. Keep the stack out of its sight: round the door jamb or behind a wall.`,
     decoy: `Click a square up to ${r.decoy_range} away.`,
     shove: "Click a square next to you, or pick a direction.",
     tag: "Click a guard in sight.",
@@ -559,9 +565,11 @@ function drawCrew() {
     }
     if (ok && u.drifting) tags.push(`<span class="tag info" title="Drifting in zero-G">Drift</span>`);
     if (ok && u.tether) tags.push(`<span class="tag info" title="Tethered against vacuum pull">Tether</span>`);
+    if (ok && u.stunned) tags.push(`<span class="tag danger" title="Stunned by a flashbang: does nothing on beats 1 to ${u.stunned} of this turn">Stunned ${u.stunned}</span>`);
     const kit = [];
     if (u.grenades) kit.push(`${u.grenades} grenade${u.grenades > 1 ? "s" : ""}`);
     if (u.slow_grenades) kit.push(`${u.slow_grenades} slow`);
+    if (u.flashbangs) kit.push(`${u.flashbangs} flashbang${u.flashbangs > 1 ? "s" : ""}`);
     if (u.decoys) kit.push(`${u.decoys} decoy${u.decoys > 1 ? "s" : ""}`);
     if (u.charges) kit.push(`${u.charges} breach charge${u.charges > 1 ? "s" : ""}`);
     if (u.item) kit.push(ITEM_NAME[u.item] || u.item.replace("_", " "));
@@ -874,6 +882,10 @@ function planningScene() {
       for (const p of tg.squares || []) mark(p, "rgba(255,75,40,.22)", "rgba(255,100,45,.65)", 1.2);
       sc.lines.push({ pts: [tg.origin, tg.target], colour: "rgba(255,120,50,.92)", width: 2, dash: [3, 4], z: 32 });
       sc.badges.push({ pos: tg.target, text: `● B${btxt}`, colour: "#ff6e40", ink: "#1a0d00", z: 34 });
+    } else if (tg.kind === "flash") {
+      for (const p of tg.squares || []) mark(p, "rgba(220,235,255,.2)", "rgba(220,235,255,.6)", 1.2);
+      sc.lines.push({ pts: [tg.origin, tg.target], colour: "rgba(220,235,255,.9)", width: 2, dash: [3, 4], z: 32 });
+      sc.badges.push({ pos: tg.target, text: `✺ B${btxt}`, colour: "#e3f2fd", ink: "#0d1b2a", z: 34 });
     }
   }
 
@@ -920,9 +932,10 @@ function planningScene() {
         }
       } else if (a.type === "Throw") {
         const pv = preview("throw", uid, at, a.aim);
-        if (pv) for (const p of pv.blast) mark(p, "rgba(255,110,40,.25)", "rgba(255,110,40,.6)", 1);
-        sc.lines.push({ pts: [at, pv ? pv.land : a.aim], colour: "rgba(255,170,60,.9)", width: 2, dash: [3, 4], z: 30 });
-        sc.badges.push({ pos: pv ? pv.land : a.aim, text: `●${i + 1}`, colour: "#ffab40", z: 8 });
+        if (pv && a.flash) for (const p of pv.flash) mark(p, "rgba(220,235,255,.22)", "rgba(220,235,255,.7)", 1);
+        else if (pv) for (const p of pv.blast) mark(p, "rgba(255,110,40,.25)", "rgba(255,110,40,.6)", 1);
+        sc.lines.push({ pts: [at, pv ? pv.land : a.aim], colour: a.flash ? "rgba(220,235,255,.9)" : "rgba(255,170,60,.9)", width: 2, dash: [3, 4], z: 30 });
+        sc.badges.push({ pos: pv ? pv.land : a.aim, text: `${a.flash ? "✺" : "●"}${i + 1}`, colour: a.flash ? "#e3f2fd" : "#ffab40", ink: a.flash ? "#0d1b2a" : undefined, z: 8 });
       } else {
         sc.badges.push({ pos: at, text: `${ACTION_INFO[a.type].ic}${i + 1}`, colour: col, z: 72 + i * 14 });
       }
@@ -956,7 +969,7 @@ function planningScene() {
         const side = [2 * c.wall[0] - at[0], 2 * c.wall[1] - at[1]];
         if (!c.hull) mark(side, "rgba(255,170,60,.12)", "rgba(255,170,60,.5)", 1);
       }
-    } else if (["throw", "slow", "decoy"].includes(tool)) {
+    } else if (["throw", "slow", "flash", "decoy"].includes(tool)) {
       const r = tool === "decoy" ? S.info.rules.decoy_range : S.info.rules.throw_range;
       for (const p of squaresWithin(at, r)) if (S.view.grid[p[1]][p[0]] !== "#") mark(p, "rgba(255,170,60,.06)", null);
     }
@@ -1007,6 +1020,22 @@ function planningScene() {
       sc.paths.push({ pts: [at, it.wall, ...(c.hull ? [] : [beyond])], colour: c.hull ? "#ff6b6b" : "#ffab40", width: 3, dash: [4, 4], arrow: !c.hull });
       const det = chargeBlows(S.beat).idx;
       for (const v of it.hurt) sc.badges.push({ pos: det === null ? atFor(v, S.info.rules.beats) : crewPositionsAt(det)[v], text: det === null ? "move away next turn" : "⚠ in blast", colour: det === null ? "#ffcc80" : "#ff5252", ink: det === null ? "#1a1000" : "#fff", z: 52 });
+    } else if (it.kind === "flash" && it.pv) {
+      for (const p of it.pv.flash) mark(p, "rgba(220,235,255,.32)", "rgba(220,235,255,.85)", 1.5);
+      sc.lines.push({ pts: [at, it.pv.land], colour: "#e3f2fd", width: 2.5, dash: [3, 4], z: 30 });
+      const gHits = guardsInSight().filter((e) => it.pv.flash.some((b) => same(b, e.pos))).length;
+      const cPos = crewPositionsAt(S.beat);
+      const aHits = Object.values(cPos).filter((pos) => it.pv.flash.some((b) => same(b, pos))).length;
+      const parts = [];
+      if (aHits) parts.push(`⚠ ${aHits} ally stunned`);
+      if (gHits) parts.push(`${gHits} guard${gHits > 1 ? "s" : ""} stunned`);
+      sc.badges.push({
+        pos: it.pv.land,
+        text: parts.length ? `✺ ${parts.join(" · ")}` : "✺ flash",
+        colour: aHits ? "#ff5252" : "#e3f2fd",
+        ink: aHits ? "#fff" : "#0d1b2a",
+        z: 58,
+      });
     } else if ((it.kind === "throw" || it.kind === "slow") && it.pv) {
       for (const p of it.pv.blast) mark(p, "rgba(255,110,40,.35)", "rgba(255,110,40,.8)", 1.5);
       sc.lines.push({ pts: [at, it.pv.land], colour: "#ffab40", width: 2.5, dash: [3, 4], z: 30 });

@@ -8,7 +8,7 @@ Run via `uv run cold-orbit ...`.
 
 | Command | What it does |
 |---|---|
-| `cold-orbit play [--guards ai\|human] [--crew human\|greedy] [--seed N]` | Hot-seat game in the terminal. Each side sees only what its units can see. Resolution plays back beat by beat. Saves a replay to `replays/`. |
+| `cold-orbit play [--guards ai\|human] [--crew human\|greedy] [--seed N]` | Hot-seat game in the terminal (`throw x,y flash` throws the leader’s flashbang). Each side sees only what its units can see. Resolution plays back beat by beat. Saves a replay to `replays/`. |
 | `cold-orbit simulate [--games 1000] [--crew greedy] [--jobs N] [--config F] [--compare RUN]` | Headless batch. Writes a run directory under `runs/` with CSVs, `summary.json`, `report.md` and a replay per game. |
 | `cold-orbit search [--games 100]` | Same as `simulate`, with the beam-search crew bot, to look for strategies that win too easily. |
 | `cold-orbit report RUN_DIR` | Rebuild a run's report from its CSVs. |

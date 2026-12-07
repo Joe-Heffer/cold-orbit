@@ -329,3 +329,17 @@ def test_campaign_manual_orbital_flight_through_web_api():
     docked = json.loads(web_api.campaign_act(json.dumps({"type": "Dock", "station": "tycho"})))
     assert docked["view"]["station"] == "tycho"
     assert docked["view"]["free_flight"] is None
+
+
+def test_flashbang_kit_stun_and_preview_are_exposed():
+    s = session()
+    info = s.info()
+    assert info["rules"]["flash_radius"] == s.cfg.rules.flash_radius and info["rules"]["flashbang"]
+    lea = next(u for u in s.view_dict()["units"] if u["id"] == "lea")
+    assert lea["flashbangs"] == 2 and lea["stunned"] == 0 and "flashbang" in lea["abilities"]
+    at = lea["pos"]
+    pv = s.preview_throw(at, [at[0] + 1, at[1]])
+    assert pv["flash"] and len(pv["flash"]) >= len(pv["blast"])
+    s.state.entities["lea"].stunned = 2
+    lea = next(u for u in s.view_dict()["units"] if u["id"] == "lea")
+    assert lea["stunned"] == 2
