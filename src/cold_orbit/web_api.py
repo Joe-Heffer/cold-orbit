@@ -142,6 +142,9 @@ class Session:
                 "throw_range": r.throw_range,
                 "decoy_range": r.decoy_range,
                 "blast_radius": r.blast_radius,
+                "flashbang": r.flashbang,
+                "flash_radius": r.flash_radius,
+                "flash_beats": r.flash_beats,
                 "charge_fuse": r.charge_fuse,
                 "overwatch": r.overwatch,
                 "cover": r.cover,
@@ -189,7 +192,10 @@ class Session:
                 "pinned": e.pinned,
                 "stance": e.stance,
             }
+            if e.kind == GRENADE and e.flash:
+                d["flash"] = True
             if e.kind == UNIT:
+                d["stunned"] = e.stunned  # F4: beats of stun left (between turns: beats 1 to N of the next turn)
                 d["role"] = e.role
                 d["hp"] = e.hp
                 d["max_hp"] = e.max_hp
@@ -218,6 +224,8 @@ class Session:
                     "slow_grenades": u.slow_grenades,
                     "decoys": u.decoys,
                     "charges": u.charges,
+                    "flashbangs": u.flashbangs,
+                    "stunned": u.stunned,
                     "item": u.item,
                     "tether": u.tether,
                     "suit_air": max(0, self.cfg.rules.suit_air - u.vacuum_beats),
@@ -386,7 +394,8 @@ class Session:
         }
 
     def preview_throw(self, at: list[int], aim: list[int]) -> dict[str, Any]:
-        """Where a grenade would land and which squares its blast covers."""
+        """Where a grenade would land, which squares its blast covers and which squares
+        a flashbang landing there would stun (F2)."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
         path = throw_path(s, tuple(at), tuple(aim))
@@ -395,6 +404,7 @@ class Session:
             "path": [_pos(p) for p in path],
             "land": _pos(land),
             "blast": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.blast_radius)],
+            "flash": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.flash_radius)],
         }
 
     def _when(self, fuse: int) -> dict[str, int]:

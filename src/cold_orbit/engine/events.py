@@ -33,6 +33,9 @@ class EK(StrEnum):
     THROWN = "thrown"
     LANDED = "landed"
     DETONATED = "detonated"
+    FLASHED = "flashed"  # F2: a flashbang goes off
+    STUNNED = "stunned"  # F2, F4: a unit is stunned
+    STUN_DROPPED = "stun_dropped"  # F4: a stunned unit's planned action is lost
     HIT = "hit"
     WOUNDED = "wounded"
     PINNED = "pinned"
@@ -90,6 +93,8 @@ COMBO_KINDS: frozenset[EK] = frozenset(
         EK.OVERWATCH_FIRED,
         EK.THROWN,
         EK.DETONATED,
+        EK.FLASHED,
+        EK.STUNNED,
         EK.DOOR_CHANGED,
         EK.DOOR_JAMMED,
         EK.GRAVITY_CHANGED,
@@ -211,12 +216,20 @@ def describe(e: Event) -> str:
         case EK.SHOT_MISSED:
             return f"the shot misses {t} at {p} ({round(100 * d.get('chance', 0))}% chance)"
         case EK.THROWN:
+            if d.get("flash"):
+                return f"{a} throws a flashbang at {d.get('aim')}"
             slow = "slow " if d.get("slow") else ""
             return f"{a} throws a {slow}grenade at {d.get('aim')}"
         case EK.LANDED:
             return f"{a} lands at {p}"
         case EK.DETONATED:
             return f"{a} detonates at {p}"
+        case EK.FLASHED:
+            return f"a flashbang goes off at {p}"
+        case EK.STUNNED:
+            return f"{t} is stunned until turn {d.get('until_turn')} beat {d.get('until_beat')}"
+        case EK.STUN_DROPPED:
+            return f"{a} is stunned and cannot {str(d.get('action', 'act')).lower()}"
         case EK.HIT:
             return f"{t} is hit at {p}"
         case EK.WOUNDED:

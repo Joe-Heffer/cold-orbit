@@ -18,8 +18,9 @@ def screen_square(state: GameState, unit: Entity, other: Pos) -> Pos | None:
     """B5: the low cover (low wall, crate, or console) screening a crouched or prone
     `unit` from square `other`, or None. The cover must be orthogonally next to the
     unit, inside the K2 cone that faces `other`, and `other` must be at least two
-    squares away. When two squares qualify, the lowest (x, y) is returned."""
-    if unit.stance == STAND or cheb(unit.pos, other) < 2:
+    squares away. When two squares qualify, the lowest (x, y) is returned.
+    F6: a stunned unit keeps no screen."""
+    if unit.stance == STAND or unit.stunned or cheb(unit.pos, other) < 2:
         return None
     found = [add(unit.pos, d) for d in cover_dirs(other, unit.pos) if state.low_cover(add(unit.pos, d))]
     return min(found) if found else None

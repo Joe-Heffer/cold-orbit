@@ -75,9 +75,12 @@ def iter_turn(state: GameState, plans: dict[str, Plan], cfg: Config) -> Iterator
         ctx.beat_start_index = len(ctx.events)
         ctx.listening.clear()
         _resolve_beat(ctx)
+        recovered = _spend_stun(s)
+        last = beat == cfg.rules.beats
+        if recovered and last:
+            _refresh_senses(ctx)  # F5: a unit that comes round at the end of a turn sees before planning
         ctx.sort_events()
         end = check_beat_end(s)
-        last = beat == cfg.rules.beats
         if end is None and last:
             end = check_turn_end(s, cfg)
         if end:
@@ -103,6 +106,7 @@ def resolve_turn(state: GameState, plans: dict[str, Plan], cfg: Config) -> tuple
 
 def _resolve_beat(ctx: Ctx) -> None:
     ctx.phase = "interact"
+    _drop_stunned(ctx)
     phase_interact(ctx)
     phase_stance(ctx)
     aim_step(ctx)
@@ -122,15 +126,55 @@ def _resolve_beat(ctx: Ctx) -> None:
     phase_detonate(ctx)
     ctx.phase = "environment"
     phase_environment(ctx)
+    _refresh_senses(ctx)
+    ctx.phase = "senses"
+    deliver_noises(ctx)
+    _check_triggers(ctx)
+    ctx.phase = "mission"
+
+
+def _spend_stun(s: GameState) -> bool:
+    """F4: one beat of stun spent at the end of every beat. True if a living unit came round."""
+    recovered = False
+    for e in s.entities.values():
+        if e.stunned:
+            e.stunned -= 1
+            recovered = recovered or (e.stunned == 0 and e.alive)
+    return recovered
+
+
+def _refresh_senses(ctx: Ctx) -> None:
     ctx.phase = "senses"
 
     def emit(kind, target, pos, side):
         ctx.emit(kind, target=target, pos=pos, side=side)
 
     refresh_knowledge(ctx.s, ctx.r, emit, ctx.beat)
-    deliver_noises(ctx)
-    _check_triggers(ctx)
     ctx.phase = "mission"
+
+
+def _drop_stunned(ctx: Ctx) -> None:
+    """F4: a stunned unit does nothing on this beat. Its planned action is dropped
+    (one STUN_DROPPED event for an AP action) and its aim is lost."""
+    idx = ctx.beat - 1
+    for uid in ctx.slot_ids:
+        e = ctx.s.entities.get(uid)
+        if e is None or not e.alive or not e.stunned:
+            continue
+        ctx.aimed.pop(uid, None)
+        sl = ctx.slots[uid]
+        if idx >= len(sl) or sl[idx] is None:
+            continue
+        act = sl[idx]
+        sl[idx] = None
+        if costs_ap(act):
+            ctx.emit(
+                EK.STUN_DROPPED,
+                actor=uid,
+                pos=e.pos,
+                caused_by=ctx.act_causes(uid),
+                action=type(act).__name__,
+            )
 
 
 def _check_triggers(ctx: Ctx) -> None:

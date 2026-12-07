@@ -59,8 +59,11 @@ def shot_source(segments: list[tuple[Pos, Pos]], n: int) -> Pos:
 
 
 def cover_for(s, rules, segments: list[tuple[Pos, Pos]], squares: list[Pos]) -> Pos | None:
-    """K1 to K3: the cover square protecting the unit a traced shot stops on, if any."""
+    """K1 to K3: the cover square protecting the unit a traced shot stops on, if any.
+    F6: a stunned unit has no cover."""
     if not rules.cover or not squares:
+        return None
+    if any(e.kind == UNIT and e.stunned for e in s.entities_at(squares[-1])):
         return None
     return covered(s, shot_source(segments, len(squares)), squares[-1])
 
@@ -482,6 +485,9 @@ def phase_detonate(ctx: Ctx) -> None:
         if not g.present:
             continue
         g.status = "gone"
+        if g.kind == GRENADE and g.flash:
+            _flash(ctx, g, sympathetic.get(gid))
+            continue
         if g.kind == CHARGE:
             ev = _breach_wall(ctx, g, sympathetic.get(gid))
         else:
@@ -520,6 +526,25 @@ def phase_detonate(ctx: Ctx) -> None:
     _apply_effects(ctx, effects)
     _ignite(ctx)
     apply_hits(ctx)
+
+
+def _flash(ctx: Ctx, g: Entity, set_off: int | None) -> None:
+    """F2 to F4: a flashbang stuns every living unit within `flash_radius` with line of
+    effect, either side. It harms nothing, breaks nothing and sets nothing off."""
+    s, r = ctx.s, ctx.r
+    thrown = ctx.env_cause(f"grenade:{g.id}")
+    ev = ctx.emit(EK.FLASHED, actor=g.id, pos=g.pos, caused_by=(thrown, g.motion_cause, set_off))
+    ctx.noise(_heard_from(s, g.pos), "flash", None, ev)
+    for p in blast_squares(s, g.pos, r.flash_radius):
+        if s.blocks_effect(p):
+            continue
+        for e in sorted(s.entities_at(p), key=lambda x: x.id):
+            if e.kind != UNIT or not e.alive:
+                continue
+            # The rest of this beat counts as one; a second flash extends, never stacks.
+            e.stunned = max(e.stunned, r.flash_beats + 1)
+            ctx.aimed.pop(e.id, None)  # F4: a stunned unit loses its aim
+            ctx.emit(EK.STUNNED, target=e.id, pos=p, caused_by=(ev,), beats=r.flash_beats)
 
 
 def _heard_from(s, p: Pos) -> Pos:

@@ -175,3 +175,42 @@ def test_crew_guard_symmetry_with_rolls_to_hit(data, gravity):
     r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
     assert (r1.entities["e"].pos, r1.entities["e"].status) == (r2.entities["g1"].pos, r2.entities["g1"].status)
     assert (r1.entities["g1"].pos, r1.entities["g1"].status) == (r2.entities["e"].pos, r2.entities["e"].status)
+
+
+def _flash_cfg():
+    """Both bodies carry a flashbang and share HP and aim, so only ownership differs."""
+    from cold_orbit.config import Config, default_config
+
+    data = default_config().model_dump()
+    for name in ("engineer", "guard"):
+        role = data["roles"][name]
+        data["roles"][name] = {**role, "hp": 2, "aim_offset": 0.0, "flashbangs": 1,
+                               "abilities": [*role["abilities"], "flashbang"]}
+    data["rules"] = {**data["rules"], "accuracy": False}
+    return Config.model_validate(data)
+
+
+@SETTINGS
+@given(st.data(), st.integers(1, 3))
+def test_crew_guard_symmetry_with_flashbangs(data, flash_beat):
+    """F7: stun belongs to the body. Each side throws a flashbang somewhere, then plays on."""
+    from cold_orbit.engine.actions import Throw
+
+    cfg = _flash_cfg()
+    s1, _ = scenario(SYM.replace("A", "E").replace("B", "1"), cfg=cfg)
+    s2, _ = scenario(SYM.replace("A", "1").replace("B", "E"), cfg=cfg)
+    floor = s1.map.floor_positions()
+    pa = list(data.draw(plans(s1, "crew"))["e"])
+    pb = list(data.draw(plans(s1, "guard"))["g1"])
+    pa[flash_beat - 1] = Throw(data.draw(st.sampled_from(floor)), flash=True)
+    if sum(a is not None for a in pa) > 2:  # keep to 2 AP: drop the first other action
+        pa[next(i for i, a in enumerate(pa) if a is not None and i != flash_beat - 1)] = None
+    pa, pb = tuple(pa), tuple(pb)
+    r1, _ = run(s1, cfg, {"e": pa}, {"g1": pb})
+    r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
+
+    def body(e):
+        return e.pos, e.status, e.stance, e.pinned, e.stunned
+
+    assert body(r1.entities["e"]) == body(r2.entities["g1"])
+    assert body(r1.entities["g1"]) == body(r2.entities["e"])

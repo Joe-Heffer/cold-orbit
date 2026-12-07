@@ -76,7 +76,7 @@ def deliver_noises(ctx: Ctx) -> None:
         all(v > 0.0 for v in pressure.values())
         and (not s.map.low_walls or s.map.low_walls <= pressure.keys())
     )
-    units_by_side = {side: s.units(side) for side in SIDES}
+    units_by_side = {side: [u for u in s.units(side) if not u.stunned] for side in SIDES}  # F5: stunned units are deaf
     listening = ctx.listening
     has_listener = {
         side: bool(listening) and any(u.id in listening for u in units_by_side[side])
