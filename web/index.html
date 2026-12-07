@@ -233,6 +233,13 @@
 
 <div id="space" hidden>
   <canvas id="space-canvas" aria-label="Solar System map"></canvas>
+  <canvas id="colony-canvas" hidden aria-label="Colony base: click to walk"></canvas>
+  <div id="colony-bar" role="toolbar" aria-label="Colony base">
+    <button id="colony-back" title="Back to the Solar System map (Esc)">◀ Systems map</button>
+    <span id="colony-title"></span>
+    <button id="colony-rl" class="icon" title="Rotate the view (Q)">⟲</button>
+    <button id="colony-rr" class="icon" title="Rotate the view (E)">⟳</button>
+  </div>
   <header id="space-top">
     <span class="brand">COLD ORBIT</span>
     <span id="sp-stats"></span>

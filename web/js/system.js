@@ -3,11 +3,13 @@
 // courses, animates flights and shows the station, encounter and mission screens.
 
 import { ask } from "./ask.js";
+import { initColony } from "./colony.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
 import { ROLE_NAME } from "./plan.js";
 import { $, esc, storage } from "./util.js";
 
 export const SAVE_KEY = "cold-orbit.campaign.v1";
+const QUICK_KEY = "cold-orbit.quick-menus"; // open the dock menus instead of walking the base
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
 const SERVICE_NAME = { fuel: "Fuel", repair: "Repairs", market: "Market", outfitter: "Outfitter", medbay: "Medbay", hire: "Hiring", shipyard: "Shipyard", contracts: "Contracts" };
@@ -63,6 +65,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     speed: DEFAULT_SPEED, lastSpeed: DEFAULT_SPEED, helmSpeed: HELM_SPEED, clockFrac: 0, clockLast: 0, ticking: null,
     autopilot: true, manual: null, manualLastUi: 0,
     report: null, launchCrew: null, trail: [], burst: null,
+    colony: false, point: null, baseInfo: null, landedAt: null, resumeBase: false,
   };
   const keys = new Set();
   // Keys are held unshifted: with Shift (hard burn) W arrives as "W" but may be released
@@ -1742,6 +1745,49 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
 
   // ---- the server calls -------------------------------------------------------------------
+  // ---- colony bases (web/js/colony.js): walk the docked station instead of a menu -------------
+  const quickMenus = () => storage.get(QUICK_KEY) === "1";
+  const colony = initColony({
+    canvas: $("colony-canvas"),
+    onPoint: (pid) => { C.point = pid; side(); },
+    onLeave: () => leaveBase(),
+    onTalk: () => {},
+    sfx,
+    sideWidth: () => 380,
+  });
+  const baseCrew = () => (C.view ? C.view.crew.filter((m) => m.status !== "dead").map((m) => ({ id: m.id, role: m.role, status: m.status, name: m.name })) : []);
+  const hasBase = (sid) => !!(sid && C.info && C.info.stations[sid] && C.info.stations[sid].base);
+  async function enterBase() {
+    const v = C.view;
+    if (!C.open || !v || !hasBase(v.station) || v.encounter || v.mission || v.outcome || v.transit) return;
+    const info = await callJson("campaign_base");
+    if (info.error) { flash(info.error, true); return; }
+    if (!C.view.station || C.view.station !== info.station) return;
+    C.colony = true; C.point = null; C.baseInfo = info;
+    selectDest(null);
+    $("space").classList.add("colony-on");
+    $("colony-title").textContent = `${info.name} · ${info.title}`;
+    colony.open(info, baseCrew());
+    side();
+  }
+  function leaveBase(redraw = true) {
+    if (!C.colony) return;
+    C.colony = false; C.point = null; C.baseInfo = null;
+    $("space").classList.remove("colony-on");
+    colony.close();
+    if (redraw) side();
+  }
+  // After each action: land in the base on a new arrival, leave it on departure.
+  function syncBase() {
+    const v = C.view;
+    if (!v) return;
+    if (!v.station) { leaveBase(false); C.landedAt = null; return; }
+    if (v.station !== C.landedAt && !v.encounter && !v.mission && !v.outcome) {
+      C.landedAt = v.station;
+      if (!quickMenus() && hasBase(v.station)) enterBase();
+    }
+  }
+
   function take(out) {
     C.view = out.view; C.routes = out.routes || []; C.log = out.log || C.log;
     if (out.info) C.info = out.info;
@@ -1754,6 +1800,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     updateNavUi();
     syncAudio();
+    if (C.colony) {
+      if (!C.view || C.view.station !== (C.baseInfo && C.baseInfo.station)) leaveBase(false);
+      else colony.refresh(baseCrew());
+    }
   }
   async function act(action) {
     if (C.ticking) await C.ticking;
@@ -1824,6 +1874,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (v.outcome) return showOver();
     if (v.encounter) return showEncounter(out);
     if (v.mission) return showMission(out);
+    syncBase();
     const notes = (out.events || []).filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "crew_wounded", "crew_killed"].includes(e.kind));
     if (C.report) { showReport(C.report, out); C.report = null; }
     else if (notes.length) flash(notes.map((e) => e.text).join(" "));
@@ -1858,6 +1909,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       $("sp-again").onclick = newRun;
       return;
     }
+    if (C.colony && v.station && !flying) return colonySide();
     if (flying || (!v.station && !v.free_flight && !v.orbit)) {
       const d = dest || (v.transit && v.transit.dest);
       el.innerHTML = `<h2>In flight</h2><p class="muted">Bound for <b>${esc(d && C.info.stations[d] ? C.info.stations[d].name : "orbital intercept")}</b>.</p>${logHtml()}`;
@@ -1880,38 +1932,115 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (v.charts && v.charts.length && !d.refused) {
       h += `<div class="course"><span><b>${v.charts.length}</b> orbital chart(s) ready (+${d.charts_value || v.charts_value} cr, +${d.charts_rep || 0} rep)</span><button class="primary" data-act='${JSON.stringify({ type: "SellCharts" })}'>Sell charts</button></div>`;
     }
-    const hereBody = C.info.stations[v.station].body;
-    const hb = body(hereBody);
-    const orbitRow = [];
-    if (hb && hb.surveyable) orbitRow.push(`<button data-act='${JSON.stringify({ type: "Orbit", body: hereBody, throttle: "cruise" })}'>Survey ${esc(hb.name)} orbit</button>`);
-    if (C.selBody && C.selBody !== hereBody && body(C.selBody)?.surveyable) {
-      orbitRow.push(`<button class="primary" data-act='${JSON.stringify({ type: "Orbit", body: C.selBody, throttle: "cruise" })}'>Orbit ${esc(body(C.selBody).name)}</button>`);
-    }
-    if (d.probe_price && v.ship.probes < v.ship.probe_max) {
-      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyProbe", qty: 1 })}'>Buy probe (${d.probe_price} cr)</button>`);
-    }
-    if (d.rumour_price) {
-      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyLead" })}'>Buy lead (${d.rumour_price} cr)</button>`);
-    }
+    const orbitRow = orbitButtons(d);
+    if (hasBase(v.station)) orbitRow.unshift(`<button class="primary" id="sp-walk" title="Walk round ${esc(d.name)} (the menus here do the same)">Walk the base</button>`);
     if (orbitRow.length) h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${orbitRow.join("")}</div>`;
     const hereJobs = jobsAt(v.station).length;
     const tabs = [["jobs", hereJobs ? `Jobs <span class="badge">${hereJobs}</span>` : "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["chrome", "Chrome"], ["log", "Log"]];
     h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
     h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, chrome: chromeTab, log: logHtml }[C.tab]()}</div>`;
     h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</span></div>`;
+    if (hasBase(v.station)) h += `<label class="small muted"><input type="checkbox" id="sp-quick" ${quickMenus() ? "checked" : ""}> Open these menus on docking instead of walking the base</label>`;
     el.innerHTML = h;
-    paintAll(el);
+    bindPanel(el);
     el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { C.tab = b.dataset.tab; side(); }));
+    const undockBtn = el.querySelector("#sp-undock");
+    if (undockBtn) undockBtn.onclick = () => toggleAutopilot();
+    const walk = el.querySelector("#sp-walk");
+    if (walk) walk.onclick = () => enterBase();
+    const quick = el.querySelector("#sp-quick");
+    if (quick) quick.onchange = () => storage.set(QUICK_KEY, quick.checked ? "1" : "0");
+  }
+
+  // Buttons shared by the dock menu and the base's berth and bar: orbit, probes and leads.
+  function orbitButtons(d, only = null) {
+    const v = C.view;
+    const want = (k) => !only || only.includes(k);
+    const hereBody = C.info.stations[v.station].body;
+    const hb = body(hereBody);
+    const orbitRow = [];
+    if (want("orbit") && hb && hb.surveyable) orbitRow.push(`<button data-act='${JSON.stringify({ type: "Orbit", body: hereBody, throttle: "cruise" })}'>Survey ${esc(hb.name)} orbit</button>`);
+    if (want("orbit") && C.selBody && C.selBody !== hereBody && body(C.selBody)?.surveyable) {
+      orbitRow.push(`<button class="primary" data-act='${JSON.stringify({ type: "Orbit", body: C.selBody, throttle: "cruise" })}'>Orbit ${esc(body(C.selBody).name)}</button>`);
+    }
+    if (want("probe") && d.probe_price && v.ship.probes < v.ship.probe_max) {
+      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyProbe", qty: 1 })}'>Buy probe (${d.probe_price} cr)</button>`);
+    }
+    if (want("lead") && d.rumour_price) {
+      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyLead" })}'>Buy lead (${d.rumour_price} cr)</button>`);
+    }
+    return orbitRow;
+  }
+
+  // Handlers for the buttons the dock panels share, in the menu and in the base.
+  function bindPanel(el) {
+    paintAll(el);
     el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(JSON.parse(b.dataset.act))));
     el.querySelectorAll("[data-launch]").forEach((b) => (b.onclick = () => {
       const ids = [...el.querySelectorAll(`[data-pick="${b.dataset.launch}"]:checked`)].map((x) => x.value);
       act({ type: "Launch", contract: b.dataset.launch, crew: ids });
     }));
-    el.querySelectorAll("[data-plot]").forEach((b) => (b.onclick = () => selectDest(b.dataset.plot)));
-    const undockBtn = el.querySelector("#sp-undock");
-    if (undockBtn) undockBtn.onclick = () => toggleAutopilot();
+    el.querySelectorAll("[data-plot]").forEach((b) => (b.onclick = () => { leaveBase(false); selectDest(b.dataset.plot); side(); }));
     const sel = el.querySelector("#sp-outfit");
     if (sel) sel.onchange = () => { if (sel.value) act(JSON.parse(sel.value)); };
+  }
+
+  // The side panel while walking a base: where you stand, or where you can go.
+  function colonySide() {
+    const el = $("space-side");
+    const v = C.view, d = v.dock, b = C.baseInfo;
+    const f = d.faction ? C.info.factions[d.faction] : null;
+    let h = `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
+    if (d.refused) h += `<p class="warn">The ${esc(f.name)} will not deal with you here. Only the berth and the bar are open to you.</p>`;
+    const pt = C.point && b.points[C.point];
+    if (pt) {
+      h += `<div class="place" style="border-color:${pt.colour}"><h3 style="color:${pt.colour}">${esc(pt.label)}</h3><p class="small muted">${esc(pt.text)}</p></div>`;
+      h += `<div class="tab-body">${placePanel(pt.panel)}</div>`;
+    } else {
+      h += `<p class="muted">${esc(d.text)}</p>`;
+      h += `<h3>Places</h3><div class="places">${Object.entries(b.points).map(([id, p]) => `<button data-walk="${id}" style="border-color:${p.colour}"><span class="dot" style="background:${p.colour}"></span>${esc(p.label)}</button>`).join("")}</div>`;
+      h += `<p class="small muted">Click the floor to walk, a place to use it, or someone to talk to them. Q/E rotate, mouse wheel zooms, right-drag pans.</p>`;
+    }
+    h += `<div class="row foot"><button id="sp-leave-base" title="Back to the Solar System map and the station menus (Esc)">Systems map</button><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button></div>`;
+    h += `<div class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</div>`;
+    el.innerHTML = h;
+    bindPanel(el);
+    el.querySelectorAll("[data-walk]").forEach((x) => (x.onclick = () => colony.walkToPoint(x.dataset.walk)));
+    $("sp-leave-base").onclick = () => leaveBase();
+    const undockBtn = el.querySelector("#sp-undock");
+    if (undockBtn) undockBtn.onclick = () => { leaveBase(false); toggleAutopilot(); };
+  }
+  function placePanel(panel) {
+    const v = C.view, d = v.dock;
+    switch (panel) {
+      case "market": return marketTab();
+      case "jobs": return jobsTab();
+      case "crew": return crewTab();
+      case "chrome": return chromeTab();
+      case "bar": return barPanel();
+      default: {
+        const orbit = orbitButtons(d, ["orbit"]);
+        let h = shipTab();
+        h += `<h3>Leave</h3><p class="small muted">Plot a course on the systems map, or take the ship up into orbit.</p><div class="row" style="flex-wrap:wrap;gap:6px">${orbit.join("")}<button id="sp-undock" title="Turn off autopilot and fly manually under orbital mechanics">Manual helm</button></div>`;
+        if (v.charts && v.charts.length && !d.refused) h += chartsRow(d);
+        return h;
+      }
+    }
+  }
+  function chartsRow(d) {
+    const v = C.view;
+    return `<div class="course"><span><b>${v.charts.length}</b> orbital chart(s) ready (+${d.charts_value || v.charts_value} cr, +${d.charts_rep || 0} rep)</span><button class="primary" data-act='${JSON.stringify({ type: "SellCharts" })}'>Sell charts</button></div>`;
+  }
+  function barPanel() {
+    const v = C.view, d = v.dock;
+    if (d.refused) return `<p class="muted">Nobody here will talk to you.</p>`;
+    let h = "";
+    if (d.rumour_price) h += `<div class="row"><span>A surveyor will sell you a lead on an uncharted site.</span><button data-act='${JSON.stringify({ type: "BuyLead" })}'>Buy lead (${d.rumour_price} cr)</button></div>`;
+    if (d.probe_price && v.ship.probes < v.ship.probe_max) h += `<div class="row"><span>Survey probes, ${v.ship.probes}/${v.ship.probe_max} aboard.</span><button data-act='${JSON.stringify({ type: "BuyProbe", qty: 1 })}'>Buy probe (${d.probe_price} cr)</button></div>`;
+    if (v.charts && v.charts.length) h += chartsRow(d);
+    if (!h) h = `<p class="muted">No surveyors drinking here today.</p>`;
+    h += `<h3>News</h3>${logHtml()}`;
+    return h;
   }
 
   function renderOrbitSide() {
@@ -2267,6 +2396,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   // Leaving for a mission or the skirmish: the mission tracks return and the ship falls quiet.
   function close() {
+    C.resumeBase = C.colony;
+    leaveBase(false);
     $("space").hidden = true; C.open = false; keys.clear(); tip(null); $("space-course").hidden = true;
     C.clockFrac = 0; C.clockLast = 0; updateNavUi();
     music.setScene("mission");
@@ -2284,7 +2415,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       out = await callJson("campaign_new", seed, identity ? JSON.stringify(identity) : "");
       C.log = [];
     }
-    C.sel = null; C.tab = "jobs"; C.follow = null;
+    C.sel = null; C.tab = "jobs"; C.follow = null; C.landedAt = null;
+    leaveBase(false);
     C.autopilot = !(out.view && out.view.free_flight);
     C.lastSpeed = DEFAULT_SPEED; C.helmSpeed = HELM_SPEED;
     C.speed = C.autopilot ? DEFAULT_SPEED : HELM_SPEED; C.clockFrac = 0; C.clockLast = 0;
@@ -2312,6 +2444,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     side(); top();
     if (out.view.outcome) return showOver();
     showReport(win ? "Mission complete" : "Mission failed", out);
+    if (C.resumeBase && out.view.station) enterBase();
+    C.resumeBase = false;
   }
   function afterActLater(out) {
     const d = $("space-dialog");
@@ -2319,6 +2453,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     d.addEventListener("close", go);
   }
 
+  $("colony-back").onclick = () => leaveBase();
+  $("colony-rl").onclick = () => colony.rotate(-1);
+  $("colony-rr").onclick = () => colony.rotate(1);
   $("sp-skirmish").onclick = exit;
   $("sp-new").onclick = async () => { if (await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" })) newRun(); };
   $("sp-help").onclick = () => $("space-help").showModal();
@@ -2329,6 +2466,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     screenOf: (sid) => stationScreen(sid, currentDay()), // for automated checks
     bodyScreenOf: (bid) => bodyScreen(bid, currentDay()),
     focusBody, setPreset, setSpeed, toggleAutopilot, dockAt,
+    colony, enterBase, leaveBase,
   };
 }
 

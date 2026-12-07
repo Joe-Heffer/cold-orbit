@@ -85,6 +85,7 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
                 "goods": dict(s.goods),  # M2: the published price guide
                 "upgrades": list(s.upgrades),
                 "augments": list(s.augments),
+                "base": s.base,
             }
             for k, s in cc.stations.items()
         },
