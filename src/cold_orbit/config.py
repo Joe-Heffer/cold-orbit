@@ -30,6 +30,7 @@ ABILITIES = (
     "sealed",  # V6: vacuum-rated frame or bionic chassis; immune to V3 asphyxiation
 )
 CONDITIONS = ("enemy_seen", "noise_in_area", "ally_wounded")
+SYNC_CUES = ("breach_and_clear", "pin_and_flank", "mark_and_bank")
 
 
 class Strict(BaseModel):
@@ -94,6 +95,9 @@ class Rules(Strict):
     flashbang: bool = Field(True, description="F1 to F7: flashbangs stun units in sight of where they go off")
     flash_radius: int = Field(2, ge=0, description="F2: squares from a flashbang that it stuns, with line of effect")
     flash_beats: int = Field(2, ge=1, description="F4: beats a stunned unit loses after the flash")
+    bond_sync: bool = Field(True, description="L5 to L7: leader heist cues that pair two roles via BOND_ABILITIES")
+    bond_aim_bonus: float = Field(0.20, ge=0, le=1, description="L6: hit chance added to a synced payoff shot")
+    bond_pierce_cover: bool = Field(True, description="L6: a synced payoff hit wounds through cover instead of pinning")
     telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
     max_turns: int = Field(20, ge=1)
     noise: dict[str, int] = Field(

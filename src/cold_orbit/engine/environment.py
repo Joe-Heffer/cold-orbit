@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from .abilities import has_ability
+from .abilities import BOND_ABILITIES, has_ability
 from .actions import (
     Command,
     Interact,
     Listen,
     PlantCharge,
     PlantDecoy,
+    SyncOrder,
     Tag,
     Throw,
     UseItem,
@@ -28,7 +29,7 @@ from .state import AIR_TANK, CHARGE, DECOY, GRENADE, Entity
 def phase_interact(ctx: Ctx) -> None:
     s, r, cfg = ctx.s, ctx.r, ctx.cfg
     settings: dict[str, list[tuple[str, str]]] = defaultdict(list)
-    for uid, act in ctx.acting(Interact, Listen, Tag, PlantDecoy, PlantCharge, Throw, UseItem, Command):
+    for uid, act in ctx.acting(Interact, Listen, Tag, PlantDecoy, PlantCharge, Throw, UseItem, Command, SyncOrder):
         e = s.entities[uid]
         causes = ctx.act_causes(uid)
         match act:
@@ -89,6 +90,8 @@ def phase_interact(ctx: Ctx) -> None:
                 _use_item(ctx, e, aim, causes)
             case Command():
                 _set_command(ctx, e, act, causes)
+            case SyncOrder():
+                _set_sync_order(ctx, e, act, causes)
     for feature in sorted(settings):
         lst = settings[feature]
         values = {v for v, _ in lst}
@@ -246,6 +249,32 @@ def _set_command(ctx: Ctx, e: Entity, act: Command, causes) -> None:
             "to": act.to_beat,
             "condition": act.condition,
             "area": act.area,
+            "set_beat": ctx.beat,
+            "event": ev,
+        }
+    )
+
+
+def _set_sync_order(ctx: Ctx, e: Entity, act: SyncOrder, causes) -> None:
+    if not ctx.r.bond_sync or not has_ability(e, "command", ctx.cfg):
+        return
+    bond = BOND_ABILITIES.get(act.cue)
+    if bond is None:
+        return
+    ev = ctx.emit(
+        EK.SYNC_ORDERED,
+        actor=e.id,
+        pos=e.pos,
+        caused_by=causes,
+        cue=act.cue,
+        label=bond.label or act.cue,
+        roles=list(bond.roles),
+    )
+    ctx.sync_orders.append(
+        {
+            "leader": e.id,
+            "side": e.side,
+            "cue": act.cue,
             "set_beat": ctx.beat,
             "event": ev,
         }

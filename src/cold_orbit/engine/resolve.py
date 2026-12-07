@@ -104,15 +104,30 @@ def resolve_turn(state: GameState, plans: dict[str, Plan], cfg: Config) -> tuple
     return final, events
 
 
+def _apply_bonds(ctx: Ctx) -> None:
+    """L5 to L7: invoke each registered BondAbility for every pair of living units on the same side whose roles match."""
+    if not BOND_ABILITIES or not ctx.sync_orders:
+        return
+    living = sorted((e for e in ctx.s.entities.values() if e.kind == UNIT and e.alive), key=lambda e: e.id)
+    for bond in BOND_ABILITIES.values():
+        role_a, role_b = bond.roles
+        for a in living:
+            if a.role != role_a:
+                continue
+            for b in living:
+                if b.id != a.id and b.side == a.side and b.role == role_b:
+                    bond.apply(ctx, a.id, b.id)
+
+
 def _resolve_beat(ctx: Ctx) -> None:
     ctx.phase = "interact"
+    ctx.bond_buffs.clear()
     _drop_stunned(ctx)
     phase_interact(ctx)
     phase_stance(ctx)
     aim_step(ctx)
     ctx.watchers = overwatch_set(ctx)
-    for bond in BOND_ABILITIES.values():  # extension point, empty in v0.1
-        bond.apply(ctx, "", "")
+    _apply_bonds(ctx)
     ctx.phase = "move"
     phase_move(ctx)
     ctx.phase = "shoot"

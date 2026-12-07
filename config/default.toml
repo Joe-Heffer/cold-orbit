@@ -17,6 +17,9 @@ designed_combos = [
   ["dust_released", "ignited"],
   ["shoved", "ejected"],
   ["thrown", "flashed", "stunned"],
+  ["wall_breached", "bond_sync"],
+  ["door_changed", "bond_sync"],
+  ["tagged", "bond_sync"],
 ]
 
 [rules]
@@ -77,6 +80,9 @@ charge_fuse = 1    # X3: a breach charge blows this many beats after it is plant
 flashbang = true   # F1 to F7: flashbangs stun everyone in sight of the flash
 flash_radius = 2   # F2: squares a flashbang reaches, with line of effect
 flash_beats = 2    # F4: beats a stunned unit loses after the flash
+bond_sync = true   # L5 to L7: leader heist cues that pair two roles via BOND_ABILITIES
+bond_aim_bonus = 0.20  # L6: hit chance added to a synced payoff shot
+bond_pierce_cover = true  # L6: a synced payoff hit wounds through cover instead of pinning
 telegraph = true   # I8: visible enemies telegraph key commitments before planning
 max_turns = 20
 

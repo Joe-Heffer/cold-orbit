@@ -29,6 +29,8 @@ class Ctx:
         "sparks",
         "listening",
         "triggers",
+        "sync_orders",
+        "bond_buffs",
         "watchers",
         "aimed",
         "beat_start_index",
@@ -51,6 +53,8 @@ class Ctx:
         self.sparks: list[tuple[frozenset[Pos], int]] = []
         self.listening: set[str] = set()
         self.triggers: list[dict[str, Any]] = []
+        self.sync_orders: list[dict[str, Any]] = []  # L5: active leader heist cues this turn
+        self.bond_buffs: dict[str, dict[str, Any]] = {}  # L6: this beat's armed bond buffs by payoff unit id
         self.watchers: dict[str, tuple[Pos, int, bool]] = {}  # this beat's overwatch: uid -> (aim, set event, aimed)
         self.aimed: dict[str, tuple[Pos, int]] = {}  # A4: uid -> (square it aimed from, AIMED event)
         self.beat_start_index = 0
