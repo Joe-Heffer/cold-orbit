@@ -88,6 +88,11 @@ def evade(s: CampaignState, cc: CampaignConfig) -> float:
     return sum(u.evade for u in _upgrades(s, cc))
 
 
+def helm(s: CampaignState, cc: CampaignConfig) -> int:
+    """B5: helm rating the ship's upgrades add in an engagement."""
+    return sum(u.helm for u in _upgrades(s, cc))
+
+
 def has_scoop(s: CampaignState, cc: CampaignConfig) -> bool:
     return any(u.skim_mult > 0.0 for u in _upgrades(s, cc))
 

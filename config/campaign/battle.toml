@@ -1,0 +1,47 @@
+# Ship profiles for engagements (rules B1 to B12 in docs/campaign-rules.md).
+# An encounter outcome starts one with `battle = "<id>"`. Ratings are station ratings
+# on the same scale as the crew's (B5): 2 is a fit crew member at that station.
+# preferred: the range bands the ship tries to fight at (B12); vent_at: heat at which
+# it vents; aggression: chance it fires when it can; flee_below: share of hull at which
+# it breaks away. Outcomes: win (its hull reaches 0), escape (you pass Long range),
+# board (range reaches Grapple), standoff (max_rounds pass), surrender (you Yield).
+
+[ships.raider_tugs]
+name = "Converted tugs"
+text = "Two ore tugs with cutting lasers bolted to the bow. They want to grapple, not to shoot it out."
+hull = 40
+helm = 2
+guns = 1
+engines = 1
+sensors = 1
+start_range = 2
+preferred = [0, 0]
+vent_at = 7
+aggression = 0.6
+flee_below = 0.3
+wander = 0.1
+win = { text = "The lead tug's reactor shielding fails and both break off. You sweep up what they dumped.", credits = 220, cargo = { parts = 3 } }
+escape = { text = "They fall behind. Tugs were never built to chase." }
+board = { text = "Grapples bite. Their boarding party is coming through the airlock and your crew are waiting.", board = "derelict", board_guards = "ai", reward = { text = "Their ship is yours to strip.", credits = 600, cargo = { parts = 6 } } }
+standoff = { text = "Their tanks are running dry. They peel away to look for an easier hold." }
+surrender = { text = "You cut your drive and open the hold. They take what they can carry.", lose_cargo = 0.5, credits = -150 }
+
+[ships.gunship]
+name = "Patrol gunship"
+text = "A purpose-built warship with a long gun and a disciplined crew. It wants to disable you from range."
+hull = 45
+helm = 3
+guns = 2
+engines = 2
+sensors = 2
+start_range = 2
+preferred = [2, 3]
+vent_at = 6
+aggression = 0.8
+flee_below = 0.25
+wander = 0.05
+win = { text = "You burn out their drive and leave them drifting. They will remember.", rep = { "@faction" = -15 } }
+escape = { text = "You burn for the dark and lose them.", rep = { "@faction" = -5 } }
+board = { text = "You close under their gun and grapple. Their marines meet you at the lock.", board = "derelict", board_guards = "ai:alert", reward = { text = "You take their armoury and slip away before help arrives.", credits = 500, cargo = { parts = 4 } }, rep = { "@faction" = -20 } }
+standoff = { text = "Running low on reaction mass, the gunship logs your transponder and turns for home.", rep = { "@faction" = -5 } }
+surrender = { text = "You heave to. They strip half the hold and fine you on top.", lose_cargo = 0.5, credits = -200 }

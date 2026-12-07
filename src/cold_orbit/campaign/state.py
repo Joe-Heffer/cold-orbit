@@ -155,6 +155,27 @@ class PendingEncounter:
 
 
 @dataclass
+class BattleState:
+    """B1 to B12: an engagement in progress. `leg` and `segment` key its rolls."""
+
+    ship: str  # ship profile id
+    faction: str | None  # the region's faction, for "@faction" in outcomes
+    leg: int
+    segment: int
+    range: int
+    enemy_hull: int
+    round: int = 0  # rounds resolved so far
+    heat: int = 0
+    enemy_heat: int = 0
+    scram: bool = False  # B8: next round forced to Hold and Vent
+    enemy_scram: bool = False
+    vented: bool = False  # B6: vented last round (shown, and what the enemy reads)
+    last: dict[str, str] = field(default_factory=dict)  # B9: last round's orders, both sides
+    log: list[str] = field(default_factory=list)  # what happened, round by round
+    hull_lost: int = 0  # for analysis
+
+
+@dataclass
 class Mission:
     """C1, E7, S7: a tactical mission waiting to be played. The page or a bot plays it,
     then sends the result back with `Debrief`."""
@@ -194,6 +215,7 @@ class CampaignState:
     offers_period: dict[str, int] = field(default_factory=dict)
     jobs: list[Contract] = field(default_factory=list)
     encounter: PendingEncounter | None = None
+    battle: BattleState | None = None  # B1
     mission: Mission | None = None
     arc_stage: int = 0
     legs: int = 0
@@ -251,6 +273,7 @@ class CampaignState:
                 "offers": {k: [Contract(**c) for c in v] for k, v in d.get("offers", {}).items()},
                 "jobs": [Contract(**c) for c in d.get("jobs", [])],
                 "encounter": None if d.get("encounter") is None else PendingEncounter(**d["encounter"]),
+                "battle": None if d.get("battle") is None else BattleState(**d["battle"]),
                 "loans": {
                     f: Loan(**{**ln, "financed": [Financed(**x) for x in ln.get("financed", [])]})
                     for f, ln in d.get("loans", {}).items()

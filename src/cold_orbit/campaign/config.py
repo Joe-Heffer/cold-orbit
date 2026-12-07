@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..config import AUGMENTS, ITEMS, Config, default_config
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
-FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "bases")
+FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases")
 OPTIONAL_FILES = ("bases",)  # presentation only: a config without them still loads
 SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
 REGIONS = ("open", "belt", "faction")
@@ -58,6 +58,49 @@ class Upgrade(Strict):
     skim_mult: float = Field(0.0, ge=0.0)
     sensor_arc: int = Field(0, ge=0)
     hazard_mult: float = Field(1.0, gt=0.0, le=1.0)
+    helm: int = Field(0, ge=0, description="B5: helm rating added in an engagement")
+
+
+STATIONS = ("helm", "guns", "engines", "sensors")
+
+
+class Battle(Strict):
+    """B1 to B12: numbers for ship engagements. Lists are indexed by range band."""
+
+    bands: tuple[str, ...] = Field(description="B2: range band names, Grapple first")
+    hit: tuple[float, ...] = Field(description="B6: base hit chance per band")
+    damage: tuple[int, ...] = Field(description="B6: hull lost to a hit per band")
+    brace: float = Field(ge=0, le=1, description="B6: share of damage a braced ship takes")
+    jam: float = Field(ge=0, le=1, description="B6: hit chance Jam takes off the enemy's shot")
+    vent_exposure: float = Field(ge=0, le=1, description="B6: hit chance added against a venting ship")
+    guns_per: float = Field(ge=0, description="B5: hit chance per guns rating point")
+    sensors_per: float = Field(ge=0, description="B5: Jam per sensors rating point")
+    fire_heat: int = Field(ge=0, description="B7")
+    burn_heat: int = Field(ge=0, description="B7: heat of a Close or Break")
+    burn_fuel: int = Field(0, ge=0, description="B7: fuel a Close or Break burns")
+    jam_heat: int = Field(ge=0, description="B7")
+    vent: int = Field(ge=0, description="B7: heat Vent removes, plus the engines rating")
+    passive_cool: int = Field(ge=0, description="B7: heat every ship loses per round")
+    heat_max: int = Field(gt=0, description="B8: above this at the end of a round, the ship scrams")
+    scram_hull: int = Field(ge=0, description="B8: hull lost to a scram")
+    max_rounds: int = Field(gt=0, description="B10: rounds before the enemy breaks off")
+    rating_fit: int = Field(ge=0, description="B5: station rating of a fit crew member")
+    rating_wounded: int = Field(ge=0, description="B5: station rating of a wounded crew member")
+    heat_warm: int = Field(ge=0, description="B9: blurred enemy heat shows warm above this")
+    heat_hot: int = Field(ge=0, description="B9: and hot above this")
+    stations: dict[str, str] = Field(description="B5: station -> role that mans it")
+    augments: dict[str, str] = {}  # B5: augment -> station it adds 1 to
+
+    @model_validator(mode="after")
+    def _shape(self) -> Battle:
+        n = len(self.bands)
+        if n < 2 or len(self.hit) != n or len(self.damage) != n:
+            raise ValueError("battle: bands, hit and damage need one entry per band (at least two)")
+        if set(self.stations) != set(STATIONS):
+            raise ValueError(f"battle: stations must be {STATIONS}")
+        if set(self.augments.values()) - set(STATIONS):
+            raise ValueError("battle: augments must name a station")
+        return self
 
 
 class CampaignRules(Strict):
@@ -110,6 +153,7 @@ class CampaignRules(Strict):
     kits: dict[str, Kit]
     upgrades: dict[str, Upgrade] = {}
     augments: dict[str, AugmentSpec] = {}
+    battle: Battle | None = None  # B1 to B12; without it no engagement can start
     augment_slots: int = Field(2, ge=0, description="U5: most augments one crew member carries")
     loan_fee: float = Field(0.25, ge=0, description="U6: financing adds this share of the price to the debt")
     loan_rep: int = Field(0, description="U6: reputation with the lender needed to finance")
@@ -277,8 +321,32 @@ class Outcome(Strict):
     board_frames: bool = False  # S10: replace human guard roles with sealed security frames
     reward: Outcome | None = None  # E7: applied if the boarding mission is won
     next_delve: str | None = None  # S7: follow-up delve stage card
+    battle: str | None = None  # B1: a ship profile to fight an engagement with
     lead: bool = False  # S8: reveals an undiscovered seeded site in the system
     bionic: str | None = None  # S10: pre-Singularity bionic trait (e.g. "sealed")
+
+
+class ShipProfile(Strict):
+    """B12: an enemy ship. Ratings are on the crew's station scale (B5)."""
+
+    name: str
+    text: str = ""
+    hull: int = Field(gt=0)
+    helm: int = Field(0, ge=0)
+    guns: int = Field(0, ge=0)
+    engines: int = Field(0, ge=0)
+    sensors: int = Field(0, ge=0)
+    start_range: int = Field(ge=1, description="B2: starting band")
+    preferred: tuple[int, int] = Field(description="B12: lowest and highest band it wants to fight at")
+    vent_at: int = Field(ge=0, description="B12: heat at which it vents")
+    aggression: float = Field(ge=0, le=1, description="B12: chance it fires when it can")
+    flee_below: float = Field(0.0, ge=0, le=1, description="B12: share of hull at which it breaks away")
+    wander: float = Field(0.15, ge=0, le=1, description="B12: chance it picks another manoeuvre than its plan")
+    win: Outcome  # B10: its hull reaches 0
+    escape: Outcome  # B10: range passes Long
+    board: Outcome  # B10: range reaches Grapple
+    standoff: Outcome  # B10: max_rounds pass
+    surrender: Outcome  # B11: the player yields
 
 
 class Choice(Strict):
@@ -363,6 +431,7 @@ class CampaignConfig(Strict):
     arc_win: str = ""
     archetypes: dict[str, SiteArchetype] = {}
     delves: dict[str, DelveCard] = {}
+    ships: dict[str, ShipProfile] = {}  # B12
     site_names: dict[str, tuple[str, ...]] = {}
     bases: dict[str, Base] = {}
 
@@ -420,6 +489,20 @@ class CampaignConfig(Strict):
                     for f in o.rep:
                         if f != "@faction" and f not in self.factions:
                             raise ValueError(f"encounter {eid}: unknown faction {f}")
+        bands = len(r.battle.bands) if r.battle else 0
+        for sid, sp in self.ships.items():
+            if r.battle is None:
+                raise ValueError("ships need the battle rules")
+            if not 1 <= sp.start_range < bands or not 0 <= sp.preferred[0] <= sp.preferred[1] < bands:
+                raise ValueError(f"ship {sid}: ranges must be bands 0 to {bands - 1}")
+            for o in (sp.win, sp.escape, sp.board, sp.standoff, sp.surrender):
+                if o.battle is not None:
+                    raise ValueError(f"ship {sid}: an engagement outcome cannot start another")
+        for eid, e in self.encounters.items():
+            for c in e.choices:
+                for o in (c.success, c.failure):
+                    if o is not None and o.battle is not None and o.battle not in self.ships:
+                        raise ValueError(f"encounter {eid}: unknown ship {o.battle}")
         for i, a in enumerate(self.arc):
             for s in (a.offer, a.site):
                 if s not in self.stations:

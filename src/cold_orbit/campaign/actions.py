@@ -18,6 +18,19 @@ class Choose:
 
 
 @dataclass(frozen=True)
+class BattleOrder:
+    """B3: one round of an engagement: a manoeuvre and an order."""
+
+    manoeuvre: str  # close | hold | break
+    order: str  # fire | jam | brace | vent
+
+
+@dataclass(frozen=True)
+class Yield:
+    """B11: give up the engagement and take the enemy's terms."""
+
+
+@dataclass(frozen=True)
 class Buy:
     good: str
     qty: int
@@ -182,6 +195,8 @@ ACTIONS = {
     for c in (
         Travel,
         Choose,
+        BattleOrder,
+        Yield,
         Buy,
         Sell,
         Refuel,
@@ -211,6 +226,8 @@ ACTIONS = {
 Action = (
     Travel
     | Choose
+    | BattleOrder
+    | Yield
     | Buy
     | Sell
     | Refuel

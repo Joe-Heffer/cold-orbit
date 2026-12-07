@@ -30,6 +30,8 @@ class CampaignBot:
     def act(self, v: dict[str, Any], routes: list[dict[str, Any]]) -> dict[str, Any]:
         if v["encounter"]:
             return {"type": "Choose", "choice": self.choose(v)}
+        if v.get("battle"):
+            return self.fight(v)
         if v.get("orbit"):
             return self._act_orbit(v, routes)
         d = v["dock"]
@@ -185,6 +187,41 @@ class CampaignBot:
             if score > best_score:
                 best, best_score = i, score
         return best
+
+    def fight(self, v) -> dict[str, Any]:
+        """B3: one round of an engagement. Mercenaries close to board with a fit team;
+        everyone else fights at range and breaks away when the hull runs low."""
+        b = v["battle"]
+        if b["scram"]:
+            return {"type": "BattleOrder", "manoeuvre": "hold", "order": "vent"}
+        fit = sum(1 for m in v["crew"] if m["status"] == "ok")
+        hull = b["hull"] / max(1, b["hull_max"])
+        enemy = b["enemy"]["hull"] / max(1, b["enemy"]["hull_max"])
+        if self.style == "cautious" and hull < 0.3:
+            return {"type": "Yield"}
+        if hull < 0.45 and enemy > 0.3:
+            man = "break"
+        elif self.style == "mercenary" and fit >= 3:
+            man = "close"
+        elif b["range"] < 2:
+            man = "break"
+        elif b["range"] > 2:
+            man = "close" if self.style != "cautious" else "hold"
+        else:
+            man = "hold"
+        if self.rng.random() < 0.15:
+            man = self.rng.choice(["close", "hold", "break"])
+        c = b["heat_costs"]
+        if v["ship"]["fuel"] < c["burn_fuel"]:
+            man = "hold"
+        heat = b["heat"] + (c["burn"] if man != "hold" else 0)
+        if heat + c["fire"] - c["passive"] > b["heat_max"]:
+            order = "vent" if b["heat"] >= c["vent"] else "jam"
+        elif b["enemy"]["scram"] or self.rng.random() < 0.7:
+            order = "fire"
+        else:
+            order = self.rng.choice(["jam", "brace"])
+        return {"type": "BattleOrder", "manoeuvre": man, "order": order}
 
     def trade(self, v, d) -> dict[str, Any] | None:
         goods = self.info["goods"]

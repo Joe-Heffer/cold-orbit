@@ -39,6 +39,10 @@ const CAMPAIGN = {
   ignition: { clip: "campaign_ignition", tones: [[90, 0.28, 0.5, "sine", 0, 40]], noise: [[0.12, 1.2, "lowpass", 200, 1200, 0, 0.7]] },
   ignition_burn: { clip: "campaign_ignition", tones: [[80, 0.38, 0.7, "sine", 0, 32]], noise: [[0.22, 1.4, "lowpass", 220, 1800, 0, 0.7]] },
   arrive: { clip: "campaign_arrive", tones: [[70, 0.3, 0.35, "sine", 0, 40], [1800, 0.04, 0.02, "square", 0.35], [1300, 0.05, 0.03, "square", 0.5]] },
+  // Ship engagements (B1 to B12).
+  battle_fire: { tones: [[140, 0.2, 0.18, "sawtooth", 0, 60]], noise: [[0.12, 0.25, "lowpass", 1800, 200, 0, 0.8]] },
+  battle_hit: { tones: [[90, 0.3, 0.3, "square", 0, 40]], noise: [[0.25, 0.5, "lowpass", 2400, 120, 0, 0.6]] },
+  battle_scram: { tones: [[880, 0.08, 0.15, "square"], [660, 0.08, 0.15, "square", 0.2], [880, 0.08, 0.15, "square", 0.4], [660, 0.08, 0.15, "square", 0.6]] },
   // Encounter stings by family.
   sting_hostile: { tones: [[220, 0.1, 0.18, "sawtooth"], [220, 0.1, 0.18, "sawtooth", 0.28], [165, 0.12, 0.5, "sawtooth", 0.56]] },
   sting_neutral: { tones: [[660, 0.07, 0.15, "sine"], [880, 0.07, 0.3, "sine", 0.18]] },
