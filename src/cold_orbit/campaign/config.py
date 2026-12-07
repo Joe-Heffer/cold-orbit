@@ -15,7 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..config import AUGMENTS, ITEMS, Config, default_config
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
-FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration")
+FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "bases")
+OPTIONAL_FILES = ("bases",)  # presentation only: a config without them still loads
 SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
 REGIONS = ("open", "belt", "faction")
 KITS = ("grenades", "slow_grenades", "decoys", "charges")
@@ -187,12 +188,57 @@ class Station(Strict):
     maps: tuple[str, ...] = ()  # J1: tactical maps a mission here uses
     upgrades: tuple[str, ...] = ()
     augments: tuple[str, ...] = ()  # U5: what the clinic fits
+    base: str | None = None  # the walkable colony base layout (presentation only)
 
     @model_validator(mode="after")
     def _services(self) -> Station:
         bad = set(self.services) - set(SERVICES)
         if bad:
             raise ValueError(f"unknown services {sorted(bad)}")
+        return self
+
+
+BASE_PANELS = ("ship", "market", "jobs", "crew", "chrome", "bar")
+
+
+class BasePoint(Strict):
+    """A place in a colony base the crew can walk to; it opens one of the dock panels."""
+
+    pos: tuple[int, int]
+    label: str
+    panel: Literal["ship", "market", "jobs", "crew", "chrome", "bar"]
+    needs: tuple[str, ...] = ()  # shown only if the station offers any of these services
+    colour: str = "#5fd3e6"
+    text: str = ""
+
+
+class BaseNpc(Strict):
+    pos: tuple[int, int]
+    name: str
+    colour: str = "#c9b28a"
+    lines: tuple[str, ...] = ()
+
+
+class Base(Strict):
+    """A walkable colony base (docs/browser-build.md). Presentation only: walking changes
+    no rule, and every service still runs through the docked campaign actions."""
+
+    name: str
+    text: str = ""
+    layout: str
+    spawn: tuple[int, int]
+    points: dict[str, BasePoint]
+    npcs: tuple[BaseNpc, ...] = ()
+
+    @model_validator(mode="after")
+    def _shape(self) -> Base:
+        from .bases import check_base
+
+        check_base(self)
+        for pid, pt in self.points.items():
+            bad = set(pt.needs) - set(SERVICES)
+            if bad:
+                raise ValueError(f"base point {pid}: unknown services {sorted(bad)}")
         return self
 
 
@@ -317,6 +363,7 @@ class CampaignConfig(Strict):
     archetypes: dict[str, SiteArchetype] = {}
     delves: dict[str, DelveCard] = {}
     site_names: dict[str, tuple[str, ...]] = {}
+    bases: dict[str, Base] = {}
 
     @model_validator(mode="after")
     def _links(self) -> CampaignConfig:
@@ -350,6 +397,15 @@ class CampaignConfig(Strict):
                     raise ValueError(f"station {sid}: unknown augment {u}")
             if s.augments and "clinic" not in s.services:
                 raise ValueError(f"station {sid}: augments need the clinic service")
+            if s.base is not None:
+                if s.base not in self.bases:
+                    raise ValueError(f"station {sid}: unknown base {s.base}")
+                from .bases import SERVICE_PANEL, visible_points
+
+                panels = {p.panel for p in visible_points(self.bases[s.base], s.services).values()}
+                for svc in s.services:
+                    if SERVICE_PANEL[svc] not in panels:
+                        raise ValueError(f"station {sid}: base {s.base} has nowhere to use {svc}")
         for eid, e in self.encounters.items():
             if set(e.regions) - set(REGIONS):
                 raise ValueError(f"encounter {eid}: unknown region")
@@ -399,6 +455,8 @@ def campaign_from_texts(texts: dict[str, str], cfg: Config | None = None) -> Cam
         ],
     }
     for name in FILES:
+        if name in OPTIONAL_FILES and name not in texts:
+            continue
         part = tomllib.loads(texts[name])
         if name == "rules":
             data["rules"] = part
@@ -414,7 +472,11 @@ def campaign_from_texts(texts: dict[str, str], cfg: Config | None = None) -> Cam
 
 def campaign_texts(directory: str | Path = CAMPAIGN_DIR) -> dict[str, str]:
     d = Path(directory)
-    return {name: (d / f"{name}.toml").read_text(encoding="utf-8") for name in FILES}
+    return {
+        name: (d / f"{name}.toml").read_text(encoding="utf-8")
+        for name in FILES
+        if name not in OPTIONAL_FILES or (d / f"{name}.toml").exists()
+    }
 
 
 def load_campaign(directory: str | Path = CAMPAIGN_DIR, cfg: Config | None = None) -> CampaignConfig:
