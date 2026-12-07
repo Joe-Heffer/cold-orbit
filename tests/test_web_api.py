@@ -296,3 +296,14 @@ def test_sfx_files_are_wired_in_frontend():
     assert on_disk <= clips, f"SFX files missing from web/js/sfx.js CLIPS: {sorted(on_disk - clips)}"
     assert mapped <= clips, f"CLIP_OF targets missing from web/js/sfx.js CLIPS: {sorted(mapped - clips)}"
     assert mapped <= on_disk, f"CLIP_OF targets missing .mp3 files: {sorted(mapped - on_disk)}"
+
+
+def test_campaign_consecutive_waits_coalesce_in_log():
+    web_api.set_data(json.dumps(campaign_data()))
+    json.loads(web_api.campaign_new(5))
+    for _ in range(4):
+        out = json.loads(web_api.campaign_act(json.dumps({"type": "Wait", "days": 1})))
+    waits = [e for e in out["log"] if e["kind"] == "waited"]
+    assert len(waits) == 1
+    assert waits[0]["data"]["days"] == 4
+    assert "Waited 4 days at " in waits[0]["text"]

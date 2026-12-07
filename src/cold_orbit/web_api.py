@@ -581,8 +581,26 @@ class CampaignSession:
         except (CampaignError, TypeError, KeyError) as e:
             return {"error": str(e)}
         new = [e.to_dict() for e in evs]
-        self.log.extend(new)
+        self._append_log(new)
         return {"events": new, "from_day": before, **self.view(), "save": self.save()}
+
+    def _append_log(self, events: list[dict[str, Any]]) -> None:
+        """Append events to the UI log, merging consecutive waits at the same station
+        so running the campaign clock does not flood the log."""
+        for ev in events:
+            if ev.get("kind") == "waited" and self.log and self.log[-1].get("kind") == "waited":
+                prev = self.log[-1]
+                _, sep, place = ev.get("text", "").partition(" at ")
+                if sep and prev.get("text", "").partition(" at ")[2] == place:
+                    days = int(prev.get("data", {}).get("days", 0)) + int(ev.get("data", {}).get("days", 0))
+                    self.log[-1] = {
+                        **prev,
+                        "day": ev["day"],
+                        "text": f"Waited {days} {'day' if days == 1 else 'days'} at {place}",
+                        "data": {**prev.get("data", {}), "days": days},
+                    }
+                    continue
+            self.log.append(ev)
 
     def launch(self) -> dict[str, Any]:
         """Start the pending mission as a tactical session the page plays as usual."""

@@ -141,7 +141,7 @@
     <li>Wounds heal with time, or at once in a medbay. A dead crew member can be replaced at a port that is hiring. Buy kit at an outfitter.</li>
     <li>If anyone comes back from a mission, a fallen crew member may be carried out alive. Withdrawing leaves behind anyone outside the dock.</li>
   </ul>
-  <p class="small muted">Drag to pan, mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms, <kbd>WASD</kbd>/arrows pan, double-click a world to focus, <kbd>F</kbd> centres on your ship, <kbd>1</kbd>–<kbd>4</kbd> jump regions and <kbd>0</kbd> resets to the full system. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser.</p>
+  <p class="small muted">Drag to pan, mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms, <kbd>WASD</kbd>/arrows pan, double-click a world to focus, <kbd>F</kbd> centres on your ship, <kbd>1</kbd>–<kbd>4</kbd> jump regions and <kbd>0</kbd> resets to the full system. <kbd>Space</kbd> pauses or resumes time and <kbd>[</kbd>/<kbd>]</kbd> changes the speed so you can watch the Solar System move. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser.</p>
   <form method="dialog"><button class="primary">Got it</button></form>
 </dialog>
 <dialog id="help">
@@ -207,6 +207,13 @@
     <button id="sp-zout" class="icon" title="Zoom out (-)">−</button>
     <span id="sp-scale" class="nav-scale">1.0×</span>
     <button id="sp-zin" class="icon" title="Zoom in (+)">+</button>
+    <span class="nav-sep"></span>
+    <span class="nav-speed" role="group" aria-label="Time speed">
+      <button data-speed="0" class="on" title="Pause time (Space)" aria-pressed="true">⏸</button>
+      <button data-speed="1" title="1 day a second ([ / ])" aria-pressed="false">1×</button>
+      <button data-speed="3" title="3 days a second ([ / ])" aria-pressed="false">3×</button>
+      <button data-speed="10" title="10 days a second ([ / ])" aria-pressed="false">10×</button>
+    </span>
   </div>
   <aside id="space-side"></aside>
   <div id="space-story"></div>
