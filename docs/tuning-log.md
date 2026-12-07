@@ -286,4 +286,4 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Why: designer request. Leaning (Y1 to Y3) already lets a unit beside a doorway see and shoot round it, but its cover was no better than any wall. A door frame is now heavy cover.
 * Runs compared: not run. Only the hit chance of covered shots beside doorways changes, and no `playtest --compare` was made. Scenario test in `tests/test_tactical_combat.py`.
 * Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong.
-
+* Addition (Y5): grenade and flashbang throws lean like shots, so a thrower beside a door frame can lob through or round the doorway. `engine/physics.py` `throw_origin`; telegraphs, the web throw preview and the breacher bot use it. Test in `tests/test_flashbang.py`. No `playtest --compare` run yet.

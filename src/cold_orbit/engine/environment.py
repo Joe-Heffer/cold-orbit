@@ -22,7 +22,7 @@ from .combat import _spread, apply_hits
 from .context import Ctx
 from .events import EK
 from .grid import cheb
-from .physics import throw_path
+from .physics import throw_origin, throw_path
 from .state import AIR_TANK, CHARGE, DECOY, GRENADE, Entity
 
 
@@ -78,10 +78,13 @@ def phase_interact(ctx: Ctx) -> None:
                     e.grenades -= 1
                 gid = f"grenade.{uid}.t{ctx.turn}b{ctx.beat}"
                 extra = {"flash": True} if flash else {}
+                origin = throw_origin(s, e.pos, aim, r.lean)  # Y5
+                if origin != e.pos:
+                    extra["lean"] = origin
                 ev = ctx.emit(EK.THROWN, actor=uid, pos=e.pos, caused_by=causes, aim=aim, slow=slow, grenade=gid, **extra)
                 fuse = ctx.abs_beat + (1 if slow else 0)
                 s.entities[gid] = Entity(
-                    gid, GRENADE, e.pos, owner=uid, fuse=fuse, flight=aim, motion_cause=ev, flash=flash
+                    gid, GRENADE, origin, owner=uid, fuse=fuse, flight=aim, motion_cause=ev, flash=flash
                 )
                 s.causes[f"grenade:{gid}"] = ev
             case PlantCharge(wall=w):

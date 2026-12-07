@@ -42,7 +42,7 @@ from .engine.events import EK
 from .engine.grid import DIRECTIONS, DIRS4, add, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
-from .engine.physics import throw_path
+from .engine.physics import throw_origin, throw_path
 from .engine.resolve import iter_turn
 from .engine.state import (
     CANISTER,
@@ -418,9 +418,11 @@ class Session:
         a flashbang landing there would stun (F2)."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
-        path = throw_path(s, tuple(at), tuple(aim))
+        origin = throw_origin(s, tuple(at), tuple(aim), self.cfg.rules.lean)  # Y5
+        path = throw_path(s, origin, tuple(aim))
         land = path[-1]
         return {
+            "lean": _pos(origin) if origin != tuple(at) else None,
             "path": [_pos(p) for p in path],
             "land": _pos(land),
             "blast": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.blast_radius)],

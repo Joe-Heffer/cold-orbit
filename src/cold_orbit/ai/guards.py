@@ -34,7 +34,7 @@ from ..engine.actions import (
 )
 from ..engine.cover import covered
 from ..engine.grid import Pos, cheb, line
-from ..engine.physics import throw_path
+from ..engine.physics import throw_origin, throw_path
 from ..engine.stance import screen_square, unit_sees_unit
 from ..engine.state import CREW, GameState
 from ..engine.view import SideView
@@ -206,7 +206,7 @@ class GuardAI:
             dist = cheb(g.pos, t.pos)
             # Flush a covered target with a grenade if the blast reaches them and spares allies.
             if can_throw and r.cover and covered(s, g.pos, t.pos) is not None and 1 < dist <= r.throw_range:
-                land = throw_path(s, g.pos, t.pos)[-1]
+                land = throw_path(s, throw_origin(s, g.pos, t.pos, r.lean), t.pos)[-1]
                 if cheb(land, t.pos) <= r.blast_radius and _safe_blast(s, land, r.blast_radius, guards):
                     slots[0] = Throw(t.pos, slow=False)
                     if ap > 1:

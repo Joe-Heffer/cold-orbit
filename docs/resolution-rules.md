@@ -81,10 +81,11 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 
 Added so a unit beside a doorway or wall end can lean out and shoot round the corner, as in X-COM, instead of having to step into the open. Switch: `lean` in `[rules]`.
 
-* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall short of the aim square leans out, if a wall (`#`) is orthogonally next to the shooter. Banked shots and thrown objects do not lean.
+* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall short of the aim square leans out, if a wall (`#`) is orthogonally next to the shooter. Banked shots do not lean (thrown objects do, Y5).
 * Y2. The shot is traced from the lean square: an open square orthogonally next to the shooter, free of solid units and objects. The first in (x, y) order whose line to the aim is not stopped by a wall short of the aim is used. If none qualifies, the shot is traced from the shooter and stops on the wall as before.
 * Y3. Leaning does not move the unit, and it needs no AP. The shot or overwatch event carries a `lean` square. Range, hit chance (A2) and cover (K3) count from the lean square. The shot noise (S8) is at the shooter. A unit beside a wall also peeks from its open lean squares (within normal sight and prone-detection ranges from its own square), so it can spot enemies round corners and through doorways without stepping out of cover.
 * Y4. A wall square orthogonally next to a door square (open or closed) is a door frame. When the cover that protects a unit (K2, K3) is a door frame, it is heavy cover: a covered hit still pins (K4), and the hit chance falls by a further `heavy_cover_penalty` (default 15%) on top of `cover_penalty` (A2). A unit tucked beside a doorway therefore sees round it and shoots round it (Y1 to Y3) behind its best cover. Switch: `doorway_cover` in `[rules]`. When a unit has both a frame and an ordinary wall in cone, the frame is the cover reported.
+* Y5. A grenade or flashbang throw leans like a shot. When the direct throw from the thrower’s square lands short of the aim, a thrower with a wall orthogonally next to it throws from the first lean square (Y2) whose throw lands nearer the aim, so a grenade can go through or round a doorway from beside the frame. The thrower does not move; the `thrown` event carries a `lean` square and the grenade starts there. Telegraphs (I8), the throw preview and the guard bots use the same origin. Switch: `lean`.
 
 ## Cover
 
