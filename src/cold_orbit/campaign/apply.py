@@ -15,6 +15,7 @@ from ..engine.state import CrewStart
 from . import economy as eco
 from .actions import (
     Action,
+    Augment,
     Buy,
     Choose,
     Debrief,
@@ -24,12 +25,14 @@ from .actions import (
     Outfit,
     Refuel,
     Repair,
+    Repay,
     Sell,
     Take,
     Travel,
     Upgrade,
     Wait,
 )
+from .chrome import check_augment, check_repay
 from .config import KITS, THROTTLES, CampaignConfig
 from .context import CampaignError, Ctx, member
 from .contracts import refresh_offers
@@ -249,6 +252,14 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
             if cc.rules.upgrades[a.upgrade].cost > s.credits:
                 return ["not enough credits"]
             return []
+        case Augment():
+            if errs := need("clinic"):
+                return errs
+            return check_augment(s, a, cc)
+        case Repay():
+            if refused:
+                return [f"{st.name} refuses to deal with you"]
+            return check_repay(s, a, cc)
         case Take():
             if refused:
                 return [f"{st.name} refuses to deal with you"]

@@ -46,6 +46,18 @@ contract_fail_rep = 5       # J6
 max_jobs = 3                # J2
 max_days = 730              # Q4: two years
 
+# U5 to U9: chrome and debt. Clinics fit augments (tactical rules U1 to U4 say what
+# they do). Pay cash, or finance through the station's faction.
+augment_slots = 2        # U5: augments per crew member
+loan_fee = 0.25          # U6: financing adds a quarter of the price to the debt
+loan_rep = 0             # U6: reputation with the lender needed to finance
+loan_cap = 3000          # U6: most owed to one faction
+loan_days = 20           # U7: days between instalments
+loan_instalment = 150    # U7: credits collected each time
+loan_missed_fee = 0.1    # U8: a missed instalment adds 10% of the balance
+loan_missed_rep = 8      # U8: reputation lost with the lender per miss
+loan_repossess = 3       # U9: misses in a row before the lender takes chrome back
+
 [throttles.cruise]       # T3, T4
 speed = 0.12
 fuel_per_au = 5.0
@@ -108,6 +120,26 @@ name = "Jammer suite"
 cost = 800
 evade = 0.15
 text = "+15% to evade and run checks."
+
+[augments.mag_boots]
+name = "Mag-boots"
+price = 700
+text = "Walk in zero-G; no drift, no ice slides. Vents still pull."
+
+[augments.air_tank]
+name = "Sub-dermal air tank"
+price = 600
+text = "+2 beats of air in vacuum."
+
+[augments.optic_link]
+name = "Optic link"
+price = 1100
+text = "Sees through fog, smoke and dust. Nobody sees back in."
+
+[augments.wired_reflexes]
+name = "Wired reflexes"
+price = 1400
+text = "+1 square on any move made on beat 1."
 
 [crew_names]             # C6: replacements take the next unused name for their role
 engineer = ["Ines Varga", "Tomasz Okafor", "Reyna Holt", "Pell Ashdown"]
