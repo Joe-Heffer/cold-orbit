@@ -19,8 +19,8 @@ async function loadScript() {
 }
 
 // Resolves when the prologue ends or is skipped. `music` is the music module (optional);
-// `voiceOn` says whether spoken lines should play.
-export async function playIntro({ music = null, voiceOn = () => true } = {}) {
+// `voiceOn` says whether spoken lines should play; `vista` is the Saturn backdrop (optional).
+export async function playIntro({ music = null, voiceOn = () => true, vista = null } = {}) {
   let lines;
   try { lines = (await loadScript()).lines; } catch (e) { console.warn(e); return; }
   const root = document.getElementById("intro");
@@ -74,7 +74,7 @@ export async function playIntro({ music = null, voiceOn = () => true } = {}) {
     root.removeEventListener("click", onClick);
     skip.removeEventListener("click", onSkip);
     root.classList.add("leaving");
-    setTimeout(() => { root.hidden = true; root.classList.remove("leaving"); caption.textContent = ""; finish(); }, 450);
+    setTimeout(() => { root.hidden = true; root.classList.remove("leaving"); caption.textContent = ""; if (vista) vista.setPrologue(false); finish(); }, 450);
     if (music && before) music.setScene(before);
   }
   function onKey(ev) {
@@ -90,6 +90,7 @@ export async function playIntro({ music = null, voiceOn = () => true } = {}) {
   skip.addEventListener("click", onSkip);
   root.hidden = false;
   skip.focus();
+  if (vista) vista.setPrologue(true);
   if (music) music.setScene("intro");
   show(0);
   playIntro.current = { get line() { return i; }, get done() { return done; }, skip: stop, next: () => show(i + 1) };

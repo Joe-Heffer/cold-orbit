@@ -210,11 +210,12 @@
     <button id="sp-zin" class="icon" title="Zoom in (+)">+</button>
     <span class="nav-sep"></span>
     <span class="nav-speed" role="group" aria-label="Time speed">
-      <button data-speed="0" class="on" title="Pause time (Space)" aria-pressed="true">⏸</button>
-      <button data-speed="1" title="1 day a second ([ / ])" aria-pressed="false">1×</button>
-      <button data-speed="3" title="3 days a second ([ / ])" aria-pressed="false">3×</button>
-      <button data-speed="10" title="10 days a second ([ / ])" aria-pressed="false">10×</button>
-      <button data-speed="30" title="30 days a second ([ / ])" aria-pressed="false">30×</button>
+      <button data-speed="0" title="Pause time (Space)" aria-pressed="false">⏸</button>
+      <button data-speed="1/24" class="on" title="Play: 1 day every 24 seconds ([ / ])" aria-pressed="true">▶</button>
+      <button data-speed="0.25" title="1 day every 4 seconds ([ / ])" aria-pressed="false">6×</button>
+      <button data-speed="1" title="1 day a second ([ / ])" aria-pressed="false">24×</button>
+      <button data-speed="10" title="10 days a second ([ / ])" aria-pressed="false">10d</button>
+      <button data-speed="30" title="30 days a second ([ / ])" aria-pressed="false">30d</button>
     </span>
     <span class="nav-sep"></span>
     <button id="sp-autopilot" class="on" title="Toggle autopilot on or off for manual orbital flight (G)" aria-pressed="true">Autopilot: ON</button>
