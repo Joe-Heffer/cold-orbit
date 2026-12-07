@@ -9,7 +9,7 @@ from ..config import Config
 from .actions import Aim, Bank, Move, Overwatch, Plan, Shoot, Throw, costs_ap
 from .combat import blast_squares
 from .grid import Pos
-from .physics import throw_path
+from .physics import aimed_throw
 from .state import CANISTER, CRATE, UNIT, GameState, Knowledge, other
 from .vision import visible_tiles
 
@@ -113,7 +113,7 @@ def extract_telegraphs(state: GameState, enemy_plan: Plan | None, side: str, cfg
                     at = act.path[-1]
             elif isinstance(act, Throw):
                 aimed_at = None
-                path = throw_path(state, at, act.aim)
+                path = aimed_throw(state, at, act.aim)[0]
                 land = path[-1] if path else act.aim
                 radius = r.flash_radius if act.flash else r.blast_radius  # F7: a flashbang is telegraphed too
                 blast = tuple(blast_squares(state, land, radius))

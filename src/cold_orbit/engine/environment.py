@@ -22,13 +22,14 @@ from .combat import _spread, apply_hits
 from .context import Ctx
 from .events import EK
 from .grid import cheb
-from .physics import throw_path
+from .physics import aimed_throw
 from .state import AIR_TANK, CHARGE, DECOY, GRENADE, Entity
 
 
 def phase_interact(ctx: Ctx) -> None:
     s, r, cfg = ctx.s, ctx.r, ctx.cfg
     settings: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    throws: list[tuple[str, Throw, tuple]] = []
     for uid, act in ctx.acting(Interact, Listen, Tag, PlantDecoy, PlantCharge, Throw, UseItem, Command, SyncOrder):
         e = s.entities[uid]
         causes = ctx.act_causes(uid)
@@ -50,40 +51,20 @@ def phase_interact(ctx: Ctx) -> None:
                     ctx.emit(EK.TAGGED, actor=uid, target=t, pos=s.entities[t].pos, caused_by=causes)
             case PlantDecoy(aim=aim):
                 if has_ability(e, "decoy", cfg) and e.decoys > 0 and cheb(e.pos, aim) <= r.decoy_range:
+                    path, _lean, blocked = aimed_throw(s, e.pos, aim)
+                    if blocked:  # G1: it would only land at the scout's feet
+                        ctx.emit(EK.BLOCKED, actor=uid, pos=e.pos, caused_by=causes, reason="no throw line")
+                        continue
                     e.decoys -= 1
-                    land = throw_path(s, e.pos, aim)[-1]
+                    land = path[-1]
                     did = f"decoy.{uid}.{e.decoys}"
                     ev = ctx.emit(EK.DECOY_PLACED, actor=uid, pos=land, caused_by=causes)
                     s.entities[did] = Entity(
                         did, DECOY, land, owner=uid, side=None, emit=r.decoy_beats, motion_cause=ev
                     )
                     s.causes[f"decoy:{did}"] = ev
-            case Throw(aim=aim, slow=slow, flash=flash):
-                if flash:  # F1
-                    slow = False
-                    ok = r.flashbang and e.flashbangs > 0 and has_ability(e, "flashbang", cfg)
-                elif slow:
-                    ok = e.slow_grenades > 0 and has_ability(e, "slow_grenade", cfg)
-                else:
-                    ok = e.grenades > 0 and has_ability(e, "grenade", cfg)
-                if not ok:
-                    what = "flashbang" if flash else "grenade"
-                    ctx.emit(EK.INTERACT_FAILED, actor=uid, target=what, pos=e.pos, reason="none left")
-                    continue
-                if flash:
-                    e.flashbangs -= 1
-                elif slow:
-                    e.slow_grenades -= 1
-                else:
-                    e.grenades -= 1
-                gid = f"grenade.{uid}.t{ctx.turn}b{ctx.beat}"
-                extra = {"flash": True} if flash else {}
-                ev = ctx.emit(EK.THROWN, actor=uid, pos=e.pos, caused_by=causes, aim=aim, slow=slow, grenade=gid, **extra)
-                fuse = ctx.abs_beat + (1 if slow else 0)
-                s.entities[gid] = Entity(
-                    gid, GRENADE, e.pos, owner=uid, fuse=fuse, flight=aim, motion_cause=ev, flash=flash
-                )
-                s.causes[f"grenade:{gid}"] = ev
+            case Throw():
+                throws.append((uid, act, causes))  # after this phase's doors and switches (G1)
             case PlantCharge(wall=w):
                 _plant_charge(ctx, e, w, causes)
             case UseItem(aim=aim):
@@ -100,6 +81,49 @@ def phase_interact(ctx: Ctx) -> None:
             ctx.emit(EK.CONTESTED, actor=actor, target=feature, values=sorted(values))
             continue
         _apply_setting(ctx, feature, values.pop(), actor)
+    for uid, act, causes in throws:
+        _throw(ctx, uid, act, causes)
+
+
+
+def _throw(ctx: Ctx, uid: str, act: Throw, causes: tuple) -> None:
+    """G1, F1, Y4: a grenade or flashbang leaves the thrower (or its lean square) with
+    its fuse set. Judged after this phase's doors and switches, so a door opened on
+    the same beat lets the throw through."""
+    s, r, cfg = ctx.s, ctx.r, ctx.cfg
+    e = s.entities[uid]
+    aim, slow, flash = act.aim, act.slow, act.flash
+    if flash:  # F1
+        slow = False
+        ok = r.flashbang and e.flashbangs > 0 and has_ability(e, "flashbang", cfg)
+    elif slow:
+        ok = e.slow_grenades > 0 and has_ability(e, "slow_grenade", cfg)
+    else:
+        ok = e.grenades > 0 and has_ability(e, "grenade", cfg)
+    if not ok:
+        what = "flashbang" if flash else "grenade"
+        ctx.emit(EK.INTERACT_FAILED, actor=uid, target=what, pos=e.pos, reason="none left")
+        return
+    path, lean, blocked = aimed_throw(s, e.pos, aim)
+    if blocked:  # G1: kept, rather than dropped at the thrower's feet
+        ctx.emit(EK.BLOCKED, actor=uid, pos=e.pos, caused_by=causes, reason="no throw line")
+        return
+    if flash:
+        e.flashbangs -= 1
+    elif slow:
+        e.slow_grenades -= 1
+    else:
+        e.grenades -= 1
+    gid = f"grenade.{uid}.t{ctx.turn}b{ctx.beat}"
+    extra: dict = {"flash": True} if flash else {}
+    if lean is not None:
+        extra["lean"] = lean
+    ev = ctx.emit(EK.THROWN, actor=uid, pos=e.pos, caused_by=causes, aim=aim, slow=slow, grenade=gid, **extra)
+    fuse = ctx.abs_beat + (1 if slow else 0)
+    s.entities[gid] = Entity(
+        gid, GRENADE, path[0], owner=uid, fuse=fuse, flight=aim, motion_cause=ev, flash=flash
+    )
+    s.causes[f"grenade:{gid}"] = ev
 
 
 def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
@@ -204,7 +228,7 @@ def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
     elif item == "smoke":
         if aim is None:
             return
-        land = throw_path(s, e.pos, aim)[-1]
+        land = aimed_throw(s, e.pos, aim)[0][-1]
         ev = ctx.emit(EK.SMOKE, actor=e.id, pos=land, caused_by=causes)
         for p in _spread(s, land, r.smoke_radius, s.air_tile):
             s.fog[p] = max(s.fog.get(p, 0), r.smoke_beats)

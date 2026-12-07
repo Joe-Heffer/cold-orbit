@@ -10,7 +10,7 @@ from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, clamp_dir, sub
 from .movement import resolve_steps
-from .state import CHARGE, MAG_BOOTS
+from .state import CHARGE, MAG_BOOTS, UNIT
 
 
 def _movable(e) -> bool:
@@ -92,10 +92,33 @@ def throw_path(s, origin: Pos, aim: Pos, max_len: int = 40) -> list[Pos]:
         prev = out[-1]
         if not s.can_step(prev, p):
             break
-        if s.solid_at(p) is not None:
+        solid = s.solid_at(p)
+        if solid is not None:
+            if s.gravity and p == aim and solid.kind == UNIT:
+                out.append(p)  # G1: lobbed at the feet of the unit it was aimed at
             break
         out.append(p)
     return out
+
+
+def aimed_throw(s, origin: Pos, aim: Pos) -> tuple[list[Pos], Pos | None, bool]:
+    """Y4, G1: how a unit at `origin` throws at `aim`. Returns the flight path (starting
+    on the square the throw leaves from), the lean square if the thrower leans out, and
+    whether the throw is blocked. Like a shot (Y1, Y2), a throw whose direct path stops
+    short of the aim leans out from the first lean square whose path reaches it, so a
+    unit round a door jamb can lob through the doorway. A throw that cannot leave the
+    thrower's own square is blocked: it would only land at the thrower's feet."""
+    from .grid import cheb
+
+    path = throw_path(s, origin, aim)
+    if origin == aim or path[-1] == aim:
+        return path, None, False
+    best, lean = path, None
+    for p in s.lean_squares(origin):
+        lean_path = throw_path(s, p, aim)
+        if cheb(lean_path[-1], aim) < cheb(best[-1], aim):  # strictly closer; ties keep the earlier
+            best, lean = lean_path, p
+    return best, lean, lean is None and len(path) == 1
 
 
 def phase_physics(ctx: Ctx) -> None:

@@ -303,7 +303,10 @@ function intentAt(p) {
       const text = tool === "flash"
         ? `Flashbang ${beatTxt}: everyone in sight of it is stunned for ${r.flash_beats} beats (no actions, no sight, no cover). Allies too.`
         : tool === "slow" ? "Slow grenade: goes off a beat later" : `Grenade ${beatTxt}: wounds everything in the blast`;
-      return { kind: tool, aim: p, pv: preview("throw", S.sel, at, p), text };
+      const pv = preview("throw", S.sel, at, p);
+      const how = pv && pv.blocked ? ` – <b style="color:#ff8a80">blocked: no throw line from here, it would land at your feet (not thrown)</b>`
+        : pv && pv.lean ? " (leaning round the corner)" : "";
+      return { kind: tool, aim: p, pv, text: text + how };
     }
     case "decoy":
       if (cheb(at, p) === 0 || cheb(at, p) > r.decoy_range) return null;
@@ -1138,7 +1141,8 @@ function planningScene() {
         const pv = preview("throw", uid, at, a.aim);
         if (pv && a.flash) for (const p of pv.flash) mark(p, "rgba(220,235,255,.22)", "rgba(220,235,255,.7)", 1);
         else if (pv) for (const p of pv.blast) mark(p, "rgba(255,110,40,.25)", "rgba(255,110,40,.6)", 1);
-        sc.lines.push({ pts: [at, pv ? pv.land : a.aim], colour: a.flash ? "rgba(220,235,255,.9)" : "rgba(255,170,60,.9)", width: 2, dash: [3, 4], z: 30 });
+        sc.lines.push({ pts: pv && pv.lean ? [at, pv.lean, pv.land] : [at, pv ? pv.land : a.aim], colour: a.flash ? "rgba(220,235,255,.9)" : "rgba(255,170,60,.9)", width: 2, dash: [3, 4], z: 30 });
+        if (pv && pv.blocked) sc.badges.push({ pos: at, text: "✕ throw blocked", colour: "#ff5252", ink: "#fff", z: 52 });
         sc.badges.push({ pos: pv ? pv.land : a.aim, text: `${a.flash ? "✺" : "●"}${i + 1}`, colour: a.flash ? "#e3f2fd" : "#ffab40", ink: a.flash ? "#0d1b2a" : undefined, z: 8 });
       } else {
         sc.badges.push({ pos: at, text: `${ACTION_INFO[a.type].ic}${i + 1}`, colour: col, z: 72 + i * 14 });
@@ -1226,9 +1230,11 @@ function planningScene() {
       sc.paths.push({ pts: [at, it.wall, ...(c.hull ? [] : [beyond])], colour: c.hull ? "#ff6b6b" : "#ffab40", width: 3, dash: [4, 4], arrow: !c.hull });
       const det = chargeBlows(S.beat).idx;
       for (const v of it.hurt) sc.badges.push({ pos: det === null ? atFor(v, S.info.rules.beats) : crewPositionsAt(det)[v], text: det === null ? "move away next turn" : "⚠ in blast", colour: det === null ? "#ffcc80" : "#ff5252", ink: det === null ? "#1a1000" : "#fff", z: 52 });
+    } else if (["flash", "throw", "slow"].includes(it.kind) && it.pv && it.pv.blocked) {
+      sc.badges.push({ pos: at, text: "✕ BLOCKED: no throw line", colour: "#ff5252", ink: "#fff", z: 58 });
     } else if (it.kind === "flash" && it.pv) {
       for (const p of it.pv.flash) mark(p, "rgba(220,235,255,.32)", "rgba(220,235,255,.85)", 1.5);
-      sc.lines.push({ pts: [at, it.pv.land], colour: "#e3f2fd", width: 2.5, dash: [3, 4], z: 30 });
+      sc.lines.push({ pts: it.pv.lean ? [at, it.pv.lean, it.pv.land] : [at, it.pv.land], colour: "#e3f2fd", width: 2.5, dash: [3, 4], z: 30 });
       const gHits = guardsInSight().filter((e) => it.pv.flash.some((b) => same(b, e.pos))).length;
       const cPos = crewPositionsAt(S.beat);
       const aHits = Object.values(cPos).filter((pos) => it.pv.flash.some((b) => same(b, pos))).length;
@@ -1244,7 +1250,7 @@ function planningScene() {
       });
     } else if ((it.kind === "throw" || it.kind === "slow") && it.pv) {
       for (const p of it.pv.blast) mark(p, "rgba(255,110,40,.35)", "rgba(255,110,40,.8)", 1.5);
-      sc.lines.push({ pts: [at, it.pv.land], colour: "#ffab40", width: 2.5, dash: [3, 4], z: 30 });
+      sc.lines.push({ pts: it.pv.lean ? [at, it.pv.lean, it.pv.land] : [at, it.pv.land], colour: "#ffab40", width: 2.5, dash: [3, 4], z: 30 });
       const gHits = guardsInSight().filter((e) => it.pv.blast.some((b) => same(b, e.pos))).length;
       const cPos = crewPositionsAt(S.beat);
       const aHits = Object.values(cPos).filter((pos) => it.pv.blast.some((b) => same(b, pos))).length;

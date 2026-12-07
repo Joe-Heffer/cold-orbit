@@ -41,7 +41,7 @@ from .engine.events import EK
 from .engine.grid import DIRECTIONS, DIRS4, add, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
-from .engine.physics import throw_path
+from .engine.physics import aimed_throw
 from .engine.resolve import iter_turn
 from .engine.state import (
     CANISTER,
@@ -412,14 +412,17 @@ class Session:
 
     def preview_throw(self, at: list[int], aim: list[int]) -> dict[str, Any]:
         """Where a grenade would land, which squares its blast covers and which squares
-        a flashbang landing there would stun (F2)."""
+        a flashbang landing there would stun (F2). A throw round a door jamb leans out
+        (`lean`, Y4); one that cannot leave the thrower's square is `blocked` (G1)."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
-        path = throw_path(s, tuple(at), tuple(aim))
+        path, lean, blocked = aimed_throw(s, tuple(at), tuple(aim))
         land = path[-1]
         return {
             "path": [_pos(p) for p in path],
             "land": _pos(land),
+            "lean": _pos(lean) if lean else None,
+            "blocked": blocked,
             "blast": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.blast_radius)],
             "flash": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.flash_radius)],
         }

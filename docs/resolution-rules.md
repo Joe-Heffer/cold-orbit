@@ -82,9 +82,10 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 
 Added so a unit beside a doorway or wall end can lean out and shoot round the corner, as in X-COM, instead of having to step into the open. Switch: `lean` in `[rules]`.
 
-* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall, pipe or window short of the aim square leans out, if a wall (`#`), pipe or window is orthogonally next to the shooter. Aiming at a pipe or window square itself never leans, so it can still be broken on purpose (S7); a shot meant for something beyond it no longer breaks it by accident. Banked shots and thrown objects do not lean.
+* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall, pipe or window short of the aim square leans out, if a wall (`#`), pipe or window is orthogonally next to the shooter. Aiming at a pipe or window square itself never leans, so it can still be broken on purpose (S7); a shot meant for something beyond it no longer breaks it by accident. Banked shots do not lean; thrown objects lean by Y4.
 * Y2. The shot is traced from the lean square: an open square orthogonally next to the shooter, free of solid units and objects. The first in (x, y) order whose line to the aim is not stopped by a wall, pipe or window short of the aim is used. If none qualifies, the shot is traced from the shooter and stops (or breaks the pipe or window) as before.
 * Y3. Leaning does not move the unit, and it needs no AP. The shot or overwatch event carries a `lean` square. Range, hit chance (A2) and cover (K3) count from the lean square. The shot noise (S8) is at the shooter. A unit beside a wall also peeks from its open lean squares (within normal sight and prone-detection ranges from its own square), so it can spot enemies round corners and through doorways without stepping out of cover.
+* Y4. A throw (grenade, flashbang, decoy or smoke) whose path from the thrower lands short of its aim leans out the same way: from the lean square (Y2) whose path lands closest to the aim (the first in (x, y) order on a tie), if that is strictly closer than the direct throw. So a unit round a door jamb can lob through the doorway beside it. A grenade or decoy that still could not leave the thrower's own square is not thrown: a `blocked` event (reason `no throw line`) is emitted and nothing is spent.
 
 ## Cover
 
@@ -129,7 +130,7 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 
 ## Grenades
 
-* G1. A throw targets a square within range. Gravity on: the grenade lands at the first obstacle or the target square in phase 5. Gravity off: it keeps moving in the throw direction until it hits something.
+* G1. A throw targets a square within range. Gravity on: the grenade lands at the first obstacle or the target square in phase 5. A unit standing on the target square does not stop it: it lands at that unit's feet. A throw is judged after the doors and switches of its interact phase, so a door opened on the same beat lets it through. Gravity off: it keeps moving in the throw direction until it hits something.
 * G2. Normal grenades detonate in phase 6 of the beat thrown; slow grenades in phase 6 of the next beat (carrying over into the next turn if thrown on beat 3).
 * G3. Blasts hit every entity within `blast_radius` with line of effect from the grenade, using positions at detonation. Blasts break windows, pipes and canisters in range and ignite ice dust if air is present.
 * G4. Grenades are objects: they can be shoved, pulled by venting and blown out of a breach before detonating.

@@ -237,3 +237,48 @@ def test_storm_through_a_blown_hole():
     assert not {"l", "e"} & {e.target for e in _ev(ev, "stunned")}
     s3, ev = run(s2, cfg, guard={"g1": (Shoot((1, 2)), None, None)})
     assert _ev(ev, "stun_dropped") and s3.entities["l"].status == "ok"
+
+
+# ----- throwing round a door jamb (Y4) and at a unit (G1) --------------------
+# Hollow Vault playtest (seed 2137131732, turn 3): the leader stood round the jamb
+# at (4, 7), as the hint says, and threw at the guard in the doorway at (6, 6). The
+# throw could not cut the wall corner at (5, 7), landed at her feet and stunned the
+# whole crew.
+JAMB = """
+    ##################
+    #....#.......#...#
+    #....#.......#...#
+    #....#.......#...#
+    #....###+#####...#
+    #...E~.......#...#
+    #..G.+1......+...#
+    #...L#.......#...#
+    #....#########...#
+    ##################
+"""
+
+
+def test_flashbang_leans_round_the_jamb_and_lands_on_its_target():
+    s, cfg = scenario(JAMB)
+    s2, ev = run(s, cfg, crew={"l": (Throw((6, 6), flash=True), None, None)})
+    thrown = _ev(ev, "thrown")[0]
+    assert thrown.data["lean"] == (4, 6)
+    assert _ev(ev, "landed")[0].pos == (6, 6)
+    assert {e.target for e in _ev(ev, "stunned")} == {"g1"}
+    assert s2.entities["l"].stunned == 0
+
+
+def test_a_throw_that_cannot_leave_the_thrower_is_kept():
+    s, cfg = scenario("""
+        ######
+        #L#..#
+        #.#..#
+        #.+..#
+        ######
+    """)
+    before = s.entities["l"].flashbangs
+    s2, ev = run(s, cfg, crew={"l": (Throw((3, 1), flash=True), None, None)})
+    assert "thrown" not in kinds(ev) and "flashed" not in kinds(ev)
+    assert _ev(ev, "blocked")[0].data["reason"] == "no throw line"
+    assert s2.entities["l"].flashbangs == before
+    assert s2.entities["l"].stunned == 0
