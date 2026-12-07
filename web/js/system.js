@@ -1730,10 +1730,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     h += `<p class="muted">${esc(d.text)}</p>`;
     if (d.refused) h += `<p class="warn">The ${esc(f.name)} will not deal with you here. Raise your standing elsewhere.</p>`;
     h += courseBox();
-    const tabs = [["jobs", "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["log", "Log"]];
+    const tabs = [["jobs", "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["chrome", "Chrome"], ["log", "Log"]];
     h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
-    h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, log: logHtml }[C.tab]()}</div>`;
-    h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})</span></div>`;
+    h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, chrome: chromeTab, log: logHtml }[C.tab]()}</div>`;
+    h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</span></div>`;
     el.innerHTML = h;
     paintAll(el);
     el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { C.tab = b.dataset.tab; side(); }));
@@ -1890,6 +1890,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         <div class="small bio">${esc(m.bio || bioFor(m.name))}</div></div></div>
         <div class="small ${m.status === "ok" ? "muted" : "warn"}">${st}${m.missions ? ` · ${m.missions} mission${m.missions > 1 ? "s" : ""}` : ""}</div>
         <div class="small muted">${m.status === "dead" ? "" : `${kit || "no kit"} · ${m.item ? m.item.replace(/_/g, " ") : "no escape item"}`}</div>`;
+      if (m.augments.length && m.status !== "dead") h += `<div class="small">Chrome: ${m.augments.map((a) => esc(C.info.augments[a].name)).join(", ")}</div>`;
       if (m.status === "wounded" && d.medbay_price !== undefined) h += `<button data-act='${JSON.stringify({ type: "Heal", crew: m.id })}'>Treat (${d.medbay_price} cr)</button>`;
       if (m.status === "dead" && d.hire_price !== undefined) h += `<button data-act='${JSON.stringify({ type: "Hire", crew: m.id })}'>Hire a new ${ROLE_NAME[m.role].toLowerCase()} (${d.hire_price} cr)</button>`;
       h += `</div>`;
@@ -1905,12 +1906,52 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     return h;
   }
 
+  // U5 to U9: the clinic here, and what is owed to each faction (collected anywhere).
+  function chromeTab() {
+    const v = C.view, d = v.dock;
+    const L = C.info.loan;
+    let h = "";
+    const owed = Object.entries(v.loans);
+    if (owed.length) {
+      h += `<h3>Debts</h3>`;
+      for (const [fid, ln] of owed) {
+        const f = C.info.factions[fid];
+        const miss = ln.missed ? ` · <span class="warn">${ln.missed} missed (collectors after ${L.repossess})</span>` : "";
+        h += `<div class="row"><span><b style="color:${f.colour}">${esc(f.short)}</b> ${ln.balance} cr · ${ln.instalment} cr due day ${ln.due_day}${miss}</span>`
+          + `<button ${v.credits <= 0 || d.refused ? "disabled" : ""} data-act='${JSON.stringify({ type: "Repay", faction: fid, amount: null })}'>Repay ${Math.min(ln.balance, Math.max(0, v.credits))} cr</button></div>`;
+      }
+      h += `<p class="small muted">Instalments are taken every ${L.days} days wherever you are. A missed one adds ${Math.round(L.missed_fee * 100)}% and costs ${L.missed_rep} reputation; ${L.repossess} in a row and they cut the chrome back out.</p>`;
+    }
+    if (!d.clinic) {
+      const clinics = Object.values(C.info.stations).filter((s) => s.services.includes("clinic")).map((s) => s.name);
+      return h + `<p class="muted">No clinic here. Chrome is fitted at ${esc(clinics.join(", "))}.</p>`;
+    }
+    const slots = C.info.augment_slots;
+    h += `<h3>Clinic</h3>`;
+    for (const a of d.clinic) {
+      h += `<div class="job"><div class="row"><b>${esc(a.name)}</b><span class="pay">${a.price} cr</span></div><div class="small">${esc(a.text)}</div>`;
+      h += `<div class="small muted">${a.finance_blocked ? esc(a.finance_blocked) : `On credit: ${a.finance} cr owed to the ${esc(C.info.factions[d.faction].short)}`}</div><table class="mkt">`;
+      for (const m of v.crew) {
+        if (m.status === "dead") continue;
+        const who = `${esc(m.name.split(" ")[0])} <span class="muted">(${ROLE_NAME[m.role] || m.role})</span>`;
+        let cell;
+        if (m.augments.includes(a.id)) cell = `<span class="muted">fitted</span>`;
+        else if (m.augments.length >= slots) cell = `<span class="muted">no room (${slots} at most)</span>`;
+        else cell = `<button ${a.price > v.credits ? "disabled" : ""} data-act='${JSON.stringify({ type: "Augment", crew: m.id, augment: a.id, finance: false })}'>Cash</button>`
+          + `<button ${a.finance_blocked ? "disabled" : ""} data-act='${JSON.stringify({ type: "Augment", crew: m.id, augment: a.id, finance: true })}'>Credit</button>`;
+        h += `<tr><td class="small">${who}</td><td class="btns">${cell}</td></tr>`;
+      }
+      h += `</table></div>`;
+    }
+    return h;
+  }
+
   function logHtml() {
     const items = C.log.slice(-40).reverse().filter((e) => e.text && e.kind !== "check_rolled");
     return `<div class="sp-log">${items.map((e) => `<div class="ev ${logClass(e)}"><span class="d">${e.day}</span> ${esc(e.text)}</div>`).join("")}</div>`;
   }
   function logClass(e) {
-    if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused"].includes(e.kind)) return "bad";
+    if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused", "loan_instalment_missed", "augment_repossessed"].includes(e.kind)) return "bad";
     if (["contract_paid", "arc_advanced", "crew_healed", "crew_hired"].includes(e.kind)) return "good";
     if (e.kind === "encounter") return "info";
     return "";

@@ -498,7 +498,8 @@ name = "Gateway Ring"
 body = "earth"
 faction = "inner"
 text = "The great spin ring over Earth. Shipyards for those who can pay."
-services = ["fuel", "repair", "market", "shipyard", "medbay", "contracts"]
+services = ["fuel", "repair", "market", "shipyard", "medbay", "contracts", "clinic"]
+augments = ["mag_boots", "air_tank", "wired_reflexes"]
 fuel_price = 3.5
 goods = { ice = 1.6, ore = 1.3, parts = 0.8, medicine = 0.7 }
 upgrades = ["plating", "pods", "ecm"]
@@ -528,7 +529,8 @@ name = "Phobos Yard"
 body = "phobos"
 faction = "ares"
 text = "Dry docks cut into Phobos. Every second hull in the system was laid down here."
-services = ["fuel", "repair", "market", "outfitter", "shipyard", "contracts"]
+services = ["fuel", "repair", "market", "outfitter", "shipyard", "contracts", "clinic"]
+augments = ["mag_boots", "optic_link"]
 fuel_price = 3.0
 goods = { ice = 1.4, ore = 0.9, parts = 0.7, medicine = 1.1 }
 upgrades = ["drive", "tanks", "plating"]
@@ -539,7 +541,8 @@ name = "Ceres Hollow"
 body = "ceres"
 faction = "belt"
 text = "A free port inside a mined-out cavern. Everything is for sale."
-services = ["fuel", "repair", "market", "outfitter", "hire", "contracts", "medbay"]
+services = ["fuel", "repair", "market", "outfitter", "hire", "contracts", "medbay", "clinic"]
+augments = ["mag_boots", "air_tank", "optic_link", "wired_reflexes"]
 fuel_price = 4.0
 goods = { ice = 0.9, ore = 0.6, parts = 1.3, medicine = 1.4 }
 maps = ["cold-storage"]
@@ -586,7 +589,8 @@ name = "Titan Port"
 body = "titan"
 faction = "ring"
 text = "Union headquarters under Titan's orange sky."
-services = ["fuel", "repair", "market", "outfitter", "medbay", "hire", "contracts"]
+services = ["fuel", "repair", "market", "outfitter", "medbay", "hire", "contracts", "clinic"]
+augments = ["mag_boots", "air_tank"]
 fuel_price = 3.5
 goods = { ice = 0.5, ore = 1.2, parts = 1.7, medicine = 1.7 }
 

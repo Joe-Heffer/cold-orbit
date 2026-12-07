@@ -9,6 +9,7 @@ from typing import Any
 
 from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
+from .chrome import augment_price, finance_amount, finance_blocked
 from .config import KITS, CampaignConfig
 from .orbits import orbital_elements, position, station_position
 from .state import CampaignState, Contract
@@ -77,11 +78,24 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
                 "maps": list(s.maps),
                 "goods": dict(s.goods),  # M2: the published price guide
                 "upgrades": list(s.upgrades),
+                "augments": list(s.augments),
             }
             for k, s in cc.stations.items()
         },
         "bodies": bodies_at(cc, 0),
         "upgrades": {k: u.model_dump() for k, u in r.upgrades.items()},
+        "augments": {k: a.model_dump() for k, a in r.augments.items()},
+        "augment_slots": r.augment_slots,
+        "loan": {
+            "fee": r.loan_fee,
+            "rep": r.loan_rep,
+            "cap": r.loan_cap,
+            "days": r.loan_days,
+            "instalment": r.loan_instalment,
+            "missed_fee": r.loan_missed_fee,
+            "missed_rep": r.loan_missed_rep,
+            "repossess": r.loan_repossess,
+        },
         "kits": {k: k_.model_dump() for k, k_ in r.kits.items()},
         "roles": {k: list(v) for k, v in cc.roles.items()},
         "throttles": {k: t.model_dump() for k, t in r.throttles.items()},
@@ -143,9 +157,21 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
                 "missions": m.missions,
                 "look": dict(m.look),
                 "bio": m.bio,
+                "augments": list(m.augments),
             }
             for m in s.crew
         ],
+        "loans": {
+            f: {
+                "balance": ln.balance,
+                "due_day": ln.due_day,
+                "missed": ln.missed,
+                "instalment": min(r.loan_instalment, ln.balance),
+                "financed": [{"crew": x.crew, "augment": x.augment} for x in ln.financed],
+            }
+            for f, ln in sorted(s.loans.items())
+        },
+        "debt": s.debt(),
         "rep": dict(s.rep),
         "station": s.station,
         "position": list(
@@ -275,6 +301,18 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     if "outfitter" in st.services:
         d["kit_prices"] = {k: eco.scaled(s, cc, here, kit.price) for k, kit in r.kits.items()}
         d["item_price"] = eco.scaled(s, cc, here, r.item_price)
+    if "clinic" in st.services:
+        d["clinic"] = [
+            {
+                "id": u,
+                "name": r.augments[u].name,
+                "text": r.augments[u].text,
+                "price": augment_price(s, cc, here, u),
+                "finance": finance_amount(s, cc, here, u),
+                "finance_blocked": finance_blocked(s, cc, here, u),
+            }
+            for u in st.augments
+        ]
     if "shipyard" in st.services:
         d["upgrades"] = [
             {"id": u, **r.upgrades[u].model_dump(), "owned": u in s.ship.upgrades} for u in st.upgrades

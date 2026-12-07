@@ -31,10 +31,10 @@ def screened_between(state: GameState, a: Entity, b: Pos, rules: Rules) -> bool:
 
 
 def unit_sees_unit(state: GameState, viewer: Entity, target: Entity, rules: Rules) -> bool:
-    """Line of sight between two units: I1 plus screening (B5) and prone (B6)."""
-    from .vision import can_see
+    """Line of sight between two units: I1 plus screening (B5), prone (B6) and optic links (U3)."""
+    from .vision import unit_can_see
 
-    if not can_see(state, viewer.pos, target.pos, rules):
+    if not unit_can_see(state, viewer, target.pos, rules):
         return False
     if not rules.stance:
         return True

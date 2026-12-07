@@ -7,6 +7,7 @@ from typing import Any
 
 from . import economy as eco
 from .actions import Choose, Dock, FlyStep, Travel
+from .chrome import collect_loans
 from .config import CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep, wound
 from .contracts import refresh_offers
@@ -279,7 +280,7 @@ def arrive(ctx: Ctx) -> None:
 
 def tick(ctx: Ctx, cause: int | None = None) -> None:
     """One day passes: T5 (the day), C5 (healing), M7 and M8 (wages and debt),
-    J6 (expiry) and Q4 (the time limit)."""
+    U7 to U9 (loan instalments), J6 (expiry) and Q4 (the time limit)."""
     s, r = ctx.s, ctx.cc.rules
     s.day += 1
     for m in s.crew:
@@ -295,6 +296,8 @@ def tick(ctx: Ctx, cause: int | None = None) -> None:
         if s.credits < -r.debt_limit:
             over(ctx, "campaign_loss", "bankrupt: the creditors took the ship", ev)
             return
+    if s.loans:
+        collect_loans(ctx, cause)
     for job in list(s.jobs):
         if job.arc_stage is None and s.day > job.deadline:
             s.jobs.remove(job)

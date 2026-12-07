@@ -62,6 +62,23 @@ class Upgrade:
 
 
 @dataclass(frozen=True)
+class Augment:
+    """U5, U6: fit an augment at a clinic, for cash or on credit from the station's faction."""
+
+    crew: str
+    augment: str
+    finance: bool = False
+
+
+@dataclass(frozen=True)
+class Repay:
+    """U7: pay a faction back early. None pays as much as credits allow."""
+
+    faction: str
+    amount: int | None = None
+
+
+@dataclass(frozen=True)
 class Take:
     contract: str
 
@@ -122,6 +139,8 @@ ACTIONS = {
         Hire,
         Outfit,
         Upgrade,
+        Augment,
+        Repay,
         Take,
         Launch,
         Debrief,
@@ -142,6 +161,8 @@ Action = (
     | Hire
     | Outfit
     | Upgrade
+    | Augment
+    | Repay
     | Take
     | Launch
     | Debrief

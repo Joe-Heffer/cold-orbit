@@ -5,6 +5,7 @@ from __future__ import annotations
 from . import economy as eco
 from .actions import (
     Action,
+    Augment,
     Buy,
     Debrief,
     Heal,
@@ -13,10 +14,12 @@ from .actions import (
     Outfit,
     Refuel,
     Repair,
+    Repay,
     Sell,
     Take,
     Upgrade,
 )
+from .chrome import apply_augment, apply_repay, forget_wearer
 from .config import KITS, CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep
 from .contracts import advance_arc, refresh_offers
@@ -103,7 +106,8 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
             s.names_used.append(name)
             old = m.name
             m.name, m.status, m.heal_day, m.item, m.missions = name, "ok", None, None, 0
-            m.look, m.bio = {}, ""
+            m.look, m.bio, m.augments = {}, "", []
+            forget_wearer(s, m.id)
             m.grenades = m.slow_grenades = m.decoys = m.charges = 0
             s.credits -= cost
             ctx.stat("spent:hire", cost)
@@ -133,6 +137,10 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
             s.credits -= u.cost
             ctx.stat("spent:upgrade", u.cost)
             ctx.emit(CK.UPGRADED, f"Fitted {u.name} for {u.cost} cr.", upgrade=a.upgrade, cost=u.cost)
+        case Augment():
+            apply_augment(ctx, a)
+        case Repay():
+            apply_repay(ctx, a)
         case Take():
             offers = s.offers[here]
             c = next(c for c in offers if c.id == a.contract)
