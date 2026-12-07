@@ -27,6 +27,9 @@ HELP = """Commands (docked unless noted):
   heal CREW | hire CREW       medbay, or replace a dead crew member
   outfit CREW KIT [N]         KIT: grenades, slow_grenades, decoys, charges, item:<escape item>
   upgrade ID                  shipyard
+  clinic                      augments on offer here, cash and financed prices
+  chrome CREW AUGMENT [credit]  fit an augment (pay cash, or on the faction's credit)
+  repay FACTION [N]           pay a faction loan early (all you can, or N)
   jobs                        offers here and contracts held
   take ID | launch ID [CREW,CREW,...]
   wait [DAYS]
@@ -125,6 +128,12 @@ class CampaignCLI:
             self.act({"type": "Outfit", "crew": w[1], "kit": w[2], "qty": n(3, 1)})
         elif c == "upgrade":
             self.act({"type": "Upgrade", "upgrade": w[1]})
+        elif c == "clinic":
+            self.clinic()
+        elif c == "chrome":
+            self.act({"type": "Augment", "crew": w[1], "augment": w[2], "finance": "credit" in w[3:]})
+        elif c == "repay":
+            self.act({"type": "Repay", "faction": w[1], "amount": n(2)})
         elif c == "jobs":
             self.jobs()
         elif c == "take":
@@ -156,7 +165,13 @@ class CampaignCLI:
             f"Day {v['day']} · {where} · {v['credits']} cr · fuel {sh['fuel']}/{sh['fuel_max']} · hull {sh['hull']}/{sh['hull_max']}"
             f" · cargo {sh['cargo_used']}/{sh['cargo_max']} {sh['cargo'] or ''}"
         )
-        self.out("Crew: " + " · ".join(f"{m['id']} {m['name']} ({m['role']}, {m['status']})" for m in v["crew"]))
+        def chrome(m):
+            return f", {'+'.join(m['augments'])}" if m["augments"] else ""
+
+        self.out("Crew: " + " · ".join(f"{m['id']} {m['name']} ({m['role']}, {m['status']}{chrome(m)})" for m in v["crew"]))
+        for f, ln in v["loans"].items():
+            miss = f", {ln['missed']} missed" if ln["missed"] else ""
+            self.out(f"Owed to the {self.cc.factions[f].short}: {ln['balance']} cr, {ln['instalment']} cr due day {ln['due_day']}{miss}")
         self.out("Reputation: " + " · ".join(f"{self.cc.factions[f].short} {r:+d}" for f, r in v["rep"].items()))
         if v["arc"]:
             a = v["arc"]
@@ -185,6 +200,15 @@ class CampaignCLI:
             self.out(f"  {g:<9} buy {p['buy']:>4}  sell {p['sell']:>4}")
         if "fuel_price" in d:
             self.out(f"  fuel {d['fuel_price']} cr a unit (fill up {d['fill_cost']} cr)")
+
+    def clinic(self) -> None:
+        d = make_view(self.state, self.cc).get("dock", {})
+        if "clinic" not in d:
+            self.out("  No clinic here.")
+            return
+        for a in d["clinic"]:
+            credit = a["finance_blocked"] or f"or {a['finance']} cr on credit"
+            self.out(f"  {a['id']:<15} {a['name']:<20} {a['price']:>5} cr  {credit}. {a['text']}")
 
     def jobs(self) -> None:
         v = make_view(self.state, self.cc)

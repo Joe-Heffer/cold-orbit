@@ -32,12 +32,12 @@ def finance_blocked(s: CampaignState, cc: CampaignConfig, station: str, augment:
     r = cc.rules
     fac = cc.stations[station].faction
     if fac is None:
-        return "nobody here lends"
+        return "Nobody here lends"
     if s.rep.get(fac, 0) < r.loan_rep:
-        return f"the {cc.factions[fac].short} will not lend below reputation {r.loan_rep}"
+        return f"The {cc.factions[fac].short} will not lend below reputation {r.loan_rep}"
     owed = s.loans[fac].balance if fac in s.loans else 0
     if owed + finance_amount(s, cc, station, augment) > r.loan_cap:
-        return f"the {cc.factions[fac].short} will not lend beyond {r.loan_cap} cr"
+        return f"The {cc.factions[fac].short} will not lend beyond {r.loan_cap} cr"
     return None
 
 

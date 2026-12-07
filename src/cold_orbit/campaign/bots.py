@@ -63,6 +63,9 @@ class CampaignBot:
         a = self.outfit(v, d, svc)
         if a:
             return a
+        a = self.chrome(v, d, svc)
+        if a:
+            return a
         if "fuel" in svc and ship["fuel"] < ship["fuel_max"] and d.get("fill_cost", 0) > 0 and credits > 0:
             return {"type": "Refuel", "amount": None}
         if launch and any(m["status"] == "wounded" for m in crew):
@@ -141,6 +144,29 @@ class CampaignBot:
             for k in ("grenades", "charges"):
                 if kits[k]["ability"] in roles[m["role"]] and m["kit"][k] < 1:
                     return {"type": "Outfit", "crew": m["id"], "kit": k, "qty": 1}
+        return None
+
+    # U5, U6: the chrome each role wants first. Bots never plan the extra reflex square
+    # (U4), so they do not buy wired reflexes.
+    CHROME = {"engineer": ("air_tank", "mag_boots"), "scout": ("optic_link",), "gunner": ("mag_boots",), "leader": ("mag_boots",)}
+    DEBT_LIMIT = 1500  # the mercenary finances while it owes less than this
+
+    def chrome(self, v, d, svc) -> dict[str, Any] | None:
+        """Mercenaries finance chrome; traders pay cash with a margin; the cautious buy none."""
+        if "clinic" not in svc or self.style == "cautious":
+            return None
+        offer = {a["id"]: a for a in d["clinic"]}
+        for m in v["crew"]:
+            if m["status"] == "dead" or len(m["augments"]) >= self.info["augment_slots"]:
+                continue
+            for aug in self.CHROME.get(m["role"], ()):
+                a = offer.get(aug)
+                if a is None or aug in m["augments"]:
+                    continue
+                if self.style == "mercenary" and not a["finance_blocked"] and v["debt"] + a["finance"] <= self.DEBT_LIMIT:
+                    return {"type": "Augment", "crew": m["id"], "augment": aug, "finance": True}
+                if self.style == "trader" and v["credits"] >= a["price"] + 1500:
+                    return {"type": "Augment", "crew": m["id"], "augment": aug}
         return None
 
     def travel(self, v, routes, here) -> dict[str, Any]:
