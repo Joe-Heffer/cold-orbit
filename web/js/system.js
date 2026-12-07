@@ -62,6 +62,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     report: null, launchCrew: null, trail: [], burst: null,
   };
   const keys = new Set();
+  // Keys are held unshifted: with Shift (hard burn) W arrives as "W" but may be released
+  // as "w" after Shift, which would otherwise leave the thrust key stuck down.
+  const SHIFTED = { "+": "=", "_": "-" };
+  const heldKey = (ev) => SHIFTED[ev.key] || (ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
   const reduced = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Three-layer parallax starfield with subtle spectral colours.
   const STAR_COLS = ["210,225,255", "240,244,255", "255,240,210", "255,215,180"];
@@ -615,8 +619,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const ff = C.view.free_flight;
     const orb = C.info.orbital;
     // Allow steering even while paused so the player can orient before burning.
-    const rotLeft = keys.has("ArrowLeft") || keys.has("a") || keys.has("A");
-    const rotRight = keys.has("ArrowRight") || keys.has("d") || keys.has("D");
+    const rotLeft = keys.has("ArrowLeft") || keys.has("a");
+    const rotRight = keys.has("ArrowRight") || keys.has("d");
     const rotRate = 2.6; // rad/s
     if (rotLeft) { m.heading -= rotRate * dtSec; m.sas = "free"; }
     if (rotRight) { m.heading += rotRate * dtSec; m.sas = "free"; }
@@ -633,6 +637,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       m.heading += step;
     }
 
+    const fwd = keys.has("ArrowUp") || keys.has("w");
+    const rev = keys.has("ArrowDown") || keys.has("s");
+    // Thrust needs the clock running: a thrust key while paused (Space, an encounter, a
+    // mission) resumes at the last warp rather than doing nothing.
+    if (C.speed <= 0 && (fwd || rev)) setSpeed(C.lastSpeed || DEFAULT_SPEED, true);
     if (C.speed <= 0) {
       m.thrusting = 0;
       m.burning = false;
@@ -640,8 +649,6 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return;
     }
 
-    const fwd = keys.has("ArrowUp") || keys.has("w") || keys.has("W");
-    const rev = keys.has("ArrowDown") || keys.has("s") || keys.has("S");
     const burn = keys.has("Shift");
     const dir = (fwd ? 1 : 0) - (rev ? 1 : 0);
     const dt = Math.min(0.35, dtSec * C.speed);
@@ -721,8 +728,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       if (keys.has("ArrowDown") || keys.has("s")) dy -= panStep;
     }
     if (dx || dy) { C.follow = null; C.tpanX += dx; C.tpanY += dy; }
-    if (keys.has("=") || keys.has("+")) zoomBy(Math.pow(2.2, dt));
-    if (keys.has("-") || keys.has("_")) zoomBy(Math.pow(1 / 2.2, dt));
+    if (keys.has("=")) zoomBy(Math.pow(2.2, dt));
+    if (keys.has("-")) zoomBy(Math.pow(1 / 2.2, dt));
 
     if (C.follow && C.view && C.info) {
       let ox = 0, oy = 0;
@@ -1425,8 +1432,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }, { passive: false });
   window.addEventListener("keydown", (ev) => {
     if (!C.open || anyDialogOpen() || ev.target.closest("input, select, textarea")) return;
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "W", "A", "S", "D", "Shift", "=", "+", "-", "_"].includes(ev.key)) {
-      keys.add(ev.key);
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "Shift", "=", "-"].includes(heldKey(ev))) {
+      keys.add(heldKey(ev));
       if (ev.key.startsWith("Arrow")) ev.preventDefault();
     }
     if (ev.key === " " && !ev.target.closest("button")) { ev.preventDefault(); togglePause(); }
@@ -1452,7 +1459,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (ev.key === "4") setPreset("outer");
     if (ev.key === "f" || ev.key === "F" || ev.key === "Home") focusShip();
   });
-  window.addEventListener("keyup", (ev) => keys.delete(ev.key));
+  window.addEventListener("keyup", (ev) => keys.delete(heldKey(ev)));
   window.addEventListener("blur", () => keys.clear());
 
   document.querySelectorAll("#space-nav [data-view]").forEach((btn) => {
