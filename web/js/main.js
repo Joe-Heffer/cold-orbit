@@ -45,6 +45,7 @@ const S = {
   opts: new Map(), previews: new Map(), reach: new Map(),
   hover: null, shift: false, problems: [], validateToken: 0, busy: false,
   pb: null, showLabels: false, log: [], gait: "run",
+  scrub: 0, scrubTimer: null, proj: null, projToken: 0,
 };
 let cam = null;
 // Game feel (feel.js): screen shake, planning ripples, and timings of small reactions.
@@ -101,7 +102,51 @@ function clearUnit() {
   planChanged();
 }
 
+function stopScrubPlay() {
+  if (S.scrubTimer !== null) {
+    clearInterval(S.scrubTimer);
+    S.scrubTimer = null;
+  }
+}
+function setScrub(b) {
+  stopScrubPlay();
+  const maxB = S.info ? S.info.rules.beats : 3;
+  S.scrub = Math.max(0, Math.min(maxB, b));
+  drawTimeline();
+}
+function stepScrub(delta) {
+  if (S.pb || !S.view || S.view.outcome) return;
+  const maxB = S.info.rules.beats;
+  const next = (S.scrub + delta + maxB + 1) % (maxB + 1);
+  setScrub(next);
+  sfx.ui("select");
+}
+function toggleScrubPlay() {
+  if (S.pb || !S.view || S.view.outcome) return;
+  if (S.scrubTimer !== null) {
+    stopScrubPlay();
+    drawTimeline();
+    return;
+  }
+  const maxB = S.info.rules.beats;
+  S.scrub = 1;
+  drawTimeline();
+  S.scrubTimer = setInterval(() => {
+    if (S.pb || !S.view || S.view.outcome) { stopScrubPlay(); return; }
+    if (S.scrub >= maxB) {
+      stopScrubPlay();
+      drawTimeline();
+      return;
+    }
+    S.scrub += 1;
+    drawTimeline();
+  }, 750);
+}
+
 function emptyPlan(resetHistory = true) {
+  stopScrubPlay();
+  S.scrub = 0;
+  S.proj = null;
   S.plan = {};
   for (const u of livingUnits()) S.plan[u.id] = Array(S.info.rules.beats).fill(null);
   if (resetHistory) S.history = [];
@@ -520,6 +565,31 @@ function blockedText(b) {
 }
 
 function commandForm(u, pr) {
+  const cues = S.info.rules.bond_sync ? (S.info.sync_cues || []) : [];
+  const livingRoles = new Set(livingUnits().map((c) => c.role));
+  pr.innerHTML = "";
+
+  if (cues.length) {
+    const head = document.createElement("div");
+    head.className = "cue-head";
+    head.innerHTML = "<b>Heist cues</b> <span class=\"muted\">(1 AP · active all turn while Leader lives)</span>";
+    pr.appendChild(head);
+    const cueRow = document.createElement("div");
+    cueRow.className = "choices cue-row";
+    for (const c of cues) {
+      const missing = c.roles.filter((r) => !livingRoles.has(r));
+      const b = document.createElement("button");
+      b.className = "cue-btn";
+      b.disabled = missing.length > 0;
+      const pair = c.roles.map((r) => ROLE_NAME[r] || r).join(" → ");
+      b.innerHTML = `<span class="cue-name">✦ ${esc(c.label)}</span><span class="cue-pair">${esc(pair)}</span>`;
+      b.title = missing.length ? `Needs a living ${missing.join(" and ")}` : c.summary;
+      b.onclick = () => place({ type: "SyncOrder", cue: c.name });
+      cueRow.appendChild(b);
+    }
+    pr.appendChild(cueRow);
+  }
+
   const mk = (opts, val) => {
     const s = document.createElement("select");
     for (const [v, t] of opts) s.add(new Option(t, v));
@@ -533,17 +603,19 @@ function commandForm(u, pr) {
   const cond = mk(S.info.conditions.map((c) => [c, c.replace(/_/g, " ")]));
   const area = mk([["", "any room"], ...S.info.rooms.map((r) => [r, r])]);
   const go = document.createElement("button");
-  go.textContent = "Set order";
+  go.textContent = "Set trigger";
   go.className = "primary";
   go.onclick = () => place({
     type: "Command", ally: ally.value, from_beat: +from.value, to_beat: +to.value, condition: cond.value,
     area: cond.value === "noise_in_area" && area.value ? area.value : null,
   });
-  pr.innerHTML = "If the condition happens during the turn, the ally’s action moves to the other beat.";
+  const trigHead = document.createElement("div");
+  trigHead.className = "cue-sub muted";
+  trigHead.textContent = "Or re-time an ally’s action if a trigger fires:";
   const row = document.createElement("div");
   row.className = "choices";
   row.append(ally, "from", from, "to", to, "if", cond, area, go);
-  pr.appendChild(row);
+  pr.append(trigHead, row);
 }
 
 function drawCrew() {
@@ -607,7 +679,28 @@ function drawTimeline() {
   const curBeat = S.pb ? S.pb.i : S.beat;
   const { cells, general } = problemsByCell();
   const bumps = [...Array(n)].map((_, i) => (S.pb ? {} : crewBumps(i)));
-  let h = `<table><tr><th class="who"></th>${[...Array(n)].map((_, i) => `<th class="${S.pb ? "" : "beat-hdr "}${i === curBeat ? "cur" : ""}" data-b="${i}" title="${S.pb ? "" : `Switch to beat ${i + 1} (${i + 1})`}">Beat ${i + 1}${S.pb && i === curBeat ? " ▶" : ""}</th>`).join("")}</tr>`;
+  const scrub = !S.pb && !S.view.outcome ? S.scrub : 0;
+  let h = "";
+  if (!S.pb && !S.view.outcome) {
+    const pb = scrub > 0 && S.proj && S.proj.beats ? S.proj.beats[scrub - 1] : null;
+    const summary = scrub === 0
+      ? "Step through Beats 1 → 3 to preview moves, drifts, blasts & sight ([ / ])"
+      : pb && pb.summary && pb.summary.length
+        ? pb.summary.join(" · ")
+        : `Beat ${scrub} projected positions`;
+    h += `<div id="scrubber" class="scrubber" role="group" aria-label="Projected beat scrubber">`;
+    h += `<span class="scrub-label">Ghost</span>`;
+    h += `<button class="scrub-btn${scrub === 0 ? " on" : ""}" data-s="0" title="Live positions now">Now</button>`;
+    for (let b = 1; b <= n; b++) {
+      const bp = S.proj && S.proj.beats ? S.proj.beats[b - 1] : null;
+      const hasEvent = bp && ((bp.detonations && bp.detonations.length) || (bp.bonds && bp.bonds.length));
+      h += `<button class="scrub-btn${scrub === b ? " on" : ""}${hasEvent ? " hot" : ""}" data-s="${b}" title="Projected state after Beat ${b} ([ / ])">B${b}</button>`;
+    }
+    h += `<button class="scrub-play${S.scrubTimer !== null ? " on" : ""}" title="${S.scrubTimer !== null ? "Stop preview" : "Preview Beats 1 → 3"}">${S.scrubTimer !== null ? "⏸" : "▶"}</button>`;
+    h += `<span class="scrub-summary">${esc(summary)}</span>`;
+    h += `</div>`;
+  }
+  h += `<table><tr><th class="who"></th>${[...Array(n)].map((_, i) => `<th class="${S.pb ? "" : "beat-hdr "}${i === curBeat ? "cur" : ""}${scrub === i + 1 ? " scrub-col" : ""}" data-b="${i}" title="${S.pb ? "" : `Switch to beat ${i + 1} (${i + 1})`}">Beat ${i + 1}${S.pb && i === curBeat ? " ▶" : scrub === i + 1 ? " ◈" : ""}</th>`).join("")}</tr>`;
   for (const u of S.view.units) {
     if (!S.plan[u.id]) continue;
     const left = apLeft(u.id);
@@ -616,7 +709,9 @@ function drawTimeline() {
       const cls = ["slot"];
       if (a) cls.push("full");
       if (a && a.type === "Overwatch") cls.push("watch");
+      if (a && a.type === "SyncOrder") cls.push("cue");
       if (!S.pb && S.sel === u.id && S.beat === i) cls.push("cur");
+      if (scrub === i + 1) cls.push("scrub-col");
       if (!a && left <= 0) cls.push("noap");
       if (FEEL.just && FEEL.just.key === `${u.id}:${i}` && performance.now() - FEEL.just.at < 350) cls.push("just");
       const ff = friendlyFire(u.id, i);
@@ -637,6 +732,11 @@ function drawTimeline() {
   h += "</table>";
   h += `<div class="note">Everyone acts at once on each beat. ${S.pb ? "" : "Click a cell to plan · right-click to clear."}</div>`;
   el.innerHTML = h;
+  el.querySelectorAll(".scrub-btn").forEach((btn) => {
+    btn.onclick = () => { setScrub(+btn.dataset.s); sfx.ui("select"); };
+  });
+  const playBtn = el.querySelector(".scrub-play");
+  if (playBtn) playBtn.onclick = () => { toggleScrubPlay(); sfx.ui("select"); };
   el.querySelectorAll("th.beat-hdr").forEach((th) => {
     th.onclick = () => {
       if (S.pb || !S.sel) return;
@@ -754,8 +854,8 @@ function drawHud() {
 function logClass(e) {
   const crew = new Set(S.view.units.map((u) => u.id));
   if (e.kind === "wounded" || e.kind === "killed" || e.kind === "vacuum" || e.kind === "ejected") return crew.has(e.target) ? "bad" : "good";
-  if (e.kind === "objective" || e.kind === "loot_taken" || e.kind === "transmitter_planted") return "good";
-  if (["heard", "spotted", "overwatch_fired", "window_broken", "pipe_broken", "ignited"].includes(e.kind)) return "info";
+  if (e.kind === "objective" || e.kind === "loot_taken" || e.kind === "transmitter_planted" || e.kind === "bond_sync") return "good";
+  if (["heard", "spotted", "overwatch_fired", "window_broken", "pipe_broken", "ignited", "sync_ordered"].includes(e.kind)) return "info";
   return "";
 }
 const LOG_SKIP = new Set(["moved", "lost_sight", "overwatch_set", "noise"]);
@@ -793,9 +893,16 @@ function appendLog(turn, beats) {
 async function planChanged() {
   drawHud();
   const token = ++S.validateToken;
+  const pToken = ++S.projToken;
+  const payload = JSON.stringify(cleanPlan());
   try {
-    const errs = await callJson("validate", JSON.stringify(cleanPlan()));
-    if (token === S.validateToken) { S.problems = errs; drawTimeline(); }
+    const [errs, proj] = await Promise.all([
+      callJson("validate", payload),
+      callJson("project", payload),
+    ]);
+    if (token === S.validateToken) S.problems = errs;
+    if (pToken === S.projToken) S.proj = proj;
+    if (token === S.validateToken || pToken === S.projToken) drawTimeline();
   } catch (e) { setStatus(String(e)); }
 }
 function cleanPlan() {
@@ -862,6 +969,74 @@ function planningScene() {
     }
   }
   if (S.view.outcome) return sc;
+
+  // Beat 1 -> 2 -> 3 ghost scrubber: show joint projected crew state, drifts/slides, detonations, opened sight lines & bond syncs
+  const pb = S.scrub > 0 && S.proj && S.proj.beats ? S.proj.beats[S.scrub - 1] : null;
+  if (pb) {
+    for (const u of sc.units) if (u.side === "crew" && u.status !== "dead") u.alpha = 0.3;
+    for (const p of pb.opened_sight || []) {
+      mark(p, "rgba(79,195,247,.20)", "rgba(128,222,234,.52)", 1.2);
+    }
+    for (const h of pb.holes || []) {
+      mark(h, "rgba(255,171,64,.36)", "#ffab40", 2);
+      sc.badges.push({ pos: h, text: "✸ OPEN", colour: "#ffab40", ink: "#1a0d00", z: 48 });
+    }
+    for (const det of pb.detonations || []) {
+      const isFlash = det.kind === "flashbang";
+      const isHull = det.kind === "charge" && det.hull;
+      const fill = isFlash ? "rgba(220,240,255,.32)" : isHull ? "rgba(255,65,65,.34)" : "rgba(255,115,40,.32)";
+      const stroke = isFlash ? "#e3f2fd" : isHull ? "#ff5252" : "#ff8a40";
+      for (const p of det.squares || []) mark(p, fill, stroke, 1.5);
+      const tag = det.kind === "charge"
+        ? (det.hull ? `✸ HULL B${pb.beat}` : `✸ BREACH B${pb.beat}`)
+        : det.kind === "slow_grenade" ? `◐ SLOW BLAST B${pb.beat}`
+          : det.kind === "flashbang" ? `✺ FLASH B${pb.beat}` : `● BLAST B${pb.beat}`;
+      sc.badges.push({ pos: det.pos, text: tag, colour: stroke, ink: isFlash ? "#0d1b2a" : "#1a0d00", z: 66 });
+    }
+    for (const [uid, c] of Object.entries(pb.crew || {})) {
+      const u = unitById(uid);
+      if (!u || c.status === "dead") continue;
+      const col = ROLE_COLOUR[u.role];
+      if (c.walk_path && c.walk_path.length) {
+        sc.paths.push({ pts: [c.from_pos, ...c.walk_path], colour: col, width: 3.5, arrow: !c.drift_path?.length });
+      }
+      if (c.drift_path && c.drift_path.length >= 2) {
+        sc.paths.push({ pts: c.drift_path, colour: "#4fc3f7", width: 3, dash: [5, 4], arrow: true });
+        sc.badges.push({ pos: c.pos, text: "DRIFT", colour: "#4fc3f7", ink: "#051524", z: 54 });
+      } else if (c.slid) {
+        sc.badges.push({ pos: c.pos, text: "ICE SLIDE", colour: "#80deea", ink: "#051524", z: 54 });
+      }
+      if (c.bumped) {
+        sc.badges.push({ pos: c.pos, text: "⚠ BLOCKED", colour: "#ffb74d", ink: "#1a1000", z: 68 });
+      }
+      const sub = c.stance && c.stance !== "stand" ? c.stance : null;
+      sc.ghosts.push({
+        pos: c.pos,
+        colour: col,
+        fill: col + "38",
+        text: ROLE_LETTER[u.role],
+        sub,
+        stance: c.stance,
+        alpha: 0.94,
+        bold: true,
+      });
+    }
+    for (const sh of pb.shots || []) {
+      const pts = sh.bounce ? [sh.from, sh.bounce, sh.end] : sh.lean ? [sh.from, sh.lean, sh.end] : [sh.from, sh.end];
+      sc.lines.push({ pts, colour: "#ff6b6b", width: 3, dash: [6, 4], endMark: true });
+      sc.badges.push({ pos: sh.end, text: `⌖ B${pb.beat}`, colour: "#ff8a80", z: 32 });
+    }
+    for (const b of pb.bonds || []) {
+      const a = pb.crew && pb.crew[b.actor];
+      const p = pb.crew && pb.crew[b.partner];
+      if (a && p) sc.lines.push({ pts: [p.pos, a.pos], colour: "#ffd54f", width: 2.6, dash: [6, 4], z: 38 });
+      if (a) sc.badges.push({ pos: a.pos, text: `✦ ${b.label}`, colour: "#ffd54f", ink: "#1a1200", z: 78 });
+    }
+    sc.hover = S.hover && S.hover;
+    sc.hoverDraw = FEEL.hoverDraw;
+    sc.hoverColour = "rgba(128,222,234,.75)";
+    return sc;
+  }
 
   // I8: telegraphed commitments of visible guards (overwatch lanes, aimed shots, rushes, grenades)
   for (const tg of S.view.telegraphs || []) {
@@ -1314,6 +1489,7 @@ function toggleLogDrawer() {
 
 function cancel() {
   if (!$("menu-drawer").hidden || !$("log-drawer").hidden) { closeDrawers(); return; }
+  if (S.scrub > 0) { setScrub(0); return; }
   if (S.tool) { S.tool = null; S.step = null; drawSide(); }
 }
 
@@ -1378,6 +1554,8 @@ window.addEventListener("keydown", (ev) => {
   if (!mod && k === "?") return $("help").showModal();
   if (!mod && k === "r") return replayLast();
   if (!S.view || S.view.outcome) return;
+  if (!mod && ev.key === "[") { ev.preventDefault(); return stepScrub(-1); }
+  if (!mod && ev.key === "]") { ev.preventDefault(); return stepScrub(1); }
   if (ev.key === " " && !mod && S.sel && S.plan[S.sel]) {
     ev.preventDefault();
     centreOn(atFor(S.sel, S.beat));
@@ -1486,6 +1664,8 @@ async function endTurn() {
   if (S.busy || S.pb || S.view.outcome) return;
   const planned = Object.values(S.plan).some((sl) => sl.some((a) => a));
   if (!planned && !(await ask("No one has an action planned. End the turn anyway?", { yes: "End turn" }))) return;
+  stopScrubPlay();
+  S.scrub = 0;
   S.busy = true; drawSide();
   setStatus("The guards are planning…");
   try {
@@ -1774,4 +1954,4 @@ ready.then((maps) => {
 });
 
 // for automated checks
-window.__cold_orbit = { S, vista, intro: playIntro, loading, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, setScrub, vista, intro: playIntro, loading, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
