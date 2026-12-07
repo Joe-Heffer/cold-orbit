@@ -392,6 +392,20 @@ function drawObject(ctx, cam, scene, o, t) {
       ctx.ellipse(cx, cy, 30 * p * s, 15 * p * s, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+  } else if (o.kind === "kiosk") {
+    // a colony base counter (web/js/colony.js) with a lit screen in its point's colour
+    const col = o.colour || "#5fd3e6";
+    blockAt(ctx, cam, x, y, 0.4, 18, shade("#6b7588", dim), shade("#4a5263", dim), shade("#3b4150", dim));
+    const [cx, cy] = cam.toScreen(x, y, 26);
+    const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, 20 * s);
+    glow.addColorStop(0, col + "cc");
+    glow.addColorStop(1, col + "00");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 20 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = col;
+    ctx.fillRect(cx - 7 * s, cy - 5 * s, 14 * s, 8 * s);
   } else if (o.kind === "crate") {
     blockAt(ctx, cam, x, y, 0.36, 16, shade("#c99a5b", dim), shade("#8c6634", dim), shade("#70512a", dim));
   } else if (o.kind === "canister") {
@@ -537,7 +551,7 @@ export function drawUnit(ctx, cam, scene, u, t) {
   ctx.beginPath();
   ctx.ellipse(cx, cy, 12 * s, 6 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  const body = guard ? (GUARD_ROLE_BODY[u.role] || GUARD_BODY) : CREW_BODY;
+  const body = u.body || (guard ? (GUARD_ROLE_BODY[u.role] || GUARD_BODY) : CREW_BODY);
   const by = cy - bob;
   // B1: stance. Crouching squashes the figure; prone lays it flat along the floor.
   const stance = u.stance || "stand";
@@ -621,8 +635,8 @@ export function drawUnit(ctx, cam, scene, u, t) {
   }
   // badge above the head
   const gLetter = guard ? (GUARD_ROLE_LETTER[u.role] || "") : "";
-  const badge = guard ? `${gLetter}${u.label}` : ROLE_LETTER[u.role] || u.glyph;
-  const bc = guard ? (GUARD_ROLE_COLOUR[u.role] || "#ffb3b3") : ROLE_COLOUR[u.role] || "#fff";
+  const badge = u.badge ?? (guard ? `${gLetter}${u.label}` : ROLE_LETTER[u.role] || u.glyph);
+  const bc = u.badgeColour || (guard ? (GUARD_ROLE_COLOUR[u.role] || "#ffb3b3") : ROLE_COLOUR[u.role] || "#fff");
   const [lx, ly] = [cx, by - top * s];
   const br = (badge.length > 1 ? 10 : 8.5) * Math.max(1, s);
   ctx.fillStyle = "rgba(10,14,24,.85)";
@@ -633,9 +647,9 @@ export function drawUnit(ctx, cam, scene, u, t) {
   ctx.lineWidth = 2;
   ctx.stroke();
   label(ctx, lx, ly, badge, bc, (badge.length > 1 ? 9 : 10) * Math.max(1, s));
-  // health pips
+  // health pips (none for colony base people)
   const hp = u.status === "wounded" ? 1 : 2;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < (u.noPips ? 0 : 2); i++) {
     ctx.fillStyle = i < hp ? (hp === 2 ? "#5fe08a" : "#ff5a5a") : "rgba(255,255,255,.18)";
     ctx.fillRect(lx - 9 * s + i * 10 * s, ly + 11 * Math.max(1, s), 8 * s, 3 * s);
   }

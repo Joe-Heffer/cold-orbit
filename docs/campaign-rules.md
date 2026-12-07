@@ -49,6 +49,8 @@ Like the tactical engine, the campaign is a pure function: `apply(state, action,
 * **M8** The campaign is lost if debt passes `debt_limit`, or if the ship is docked where it cannot afford fuel to reach any other station and has no job to do there.
 * **M9** A shipyard fits upgrades: more hull, fuel or cargo, a faster drive, or an evade bonus for E4.
 
+In the browser, docked services can also be reached by walking the station's colony base (`bases.toml`, a station's `base` in `system.toml`). This is presentation only: each place opens the same dock panel and changes none of the rules above.
+
 ## Contracts (J)
 
 * **J1** A station with contracts offers up to `contracts_per_station` jobs, renewed every `contract_period` days, at most one per site. A job's site is another station whose faction is not the client's, and its map is one of that station's maps.
