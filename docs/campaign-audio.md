@@ -43,7 +43,7 @@ Synthesised, softer and more metallic than the mission ticks.
 
 ## Music brief
 
-Status: all seven pieces (including `intro`) are in `web/audio/campaign/`. `hulk` (Forty Years Quiet) runs about 3.5 minutes, longer than the brief's 1 to 2.
+Status: all eight pieces (including `title` and `intro`) are in `web/audio/campaign/`. `hulk` (Forty Years Quiet) runs about 3.5 minutes, longer than the brief's 1 to 2. Stations play their faction's piece unless a `station-<id>` scene is registered in `web/js/music.js` (no extra network request is made until a track is added).
 
 Six pieces complete the set. A seventh, `intro`, plays under the prologue narration; its brief is in [`intro-narration.md`](intro-narration.md). They should share a home key, minor or modal, so that cross-fades blend. Aim for 2 to 4 minutes each, slow (50 to 70 bpm or free time), with long decays and space between phrases, and a seamless loop. Leave room under the ambience and effects: the encoder normalises loudness, so master them quietly and with little low end.
 

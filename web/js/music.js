@@ -82,6 +82,7 @@ export function initMusic({ button, slider, buttons, sliders }) {
     if (!AC) return;
     try {
       ctx = new AC();
+      if (ctx.state === "suspended" && !s.muted) ctx.resume().catch(() => {});
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.value = 20000;
@@ -312,13 +313,14 @@ export function initMusic({ button, slider, buttons, sliders }) {
     active = 1 - active;
     playing = scene;
     errors = 0;
+    if (ctx && ctx.state === "suspended" && !s.muted) ctx.resume().catch(() => {});
     applyMissionFx();
     // The scene we are returning to is still sounding (a piece failed to load, or the player
     // changed their mind mid-fade): bring it back rather than restarting it.
     if (sceneOf[active] === scene && !next.paused && !next.error) {
       cancelAnimationFrame(next._fade);
       fadeEl(next, target(), ms);
-      fadeEl(prev, 0, ms, () => prev.pause());
+      if (!prev.paused) fadeEl(prev, 0, ms, () => prev.pause());
       return;
     }
     sceneOf[active] = scene;
@@ -334,11 +336,17 @@ export function initMusic({ button, slider, buttons, sliders }) {
     const prevGain = sceneGain(wanted);
     wanted = SCENES[name] ? name : "map";
     if (!started || s.muted) return; // start() and unmuting pick up `wanted`
+    if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
     const scene = resolve(wanted);
     const ms = wanted === "intro" ? INTRO_FADE_MS : CROSS_MS;
     if (scene !== playing) enter(scene, ms);
     else {
-      if (sceneGain(wanted) !== prevGain) fadeEl(players[active], target(), ms);
+      if (players[active].paused && players[active].src && !players[active].error) {
+        play(players[active]);
+        fadeEl(players[active], target(), ms);
+      } else if (sceneGain(wanted) !== prevGain) {
+        fadeEl(players[active], target(), ms);
+      }
       applyMissionFx();
     }
   }
@@ -352,12 +360,12 @@ export function initMusic({ button, slider, buttons, sliders }) {
     enter(scene, FADE_MS);
   }
 
-  // The player carrying the scene reports a file that will not load or a track that ended.
-  function advance(el) {
+  // The player carrying the scene reports a track that ended or a file that will not load.
+  function advance(el, isError = false) {
     if (el !== players[active] || !started) return;
     const files = playlists[playing];
     place[playing] = (place[playing] + 1) % files.length;
-    if (++errors >= files.length && playing !== "mission") {
+    if (isError && ++errors >= files.length && playing !== "mission") {
       failed.add(playing);
       enter(resolve(wanted), CROSS_MS);
       return;
@@ -366,12 +374,12 @@ export function initMusic({ button, slider, buttons, sliders }) {
     play(el);
   }
   for (const el of players) {
-    el.addEventListener("ended", () => { errors = 0; advance(el); });
+    el.addEventListener("ended", () => { errors = 0; advance(el, false); });
     el.addEventListener("error", () => {
       if (el !== players[active] || !started) return;
       if (playing === "mission" && ++errors > playlists.mission.length) return; // every track failed: give up quietly
       if (playing === "mission") { place.mission = (place.mission + 1) % playlists.mission.length; el.src = src("mission"); play(el); return; }
-      advance(el);
+      advance(el, true);
     });
   }
 
@@ -433,13 +441,21 @@ export function initMusic({ button, slider, buttons, sliders }) {
   const gesture = (ev) => {
     if (btns.includes(ev.target) || sliderEls.includes(ev.target)) return;
     if (ev.type === "keydown" && ev.key.toLowerCase() === "p") return;
-    start();
+    if (!started) return start();
+    if (s.muted) return;
+    if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+    const el = players[active];
+    if (el.paused && el.src && !el.error) {
+      play(el);
+      if (el.volume === 0) fadeEl(el, target(), FADE_MS);
+    }
   };
   for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, gesture, { passive: true });
   paint();
   return {
     toggle,
     setScene,
+    hasScene: (name) => Boolean(SCENES[name]),
     setMissionState,
     duck,
     onCommit,

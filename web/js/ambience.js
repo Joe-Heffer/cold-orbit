@@ -204,8 +204,11 @@ export function initAmbience({ isOn, onChange }) {
     if (timer === null) schedule();
   }
 
-  // The first gesture lets the context start; the sound-effects switch turns the bed on or off.
-  const unlock = () => { if (!gesture) { gesture = true; apply(); } };
+  // The first gesture lets the context start; later gestures resume it if the browser suspended it.
+  const unlock = () => {
+    if (!gesture) { gesture = true; apply(); }
+    else if (ctx && ctx.state === "suspended" && state.active && isOn()) ctx.resume().catch(() => {});
+  };
   for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, unlock, { passive: true });
   onChange(() => apply());
 

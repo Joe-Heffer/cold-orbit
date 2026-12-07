@@ -414,3 +414,58 @@ def test_project_tracks_beats_detonations_drift_and_opened_sight():
     web_api.start(MAP, CFG, 0)
     assert len(json.loads(web_api.project(json.dumps({})))["beats"]) == 3
 
+
+def test_all_locations_have_soundtracks_and_ambience():
+    """Every faction, station and scene in music.js resolves to encoded .ogg/.m4a files and ambience."""
+    import re
+
+    from cold_orbit.campaign.config import load_campaign
+
+    cc = load_campaign()
+    music_js = (ROOT / "web" / "js" / "music.js").read_text(encoding="utf-8")
+    ambience_js = (ROOT / "web" / "js" / "ambience.js").read_text(encoding="utf-8")
+
+    tracks_m = re.search(r"const TRACKS = \[(.*?)\];", music_js, re.S)
+    assert tracks_m is not None
+    tracks = re.findall(r'"([^"]+)"', tracks_m.group(1))
+    assert tracks
+
+    scenes_m = re.search(r"const SCENES = \{(.*?)\n\};", music_js, re.S)
+    assert scenes_m is not None
+    scenes: dict[str, list[str]] = {}
+    for line in scenes_m.group(1).splitlines():
+        m = re.match(r'\s*"?([a-z0-9-]+)"?:\s*(.+?),\s*(?://.*)?$', line)
+        if not m:
+            continue
+        key, expr = m.group(1), m.group(2)
+        if "TRACKS.map" in expr:
+            scenes[key] = [f"audio/{t}" for t in tracks]
+        else:
+            stems = [s.replace("${CAMPAIGN}", "audio/campaign/") for s in re.findall(r'["`]([^"`]+)["`]', expr)]
+            scenes[key] = stems
+
+    places_m = re.search(r"const PLACES = \[(.*?)\];", ambience_js, re.S)
+    assert places_m is not None
+    places = set(re.findall(r'"([^"]+)"', places_m.group(1)))
+
+    # Every scene in music.js has both Opus (.ogg) and AAC (.m4a) files on disk.
+    for scene, stems in scenes.items():
+        assert stems, f"scene {scene} has no tracks"
+        for stem in stems:
+            for ext in ("ogg", "m4a"):
+                path = ROOT / "web" / f"{stem}.{ext}"
+                assert path.is_file() and path.stat().st_size > 0, f"missing or empty soundtrack file: {path}"
+
+    # Every faction has a dedicated music scene and room-tone place.
+    for fid in cc.factions:
+        assert f"faction-{fid}" in scenes, f"faction {fid} has no music scene in web/js/music.js"
+        assert fid in places, f"faction {fid} has no room tone in web/js/ambience.js"
+
+    # Every station in system.toml resolves to a defined scene and room-tone place.
+    for sid, st in cc.stations.items():
+        place = st.faction if st.faction else ("hulk" if sid == "hulk" else "ship")
+        scene = f"station-{sid}" if f"station-{sid}" in scenes else ("hulk" if place == "hulk" else f"faction-{place}")
+        assert scene in scenes, f"station {sid} ({st.name}) resolved to unknown music scene {scene!r}"
+        assert place in places, f"station {sid} ({st.name}) has no ambience room tone ({place!r})"
+
+

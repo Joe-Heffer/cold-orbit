@@ -23,16 +23,21 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const music = audio.music || { setScene() {} };
   const sfx = audio.sfx || { campaign() {}, ui() {}, bed() {} };
   const ambience = audio.ambience || { set() {} };
-  // The scene for where the ship is: a station plays its faction's piece, the derelict its own, flight the map.
+  // The scene for where the ship is: a dedicated station piece if present, else its faction's piece,
+  // the derelict its own, and flight the map.
   const placeOf = (sid) => {
     const s = sid && C.info && C.info.stations[sid];
     return !s ? "ship" : s.faction ? s.faction : sid === "hulk" ? "hulk" : "ship";
+  };
+  const sceneOf = (sid, place) => {
+    if (sid && music.hasScene && music.hasScene(`station-${sid}`)) return `station-${sid}`;
+    return place === "ship" ? "map" : place === "hulk" ? "hulk" : `faction-${place}`;
   };
   function syncAudio(flying = false) {
     const v = C.view;
     const sid = !flying && v && v.station;
     const place = placeOf(sid);
-    music.setScene(place === "ship" ? "map" : place === "hulk" ? "hulk" : `faction-${place}`);
+    music.setScene(sceneOf(sid, place));
     const sh = v && v.ship;
     ambience.set({
       active: C.open, place, flying: flying || !!(v && !v.station), burning: flying === "burn",
