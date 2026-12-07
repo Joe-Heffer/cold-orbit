@@ -211,7 +211,10 @@ def test_campaign_session_flies_launches_and_debriefs():
     assert "error" in json.loads(web_api.campaign_act(json.dumps({"type": "Travel", "dest": "nowhere"})))
     json.loads(web_api.campaign_act(json.dumps({"type": "Take", "contract": "arc-0"})))
     r = json.loads(web_api.campaign_act(json.dumps({"type": "Travel", "dest": "hollow"})))
-    while r["view"]["encounter"]:
+    while r["view"]["encounter"] or r["view"]["battle"]:
+        if r["view"]["battle"]:  # B3: break away and jam until it ends
+            r = json.loads(web_api.campaign_act(json.dumps({"type": "BattleOrder", "manoeuvre": "break", "order": "jam"})))
+            continue
         e = r["view"]["encounter"]
         i = next(i for i, c in enumerate(e["choices"]) if not c["blocked"] and not c["boards"])
         r = json.loads(web_api.campaign_act(json.dumps({"type": "Choose", "choice": i})))

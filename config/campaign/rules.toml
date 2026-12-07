@@ -151,13 +151,14 @@ text = "Cargo +20."
 name = "Tuned drive"
 cost = 1200
 speed_mult = 1.25
-text = "Both throttles 25% faster for the same fuel per AU."
+helm = 1                 # B5: +1 helm in an engagement
+text = "Both throttles 25% faster for the same fuel per AU. +1 helm in a ship fight."
 
 [upgrades.ecm]
 name = "Jammer suite"
 cost = 800
 evade = 0.15
-text = "+15% to evade and run checks."
+text = "+15% to evade and run checks. Enemy shots are 15% less likely to hit."
 
 [upgrades.scoop]
 name = "Volatile scoop"
@@ -196,6 +197,41 @@ text = "Sees through fog, smoke and dust. Nobody sees back in."
 name = "Wired reflexes"
 price = 1400
 text = "+1 square on any move made on beat 1."
+
+# B1 to B12: ship engagements. Each list is indexed by range band (B2):
+# 0 Grapple, 1 Close, 2 Medium, 3 Long. Ship profiles are in battle.toml.
+[battle]
+bands = ["Grapple", "Close", "Medium", "Long"]
+hit = [0.0, 0.75, 0.55, 0.3]     # B6: base chance a shot hits
+damage = [0, 16, 11, 6]          # B6: hull lost to a hit
+brace = 0.5                      # B6: share of damage a braced ship takes
+jam = 0.2                        # B6: Jam takes this off the enemy's hit chance
+vent_exposure = 0.2              # B6: a ship that vents is this much easier to hit
+guns_per = 0.075                 # B5: hit chance per guns rating point
+sensors_per = 0.05               # B5: extra Jam per sensors rating point
+fire_heat = 3                    # B7
+burn_heat = 2                    # B7: Close or Break
+burn_fuel = 1                    # B7: fuel burned by a Close or Break
+jam_heat = 1                     # B7
+vent = 3                         # B7: heat removed by Vent, plus the engines rating
+passive_cool = 1                 # B7: heat lost every round
+heat_max = 8                     # B8: above this at the end of a round, the ship scrams
+scram_hull = 8                   # B8: hull lost to a scram
+max_rounds = 6                   # B10: after this the enemy breaks off
+rating_fit = 2                   # B5: station rating with a fit crew member
+rating_wounded = 1               # B5: with a wounded one; dead or absent is 0
+heat_warm = 3                    # B9: without a fit scout, enemy heat above this shows as warm
+heat_hot = 6                     # B9: and above this as hot
+
+[battle.stations]                # B5: which role mans each station
+helm = "leader"
+guns = "gunner"
+engines = "engineer"
+sensors = "scout"
+
+[battle.augments]                # B5: augments that add 1 to their wearer's station
+wired_reflexes = "helm"
+optic_link = "sensors"
 
 [crew_names]             # C6: replacements take the next unused name for their role
 engineer = ["Ines Varga", "Tomasz Okafor", "Reyna Holt", "Pell Ashdown"]

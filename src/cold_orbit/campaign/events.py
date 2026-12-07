@@ -55,6 +55,11 @@ class CK(StrEnum):
     CHARTS_SOLD = "charts_sold"
     LEAD_FOUND = "lead_found"
     BIONIC = "bionic_installed"
+    BATTLE = "battle_started"
+    ROUND = "battle_round"
+    SHOT = "battle_shot"
+    SCRAM = "battle_scram"
+    BATTLE_END = "battle_ended"
     OVER = "campaign_over"
 
 

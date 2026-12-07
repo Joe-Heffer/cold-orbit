@@ -9,6 +9,7 @@ from typing import Any
 
 from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
+from .battle import battle_view
 from .chrome import augment_price, finance_amount, finance_blocked
 from .config import KITS, CampaignConfig
 from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
@@ -194,6 +195,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
         "leads": [dict(ld) for ld in s.leads],
         "jobs": [_contract(c, cc) for c in s.jobs],
         "encounter": None,
+        "battle": battle_view(s, cc),
         "mission": None,
         "outcome": s.outcome,
         "outcome_reason": s.outcome_reason,

@@ -109,6 +109,10 @@ def run_campaign(
         "legs": st.get("legs", 0),
         "encounters": st.get("encounters", 0),
         "boardings": st.get("boardings", 0),
+        "battles": st.get("battles", 0),
+        **{f"battle_{k}": st.get(f"battle:{k}", 0) for k in ("win", "escape", "board", "standoff", "surrender", "lost")},
+        "battle_rounds": st.get("battle_rounds", 0),
+        "battle_hull_lost": st.get("battle_hull_lost", 0),
         "missions": st.get("missions", 0),
         "missions_won": st.get("missions_won", 0),
         "wounds": st.get("wounds", 0),
@@ -229,6 +233,7 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
         "encounters_mean": round(mean(r["encounters"] for r in rows), 2) if rows else 0,
         "encounters_per_leg": round(sum(r["encounters"] for r in rows) / max(1, sum(r["legs"] for r in rows)), 3),
         "boardings_mean": round(mean(r["boardings"] for r in rows), 2) if rows else 0,
+        "battles": _battles(rows),
         "final_credits_median": median(r["credits"] for r in rows) if rows else 0,
         "income_share": {k: round(v / total_income, 3) for k, v in income.items()},
         "wages_mean": round(mean(r["wages"] for r in rows), 1) if rows else 0,
@@ -258,6 +263,19 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
     }
 
 
+def _battles(rows) -> dict[str, Any]:
+    """B1 to B12: how engagements ended, how long they ran and what they cost."""
+    n = sum(r.get("battles", 0) for r in rows)
+    ends = {k: sum(r.get(f"battle_{k}", 0) for r in rows) for k in ("win", "escape", "board", "standoff", "surrender", "lost")}
+    return {
+        "fought": n,
+        "per_campaign": round(n / max(1, len(rows)), 2),
+        "ends": {k: round(v / n, 3) if n else 0 for k, v in ends.items()},
+        "rounds_mean": round(sum(r.get("battle_rounds", 0) for r in rows) / n, 2) if n else 0,
+        "hull_lost_mean": round(sum(r.get("battle_hull_lost", 0) for r in rows) / n, 1) if n else 0,
+    }
+
+
 def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
     lines = [
         f"# Campaign batch: {meta['campaigns']} campaigns, bot `{meta['style']}`, missions by `{meta['crew_policy']}`",
@@ -273,6 +291,10 @@ def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
         f"| Deaths / wounds per campaign | {s['deaths_mean']} / {s['wounds_mean']} |",
         f"| Encounters per campaign (per leg) | {s['encounters_mean']} ({s['encounters_per_leg']}) |",
         f"| Boardings per campaign | {s['boardings_mean']} |",
+        f"| Engagements per campaign (B) | {s['battles']['per_campaign']}: "
+        f"{s['battles']['rounds_mean']} rounds, {s['battles']['hull_lost_mean']} hull lost on average; ends "
+        + ", ".join(f"{k} {v:.0%}" for k, v in s["battles"]["ends"].items())
+        + " |",
         f"| Median final credits | {s['final_credits_median']} |",
         f"| Wages per campaign | {s['wages_mean']} |",
         f"| Income share | {', '.join(f'{k} {v:.0%}' for k, v in s['income_share'].items())} |",

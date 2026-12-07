@@ -5,7 +5,7 @@
 # member of that role is aboard, plus the ship's evade bonus if evade is set.
 # Outcome fields: credits, fuel, hull, days, cargo, lose_cargo (share), rep (faction
 # or "@faction"), wound (crew wounded), board (tactical map) with board_guards and a
-# reward on a win.
+# reward on a win, or battle (a ship profile in battle.toml) to start an engagement (B1).
 
 [encounters.raiders]
 title = "Raiders"
@@ -15,9 +15,7 @@ weight = 3
 
 [[encounters.raiders.choices]]
 label = "Open fire"
-check = { chance = 0.5, role = "gunner", role_bonus = 0.2 }
-success = { text = "The lead tug takes a hit to its reactor shielding and both break off. You sweep up what they dumped.", credits = 180, hull = -5 }
-failure = { text = "They rake your hull before they run. Someone was by the outer bulkhead when it buckled.", hull = -30, wound = 1 }
+success = { text = "Guns hot. The tugs split and come at you from long range.", battle = "raider_tugs" }
 
 [[encounters.raiders.choices]]
 label = "Run for it"
@@ -75,9 +73,7 @@ failure = { text = "Their guns find you twice before you clear their range.", fu
 
 [[encounters.gunship.choices]]
 label = "Fight"
-check = { chance = 0.3, role = "gunner", role_bonus = 0.15 }
-success = { text = "You disable their drive and leave them drifting. They will remember.", rep = { "@faction" = -15 }, hull = -10 }
-failure = { text = "It was never a fair fight.", hull = -40, wound = 2, rep = { "@faction" = -10 } }
+success = { text = "You run out your guns. The gunship turns to keep you at its range.", battle = "gunship" }
 
 [encounters.beacon]
 title = "Distress beacon"

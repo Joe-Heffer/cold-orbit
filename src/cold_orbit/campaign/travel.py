@@ -234,7 +234,7 @@ def fly_step(ctx: Ctx, a: FlyStep) -> None:
         mag = max_accel
 
     remaining = a.dt
-    while remaining > 1e-9 and s.encounter is None and s.mission is None and not s.outcome:
+    while remaining > 1e-9 and s.encounter is None and s.battle is None and s.mission is None and not s.outcome:
         to_next_day = 1.0 - ff.day_frac
         step_dt = min(remaining, to_next_day)
 
@@ -287,7 +287,7 @@ def fly_step(ctx: Ctx, a: FlyStep) -> None:
 def fly(ctx: Ctx) -> None:
     """T5, E1: fly day by day until arrival, an encounter or a mission."""
     s, cc = ctx.s, ctx.cc
-    while s.transit is not None and s.encounter is None and s.mission is None and not s.outcome:
+    while s.transit is not None and s.encounter is None and s.battle is None and s.mission is None and not s.outcome:
         t = s.transit
         t.progress += 1
         tick(ctx)
@@ -407,7 +407,7 @@ def choose(ctx: Ctx, a: Choose) -> None:
         elif s.free_flight is not None:
             fac = nearest_faction(cc, s.free_flight.pos, s.day)
     apply_outcome(ctx, outcome, fac, cause, source=enc.card, enc=enc)
-    if not s.outcome and s.mission is None and s.encounter is None and s.transit is not None:
+    if not s.outcome and s.mission is None and s.encounter is None and s.battle is None and s.transit is not None:
         fly(ctx)
 
 
@@ -472,12 +472,22 @@ def apply_outcome(
             None,
             None,
             o.reward.model_dump() if o.reward else None,
-            cc.delves[source].title if source in cc.delves else (cc.encounters[source].title if source in cc.encounters else "Boarding"),
+            cc.delves[source].title
+            if source in cc.delves
+            else cc.encounters[source].title
+            if source in cc.encounters
+            else cc.ships[source].name
+            if source in cc.ships
+            else "Boarding",
             [m.start() for m in s.crew if m.status != "dead"],
             env=env,
         )
         ctx.stat("boardings")
         ctx.emit(CK.LAUNCHED, "Boarding action.", caused_by=cause, map=o.board, guards=o.board_guards)
+    elif o.battle:
+        from .battle import start_battle
+
+        start_battle(ctx, o.battle, fac, enc, cause)
     elif o.next_delve and o.next_delve in cc.delves:
         card = cc.delves[o.next_delve]
         s.encounter = PendingEncounter(

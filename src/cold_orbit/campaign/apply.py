@@ -17,6 +17,7 @@ from . import economy as eco
 from .actions import (
     Action,
     Augment,
+    BattleOrder,
     Buy,
     BuyLead,
     BuyProbe,
@@ -42,7 +43,9 @@ from .actions import (
     Undock,
     Upgrade,
     Wait,
+    Yield,
 )
+from .battle import check_order, end, resolve_round
 from .chrome import check_augment, check_repay
 from .config import KITS, THROTTLES, CampaignConfig
 from .context import CampaignError, Ctx, member
@@ -162,6 +165,12 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
         return ["a mission is waiting: play it, then debrief"]
     if s.encounter is not None and not isinstance(a, Choose):
         return ["an encounter needs a choice"]
+    if s.battle is not None and not isinstance(a, (BattleOrder, Yield)):
+        return ["an engagement is on: give your orders or yield"]
+    if isinstance(a, BattleOrder):
+        return check_order(s, cc, a.manoeuvre, a.order)
+    if isinstance(a, Yield):
+        return [] if s.battle is not None else ["no engagement"]
     if isinstance(a, Choose):
         return check_choose(s, a, cc)
     if isinstance(a, Debrief):
@@ -473,6 +482,10 @@ def apply(state: CampaignState, a: Action, cc: CampaignConfig) -> tuple[Campaign
             explore_site(ctx, a, tick)
         case Choose():
             choose(ctx, a)
+        case BattleOrder():
+            resolve_round(ctx, a.manoeuvre, a.order)
+        case Yield():
+            end(ctx, "surrender", ctx.emit(CK.CHOICE, "Yield.", ship=s.battle.ship))
         case Debrief():
             apply_debrief(ctx, a)
         case Wait():
