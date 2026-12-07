@@ -29,6 +29,7 @@ class CrewMember:
     sealed: bool = False  # S10: pre-Singularity Vacuum-Rated Chassis bionic
     look: dict[str, int] = field(default_factory=dict)  # portrait parameters: presentation only
     bio: str = ""  # background line: presentation only
+    augments: list[str] = field(default_factory=list)  # U5: fitted for good; lost with the wearer
 
     def start(self) -> CrewStart:
         return CrewStart(
@@ -40,6 +41,7 @@ class CrewMember:
             self.slow_grenades,
             self.decoys,
             self.charges,
+            augments=tuple(self.augments),
             sealed=self.sealed,
         )
 
@@ -54,6 +56,25 @@ class Ship:
     hull: int
     fuel: int
     upgrades: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Financed:
+    """U9: one augment bought on credit, so the lender knows what to take back."""
+
+    crew: str
+    augment: str
+    price: int
+
+
+@dataclass
+class Loan:
+    """U6 to U9: what the crew owe one faction."""
+
+    balance: int
+    due_day: int
+    missed: int = 0  # U9: instalments missed in a row
+    financed: list[Financed] = field(default_factory=list)
 
 
 @dataclass
@@ -180,6 +201,11 @@ class CampaignState:
     outcome_reason: str | None = None
     next_event_id: int = 0
     stats: dict[str, int] = field(default_factory=dict)  # counters for analysis
+    loans: dict[str, Loan] = field(default_factory=dict)  # U6: by lending faction
+
+    def debt(self) -> int:
+        """U6: everything owed to factions (not the cash debt of M8)."""
+        return sum(loan.balance for loan in self.loans.values())
 
     def clone(self) -> CampaignState:
         return copy.deepcopy(self)
@@ -223,6 +249,10 @@ class CampaignState:
                 "offers": {k: [Contract(**c) for c in v] for k, v in d.get("offers", {}).items()},
                 "jobs": [Contract(**c) for c in d.get("jobs", [])],
                 "encounter": None if d.get("encounter") is None else PendingEncounter(**d["encounter"]),
+                "loans": {
+                    f: Loan(**{**ln, "financed": [Financed(**x) for x in ln.get("financed", [])]})
+                    for f, ln in d.get("loans", {}).items()
+                },
                 "mission": None
                 if m is None
                 else Mission(**{**m, "crew": [CrewStart.from_dict(c) for c in m.get("crew", [])]}),

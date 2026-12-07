@@ -12,11 +12,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..config import ITEMS, Config, default_config
+from ..config import AUGMENTS, ITEMS, Config, default_config
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
 FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration")
-SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts")
+SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
 REGIONS = ("open", "belt", "faction")
 KITS = ("grenades", "slow_grenades", "decoys", "charges")
 THROTTLES = ("cruise", "burn")
@@ -35,6 +35,14 @@ class Kit(Strict):
     price: int = Field(ge=0, description="M6: credits each")
     max: int = Field(ge=0, description="M6: most one crew member can carry")
     ability: str = Field(description="M6: role ability needed to carry it")
+
+
+class AugmentSpec(Strict):
+    """U5: an augment a clinic fits. What it does in a mission is tactical rule U1 to U4."""
+
+    name: str
+    price: int = Field(ge=0, description="U5: credits, before reputation (F4)")
+    text: str = ""
 
 
 class Upgrade(Strict):
@@ -100,6 +108,16 @@ class CampaignRules(Strict):
     item_price: int = Field(ge=0, description="M6: credits for an escape item")
     kits: dict[str, Kit]
     upgrades: dict[str, Upgrade] = {}
+    augments: dict[str, AugmentSpec] = {}
+    augment_slots: int = Field(2, ge=0, description="U5: most augments one crew member carries")
+    loan_fee: float = Field(0.25, ge=0, description="U6: financing adds this share of the price to the debt")
+    loan_rep: int = Field(0, description="U6: reputation with the lender needed to finance")
+    loan_cap: int = Field(3000, ge=0, description="U6: most that can be owed to one faction")
+    loan_days: int = Field(20, gt=0, description="U7: days between instalments")
+    loan_instalment: int = Field(150, gt=0, description="U7: credits collected each instalment")
+    loan_missed_fee: float = Field(0.1, ge=0, description="U8: a missed instalment adds this share of the balance")
+    loan_missed_rep: int = Field(8, ge=0, description="U8: reputation lost with the lender per missed instalment")
+    loan_repossess: int = Field(3, ge=1, description="U9: missed instalments in a row before the lender takes chrome back")
     contracts_per_station: int = Field(ge=0, description="J1")
     contract_period: int = Field(gt=0, description="J1: days between new offers at a station")
     contract_days: int = Field(gt=0, description="J2: days to finish a contract, on top of the cruise time")
@@ -166,6 +184,7 @@ class Station(Strict):
     goods: dict[str, float] = {}  # M2: price multiplier per good
     maps: tuple[str, ...] = ()  # J1: tactical maps a mission here uses
     upgrades: tuple[str, ...] = ()
+    augments: tuple[str, ...] = ()  # U5: what the clinic fits
 
     @model_validator(mode="after")
     def _services(self) -> Station:
@@ -304,6 +323,8 @@ class CampaignConfig(Strict):
             raise ValueError(f"throttles must be {THROTTLES}")
         if set(r.danger) != set(REGIONS):
             raise ValueError(f"danger must give {REGIONS}")
+        if set(r.augments) - set(AUGMENTS):
+            raise ValueError(f"augments must be among {AUGMENTS}")
         if set(r.kits) != set(KITS):
             raise ValueError(f"kits must be {KITS}")
         if r.start_station not in self.stations:
@@ -322,6 +343,11 @@ class CampaignConfig(Strict):
             for u in s.upgrades:
                 if u not in r.upgrades:
                     raise ValueError(f"station {sid}: unknown upgrade {u}")
+            for u in s.augments:
+                if u not in r.augments:
+                    raise ValueError(f"station {sid}: unknown augment {u}")
+            if s.augments and "clinic" not in s.services:
+                raise ValueError(f"station {sid}: augments need the clinic service")
         for eid, e in self.encounters.items():
             if set(e.regions) - set(REGIONS):
                 raise ValueError(f"encounter {eid}: unknown region")

@@ -33,7 +33,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 * M5. Rotations of three or more units, each moving into the next one’s square, all succeed.
 * M6. Moving into a square occupied by a unit that is not leaving blocks the mover (including enemies the mover could not see). Bump noise.
 * M7. A door sealed in phase 1 blocks movement in phase 2 of the same beat. A door opened in phase 1 can be passed in phase 2.
-* M8. A walker that steps onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6.
+* M8. A walker that steps onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6. A unit in mag boots does not slide (U1).
 
 ## Doors, switches and power
 
@@ -124,6 +124,7 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 * P6. Two drifting entities entering the same square both stop in their previous squares. Velocities do not merge.
 * P7. Switching gravity on clears all velocities at the start of phase 5. Switching it off leaves everything at rest until pushed, shoved, thrown or pulled.
 * P8. Tethered entities ignore drift and venting pull, and cannot push off.
+* P9. A unit in mag boots (U1) walks with gravity off and never drifts; see U1 for shoves and venting.
 
 ## Grenades
 
@@ -151,6 +152,7 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 * V3. Pressure falls each beat by `vent_rate` × breaches ÷ squares in the zone, so a sealed-off small room empties fast and a whole open station slowly. At zero the zone is a vacuum: the pull stops, sound does not carry, and nothing ignites. Each living unit’s suit holds `suit_air` beats of air (default 2): each beat spent in vacuum uses one beat of suit air (`suit_air` event) without harm, and only later beats in vacuum wound the unit (`vacuum_harm`). Stepping back into pressurised air refills the suit’s air immediately.
 * V4. Sealing a door splits the zone immediately; the side without a breach keeps its air.
 * V5. A breach seal used in phase 1 on an unbroken window does nothing. A window broken later in that beat stays broken. (Harsh; flagged for playtest.)
+* V6. **Sealed units and non-vacuum exteriors:** a unit carrying the `sealed` ability (`frame` / `frame_breacher` roles) or `Entity.sealed = True` (a salvaged Sealed Vacuum Chassis) does not breathe and never suffers V3 vacuum asphyxiation; decompression pull (V2), hull ejection, zero-G drift, cover and blasts apply to it identically to any other unit. On worlds with a dense exterior (`GameState.exterior` of `"dust"` or `"fog"`, e.g. Titan, Europa or Venus), breaking an outer window or hull wall does not vent pressure or pull entities; instead it floods squares within `dust_radius` / `fog_radius` of the breach with flammable dust or opaque fog each beat.
 
 ## Coolant and ice dust
 
@@ -159,7 +161,7 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 
 ## Senses and information
 
-* I1. Line of sight between squares is symmetric: if A can see B’s square, B can see A’s. Walls, closed doors, fog and dust block it. Sight range is `sight_range` in lit rooms and `dark_sight_range` in unlit rooms. Stance can hide a unit on a square that is in sight (B5, B6).
+* I1. Line of sight between squares is symmetric: if A can see B’s square, B can see A’s (except for an optic link, U3). Walls, closed doors, fog and dust block it. Sight range is `sight_range` in lit rooms and `dark_sight_range` in unlit rooms. Stance can hide a unit on a square that is in sight (B5, B6).
 * I2. Views update in phase 8 of each beat and are recorded for the replay. Planning uses the view at the end of the previous turn.
 * I3. Noise creates a marker covering the coarse `noise_cell` block (for example 3 × 3, aligned to a fixed grid) containing the source. Deterministic, never the exact square. A side receives the marker if any of its units is within `hearing_radius` path distance through air. Vacuum carries no sound.
 * I4. Listen doubles the scout’s hearing radius for that beat and halves the noise cell size for markers it hears.
@@ -167,6 +169,15 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 * I6. Tag marks a visible enemy; its exact square is shown to the tagging side for `tag_turns` turns.
 * I7. When an enemy leaves sight, its last known position is the last square seen, stamped with the turn and beat.
 * I8. Telegraphed intent (switch `telegraph`): before planning, each enemy unit currently in direct sight reveals its key commitments for the coming turn on the viewer’s `SideView`: Overwatch lanes (beat and covered squares), aimed shots (`Aim` followed by `Shoot` or `Bank`, firing beat and target), aggressive rushes (a `run` move of at least `run_threshold` squares, or any `run` by a breacher), and primed grenade throws (`Throw`, landing square and blast area). Hidden enemies, tagged enemies out of sight, quiet patrols, plain snap shots, stances and interactions are never telegraphed.
+
+## Augments
+
+Added for the campaign’s chrome (campaign rules U5 to U9): a crew member can carry up to two augments for good. They are never used up and cost no AP. An augment belongs to the entity, never to a side: a guard fitted with one behaves the same. Config: `air_tank_beats`, `reflex_squares`, `reflex_beats`. Outside a campaign nobody has any unless the config’s crew lists them (`augments` on a crew member).
+
+* U1. **Mag-boots.** With gravity off the unit walks like a tethered one (P8): no push-off, no velocity and no drift. A shove moves it one square, as with gravity on. It does not slide on ice (M8). Venting still pulls it (V2): boots do not hold against a decompression. A tether is still the answer to venting.
+* U2. **Sub-dermal air tank.** The unit has `suit_air + air_tank_beats` beats of air in vacuum (V3) instead of `suit_air`.
+* U3. **Optic link.** The unit’s own sight ignores fog, smoke and ice dust (C1, C2). Walls, closed doors, darkness and range still block it. Sight is then one-way: a unit with an optic link inside smoke sees out, and nobody without one sees in. It changes only what the side knows; shots never needed sight and are unchanged.
+* U4. **Wired reflexes.** A move resolved on beats 1 to `reflex_beats` (default beat 1) may cover `reflex_squares` more squares (default 1) whatever the gait: run 4, sneak 3, crawl 2. A move a leader command retimes to a later beat keeps only its gait’s normal range.
 
 ## Leader command (conditional trigger)
 
@@ -185,7 +196,7 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 These apply only when a campaign starts the mission (see [`campaign-rules.md`](campaign-rules.md)). A mission started any other way uses the config's crew, unhurt, with their role's kit.
 
 * C1. The mission's crew is the roster members sent (C3 in the campaign rules), each in their own post, taking the map's crew spawns in order.
-* C2. A member sent wounded starts wounded (`wounded_ap`, a second hit kills). Grenades, slow grenades, decoys, breach charges and the escape item are what the roster carries, not the role's defaults.
+* C2. A member sent wounded starts wounded (`wounded_ap`, a second hit kills). Grenades, slow grenades, decoys, breach charges, the escape item and augments (U1 to U4) are what the roster carries, not the role's defaults.
 * C3. Dead members are never placed. Guards and every other rule are unchanged.
 * C4. When the mission ends, the debrief reads each crew unit's status (a unit that is gone counts as dead), remaining kit and escape item. Replays keep the roster, so `replay verify` re-runs them.
 
@@ -197,5 +208,6 @@ These apply only when a campaign starts the mission (see [`campaign-rules.md`](c
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
 * Breach charges (X1 to X7): whether a hull breach that cannot be sealed is too strong against guard rooms, and whether one charge per mission is right. The crew bots never plant one yet.
+* Augments (U1 to U4): whether mag boots make cutting gravity and breaking pipes a crew-only weapon (guards have none), whether one-way sight through smoke (U3) is readable on the plan screen, and whether a fourth square on beat 1 lets a unit cross an overwatch lane too cheaply. Crew bots never plan the extra reflex square.
 * Stance (B1 to B7): whether prone is too strong at range (seen only within 3 squares, shrugs off blasts) given that crawling covers one square. No current map has a low wall, so screening (B5) is untested in play.
 * Whether coarse noise cells give too much or too little information; the predictability metric should tell.

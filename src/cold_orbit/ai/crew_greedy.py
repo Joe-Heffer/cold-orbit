@@ -153,7 +153,7 @@ def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: 
                 break
             a = rng.choice(choices)
             slots[b] = a
-            if isinstance(a, Move) and (s.gravity or u.tether > 0):
+            if isinstance(a, Move) and u.walks(s.gravity):
                 at = a.path[-1]
         add(slots)
     # A4: a steadied shot at a known enemy beyond short range (aim, then fire).

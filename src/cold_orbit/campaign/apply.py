@@ -16,6 +16,7 @@ from ..engine.state import CrewStart
 from . import economy as eco
 from .actions import (
     Action,
+    Augment,
     Buy,
     BuyLead,
     BuyProbe,
@@ -31,6 +32,7 @@ from .actions import (
     Outfit,
     Refuel,
     Repair,
+    Repay,
     Sell,
     SellCharts,
     SkimFuel,
@@ -41,6 +43,7 @@ from .actions import (
     Upgrade,
     Wait,
 )
+from .chrome import check_augment, check_repay
 from .config import KITS, THROTTLES, CampaignConfig
 from .context import CampaignError, Ctx, member
 from .contracts import refresh_offers
@@ -72,12 +75,14 @@ from .travel import (
     depart,
     dock,
     encounter_text,
-    fly as _fly,
     fly_step,
     plot,
     station_approach,
     tick,
     undock,
+)
+from .travel import (
+    fly as _fly,
 )
 
 MAX_WAIT = 60
@@ -376,6 +381,14 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
             if cc.rules.upgrades[a.upgrade].cost > s.credits:
                 return ["not enough credits"]
             return []
+        case Augment():
+            if errs := need("clinic"):
+                return errs
+            return check_augment(s, a, cc)
+        case Repay():
+            if refused:
+                return [f"{st.name} refuses to deal with you"]
+            return check_repay(s, a, cc)
         case Take():
             if refused:
                 return [f"{st.name} refuses to deal with you"]

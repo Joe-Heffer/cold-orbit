@@ -30,10 +30,10 @@ def screened_between(state: GameState, a: Entity, b: Pos, rules: Rules) -> bool:
     return rules.stance and screen_square(state, a, b) is not None
 
 
-def _sees_from(state: GameState, origin: Pos, target: Entity, rules: Rules) -> bool:
-    from .vision import can_see
+def _sees_from(state: GameState, viewer: Entity, origin: Pos, target: Entity, rules: Rules) -> bool:
+    from .vision import unit_can_see
 
-    if not can_see(state, origin, target.pos, rules):
+    if not unit_can_see(state, viewer, target.pos, rules, origin=origin):
         return False
     if not rules.stance:
         return True
@@ -43,12 +43,12 @@ def _sees_from(state: GameState, origin: Pos, target: Entity, rules: Rules) -> b
 
 
 def unit_sees_unit(state: GameState, viewer: Entity, target: Entity, rules: Rules) -> bool:
-    """Line of sight between two units: I1 plus screening (B5), prone (B6) and peeking round corners (Y3)."""
-    from .vision import can_see, sight_range
+    """Line of sight between two units: I1 plus screening (B5), prone (B6), peeking round corners (Y3) and optic links (U3)."""
+    from .vision import sight_range, unit_can_see
 
-    if _sees_from(state, viewer.pos, target, rules):
+    if _sees_from(state, viewer, viewer.pos, target, rules):
         return True
-    if not rules.lean or can_see(state, viewer.pos, target.pos, rules):
+    if not rules.lean or unit_can_see(state, viewer, target.pos, rules):
         return False
     dist = cheb(viewer.pos, target.pos)
     if dist > sight_range(state, viewer.pos, target.pos, rules):
@@ -56,7 +56,7 @@ def unit_sees_unit(state: GameState, viewer: Entity, target: Entity, rules: Rule
     if rules.stance and target.stance == PRONE and dist > rules.prone_sight_range:
         return False
     for lp in state.lean_squares(viewer.pos):
-        if not state.opaque(lp) and _sees_from(state, lp, target, rules):
+        if not state.opaque(lp) and _sees_from(state, viewer, lp, target, rules):
             return True
     return False
 

@@ -62,6 +62,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     report: null, launchCrew: null, trail: [], burst: null,
   };
   const keys = new Set();
+  // Keys are held unshifted: with Shift (hard burn) W arrives as "W" but may be released
+  // as "w" after Shift, which would otherwise leave the thrust key stuck down.
+  const SHIFTED = { "+": "=", "_": "-" };
+  const heldKey = (ev) => SHIFTED[ev.key] || (ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
   const reduced = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Three-layer parallax starfield with subtle spectral colours.
   const STAR_COLS = ["210,225,255", "240,244,255", "255,240,210", "255,215,180"];
@@ -633,6 +637,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       m.heading += step;
     }
 
+    const fwd = keys.has("ArrowUp") || keys.has("w") || keys.has("W");
+    const rev = keys.has("ArrowDown") || keys.has("s") || keys.has("S");
+    // Thrust needs the clock running: a thrust key while paused (Space, an encounter, a
+    // mission) resumes at the last warp rather than doing nothing.
+    if (C.speed <= 0 && (fwd || rev)) setSpeed(C.lastSpeed || DEFAULT_SPEED, true);
     if (C.speed <= 0) {
       m.thrusting = 0;
       m.burning = false;
@@ -640,8 +649,6 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return;
     }
 
-    const fwd = keys.has("ArrowUp") || keys.has("w") || keys.has("W");
-    const rev = keys.has("ArrowDown") || keys.has("s") || keys.has("S");
     const burn = keys.has("Shift");
     const dir = (fwd ? 1 : 0) - (rev ? 1 : 0);
     const dt = Math.min(0.35, dtSec * C.speed);
@@ -721,8 +728,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       if (keys.has("ArrowDown") || keys.has("s")) dy -= panStep;
     }
     if (dx || dy) { C.follow = null; C.tpanX += dx; C.tpanY += dy; }
-    if (keys.has("=") || keys.has("+")) zoomBy(Math.pow(2.2, dt));
-    if (keys.has("-") || keys.has("_")) zoomBy(Math.pow(1 / 2.2, dt));
+    if (keys.has("=")) zoomBy(Math.pow(2.2, dt));
+    if (keys.has("-")) zoomBy(Math.pow(1 / 2.2, dt));
 
     if (C.follow && C.view && C.info) {
       let ox = 0, oy = 0;
@@ -1065,9 +1072,94 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       }
     }
     drawShip(day, now);
+    drawPolarOrbit(day, now);
     drawBurst(now);
     drawScaleBar();
     placeCard(now);
+  }
+
+  function drawPolarOrbit(day, now) {
+    const v = C.view;
+    if (!v) return;
+    // Pulsing cyan telemetry brackets on bodies with active leads.
+    if (v.leads && v.leads.length) {
+      const pulse = 0.5 + 0.5 * Math.sin(now / 360);
+      for (const ld of v.leads) {
+        const p = bodyScreen(ld.body, day);
+        const r = bodyRadius(body(ld.body)) + 9 + pulse * 3;
+        g.save();
+        g.strokeStyle = `rgba(79,225,247,${0.45 + 0.45 * pulse})`;
+        g.lineWidth = 1.6;
+        g.setLineDash([4, 4]);
+        g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.stroke();
+        g.restore();
+      }
+    }
+    const orb = v.orbit;
+    if (!orb || C.anim) return;
+    const p = bodyScreen(orb.body, day);
+    const baseR = Math.max(26, bodyRadius(body(orb.body)) + 16);
+    const lowR = baseR + 18;
+    const highR = baseR + 40;
+    const n = orb.sectors || 6;
+    const step = (Math.PI * 2) / n;
+    const haz = new Set(orb.hazard_sectors || []);
+    const hazCol = orb.hazard === "radiation" || orb.hazard === "solar"
+      ? "rgba(255,160,64,.30)"
+      : "rgba(96,210,255,.26)";
+    g.save();
+    for (let i = 0; i < n; i++) {
+      const a0 = i * step - Math.PI / 2;
+      const a1 = a0 + step;
+      if (haz.has(i)) {
+        g.fillStyle = hazCol;
+        g.beginPath();
+        g.arc(p[0], p[1], lowR, a0, a1);
+        g.arc(p[0], p[1], baseR, a1, a0, true);
+        g.closePath();
+        g.fill();
+      }
+      // Sector spokes
+      g.strokeStyle = "rgba(180,205,235,.25)";
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(p[0] + Math.cos(a0) * baseR, p[1] + Math.sin(a0) * baseR);
+      g.lineTo(p[0] + Math.cos(a0) * highR, p[1] + Math.sin(a0) * highR);
+      g.stroke();
+      const mid = (a0 + a1) / 2;
+      drawLabel(String(i), p[0] + Math.cos(mid) * (highR + 10), p[1] + Math.sin(mid) * (highR + 10) + 3, "rgba(190,210,235,.78)", "600 10px system-ui, sans-serif");
+    }
+    // Concentric High / Low orbit rings
+    g.strokeStyle = "rgba(120,175,245,.45)"; g.lineWidth = 1.2;
+    g.beginPath(); g.arc(p[0], p[1], lowR, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([4, 4]);
+    g.beginPath(); g.arc(p[0], p[1], highR, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]);
+    // Ship marker in High Orbit over current sector
+    const shipAng = (orb.sector + 0.5) * step - Math.PI / 2;
+    g.fillStyle = "#ffe082";
+    g.beginPath(); g.arc(p[0] + Math.cos(shipAng) * highR, p[1] + Math.sin(shipAng) * highR, 4, 0, Math.PI * 2); g.fill();
+    // Telemetry arcs for hidden / narrowed signatures
+    for (const t of orb.telemetry || []) {
+      g.strokeStyle = t.narrowed ? "#4fe1f7" : "rgba(79,225,247,.55)";
+      g.lineWidth = t.narrowed ? 3 : 2;
+      for (const sec of t.sectors) {
+        const a0 = sec * step - Math.PI / 2 + 0.08;
+        const a1 = a0 + step - 0.16;
+        g.beginPath(); g.arc(p[0], p[1], (baseR + lowR) / 2, a0, a1); g.stroke();
+      }
+    }
+    // Pinpointed / cleared site markers
+    for (const st of orb.sites || []) {
+      const ang = (st.sector + 0.5) * step - Math.PI / 2;
+      const sx = p[0] + Math.cos(ang) * (baseR + 6);
+      const sy = p[1] + Math.sin(ang) * (baseR + 6);
+      g.fillStyle = st.state === "cleared" ? "#6c7a89" : st.mode === "tactical" ? "#ff7043" : "#66d98f";
+      g.beginPath();
+      g.moveTo(sx, sy - 4.5); g.lineTo(sx + 4.5, sy); g.lineTo(sx, sy + 4.5); g.lineTo(sx - 4.5, sy); g.closePath();
+      g.fill();
+    }
+    g.restore();
   }
 
   function stationNamesBody(b, s) {
@@ -1399,7 +1491,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         focusBody(C.info.stations[sid].body);
         return;
       }
-      if (!C.view.station && !C.view.free_flight) return;
+      if (!C.view.station && !C.view.free_flight && !C.view.orbit) return;
       if (sid === C.sel) return engage(); // click the chosen station again to go
       selectDest(sid === C.view.station ? null : sid);
       return;
@@ -1407,7 +1499,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const bid = bodyUnder(ev.clientX, ev.clientY);
     if (bid) {
       const b = body(bid);
-      if (b.kind !== "star") focusBody(bid, Math.max(C.tzoom, b.kind === "planet" ? 2.4 : b.kind === "moon" ? 3.8 : 1.4));
+      if (b.kind !== "star") {
+        focusBody(bid, Math.max(C.tzoom, b.kind === "planet" ? 2.4 : b.kind === "moon" ? 3.8 : 1.4));
+        if (b.surveyable && !C.anim && !C.busy && (C.view.station || C.view.orbit || C.view.free_flight)) {
+          C.selBody = bid;
+          side();
+        }
+      }
     }
   });
   canvas.addEventListener("dblclick", (ev) => {
@@ -1425,8 +1523,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }, { passive: false });
   window.addEventListener("keydown", (ev) => {
     if (!C.open || anyDialogOpen() || ev.target.closest("input, select, textarea")) return;
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "W", "A", "S", "D", "Shift", "=", "+", "-", "_"].includes(ev.key)) {
-      keys.add(ev.key);
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "Shift", "=", "-"].includes(heldKey(ev))) {
+      keys.add(heldKey(ev));
       if (ev.key.startsWith("Arrow")) ev.preventDefault();
     }
     if (ev.key === " " && !ev.target.closest("button")) { ev.preventDefault(); togglePause(); }
@@ -1452,7 +1550,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (ev.key === "4") setPreset("outer");
     if (ev.key === "f" || ev.key === "F" || ev.key === "Home") focusShip();
   });
-  window.addEventListener("keyup", (ev) => keys.delete(ev.key));
+  window.addEventListener("keyup", (ev) => keys.delete(heldKey(ev)));
   window.addEventListener("blur", () => keys.clear());
 
   document.querySelectorAll("#space-nav [data-view]").forEach((btn) => {
@@ -1708,9 +1806,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       $("sp-again").onclick = newRun;
       return;
     }
-    if (flying || (!v.station && !v.free_flight)) {
+    if (flying || (!v.station && !v.free_flight && !v.orbit)) {
       const d = dest || (v.transit && v.transit.dest);
-      el.innerHTML = `<h2>In flight</h2><p class="muted">Bound for <b>${esc(d ? C.info.stations[d].name : "?")}</b>.</p>${logHtml()}`;
+      el.innerHTML = `<h2>In flight</h2><p class="muted">Bound for <b>${esc(d && C.info.stations[d] ? C.info.stations[d].name : "orbital intercept")}</b>.</p>${logHtml()}`;
+      return;
+    }
+    if (v.orbit) {
+      renderOrbitSide();
       return;
     }
     if (v.free_flight) {
@@ -1723,10 +1825,27 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     h += `<p class="muted">${esc(d.text)}</p>`;
     if (d.refused) h += `<p class="warn">The ${esc(f.name)} will not deal with you here. Raise your standing elsewhere.</p>`;
     h += courseBox();
-    const tabs = [["jobs", "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["log", "Log"]];
+    if (v.charts && v.charts.length && !d.refused) {
+      h += `<div class="course"><span><b>${v.charts.length}</b> orbital chart(s) ready (+${d.charts_value || v.charts_value} cr, +${d.charts_rep || 0} rep)</span><button class="primary" data-act='${JSON.stringify({ type: "SellCharts" })}'>Sell charts</button></div>`;
+    }
+    const hereBody = C.info.stations[v.station].body;
+    const hb = body(hereBody);
+    const orbitRow = [];
+    if (hb && hb.surveyable) orbitRow.push(`<button data-act='${JSON.stringify({ type: "Orbit", body: hereBody, throttle: "cruise" })}'>Survey ${esc(hb.name)} orbit</button>`);
+    if (C.selBody && C.selBody !== hereBody && body(C.selBody)?.surveyable) {
+      orbitRow.push(`<button class="primary" data-act='${JSON.stringify({ type: "Orbit", body: C.selBody, throttle: "cruise" })}'>Orbit ${esc(body(C.selBody).name)}</button>`);
+    }
+    if (d.probe_price && v.ship.probes < v.ship.probe_max) {
+      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyProbe", qty: 1 })}'>Buy probe (${d.probe_price} cr)</button>`);
+    }
+    if (d.rumour_price) {
+      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyLead" })}'>Buy lead (${d.rumour_price} cr)</button>`);
+    }
+    if (orbitRow.length) h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${orbitRow.join("")}</div>`;
+    const tabs = [["jobs", "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["chrome", "Chrome"], ["log", "Log"]];
     h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
-    h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, log: logHtml }[C.tab]()}</div>`;
-    h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})</span></div>`;
+    h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, chrome: chromeTab, log: logHtml }[C.tab]()}</div>`;
+    h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</span></div>`;
     el.innerHTML = h;
     paintAll(el);
     el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { C.tab = b.dataset.tab; side(); }));
@@ -1739,6 +1858,73 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (undockBtn) undockBtn.onclick = () => toggleAutopilot();
     const sel = el.querySelector("#sp-outfit");
     if (sel) sel.onchange = () => { if (sel.value) act(JSON.parse(sel.value)); };
+  }
+
+  function renderOrbitSide() {
+    const el = $("space-side");
+    const v = C.view;
+    const orb = v.orbit;
+    if (!orb) return;
+    focusBody(orb.body, Math.max(C.tzoom, 3.8));
+    const hr = String(orb.watch * 6).padStart(2, "0") + ":00";
+    const badges = [];
+    if (orb.tactical_env?.gravity === false) badges.push("ZERO-G");
+    if (orb.tactical_env?.exterior === "dust") badges.push("CRYO DUST");
+    if (orb.tactical_env?.exterior === "fog") badges.push("ACID FOG");
+    if (orb.tactical_env?.unpressurised) badges.push("VACUUM VAULTS");
+    if (orb.au >= 15) badges.push("MACHINE FRAMES");
+    let h = `<div class="st-head"><h2>${esc(orb.name)}</h2><span class="chip">Watch ${orb.watch + 1}/${orb.watches_per_day} (${hr})</span></div>`;
+    h += `<p class="muted">${esc(orb.world_class)} · ${orb.au.toFixed(2)} AU · Sector ${orb.sector}/${orb.sectors - 1}${badges.length ? " · <b>" + badges.join(" · ") + "</b>" : ""}</p>`;
+    if (orb.hazard !== "none") {
+      h += `<p class="warn"><b>${esc(orb.hazard.toUpperCase())}</b> in sectors ${orb.hazard_sectors.join(", ")} (−${orb.hazard_hull} hull in low orbit; next watch: ${orb.next_hazard_sectors.join(", ")}).</p>`;
+    }
+    h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">`
+      + `<button class="primary" data-act='${JSON.stringify({ type: "Survey", mode: "drift" })}'>Drift &amp; Integrate (1w)</button>`
+      + `<button data-act='${JSON.stringify({ type: "Survey", mode: "skim", sector: orb.sector })}'>Skim sec ${orb.sector} (1w, 2 fuel)</button>`
+      + (v.ship.probes > 0 ? `<button data-act='${JSON.stringify({ type: "Survey", mode: "probe", sector: orb.sector })}'>Probe sec ${orb.sector} (${v.ship.probes} left)</button>` : "")
+      + (orb.can_skim_fuel ? `<button data-act='${JSON.stringify({ type: "SkimFuel", sector: orb.sector })}'>Skim fuel (+${orb.skim_yield}, 2w)</button>` : "")
+      + `</div>`;
+    // Sector quick-skim strip
+    h += `<div class="small muted" style="margin-bottom:6px">Skim/probe specific sector: `
+      + Array.from({ length: orb.sectors }, (_, i) => `<button data-act='${JSON.stringify({ type: "Survey", mode: v.ship.probes > 0 ? "probe" : "skim", sector: i })}' style="padding:2px 6px;margin:2px">${i}${orb.hazard_sectors.includes(i) ? "!" : ""}</button>`).join("")
+      + `</div>`;
+    if (orb.telemetry.length) {
+      h += `<h3>Telemetry signatures</h3>`;
+      for (const t of orb.telemetry) {
+        h += `<div class="card small"><b>${esc(t.signatures.join(" + ").toUpperCase())}</b> · sector${t.sectors.length > 1 ? "s" : ""} ${t.sectors.join("–")} <span class="muted">(${t.narrowed ? "isolated" : "blurred"})</span></div>`;
+      }
+    }
+    if (orb.sites.length) {
+      h += `<h3>Pinpointed sites</h3>`;
+      for (const st of orb.sites) {
+        h += `<div class="card"><b>${esc(st.name)}</b> <span class="muted">(${esc(st.title)} · sec ${st.sector} · ${esc(st.mode)})</span>`;
+        if (st.state === "pinpointed") {
+          h += `<div class="row" style="gap:6px;margin-top:6px"><button class="primary" data-act='${JSON.stringify({ type: "ExploreSite", slot: st.slot, entry: "main" })}'>Drop skiff (2w, 2 fuel)</button>`;
+          if (st.mode === "tactical" && st.flank_unlocked) {
+            h += `<button data-act='${JSON.stringify({ type: "ExploreSite", slot: st.slot, entry: "flank" })}'>Flank drop</button>`;
+          }
+          h += `</div>`;
+        } else {
+          h += `<div class="small muted">Cleared</div>`;
+        }
+        h += `</div>`;
+      }
+    }
+    const navBtns = [];
+    for (const sid of orb.stations_here || []) {
+      navBtns.push(`<button class="primary" data-act='${JSON.stringify({ type: "Travel", dest: sid, throttle: "cruise" })}'>Dock at ${esc(C.info.stations[sid].name)}</button>`);
+    }
+    navBtns.push(`<button id="sp-orbit-undock">Break orbit (Manual helm)</button>`);
+    if (C.selBody && C.selBody !== orb.body && body(C.selBody)?.surveyable) {
+      navBtns.push(`<button data-act='${JSON.stringify({ type: "Orbit", body: C.selBody, throttle: "cruise" })}'>Orbit ${esc(body(C.selBody).name)}</button>`);
+    }
+    h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${navBtns.join("")}</div>`;
+    h += `<p class="small muted">Click any station on the map to plot a return leg, or click another moon to orbit it.</p>`;
+    h += `<h3>Log</h3>${logHtml()}`;
+    el.innerHTML = h;
+    el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(JSON.parse(b.dataset.act))));
+    const ub = el.querySelector("#sp-orbit-undock");
+    if (ub) ub.onclick = () => toggleAutopilot();
   }
 
   function renderManualSide() {
@@ -1883,6 +2069,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         <div class="small bio">${esc(m.bio || bioFor(m.name))}</div></div></div>
         <div class="small ${m.status === "ok" ? "muted" : "warn"}">${st}${m.missions ? ` · ${m.missions} mission${m.missions > 1 ? "s" : ""}` : ""}</div>
         <div class="small muted">${m.status === "dead" ? "" : `${kit || "no kit"} · ${m.item ? m.item.replace(/_/g, " ") : "no escape item"}`}</div>`;
+      if (m.augments.length && m.status !== "dead") h += `<div class="small">Chrome: ${m.augments.map((a) => esc(C.info.augments[a].name)).join(", ")}</div>`;
       if (m.status === "wounded" && d.medbay_price !== undefined) h += `<button data-act='${JSON.stringify({ type: "Heal", crew: m.id })}'>Treat (${d.medbay_price} cr)</button>`;
       if (m.status === "dead" && d.hire_price !== undefined) h += `<button data-act='${JSON.stringify({ type: "Hire", crew: m.id })}'>Hire a new ${ROLE_NAME[m.role].toLowerCase()} (${d.hire_price} cr)</button>`;
       h += `</div>`;
@@ -1898,12 +2085,52 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     return h;
   }
 
+  // U5 to U9: the clinic here, and what is owed to each faction (collected anywhere).
+  function chromeTab() {
+    const v = C.view, d = v.dock;
+    const L = C.info.loan;
+    let h = "";
+    const owed = Object.entries(v.loans);
+    if (owed.length) {
+      h += `<h3>Debts</h3>`;
+      for (const [fid, ln] of owed) {
+        const f = C.info.factions[fid];
+        const miss = ln.missed ? ` · <span class="warn">${ln.missed} missed (collectors after ${L.repossess})</span>` : "";
+        h += `<div class="row"><span><b style="color:${f.colour}">${esc(f.short)}</b> ${ln.balance} cr · ${ln.instalment} cr due day ${ln.due_day}${miss}</span>`
+          + `<button ${v.credits <= 0 || d.refused ? "disabled" : ""} data-act='${JSON.stringify({ type: "Repay", faction: fid, amount: null })}'>Repay ${Math.min(ln.balance, Math.max(0, v.credits))} cr</button></div>`;
+      }
+      h += `<p class="small muted">Instalments are taken every ${L.days} days wherever you are. A missed one adds ${Math.round(L.missed_fee * 100)}% and costs ${L.missed_rep} reputation; ${L.repossess} in a row and they cut the chrome back out.</p>`;
+    }
+    if (!d.clinic) {
+      const clinics = Object.values(C.info.stations).filter((s) => s.services.includes("clinic")).map((s) => s.name);
+      return h + `<p class="muted">No clinic here. Chrome is fitted at ${esc(clinics.join(", "))}.</p>`;
+    }
+    const slots = C.info.augment_slots;
+    h += `<h3>Clinic</h3>`;
+    for (const a of d.clinic) {
+      h += `<div class="job"><div class="row"><b>${esc(a.name)}</b><span class="pay">${a.price} cr</span></div><div class="small">${esc(a.text)}</div>`;
+      h += `<div class="small muted">${a.finance_blocked ? esc(a.finance_blocked) : `On credit: ${a.finance} cr owed to the ${esc(C.info.factions[d.faction].short)}`}</div><table class="mkt">`;
+      for (const m of v.crew) {
+        if (m.status === "dead") continue;
+        const who = `${esc(m.name.split(" ")[0])} <span class="muted">(${ROLE_NAME[m.role] || m.role})</span>`;
+        let cell;
+        if (m.augments.includes(a.id)) cell = `<span class="muted">fitted</span>`;
+        else if (m.augments.length >= slots) cell = `<span class="muted">no room (${slots} at most)</span>`;
+        else cell = `<button ${a.price > v.credits ? "disabled" : ""} data-act='${JSON.stringify({ type: "Augment", crew: m.id, augment: a.id, finance: false })}'>Cash</button>`
+          + `<button ${a.finance_blocked ? "disabled" : ""} data-act='${JSON.stringify({ type: "Augment", crew: m.id, augment: a.id, finance: true })}'>Credit</button>`;
+        h += `<tr><td class="small">${who}</td><td class="btns">${cell}</td></tr>`;
+      }
+      h += `</table></div>`;
+    }
+    return h;
+  }
+
   function logHtml() {
     const items = C.log.slice(-40).reverse().filter((e) => e.text && e.kind !== "check_rolled");
     return `<div class="sp-log">${items.map((e) => `<div class="ev ${logClass(e)}"><span class="d">${e.day}</span> ${esc(e.text)}</div>`).join("")}</div>`;
   }
   function logClass(e) {
-    if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused"].includes(e.kind)) return "bad";
+    if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused", "loan_instalment_missed", "augment_repossessed"].includes(e.kind)) return "bad";
     if (["contract_paid", "arc_advanced", "crew_healed", "crew_hired"].includes(e.kind)) return "good";
     if (e.kind === "encounter") return "info";
     return "";

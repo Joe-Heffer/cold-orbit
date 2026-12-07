@@ -22,7 +22,7 @@ from .context import Ctx
 from .events import EK
 from .grid import cheb
 from .physics import throw_path
-from .state import CHARGE, DECOY, GRENADE, Entity
+from .state import AIR_TANK, CHARGE, DECOY, GRENADE, Entity
 
 
 def phase_interact(ctx: Ctx) -> None:
@@ -252,14 +252,15 @@ def phase_environment(ctx: Ctx) -> None:
             u.vacuum_beats = 0
         elif r.vacuum_harm:
             c = vacuum_cause.get(u.pos, [None])
-            if u.vacuum_beats < r.suit_air:
+            air = r.suit_air + (r.air_tank_beats if AIR_TANK in u.augments else 0)  # U2
+            if u.vacuum_beats < air:
                 u.vacuum_beats += 1
                 ctx.emit(
                     EK.SUIT_AIR,
                     target=u.id,
                     pos=u.pos,
                     caused_by=tuple(c),
-                    remaining=r.suit_air - u.vacuum_beats,
+                    remaining=air - u.vacuum_beats,
                 )
             else:
                 ev = ctx.emit(EK.VACUUM, target=u.id, pos=u.pos, caused_by=tuple(c))

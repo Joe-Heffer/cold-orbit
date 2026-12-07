@@ -17,7 +17,7 @@ from .config import CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep
 from .events import CK
 from .orbits import body_velocity, dist, intercept_body, position, region_of, station_position
-from .rng import pick, roll
+from .rng import pick
 from .state import CampaignState, LocalOrbit, Mission, PendingEncounter, Transit
 
 SIGNATURES = ("thm", "em", "mas")
