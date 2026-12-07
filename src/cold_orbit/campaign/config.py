@@ -60,6 +60,17 @@ class CampaignRules(Strict):
     throttles: dict[str, Throttle]
     min_leg_days: int = Field(1, ge=1, description="T3: shortest possible leg")
     intercept_steps: int = Field(8, ge=1, description="T2: fixed-point steps to find the intercept")
+    solar_mu: float = Field(0.0002959122082855911, gt=0, description="T7: Sun's gravitational parameter (AU^3 / day^2)")
+    gravity_softening: float = Field(0.015, gt=0, description="T7: softening radius for planetary gravity wells (AU)")
+    manual_thrust: float = Field(0.006, gt=0, description="T8: cruise manual thrust acceleration (AU / day^2)")
+    manual_burn_mult: float = Field(3.0, ge=1.0, description="T8: hard burn thrust multiplier")
+    manual_fuel_per_dv: float = Field(1200.0, ge=0, description="T8: fuel units per AU/day of delta-v")
+    dock_range: float = Field(0.16, gt=0, description="T9: AU within which the ship may dock at a station")
+    dock_max_speed: float = Field(0.05, gt=0, description="T9: max relative speed (AU/day) to dock")
+    sun_danger_au: float = Field(0.18, gt=0, description="T10: AU from the Sun at which heat warnings trigger")
+    sun_crash_au: float = Field(0.05, gt=0, description="T10: AU from the Sun at which the ship is lost")
+    fly_step_max_days: float = Field(5.0, gt=0, description="T6: largest single manual flight step (days)")
+    fly_substeps: int = Field(8, ge=1, description="T7: Velocity Verlet substeps per day")
     segment_days: int = Field(gt=0, description="E1: days per encounter roll")
     danger: dict[str, float] = Field(description="E2: chance per segment of an encounter, by region")
     belt_inner: float = Field(gt=0, description="E2: AU from the Sun where the belt starts")
@@ -109,6 +120,7 @@ class Body(Strict):
     period: float = Field(gt=0, description="T1: days per orbit")
     phase: float = Field(0.0, description="T1: mean anomaly in degrees at day 0")
     retrograde: bool = Field(False, description="T1: orbits clockwise when true")
+    mass_solar: float = Field(0.0, ge=0.0, description="T7: body mass in solar masses for gravitational wells")
     parent: str | None = None
     kind: Literal["star", "planet", "moon", "dwarf", "comet", "hulk"] = "planet"
     size: float = Field(4.0, gt=0, description="drawing size (presentation only)")

@@ -65,6 +65,19 @@ class Transit:
 
 
 @dataclass
+class FreeFlight:
+    """T6 to T10: manual orbital flight with autopilot disengaged."""
+
+    pos: Vec
+    vel: Vec
+    heading: float = 0.0  # radians in heliocentric frame
+    day_frac: float = 0.0  # fractional day in [0, 1)
+    fuel_frac: float = 0.0  # fractional fuel burned not yet deducted from ship.fuel
+    days_flown: int = 0  # whole days flown since undocking (for E1 encounter cadence)
+    leg: int = 0  # unique leg id for deterministic encounter rolls
+
+
+@dataclass
 class Contract:
     """J1: a job. The mission happens at `site`, on `map`."""
 
@@ -117,6 +130,7 @@ class CampaignState:
     rep: dict[str, int]
     cargo: dict[str, int]
     transit: Transit | None = None
+    free_flight: FreeFlight | None = None
     offers: dict[str, list[Contract]] = field(default_factory=dict)  # J1: by station
     offers_period: dict[str, int] = field(default_factory=dict)
     jobs: list[Contract] = field(default_factory=list)
@@ -159,6 +173,7 @@ class CampaignState:
     def from_dict(d: dict[str, Any]) -> CampaignState:
         d = copy.deepcopy(d)
         t = d.get("transit")
+        ff = d.get("free_flight")
         m = d.get("mission")
         return CampaignState(
             **{
@@ -166,6 +181,7 @@ class CampaignState:
                 "ship": Ship(**d["ship"]),
                 "crew": [CrewMember(**c) for c in d["crew"]],
                 "transit": None if t is None else Transit(**{**t, "origin": tuple(t["origin"]), "target": tuple(t["target"])}),
+                "free_flight": None if ff is None else FreeFlight(**{**ff, "pos": tuple(ff["pos"]), "vel": tuple(ff["vel"])}),
                 "offers": {k: [Contract(**c) for c in v] for k, v in d.get("offers", {}).items()},
                 "jobs": [Contract(**c) for c in d.get("jobs", [])],
                 "encounter": None if d.get("encounter") is None else PendingEncounter(**d["encounter"]),

@@ -1,4 +1,4 @@
-"""Campaign flight, daily ticking and in-flight encounters (rules T2 to T5, E1 to E7)."""
+"""Campaign flight, daily ticking, manual orbital flight and in-flight encounters (rules T2 to T10, E1 to E7)."""
 
 from __future__ import annotations
 
@@ -6,20 +6,33 @@ import math
 from typing import Any
 
 from . import economy as eco
-from .actions import Choose, Travel
+from .actions import Choose, Dock, FlyStep, Travel
 from .config import CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep, wound
 from .contracts import refresh_offers
 from .events import CK
-from .orbits import intercept, nearest_faction, region_of, station_position
+from .orbits import (
+    dist,
+    intercept,
+    nearest_faction,
+    region_of,
+    station_position,
+    station_velocity,
+    step_orbit_checked,
+)
 from .rng import pick, roll
-from .state import CampaignState, Mission, PendingEncounter, Transit
+from .state import CampaignState, FreeFlight, Mission, PendingEncounter, Transit
 
 
 def plot(s: CampaignState, dest: str, throttle: str, cc: CampaignConfig) -> dict[str, Any]:
     """T2 to T4, E2: the course to a station: days, fuel, AU and the regions crossed,
     with the expected number of encounters from the public danger numbers."""
-    start = station_position(cc, s.station, s.day) if s.station else s.transit.position()
+    if s.station is not None:
+        start = station_position(cc, s.station, s.day)
+    elif s.free_flight is not None:
+        start = s.free_flight.pos
+    else:
+        start = s.transit.position()
     days, target, au = intercept(cc, start, dest, s.day, eco.speed(s, cc, throttle))
     seg = cc.rules.segment_days
     segments = []
@@ -86,11 +99,16 @@ def depart(ctx: Ctx, a: Travel) -> None:
     origin = s.station
     s.transit = Transit(a.dest, a.throttle, tuple(p["from"]), tuple(p["to"]), s.day, p["days"], s.legs, 0, origin)
     s.station = None
+    s.free_flight = None
     ctx.stat("legs")
     ctx.stat("fuel_burned", p["fuel"])
+    if origin is not None:
+        msg = f"Left {cc.stations[origin].name} for {cc.stations[a.dest].name}: {p['days']} days, {p['fuel']} fuel."
+    else:
+        msg = f"Engaged autopilot for {cc.stations[a.dest].name}: {p['days']} days, {p['fuel']} fuel."
     ctx.emit(
         CK.DEPARTED,
-        f"Left {cc.stations[origin].name} for {cc.stations[a.dest].name}: {p['days']} days, {p['fuel']} fuel.",
+        msg,
         origin=origin,
         dest=a.dest,
         throttle=a.throttle,
@@ -98,6 +116,138 @@ def depart(ctx: Ctx, a: Travel) -> None:
         fuel=p["fuel"],
     )
     fly(ctx)
+
+
+def undock(ctx: Ctx) -> None:
+    """T6: leave the current station into manual orbital flight with its heliocentric orbital velocity."""
+    s, cc = ctx.s, ctx.cc
+    origin = s.station
+    pos = station_position(cc, origin, s.day)
+    vel = station_velocity(cc, origin, s.day)
+    heading = math.atan2(vel[1], vel[0]) if math.hypot(*vel) > 1e-9 else 0.0
+    s.legs += 1
+    s.station = None
+    s.free_flight = FreeFlight(pos=pos, vel=vel, heading=heading, day_frac=0.0, fuel_frac=0.0, days_flown=0, leg=s.legs)
+    ctx.stat("undocks")
+    ctx.emit(CK.UNDOCKED, f"Undocked from {cc.stations[origin].name} on manual helm.", station=origin)
+
+
+def station_approach(s: CampaignState, cc: CampaignConfig, station_id: str) -> dict[str, Any]:
+    """T9: distance, relative speed and docking status for `station_id` from manual flight."""
+    ff = s.free_flight
+    t = s.day + ff.day_frac
+    sp = station_position(cc, station_id, t)
+    sv = station_velocity(cc, station_id, t)
+    d = dist(ff.pos, sp)
+    rel_speed = math.hypot(ff.vel[0] - sv[0], ff.vel[1] - sv[1])
+    refused = eco.docking_refused(s, cc, station_id)
+    in_range = d <= cc.rules.dock_range
+    too_fast = rel_speed > cc.rules.dock_max_speed
+    return {
+        "id": station_id,
+        "name": cc.stations[station_id].name,
+        "dist": round(d, 4),
+        "rel_speed": round(rel_speed, 5),
+        "in_range": in_range,
+        "too_fast": too_fast,
+        "refused": refused,
+        "can_dock": in_range and not too_fast and not refused,
+    }
+
+
+def dockable_stations(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
+    """T9: all stations within docking range of the ship in manual flight, closest first."""
+    if s.free_flight is None:
+        return []
+    near = [station_approach(s, cc, sid) for sid in cc.stations]
+    return sorted([x for x in near if x["in_range"]], key=lambda x: x["dist"])
+
+
+def nearest_station_info(s: CampaignState, cc: CampaignConfig) -> dict[str, Any] | None:
+    """Closest station to the ship in manual flight (for telemetry display)."""
+    if s.free_flight is None:
+        return None
+    approaches = [station_approach(s, cc, sid) for sid in cc.stations]
+    return min(approaches, key=lambda x: x["dist"]) if approaches else None
+
+
+def dock(ctx: Ctx, a: Dock) -> None:
+    """T9: dock at a nearby station from manual orbital flight."""
+    s, cc = ctx.s, ctx.cc
+    s.free_flight = None
+    s.station = a.station
+    ev = ctx.emit(CK.ARRIVED, f"Docked at {cc.stations[a.station].name}.", station=a.station, manual=True)
+    if eco.docking_refused(s, cc, a.station):
+        ctx.emit(CK.DOCK_REFUSED, f"{cc.stations[a.station].name} will not trade with you.", caused_by=ev, station=a.station)
+    refresh_offers(ctx, a.station)
+
+
+def fly_step(ctx: Ctx, a: FlyStep) -> None:
+    """T6 to T10: advance manual orbital flight by `a.dt` days under gravity and thrust."""
+    s, cc = ctx.s, ctx.cc
+    r = cc.rules
+    ff = s.free_flight
+    if a.heading is not None and math.isfinite(a.heading):
+        ff.heading = a.heading
+
+    max_accel = eco.manual_thrust(s, cc, a.burn)
+    tx, ty = a.thrust_x, a.thrust_y
+    mag = math.hypot(tx, ty)
+    if mag > max_accel and mag > 0.0:
+        scale = max_accel / mag
+        tx *= scale
+        ty *= scale
+        mag = max_accel
+
+    remaining = a.dt
+    while remaining > 1e-9 and s.encounter is None and s.mission is None and not s.outcome:
+        to_next_day = 1.0 - ff.day_frac
+        step_dt = min(remaining, to_next_day)
+
+        # Fuel check for this sub-chunk (T8).
+        eff_tx, eff_ty = tx, ty
+        if mag > 0.0 and r.manual_fuel_per_dv > 0.0:
+            avail_fuel = max(0.0, float(s.ship.fuel) - ff.fuel_frac)
+            need_fuel = mag * step_dt * r.manual_fuel_per_dv
+            if avail_fuel <= 1e-12:
+                eff_tx, eff_ty = 0.0, 0.0
+                used_fuel = 0.0
+            elif need_fuel > avail_fuel:
+                k = avail_fuel / need_fuel
+                eff_tx *= k
+                eff_ty *= k
+                used_fuel = avail_fuel
+            else:
+                used_fuel = need_fuel
+            if used_fuel > 0.0:
+                ff.fuel_frac += used_fuel
+                whole = int(ff.fuel_frac)
+                if whole > 0:
+                    deduct = min(s.ship.fuel, whole)
+                    s.ship.fuel -= deduct
+                    ff.fuel_frac -= whole
+                    ctx.stat("fuel_burned", deduct)
+                if s.ship.fuel == 0:
+                    ff.fuel_frac = 0.0
+
+        ff.pos, ff.vel, min_r = step_orbit_checked(cc, ff.pos, ff.vel, s.day + ff.day_frac, step_dt, (eff_tx, eff_ty))
+        if min_r <= r.sun_crash_au:
+            before = s.ship.hull
+            s.ship.hull = 0
+            ev = ctx.emit(CK.HULL, "The ship fell into the Sun.", delta=-before)
+            over(ctx, "campaign_loss", "lost to the Sun", ev)
+            return
+
+        ff.day_frac += step_dt
+        remaining -= step_dt
+        if ff.day_frac >= 1.0 - 1e-9:
+            ff.day_frac = 0.0
+            ff.days_flown += 1
+            tick(ctx)
+            if s.outcome:
+                return
+            if ff.days_flown % r.segment_days == 0:
+                roll_encounter_at(ctx, ff.pos, ff.leg, ff.days_flown // r.segment_days)
 
 
 def fly(ctx: Ctx) -> None:
@@ -156,11 +306,15 @@ def tick(ctx: Ctx, cause: int | None = None) -> None:
 
 def roll_encounter(ctx: Ctx, segment: int) -> None:
     """E1 to E3: one roll per segment against the danger of the region."""
+    t = ctx.s.transit
+    roll_encounter_at(ctx, t.position(), t.leg, segment)
+
+
+def roll_encounter_at(ctx: Ctx, pos: tuple[float, float], leg: int, segment: int) -> None:
+    """E1 to E3: one roll per segment against the danger of the region at `pos`."""
     s, cc = ctx.s, ctx.cc
-    t = s.transit
-    p = t.position()
-    region, fac = region_of(cc, p, s.day)
-    if roll(s.seed, "encounter", t.leg, segment) >= cc.rules.danger[region]:
+    region, fac = region_of(cc, pos, s.day)
+    if roll(s.seed, "encounter", leg, segment) >= cc.rules.danger[region]:
         return
     cards, weights = [], []
     for cid, card in cc.encounters.items():
@@ -178,8 +332,8 @@ def roll_encounter(ctx: Ctx, segment: int) -> None:
         weights.append(card.weight)
     if not cards:
         return
-    cid = pick(s.seed, cards, weights, "card", t.leg, segment)
-    s.encounter = PendingEncounter(cid, region, fac, t.leg, segment)
+    cid = pick(s.seed, cards, weights, "card", leg, segment)
+    s.encounter = PendingEncounter(cid, region, fac, leg, segment)
     card = cc.encounters[cid]
     ctx.stat("encounters")
     ctx.stat(f"encounter:{cid}")
@@ -204,10 +358,13 @@ def choose(ctx: Ctx, a: Choose) -> None:
         ctx.stat("checks_passed", int(ok))
     s.encounter = None
     fac = enc.faction
-    if fac is None and s.transit is not None:
-        fac = nearest_faction(cc, s.transit.position(), s.day)
+    if fac is None:
+        if s.transit is not None:
+            fac = nearest_faction(cc, s.transit.position(), s.day)
+        elif s.free_flight is not None:
+            fac = nearest_faction(cc, s.free_flight.pos, s.day)
     apply_outcome(ctx, outcome, fac, cause, source=enc.card)
-    if not s.outcome and s.mission is None:
+    if not s.outcome and s.mission is None and s.transit is not None:
         fly(ctx)
 
 

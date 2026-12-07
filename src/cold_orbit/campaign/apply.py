@@ -8,6 +8,7 @@ mission needs playing.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from ..config import ITEMS
@@ -18,6 +19,8 @@ from .actions import (
     Buy,
     Choose,
     Debrief,
+    Dock,
+    FlyStep,
     Heal,
     Hire,
     Launch,
@@ -27,6 +30,7 @@ from .actions import (
     Sell,
     Take,
     Travel,
+    Undock,
     Upgrade,
     Wait,
 )
@@ -49,9 +53,13 @@ from .travel import (
     choice_chance,
     choose,
     depart,
+    dock,
     encounter_text,
+    fly_step,
     plot,
+    station_approach,
     tick,
+    undock,
 )
 
 MAX_WAIT = 60
@@ -134,6 +142,38 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
         return check_choose(s, a, cc)
     if isinstance(a, Debrief):
         return [] if s.mission is not None else ["no mission to debrief"]
+    if isinstance(a, FlyStep):
+        if s.free_flight is None:
+            return ["not in manual flight"]
+        if not math.isfinite(a.dt) or a.dt <= 0 or a.dt > cc.rules.fly_step_max_days:
+            return [f"dt must be between 0 and {cc.rules.fly_step_max_days} days"]
+        if not (math.isfinite(a.thrust_x) and math.isfinite(a.thrust_y)):
+            return ["invalid thrust vector"]
+        return []
+    if isinstance(a, Dock):
+        if s.free_flight is None:
+            return ["not in manual flight"]
+        if a.station not in cc.stations:
+            return [f"unknown station {a.station!r}"]
+        ap = station_approach(s, cc, a.station)
+        if ap["refused"]:
+            return [f"{ap['name']} would refuse to let you dock"]
+        if not ap["in_range"]:
+            return [f"too far from {ap['name']} ({ap['dist']:.2f} AU; need within {cc.rules.dock_range:.2f} AU)"]
+        if ap["too_fast"]:
+            return [f"moving too fast relative to {ap['name']} to dock"]
+        return []
+    if isinstance(a, Travel) and s.free_flight is not None:
+        if a.dest not in cc.stations:
+            return [f"unknown destination {a.dest!r}"]
+        if a.throttle not in THROTTLES:
+            return [f"unknown throttle {a.throttle!r}"]
+        if eco.docking_refused(s, cc, a.dest):
+            return [f"{cc.stations[a.dest].name} would refuse to let you dock"]
+        p = plot(s, a.dest, a.throttle, cc)
+        if p["fuel"] > s.ship.fuel:
+            return [f"needs {p['fuel']} fuel, the tanks hold {s.ship.fuel}"]
+        return []
     if s.station is None:
         return ["the ship is in flight"]
     st = cc.stations[s.station]
@@ -279,6 +319,8 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
             if not 1 <= a.days <= MAX_WAIT:
                 return [f"wait 1 to {MAX_WAIT} days"]
             return []
+        case Undock():
+            return []
         case _:
             return [f"unknown action {a!r}"]
 
@@ -292,6 +334,12 @@ def apply(state: CampaignState, a: Action, cc: CampaignConfig) -> tuple[Campaign
     match a:
         case Travel():
             depart(ctx, a)
+        case Undock():
+            undock(ctx)
+        case FlyStep():
+            fly_step(ctx, a)
+        case Dock():
+            dock(ctx, a)
         case Choose():
             choose(ctx, a)
         case Debrief():
