@@ -33,6 +33,7 @@ from .engine.combat import (
     cover_for,
     hit_chance,
     lean_origin,
+    role_aim_offset,
     trace_line,
 )
 from .engine.grid import DIRECTIONS, DIRS4, add, cheb
@@ -143,6 +144,8 @@ class Session:
                 "charge_fuse": r.charge_fuse,
                 "overwatch": r.overwatch,
                 "cover": r.cover,
+                "cover_penalty": r.cover_penalty,
+                "flank_bonus": r.flank_bonus,
                 "accuracy": r.accuracy,
                 "lean": r.lean,
                 "telegraph": r.telegraph,
@@ -187,6 +190,8 @@ class Session:
             }
             if e.kind == UNIT:
                 d["role"] = e.role
+                d["hp"] = e.hp
+                d["max_hp"] = e.max_hp
             if e.kind == CHARGE:
                 d["blows"] = self._when(e.fuse)
                 d["owner"] = e.owner
@@ -202,6 +207,8 @@ class Session:
                     "role": u.role,
                     "glyph": unit_glyph(u),
                     "status": u.status,
+                    "hp": u.hp,
+                    "max_hp": u.max_hp,
                     "pinned": u.pinned,
                     "stance": u.stance,
                     "pos": _pos(u.pos),
@@ -332,15 +339,24 @@ class Session:
         squares, stop = trace_line(s, uid, segs, r.shot_range, screens=r.stance)
         cover = cover_for(s, r, segs, squares) if stop and stop[0] == "unit" else None
         reached = r.accuracy and stop is not None and stop[0] == "unit"
+        flanked = bool(r.cover and stop and stop[0] == "unit" and cover is None)
+        offset = role_aim_offset(self.cfg, s.entities.get(uid))
         return {
             "squares": [_pos(p) for p in squares],
             "end": _pos(squares[-1]) if squares else _pos(lean or here),
             "lean": _pos(lean) if lean else None,
             "stop": {"kind": stop[0], "ref": stop[1] if isinstance(stop[1], str) else _pos(stop[1])} if stop else None,
             "cover": _pos(cover) if cover else None,  # K4: the unit hit would be pinned, not wounded
-            # A2: hit chance at the first unit on the line, plain and after Aim (A4).
-            "chance": hit_chance(r, len(squares)) if reached else None,
-            "aimed_chance": hit_chance(r, len(squares), aimed=True) if reached else None,
+            "flanked": flanked,
+            # A2, A5: hit chance at the first unit on the line, plain and after Aim (A4).
+            "chance": hit_chance(r, len(squares), covered=cover is not None, flanked=flanked, role_offset=offset)
+            if reached
+            else None,
+            "aimed_chance": hit_chance(
+                r, len(squares), aimed=True, covered=cover is not None, flanked=flanked, role_offset=offset
+            )
+            if reached
+            else None,
         }
 
     def preview_throw(self, at: list[int], aim: list[int]) -> dict[str, Any]:

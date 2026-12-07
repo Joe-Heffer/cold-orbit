@@ -59,6 +59,24 @@ contract_fail_rep = 5       # J6
 max_jobs = 3                # J2
 max_days = 730              # Q4: two years
 
+# Orbital survey and exploration (S1 to S10)
+sectors = 6                 # S2: longitude sectors around each body
+watches_per_day = 4         # S3: 6-hour watches per campaign day
+drift_watches = 1           # S4: watches for a high-orbit Drift & Integrate pass
+skim_scan_watches = 1       # S5: watches for a low-orbit Skim scan
+skim_scan_fuel = 2          # S5: fuel burned by a low-orbit Skim scan
+refuel_watches = 2          # S6: watches for a volatile fuel skim
+excursion_watches = 2       # S7: watches for a skiff drop (delve or tactical)
+excursion_fuel = 2          # S7: fuel burned by a skiff drop
+engineer_skim_ratio = 0.5   # S6: share of skim_fuel harvested by a fit engineer without a scoop
+probe_price = 80            # S5: credits per expendable survey probe at outfitters
+probe_max = 4               # S5: maximum survey probes carried aboard ship
+chart_base_pay = 140        # S9: base credits paid for one charted world log
+chart_au_pay = 25           # S9: extra credits per AU of body orbit for a chart log
+chart_rep = 5               # S9: reputation gained with the buying faction per chart log
+outer_frame_au = 15.0       # S10: AU beyond which machine-mind security frames guard vaults
+rumour_price = 120          # S8: credits to buy an exploration lead at a free port
+
 [throttles.cruise]       # T3, T4
 speed = 0.12
 fuel_per_au = 5.0
@@ -121,6 +139,24 @@ name = "Jammer suite"
 cost = 800
 evade = 0.15
 text = "+15% to evade and run checks."
+
+[upgrades.scoop]
+name = "Volatile scoop"
+cost = 750
+skim_mult = 1.0
+text = "Harvest full fuel yields when skimming icy moons, rings and comets."
+
+[upgrades.array]
+name = "Deep-space array"
+cost = 650
+sensor_arc = 1
+text = "High-orbit passive arc +1 sector; sharpens signatures on arrival."
+
+[upgrades.shielding]
+name = "Rad-hardened skiff"
+cost = 850
+hazard_mult = 0.5
+text = "Halves environmental hull damage during low-orbit skims."
 
 [crew_names]             # C6: replacements take the next unused name for their role
 engineer = ["Ines Varga", "Tomasz Okafor", "Reyna Holt", "Pell Ashdown"]

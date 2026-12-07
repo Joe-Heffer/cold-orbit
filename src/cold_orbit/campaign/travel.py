@@ -11,10 +11,13 @@ from .config import CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep, wound
 from .contracts import refresh_offers
 from .events import CK
+from .explore import discover_lead, enter_orbit, grant_bionic, ship_position
 from .orbits import (
+    body_velocity,
     dist,
     intercept,
     nearest_faction,
+    position,
     region_of,
     station_position,
     station_velocity,
@@ -27,12 +30,20 @@ from .state import CampaignState, FreeFlight, Mission, PendingEncounter, Transit
 def plot(s: CampaignState, dest: str, throttle: str, cc: CampaignConfig) -> dict[str, Any]:
     """T2 to T4, E2: the course to a station: days, fuel, AU and the regions crossed,
     with the expected number of encounters from the public danger numbers."""
-    if s.station is not None:
-        start = station_position(cc, s.station, s.day)
-    elif s.free_flight is not None:
-        start = s.free_flight.pos
-    else:
-        start = s.transit.position()
+    start = ship_position(s, cc)
+    if s.orbit is not None and cc.stations[dest].body == s.orbit.body:
+        return {
+            "dest": dest,
+            "throttle": throttle,
+            "days": 0,
+            "arrive": s.day,
+            "au": 0.0,
+            "fuel": 0,
+            "from": list(start),
+            "to": list(start),
+            "segments": [],
+            "expected_encounters": 0.0,
+        }
     days, target, au = intercept(cc, start, dest, s.day, eco.speed(s, cc, throttle))
     seg = cc.rules.segment_days
     segments = []
@@ -84,7 +95,7 @@ def choice_chance(s: CampaignState, c, cc: CampaignConfig) -> float | None:
 def check_choose(s: CampaignState, a: Choose, cc: CampaignConfig) -> list[str]:
     if s.encounter is None:
         return ["no encounter"]
-    card = cc.encounters[s.encounter.card]
+    card = cc.delves[s.encounter.card] if s.encounter.delve else cc.encounters[s.encounter.card]
     if not 0 <= a.choice < len(card.choices):
         return ["no such choice"]
     why = choice_blocked(s, card.choices[a.choice], cc)
@@ -94,11 +105,20 @@ def check_choose(s: CampaignState, a: Choose, cc: CampaignConfig) -> list[str]:
 def depart(ctx: Ctx, a: Travel) -> None:
     s, cc = ctx.s, ctx.cc
     p = plot(s, a.dest, a.throttle, cc)
+    if p["days"] == 0 and s.orbit is not None:
+        s.orbit = None
+        s.station = a.dest
+        ev = ctx.emit(CK.ARRIVED, f"Docked at {cc.stations[a.dest].name}.", station=a.dest)
+        if eco.docking_refused(s, cc, a.dest):
+            ctx.emit(CK.DOCK_REFUSED, f"{cc.stations[a.dest].name} will not trade with you.", caused_by=ev, station=a.dest)
+        refresh_offers(ctx, a.dest)
+        return
     s.ship.fuel -= p["fuel"]
     s.legs += 1
     origin = s.station
     s.transit = Transit(a.dest, a.throttle, tuple(p["from"]), tuple(p["to"]), s.day, p["days"], s.legs, 0, origin)
     s.station = None
+    s.orbit = None
     s.free_flight = None
     ctx.stat("legs")
     ctx.stat("fuel_burned", p["fuel"])
@@ -119,8 +139,21 @@ def depart(ctx: Ctx, a: Travel) -> None:
 
 
 def undock(ctx: Ctx) -> None:
-    """T6: leave the current station into manual orbital flight with its heliocentric orbital velocity."""
+    """T6: leave the current station or local orbit into manual orbital flight."""
     s, cc = ctx.s, ctx.cc
+    if s.orbit is not None:
+        bid = s.orbit.body
+        day_frac = s.orbit.watch / cc.rules.watches_per_day
+        t = s.day + day_frac
+        pos = position(cc, bid, t)
+        vel = body_velocity(cc, bid, t)
+        heading = math.atan2(vel[1], vel[0]) if math.hypot(*vel) > 1e-9 else 0.0
+        s.legs += 1
+        s.orbit = None
+        s.free_flight = FreeFlight(pos=pos, vel=vel, heading=heading, day_frac=day_frac, fuel_frac=0.0, days_flown=0, leg=s.legs)
+        ctx.stat("undocks")
+        ctx.emit(CK.UNDOCKED, f"Broke orbit from {cc.bodies[bid].name} on manual helm.", body=bid)
+        return
     origin = s.station
     pos = station_position(cc, origin, s.day)
     vel = station_velocity(cc, origin, s.day)
@@ -268,6 +301,11 @@ def fly(ctx: Ctx) -> None:
 
 def arrive(ctx: Ctx) -> None:
     s, cc = ctx.s, ctx.cc
+    if s.transit.dest_body:
+        bid = s.transit.dest_body
+        s.transit = None
+        enter_orbit(ctx, bid, watch=0)
+        return
     dest = s.transit.dest
     s.transit = None
     s.station = dest
@@ -341,16 +379,18 @@ def roll_encounter_at(ctx: Ctx, pos: tuple[float, float], leg: int, segment: int
 
 
 def choose(ctx: Ctx, a: Choose) -> None:
-    """E4 to E7: the choice's check, then its outcome."""
+    """E4 to E7, S7: the choice's check, then its outcome (for flight encounters and delves)."""
     s, cc = ctx.s, ctx.cc
     enc = s.encounter
-    card = cc.encounters[enc.card]
+    card = cc.delves[enc.card] if enc.delve else cc.encounters[enc.card]
     c = card.choices[a.choice]
-    cause = ctx.emit(CK.CHOICE, c.label, card=enc.card, choice=a.choice)
+    cause = ctx.emit(CK.CHOICE, c.label, card=enc.card, choice=a.choice, delve=enc.delve)
     outcome = c.success
     chance = choice_chance(s, c, cc)
     if chance is not None:
-        ok = roll(s.seed, "check", enc.leg, enc.segment, a.choice) < chance
+        ok = roll(s.seed, "check", enc.leg, enc.segment, enc.stage, a.choice) < chance if enc.delve else (
+            roll(s.seed, "check", enc.leg, enc.segment, a.choice) < chance
+        )
         cause = ctx.emit(CK.CHECK, "Success." if ok else "Failure.", caused_by=cause, chance=round(chance, 3), success=ok)
         if not ok and c.failure is not None:
             outcome = c.failure
@@ -358,17 +398,19 @@ def choose(ctx: Ctx, a: Choose) -> None:
         ctx.stat("checks_passed", int(ok))
     s.encounter = None
     fac = enc.faction
-    if fac is None:
+    if fac is None and not enc.delve:
         if s.transit is not None:
             fac = nearest_faction(cc, s.transit.position(), s.day)
         elif s.free_flight is not None:
             fac = nearest_faction(cc, s.free_flight.pos, s.day)
-    apply_outcome(ctx, outcome, fac, cause, source=enc.card)
-    if not s.outcome and s.mission is None and s.transit is not None:
+    apply_outcome(ctx, outcome, fac, cause, source=enc.card, enc=enc)
+    if not s.outcome and s.mission is None and s.encounter is None and s.transit is not None:
         fly(ctx)
 
 
-def apply_outcome(ctx: Ctx, o: Outcome, fac: str | None, cause: int, source: str = "") -> None:
+def apply_outcome(
+    ctx: Ctx, o: Outcome, fac: str | None, cause: int, source: str = "", enc: PendingEncounter | None = None
+) -> None:
     """E6: an outcome's effects, each its own event."""
     s, cc = ctx.s, ctx.cc
     cause = ctx.emit(CK.CHOICE, o.text, caused_by=cause, outcome=True) if o.text else cause
@@ -410,7 +452,16 @@ def apply_outcome(ctx: Ctx, o: Outcome, fac: str | None, cause: int, source: str
             tick(ctx, ev)
             if s.outcome:
                 return
+    if o.lead:
+        discover_lead(ctx, cause)
+    if o.bionic:
+        grant_bionic(ctx, o.bionic, cause)
     if o.board:
+        env: dict[str, Any] = {}
+        if o.board_frames:
+            env["frames"] = True
+        if enc is not None and enc.body is not None and enc.body in cc.bodies:
+            env = {**cc.bodies[enc.body].tactical_env, **env}
         s.mission = Mission(
             o.board,
             o.board_guards,
@@ -418,8 +469,23 @@ def apply_outcome(ctx: Ctx, o: Outcome, fac: str | None, cause: int, source: str
             None,
             None,
             o.reward.model_dump() if o.reward else None,
-            cc.encounters[source].title if source in cc.encounters else "Boarding",
+            cc.delves[source].title if source in cc.delves else (cc.encounters[source].title if source in cc.encounters else "Boarding"),
             [m.start() for m in s.crew if m.status != "dead"],
+            env=env,
         )
         ctx.stat("boardings")
         ctx.emit(CK.LAUNCHED, "Boarding action.", caused_by=cause, map=o.board, guards=o.board_guards)
+    elif o.next_delve and o.next_delve in cc.delves:
+        card = cc.delves[o.next_delve]
+        s.encounter = PendingEncounter(
+            card=o.next_delve,
+            region="open",
+            faction=None,
+            leg=enc.leg if enc else s.legs,
+            segment=enc.segment if enc else 0,
+            delve=True,
+            body=enc.body if enc else None,
+            slot=enc.slot if enc else None,
+            stage=(enc.stage + 1) if enc else 1,
+        )
+        ctx.emit(CK.ENCOUNTER, card.text, caused_by=cause, card=o.next_delve, title=card.title, delve=True)

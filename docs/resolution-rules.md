@@ -44,7 +44,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 
 ## Shooting
 
-* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, object, closed door, window or pipe on the line is hit; a unit must first be hit by a roll (A1 to A3). Friendly fire applies. A low wall can take a shot meant for a unit keeping low behind it (B5); that unit can shoot over the wall.
+* S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, canister, closed door, window or pipe on the line is hit; a unit must first be hit by a roll (A1 to A3). Friendly fire applies. Waist-high objects (low walls, crates and consoles) do not stop shots passing over them, except that low cover can take a shot meant for a unit keeping low behind it (B5); that unit can shoot over its own cover.
 * S2. A target that moves away in phase 2 is not hit. A unit is only hit where it stands after movement, never mid-path.
 * S3. Shots between shooters on the same beat all resolve, so mutual kills are possible.
 * S4. A door sealed in phase 1 blocks a shot in phase 3.
@@ -58,10 +58,10 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 Added because a shot at a still, visible, uncovered unit always wounded, so firefights felt automatic. This is the only randomness in the rules. Rolls come from a hidden seed, so the same state and plans still give the same result and replays re-run exactly. Switch: `accuracy` in `[rules]`.
 
 * A1. When a shot’s line reaches a unit, the shot rolls to hit. Windows, pipes, canisters, doors, walls and objects are hit without a roll. Blasts, collisions, ignition and vacuum never roll.
-* A2. Hit chance is `aim_base` − `aim_falloff` × max(0, d − `aim_short_range`), where d is the squares the shot has travelled (a banked shot counts both legs). Add `aim_bonus` for an aimed shot (A4); take off `overwatch_penalty` for an overwatch shot. The result is clamped to [`aim_min`, `aim_max`].
+* A2. Hit chance is `aim_base` − `aim_falloff` × max(0, d − `aim_short_range`) + role `aim_offset`, where d is the squares the shot has travelled (a banked shot counts both legs). Add `aim_bonus` for an aimed shot (A4); take off `overwatch_penalty` for an overwatch shot; take off `cover_penalty` when the target is in cover (K1 to K3), or add `flank_bonus` when flanking an uncovered target. The result is clamped to [`aim_min`, `aim_max`].
 * A3. A miss passes through the unit and carries on along the line to its aim square, so it can hit what lies behind (S1, S7). Each unit it reaches rolls separately.
 * A4. Aim costs 1 AP and names no target. The unit’s next Shoot, Bank or Overwatch later in the same turn adds `aim_bonus`, if the unit stands on the square where it aimed. Any other AP action first drops the aim, and it does not carry into the next turn.
-* A5. A shot that hits then applies cover as before (K1 to K4): pin or wound. Cover does not change the chance.
+* A5. A shot that hits then applies cover as before (K1 to K4): pin or wound. Cover lowers the hit chance by `cover_penalty`, while flanking an uncovered target adds `flank_bonus` (A2).
 * A6. Overwatch triggers as in W2, then rolls. A miss does not stop the mover, and the watcher has still fired for the beat (W4).
 * A7. The roll is a hash of the game seed, turn, beat, phase and the squares of shooter and target. It does not use unit ids, so swapping which side owns a body does not change its rolls.
 * A8. The seed is hidden from both sides: views carry no seed, and bots that simulate a turn roll their own dice.
@@ -81,9 +81,9 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 
 Added so a unit beside a doorway or wall end can lean out and shoot round the corner, as in X-COM, instead of having to step into the open. Switch: `lean` in `[rules]`.
 
-* Y1. A Shoot whose direct line from the shooter is stopped by a wall short of the aim square leans out, if a wall (`#`) is orthogonally next to the shooter. Banked shots, overwatch and thrown objects do not lean.
+* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall short of the aim square leans out, if a wall (`#`) is orthogonally next to the shooter. Banked shots and thrown objects do not lean.
 * Y2. The shot is traced from the lean square: an open square orthogonally next to the shooter, free of solid units and objects. The first in (x, y) order whose line to the aim is not stopped by a wall short of the aim is used. If none qualifies, the shot is traced from the shooter and stops on the wall as before.
-* Y3. Leaning does not move the unit, and it needs no AP. The shot event carries a `lean` square. Range, hit chance (A2) and cover (K3) count from the lean square. The shot noise (S8) is at the shooter. The lean does not change sight (I1): the target cannot see the shooter, and the shooter sees the target only if it could before, so the shot is aimed at a square the shooter knows or guesses.
+* Y3. Leaning does not move the unit, and it needs no AP. The shot or overwatch event carries a `lean` square. Range, hit chance (A2) and cover (K3) count from the lean square. The shot noise (S8) is at the shooter. A unit beside a wall also peeks from its open lean squares (within normal sight and prone-detection ranges from its own square), so it can spot enemies round corners and through doorways without stepping out of cover.
 
 ## Cover
 
@@ -103,16 +103,16 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 * B2. A move has a gait: `run` (stand, up to `move_range`), `sneak` (crouch, up to `sneak_range`) or `crawl` (prone, up to `crawl_range`). The mover takes the gait’s stance at the start of phase 2, before the first sub-step, so it holds for the whole move and for overwatch checks (W2). A gravity-off push-off (P5) also takes it.
 * B3. A Stance action (1 AP) sets the stance in phase 1 without moving, so the same beat’s shots use it. Like D1 it sets, never toggles.
 * B4. Only a run makes running noise (I3, `run_threshold`). Sneaking and crawling are silent; bumps (M2, M6) still make noise.
-* B5. Screening: a crouched or prone unit with a low wall orthogonally next to it, in the K2 cone facing a square at least 2 away, is screened from that square. Observers cannot see it, and a shot whose last segment ends there stops on the low wall (nothing breaks; a `screened` event is emitted). Sight is one way: the screened unit sees out normally and can shoot over its own low wall without standing. Only low walls screen. (Flagged for playtest: shooting from behind a low wall may be too strong.)
+* B5. Screening: a crouched or prone unit with waist-high cover (a low wall, standing crate or console) orthogonally next to it, in the K2 cone facing a square at least 2 away, is screened from that square. Observers cannot see it, and a shot whose last segment ends there stops on the low cover (nothing breaks; a `screened` event is emitted). Sight is one way: the screened unit sees out normally and can shoot over its own cover without standing.
 * B6. A prone unit is seen only within `prone_sight_range` (and never beyond the normal or dark range). It sees normally, so for units I1 is no longer symmetric; squares still are.
 * B7. Blasts (G3) and ignition (C2) pin a prone unit (K4) instead of hitting it, unless it is on the blast’s centre square. Collisions (H3) and vacuum (V3) are unchanged.
 
 ## Harm
 
-* H1. The first hit wounds (−1 AP from the next turn). A hit on a wounded unit kills.
-* H2. A unit hit twice in the same phase is killed.
+* H1. Every role has a starting hit-point pool (`hp` in `[roles.*]`; default 3 for crew, 1 for patrollers and breachers, 2 for suppressors). Each uncovered hit removes 1 HP: at 1 HP the unit becomes wounded (−1 AP from the next turn), and at 0 HP it is killed.
+* H2. Multiple uncovered hits in the same phase each remove 1 HP in order.
 * H3. A collision at speed at or above `impact_threshold` counts as a hit, for every entity involved that can be harmed.
-* H4. Medical foam removes a wound in phase 1.
+* H4. Medical foam restores a hurt or wounded unit to full HP and clears its wound in phase 1.
 
 ## Shoves and physics
 

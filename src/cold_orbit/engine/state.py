@@ -201,6 +201,8 @@ class Entity:
     pinned: bool = False  # K4: loses AP next turn
     stance: str = STAND  # B1: stand | crouch | prone
     vacuum_beats: int = 0  # V3: consecutive beats spent in vacuum (buffer up to rules.suit_air)
+    hp: int = 2  # H1: remaining hits before dying
+    max_hp: int = 2  # H1: starting hits for this role
 
     def clone(self) -> Entity:
         return Entity(
@@ -226,6 +228,8 @@ class Entity:
             self.pinned,
             self.stance,
             self.vacuum_beats,
+            self.hp,
+            self.max_hp,
         )
 
     @property
@@ -540,8 +544,30 @@ class GameState:
         return c == DOOR and self.doors[self.map.door_at[p]]
 
     def low_wall(self, p: Pos) -> bool:
-        """B5: a low wall square, the only thing that screens a crouched or prone unit."""
+        """A low wall tile (`_`)."""
         return self.char(p) == LOW_WALL
+
+    def low_cover(self, p: Pos) -> bool:
+        """B5: waist-high cover (low wall, console, or standing crate) that a unit
+        can shoot over and that screens a crouched or prone unit behind it."""
+        c = self.char(p)
+        if c == LOW_WALL or c in CONSOLES:
+            return True
+        return any(e.kind == CRATE and e.solid for e in self.entities_at(p))
+
+    def lean_squares(self, pos: Pos) -> tuple[Pos, ...]:
+        """Y1, Y2: open squares orthogonally next to `pos` that a unit beside a wall
+        can lean into to peek, shoot, or watch round a corner or doorway."""
+        if not any(self.char(add(pos, d)) == WALL for d in DIRS4):
+            return ()
+        out = []
+        for p in sorted(add(pos, d) for d in DIRS4):
+            if not self.map.in_bounds(p) or self.blocks_effect(p):
+                continue
+            if any(o.solid for o in self.entities_at(p)):
+                continue
+            out.append(p)
+        return tuple(out)
 
     def gives_cover(self, p: Pos) -> bool:
         """K1: low walls, consoles, standing crates and canisters, walls, pipes,

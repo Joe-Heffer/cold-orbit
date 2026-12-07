@@ -114,14 +114,16 @@ def can_see(state: GameState, a: Pos, b: Pos, rules: Rules) -> bool:
 
 
 def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
-    """Squares any living unit of `side` can see. Enemy units on these squares may
-    still be hidden by stance (B5, B6); see `compute_visible_enemies`."""
+    """Squares any living unit of `side` can see (including peeking round corners, Y3).
+    Peeking never extends sight range beyond `sight_range` from the unit's own square.
+    Enemy units on these squares may still be hidden by stance (B5, B6); see `compute_visible_enemies`."""
     out: set[Pos] = set()
     r = max(rules.sight_range, rules.dark_sight_range)
     m = state.map
     w, h = m.width, m.height
     for u in state.units(side):
         ux, uy = u.pos
+        lean_pts = tuple(lp for lp in state.lean_squares(u.pos) if not state.opaque(lp)) if rules.lean else ()
         y0 = max(0, uy - r)
         y1 = min(h, uy + r + 1)
         x0 = max(0, ux - r)
@@ -129,13 +131,25 @@ def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
         for y in range(y0, y1):
             for x in range(x0, x1):
                 p = (x, y)
-                if p not in out and can_see(state, u.pos, p, rules):
+                if p in out:
+                    continue
+                if can_see(state, u.pos, p, rules):
                     out.add(p)
+                elif lean_pts and max(abs(ux - x), abs(uy - y)) <= sight_range(state, u.pos, p, rules):
+                    if any(can_see(state, lp, p, rules) for lp in lean_pts):
+                        out.add(p)
     return frozenset(out)
 
 
 def seen_by(state: GameState, side: str, pos: Pos, rules: Rules) -> bool:
-    return any(can_see(state, u.pos, pos, rules) for u in state.units(side))
+    for u in state.units(side):
+        if can_see(state, u.pos, pos, rules):
+            return True
+        if rules.lean and max(abs(u.pos[0] - pos[0]), abs(u.pos[1] - pos[1])) <= sight_range(state, u.pos, pos, rules):
+            for lp in state.lean_squares(u.pos):
+                if not state.opaque(lp) and can_see(state, lp, pos, rules):
+                    return True
+    return False
 
 
 def compute_visible_enemies(state: GameState, side: str, rules: Rules) -> set[str]:

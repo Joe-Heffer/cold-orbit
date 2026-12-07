@@ -42,6 +42,8 @@ def new_game(
             slow_grenades=role.slow_grenades if m.slow_grenades is None else m.slow_grenades,
             decoys=role.decoys if m.decoys is None else m.decoys,
             charges=role.charges if m.charges is None else m.charges,
+            hp=1 if m.status == "wounded" else role.hp,
+            max_hp=role.hp,
         )
     for g in smap.guard_spawns:
         rname = g.role or cfg.guard_role
@@ -59,6 +61,8 @@ def new_game(
             decoys=grole.decoys,
             charges=grole.charges,
             patrol=g.patrol,
+            hp=grole.hp,
+            max_hp=grole.hp,
         )
     for oid, kind, pos in smap.objects:
         ents[oid] = Entity(oid, kind, pos)

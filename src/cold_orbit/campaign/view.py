@@ -10,7 +10,8 @@ from typing import Any
 from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
 from .config import KITS, CampaignConfig
-from .orbits import orbital_elements, position, station_position
+from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
+from .orbits import orbital_elements, position
 from .state import CampaignState, Contract
 from .travel import dockable_stations, nearest_station_info
 
@@ -51,6 +52,11 @@ def bodies_at(cc: CampaignConfig, day: float) -> list[dict[str, Any]]:
                 "retrograde": b.retrograde,
                 "mass_solar": b.mass_solar,
                 "kind": b.kind,
+                "surveyable": b.surveyable,
+                "world_class": b.world_class,
+                "orbit_hazard": b.orbit_hazard,
+                "skim_fuel": b.skim_fuel,
+                "site_slots": b.site_slots,
                 "size": b.size,
                 "colour": b.colour,
                 "rings": b.rings,
@@ -129,6 +135,9 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "cargo_max": eco.cargo_max(s, cc),
             "upgrades": list(s.ship.upgrades),
             "evade": eco.evade(s, cc),
+            "probes": s.probes,
+            "probe_max": r.probe_max,
+            "has_scoop": eco.has_scoop(s, cc),
             "speed": {t: eco.speed(s, cc, t) for t in r.throttles},
         },
         "crew": [
@@ -141,6 +150,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
                 "item": m.item,
                 "kit": {k: getattr(m, k) for k in KITS},
                 "missions": m.missions,
+                "sealed": m.sealed,
                 "look": dict(m.look),
                 "bio": m.bio,
             }
@@ -148,15 +158,13 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
         ],
         "rep": dict(s.rep),
         "station": s.station,
-        "position": list(
-            station_position(cc, s.station, s.day)
-            if s.station is not None
-            else s.free_flight.pos
-            if s.free_flight is not None
-            else s.transit.position()
-        ),
+        "position": list(ship_position(s, cc)),
         "transit": None,
         "free_flight": None,
+        "orbit": orbit_view(s, cc),
+        "charts": list(s.charts),
+        "charts_value": sum(chart_pay(cc, bid) for bid in s.charts),
+        "leads": [dict(ld) for ld in s.leads],
         "jobs": [_contract(c, cc) for c in s.jobs],
         "encounter": None,
         "mission": None,
@@ -206,17 +214,19 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
                 "burn": eco.manual_thrust(s, cc, True),
             },
             "dockable": dockable_stations(s, cc),
+            "orbitable": orbitable_bodies(s, cc),
             "nearest": nearest_station_info(s, cc),
         }
     if s.encounter is not None:
         e = s.encounter
-        card = cc.encounters[e.card]
+        card = cc.delves[e.card] if e.delve else cc.encounters[e.card]
         v["encounter"] = {
             "id": e.card,
             "title": card.title,
-            "text": encounter_text(card.text, e.faction, cc),
+            "text": card.text if e.delve else encounter_text(card.text, e.faction, cc),
             "region": e.region,
             "faction": e.faction,
+            "delve": e.delve,
             "choices": [
                 {"label": c.label, "blocked": choice_blocked(s, c, cc), "chance": choice_chance(s, c, cc), "boards": bool(c.success.board)}
                 for c in card.choices
@@ -275,6 +285,12 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     if "outfitter" in st.services:
         d["kit_prices"] = {k: eco.scaled(s, cc, here, kit.price) for k, kit in r.kits.items()}
         d["item_price"] = eco.scaled(s, cc, here, r.item_price)
+        d["probe_price"] = eco.scaled(s, cc, here, r.probe_price)
+    if "contracts" in st.services or "market" in st.services:
+        d["rumour_price"] = eco.scaled(s, cc, here, r.rumour_price)
+    if s.charts:
+        d["charts_value"] = sum(chart_pay(cc, bid) for bid in s.charts)
+        d["charts_rep"] = r.chart_rep * len(s.charts)
     if "shipyard" in st.services:
         d["upgrades"] = [
             {"id": u, **r.upgrades[u].model_dump(), "owned": u in s.ship.upgrades} for u in st.upgrades
@@ -284,7 +300,7 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
 
 def routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
     """Every station's course from here at cruise and burn (for bots and the page)."""
-    if s.station is None and s.free_flight is None:
+    if s.station is None and s.free_flight is None and s.orbit is None:
         return []
     out = []
     for dest in cc.stations:
@@ -295,4 +311,18 @@ def routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
             p["refused"] = eco.docking_refused(s, cc, dest)
             p["affordable"] = p["fuel"] <= s.ship.fuel
             out.append(p)
+    return out
+
+
+def body_routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
+    """Cruise courses to every surveyable body (for bots and the page)."""
+    if s.station is None and s.free_flight is None and s.orbit is None:
+        return []
+    out = []
+    for bid, b in cc.bodies.items():
+        if not b.surveyable or (s.orbit is not None and s.orbit.body == bid):
+            continue
+        p = plot_body(s, bid, "cruise", cc)
+        p["affordable"] = p["fuel"] <= s.ship.fuel
+        out.append(p)
     return out

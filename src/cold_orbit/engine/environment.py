@@ -192,10 +192,11 @@ def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
                 ctx.emit(EK.INTERACT_FAILED, actor=e.id, target="medical_foam", pos=e.pos, reason="no ally there")
                 return
             target = cands[0]
-        if target.status != "wounded":
+        if target.status != "wounded" and target.hp >= target.max_hp:
             ctx.emit(EK.INTERACT_FAILED, actor=e.id, target="medical_foam", pos=e.pos, reason="not wounded")
             return
         target.status = "ok"
+        target.hp = target.max_hp
         ctx.emit(EK.TREATED, actor=e.id, target=target.id, pos=target.pos, caused_by=causes)
     e.item = None
 

@@ -185,3 +185,15 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Why: requested feature, to make the Solar System realistic and enjoyable to explore.
 * Decision: keep. Station travel distances change only slightly from planetary eccentricities (Mercury most, Saturn/Mars moderately); watch whether Mercury or Mars contract deadlines ever feel tight near aphelion.
 
+## 2026-12-07: tactical combat pass — role HP, cover/flank accuracy, low boxes and doorway peeking
+
+* Change:
+  * Added role-based `hp` and `aim_offset` (`config.py`, `config/default.toml`, `state.py`, `combat.py`): crew roles start at 3 HP (wounded only at 1 HP), patrollers and breachers at 1 HP (one flanked hit kills), suppressors at 2 HP; guard roles carry `aim_offset = -0.15`. `medical_foam` restores any hurt or wounded unit to full HP.
+  * Added `cover_penalty = 0.25` and `flank_bonus = 0.15` to hit chance (A2, A5), so flanking an uncovered target is both far more accurate and lethal while cover both reduces hit odds and converts hits into pins.
+  * Waist-high cover (low walls `_`, crates `o`, and consoles) now lets shots pass over crates and screens crouched or prone units behind any of them (S1, B5).
+  * Units beside a wall or doorframe now peek from their open lean squares (without extending sight or prone-detection range) and can lean out for Overwatch as well as plain Shoot (Y1 to Y3).
+  * Updated `web_api.py`, `web/js/plan.js` and `web/js/main.js` to display multi-pip crew HP, flank/cover accuracy previews and doorway Overwatch lean.
+* Why: player feedback that combat felt punishing and not tactical enough — crew died too quickly, enemies felt too accurate and durable, crates blocked shots instead of acting as low cover, and units beside doorways could not peek or watch round corners.
+* Decision: keep; verify with human playtests and batch simulations.
+
+
