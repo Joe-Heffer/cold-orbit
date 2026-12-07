@@ -7,7 +7,7 @@ export const ROLE_ABOUT = {
   engineer: "Works gravity, power and door consoles adjacent or in sight; blows holes in walls",
   gunner: "Bank shots off walls, slow grenades",
   scout: "Listen, tag guards, plant decoys",
-  leader: "Orders: shift an ally’s action to another beat",
+  leader: "Heist cues (paired crew combos), flashbangs and conditional orders",
 };
 
 export const GAIT_STANCE = { run: "stand", sneak: "crouch", crawl: "prone" };
@@ -24,6 +24,7 @@ export const ACTION_INFO = {
   Bank: { ic: "↯", name: "Bank shot" }, Throw: { ic: "●", name: "Grenade" }, Interact: { ic: "⚙", name: "Use" },
   Shove: { ic: "✋", name: "Shove" }, Listen: { ic: "◉", name: "Listen" }, Tag: { ic: "⌑", name: "Tag" },
   PlantDecoy: { ic: "◈", name: "Decoy" }, PlantCharge: { ic: "✸", name: "Breach charge" }, UseItem: { ic: "✚", name: "Item" }, Command: { ic: "★", name: "Order" },
+  SyncOrder: { ic: "✦", name: "Cue" },
   Wait: { ic: "…", name: "Wait" }, Stance: { ic: "▾", name: "Stance" },
 };
 
@@ -44,7 +45,7 @@ export const TOOLS = [
   ["decoy", "Decoy", "◈", "D", "Fake noise to pull guards away (scout)."],
   ["charge", "Breach", "✸", "N", "Breach charge: stick it on a wall straight next to you. It blows on the next beat: a gap into the next room, or a hull breach that vents the room (engineer)."],
   ["item", "Item", "✚", "U", "Use the escape item."],
-  ["command", "Order", "★", "C", "If something happens, move an ally’s action to another beat (leader)."],
+  ["command", "Cue / Order", "★", "C", "Call a paired heist cue (Breach & Clear, Pin & Flank, Mark & Bank) or set a conditional trigger (leader)."],
   ["wait", "Wait", "…", "W", "Do nothing on this beat (free)."],
 ];
 
@@ -179,6 +180,10 @@ export function describeAction(S, a, i = null) {
     case "PlantCharge": return i === null ? `Charge ${p(a.wall)}` : `Charge ${p(a.wall)} · blows ${chargeBlows(S, i).text.replace("next turn, ", "next turn ")}`;
     case "UseItem": return "Use item";
     case "Command": return `Order ${a.ally}: ${a.from_beat}→${a.to_beat}`;
+    case "SyncOrder": {
+      const cue = (S.info.sync_cues || []).find((c) => c.name === a.cue);
+      return `Cue: ${cue ? cue.label : a.cue.replace(/_/g, " ")}`;
+    }
     case "Wait": return "Wait";
   }
   return a.type;

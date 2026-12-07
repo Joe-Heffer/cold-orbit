@@ -194,9 +194,10 @@ def hit_chance(
     covered: bool = False,
     flanked: bool = False,
     role_offset: float = 0.0,
+    bond_bonus: float = 0.0,
 ) -> float:
-    """A2, A5: the chance that a shot hits a unit it reaches after `travelled` squares."""
-    c = rules.aim_base - rules.aim_falloff * max(0, travelled - rules.aim_short_range) + role_offset
+    """A2, A5, L6: the chance that a shot hits a unit it reaches after `travelled` squares."""
+    c = rules.aim_base - rules.aim_falloff * max(0, travelled - rules.aim_short_range) + role_offset + bond_bonus
     if aimed:
         c += rules.aim_bonus
     if reaction:
@@ -215,6 +216,18 @@ def role_aim_offset(cfg, unit: Entity | None) -> float:
     return role.aim_offset if role is not None else 0.0
 
 
+def _bond_applies(s, shooter_id: str, target_id: str, bond: dict | None) -> bool:
+    if bond is None:
+        return False
+    if not bond.get("tagged_only"):
+        return True
+    shooter = s.entities.get(shooter_id)
+    if shooter is None:
+        return False
+    k = s.knowledge.get(shooter.side)
+    return k is not None and target_id in k.tags
+
+
 def _trace(
     ctx: Ctx,
     shooter: str,
@@ -224,21 +237,38 @@ def _trace(
     effects: list,
     aimed: bool = False,
     reaction: bool = False,
-) -> tuple[Pos, float | None, set[str]]:
+) -> tuple[Pos, float | None, set[str], int | None]:
     """Queue the effects of one shot. Returns the square where it stopped, the hit
-    chance at the first unit it reached (None if it reached none) and the units it hit.
+    chance at the first unit it reached (None if it reached none), the units it hit
+    and any BOND_SYNC event emitted.
     A1 to A5: each unit the line reaches rolls; a miss passes through and carries on."""
     s, r = ctx.s, ctx.r
     skip: set[str] = set()
     first: float | None = None
     hit: set[str] = set()
+    bond = ctx.bond_buffs.get(shooter)
+    bond_ev: int | None = None
     offset = role_aim_offset(ctx.cfg, s.entities.get(shooter))
     while True:
         squares, stop = trace_line(s, shooter, segments, r.shot_range, screens=r.stance, skip=frozenset(skip))
-        if stop is None or stop[0] != "unit" or not r.accuracy:
+        if stop is None or stop[0] != "unit":
             break
         tid = stop[1]
-        cov = cover_for(s, r, segments, squares)
+        synced = _bond_applies(s, shooter, tid, bond)
+        if synced and bond_ev is None and bond is not None:
+            bond_ev = ctx.emit(
+                EK.BOND_SYNC,
+                actor=shooter,
+                target=bond["partner"],
+                pos=s.entities[shooter].pos,
+                caused_by=bond["causes"],
+                bond=bond["bond"],
+                label=bond["label"],
+            )
+        if not r.accuracy:
+            break
+        pierce = synced and r.bond_pierce_cover
+        cov = None if pierce else cover_for(s, r, segments, squares)
         chance = hit_chance(
             r,
             len(squares),
@@ -247,6 +277,7 @@ def _trace(
             covered=cov is not None,
             flanked=r.cover and cov is None,
             role_offset=offset,
+            bond_bonus=r.bond_aim_bonus if synced else 0.0,
         )
         if first is None:
             first = chance
@@ -270,12 +301,13 @@ def _trace(
             effects.append(("screen", ref, cause, stop[2]))
         elif kind == "unit":
             hit.add(ref)
-            cover = cover_for(s, r, segments, squares)
+            synced = _bond_applies(s, shooter, ref, bond)
+            cover = None if (synced and r.bond_pierce_cover) else cover_for(s, r, segments, squares)
             if cover is not None:
                 effects.append(("pin", ref, cause, end, cover))
             else:
                 effects.append(("hit", ref, cause, end))
-    return (squares[-1] if squares else origin), first, hit
+    return (squares[-1] if squares else origin), first, hit, bond_ev
 
 
 # ----- aiming (A4) --------------------------------------------------------
@@ -350,11 +382,11 @@ def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list)
         ev = ctx.reserve()
         aim, _, aimed = ctx.watchers[uid]
         origin = lean or w.pos
-        end, chance, hit = _trace(ctx, uid, origin, [(origin, aim)], ev, effects, aimed=aimed, reaction=True)
+        end, chance, hit, bond_ev = _trace(ctx, uid, origin, [(origin, aim)], ev, effects, aimed=aimed, reaction=True)
         extra: dict = {} if chance is None else {"chance": round(chance, 4)}
         if lean is not None:
             extra["lean"] = lean
-        ctx.emit(EK.OVERWATCH_FIRED, actor=uid, target=target.id, pos=end, caused_by=(set_ev,), event_id=ev,
+        ctx.emit(EK.OVERWATCH_FIRED, actor=uid, target=target.id, pos=end, caused_by=(set_ev, bond_ev), event_id=ev,
                  aim=aim, **{"from": origin, "end": end}, **extra)
         ctx.noise(w.pos, "shot", w.side, ev)
         if target.id in hit:
@@ -412,7 +444,8 @@ def phase_shoot(ctx: Ctx) -> None:
             segs = [(lean or e.pos, act.aim)]
         else:
             segs = bank_segments(s, e.pos, act.bounce, act.aim) or [(e.pos, act.bounce)]
-        end, chance, _hit = _trace(ctx, uid, segs[0][0], segs, ev, effects, aimed=aim_ev is not None)
+        end, chance, _hit, bond_ev = _trace(ctx, uid, segs[0][0], segs, ev, effects, aimed=aim_ev is not None)
+        causes = causes + (bond_ev,)
         extra = {} if chance is None else {"chance": round(chance, 4)}
         if lean is not None:
             extra["lean"] = lean

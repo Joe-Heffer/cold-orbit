@@ -709,14 +709,21 @@ function drawTopple(ctx, cam, scene, u, t) {
 function drawGhost(ctx, cam, g, t) {
   const [cx, cy] = cam.toScreen(g.pos[0], g.pos[1], 0);
   const s = cam.zoom;
+  const h = g.stance === "prone" ? 18 * s : g.stance === "crouch" ? 31 * s : 44 * s;
   ctx.globalAlpha = g.alpha ?? 0.45;
+  if (g.fill) {
+    ctx.fillStyle = g.fill;
+    roundRect(ctx, cx - 9 * s, cy - h, 18 * s, h, 7 * s);
+    ctx.fill();
+  }
   ctx.strokeStyle = g.colour;
-  ctx.lineWidth = 2 * s;
+  ctx.lineWidth = (g.bold ? 2.6 : 2) * s;
   ctx.setLineDash([4 * s, 3 * s]);
-  roundRect(ctx, cx - 9 * s, cy - 44 * s, 18 * s, 44 * s, 7 * s);
+  roundRect(ctx, cx - 9 * s, cy - h, 18 * s, h, 7 * s);
   ctx.stroke();
   ctx.setLineDash([]);
-  if (g.text) label(ctx, cx, cy - 22 * s, g.text, g.colour, 11 * Math.max(1, s));
+  if (g.text) label(ctx, cx, cy - h * 0.5, g.text, g.colour, 11 * Math.max(1, s));
+  if (g.sub) label(ctx, cx, cy - h - 10 * s, g.sub, "#0b1220", 9 * Math.max(1, s), g.colour);
   ctx.globalAlpha = 1;
   void t;
 }

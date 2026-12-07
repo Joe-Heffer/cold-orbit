@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 from ..config import CONDITIONS, Config
-from .abilities import ability_for, has_ability
+from .abilities import BOND_ABILITIES, ability_for, has_ability
 from .grid import DIRS8, Pos, cheb
 from .state import CHARGE, CONSOLES, GAITS, STANCES, UNIT, WALL, WIRED_REFLEXES, GameState
 
@@ -106,14 +106,57 @@ class Command:
 
 
 @dataclass(frozen=True)
+class SyncOrder:
+    """L5: leader heist cue that activates a paired BondAbility for the turn."""
+
+    cue: str
+
+
+@dataclass(frozen=True)
 class Wait:
     pass
 
 
-Action = Move | Stance | Shoot | Aim | Overwatch | Bank | Throw | Interact | Shove | Listen | Tag | PlantDecoy | PlantCharge | UseItem | Command | Wait
+Action = (
+    Move
+    | Stance
+    | Shoot
+    | Aim
+    | Overwatch
+    | Bank
+    | Throw
+    | Interact
+    | Shove
+    | Listen
+    | Tag
+    | PlantDecoy
+    | PlantCharge
+    | UseItem
+    | Command
+    | SyncOrder
+    | Wait
+)
 ACTION_TYPES: dict[str, type] = {
     c.__name__: c
-    for c in (Move, Stance, Shoot, Aim, Overwatch, Bank, Throw, Interact, Shove, Listen, Tag, PlantDecoy, PlantCharge, UseItem, Command, Wait)
+    for c in (
+        Move,
+        Stance,
+        Shoot,
+        Aim,
+        Overwatch,
+        Bank,
+        Throw,
+        Interact,
+        Shove,
+        Listen,
+        Tag,
+        PlantDecoy,
+        PlantCharge,
+        UseItem,
+        Command,
+        SyncOrder,
+        Wait,
+    )
 }
 Plan = dict[str, tuple[Any, ...]]
 
@@ -410,6 +453,8 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
                     errs.extend(f"{tag}: {m}" for m in _item_errors(state, e, aim, at, cfg))
                 case Command():
                     errs.extend(f"{tag}: {m}" for m in _command_errors(state, side, plan, a, beat, cfg))
+                case SyncOrder():
+                    errs.extend(f"{tag}: {m}" for m in _sync_order_errors(state, side, a, cfg))
                 case _:
                     errs.append(f"{tag}: unknown action {a!r}")
     return errs
@@ -465,6 +510,19 @@ def _command_errors(state: GameState, side: str, plan: Plan, a: Command, beat: i
     elif slots[a.to_beat - 1] is not None:
         errs.append(f"{a.ally} already has an action on beat {a.to_beat}")
     return errs
+
+
+def _sync_order_errors(state: GameState, side: str, a: SyncOrder, cfg: Config) -> list[str]:
+    if not cfg.rules.bond_sync:
+        return ["heist cues are switched off in this config"]
+    bond = BOND_ABILITIES.get(a.cue)
+    if bond is None:
+        return [f"unknown heist cue {a.cue!r}; known: {tuple(BOND_ABILITIES)}"]
+    living_roles = {u.role for u in state.units(side)}
+    missing = [r for r in bond.roles if r not in living_roles]
+    if missing:
+        return [f"{bond.label or a.cue} needs a living {' and '.join(missing)}"]
+    return []
 
 
 def empty_plan(state: GameState, side: str, cfg: Config) -> Plan:

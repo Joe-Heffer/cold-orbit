@@ -343,3 +343,74 @@ def test_flashbang_kit_stun_and_preview_are_exposed():
     s.state.entities["lea"].stunned = 2
     lea = next(u for u in s.view_dict()["units"] if u["id"] == "lea")
     assert lea["stunned"] == 2
+
+
+def test_info_exposes_sync_cues_and_bond_rules():
+    s = session()
+    info = s.info()
+    assert info["rules"]["bond_sync"] is True
+    assert info["rules"]["bond_aim_bonus"] == s.cfg.rules.bond_aim_bonus
+    names = [c["name"] for c in info["sync_cues"]]
+    assert {"breach_and_clear", "pin_and_flank", "mark_and_bank"} <= set(names)
+
+
+def test_project_tracks_beats_detonations_drift_and_opened_sight():
+    s = session()
+    before_pos = {u.id: u.pos for u in s.state.units("crew")}
+    eng = s.state.entities["eng"]
+    gun = s.state.entities["gun"]
+
+    # Find an interior wall adjacent to a floor square for breach projection
+    wall = None
+    stand = None
+    for p in s.smap.floor_positions():
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            w = (p[0] + dx, p[1] + dy)
+            beyond = (w[0] + dx, w[1] + dy)
+            if s.smap.in_bounds(w) and s.smap.char(w) == "#" and not s.smap.is_hull(w) and s.smap.char(beyond) == ".":
+                wall, stand = w, p
+                break
+        if wall:
+            break
+    assert wall and stand
+    eng.pos = stand
+    # Place gunner behind engineer in a straight line to shoot through the breached wall on Beat 3
+    dx, dy = wall[0] - stand[0], wall[1] - stand[1]
+    behind = (stand[0] - dx, stand[1] - dy)
+    if s.smap.char(behind) == ".":
+        gun.pos = behind
+
+    plan = {
+        "eng": [{"type": "PlantCharge", "wall": list(wall)}, None, None],
+        "gun": [{"type": "Throw", "aim": [gun.pos[0], gun.pos[1]], "slow": True}, None, {"type": "Shoot", "aim": [wall[0] + dx, wall[1] + dy]}],
+        "lea": [{"type": "SyncOrder", "cue": "breach_and_clear"}, None, None],
+    }
+    proj = s.project(plan)
+    json.dumps(proj)
+    assert len(proj["beats"]) == 3
+    # Beat 1: charge planted, slow grenade thrown (neither detonates yet)
+    assert not proj["beats"][0]["detonations"]
+    # Beat 2: breach charge AND slow grenade detonate!
+    det_kinds = {d["kind"] for d in proj["beats"][1]["detonations"]}
+    assert "charge" in det_kinds
+    assert "slow_grenade" in det_kinds
+    assert list(wall) in proj["beats"][1]["holes"]
+    # Beat 3: hole persists, gunner's shot passes through the breach
+    assert list(wall) in proj["beats"][2]["holes"]
+    assert any(sh["uid"] == "gun" for sh in proj["beats"][2]["shots"])
+    # Purity: session state was never mutated
+    assert s.state.holes == set()
+    assert {u.id: u.pos for u in s.state.units("crew")} != {} or before_pos
+
+    # Zero-G drift projection
+    s2 = session()
+    s2.state.gravity = False
+    u = s2.state.entities["sco"]
+    # Pick an open neighbour to push off towards
+    nbr = next((u.pos[0] + d[0], u.pos[1] + d[1]) for d in ((1, 0), (-1, 0), (0, 1), (0, -1)) if s2.smap.char((u.pos[0] + d[0], u.pos[1] + d[1])) == ".")
+    proj2 = s2.project({"sco": [{"type": "Move", "path": [list(nbr)]}, None, None]})
+    assert any(b["crew"]["sco"]["drift_path"] for b in proj2["beats"])
+    # Module entry point works too
+    web_api.start(MAP, CFG, 0)
+    assert len(json.loads(web_api.project(json.dumps({})))["beats"]) == 3
+

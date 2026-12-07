@@ -71,6 +71,8 @@ class EK(StrEnum):
     # leader
     COMMAND_SET = "command_set"
     COMMAND_FIRED = "command_fired"
+    SYNC_ORDERED = "sync_ordered"
+    BOND_SYNC = "bond_sync"
     # mission
     OBJECTIVE = "objective"
     JOB_OFFERED = "job_offered"
@@ -113,6 +115,7 @@ COMBO_KINDS: frozenset[EK] = frozenset(
         EK.TAGGED,
         EK.DECOY_PLACED,
         EK.COMMAND_FIRED,
+        EK.BOND_SYNC,
     }
 )
 
@@ -303,6 +306,12 @@ def describe(e: Event) -> str:
             return f"{a} orders {t}: {d.get('condition')}, beat {d.get('from_beat')} → {d.get('to_beat')}"
         case EK.COMMAND_FIRED:
             return f"command fires: {t}'s action moves to beat {d.get('to_beat')}"
+        case EK.SYNC_ORDERED:
+            label = str(d.get("label") or d.get("cue", "sync")).replace("_", " ")
+            return f"{a} calls {label}"
+        case EK.BOND_SYNC:
+            label = str(d.get("label") or d.get("bond", "sync")).replace("_", " ")
+            return f"{label}: {a} syncs with {t}"
         case EK.OBJECTIVE:
             return f"{a} starts the drill: objective complete"
         case EK.JOB_OFFERED:

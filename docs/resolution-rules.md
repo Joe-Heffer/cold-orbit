@@ -193,12 +193,18 @@ Added for the campaign’s chrome (campaign rules U5 to U9): a crew member can c
 * U3. **Optic link.** The unit’s own sight ignores fog, smoke and ice dust (C1, C2). Walls, closed doors, darkness and range still block it. Sight is then one-way: a unit with an optic link inside smoke sees out, and nobody without one sees in. It changes only what the side knows; shots never needed sight and are unchanged.
 * U4. **Wired reflexes.** A move resolved on beats 1 to `reflex_beats` (default beat 1) may cover `reflex_squares` more squares (default 1) whatever the gait: run 4, sneak 3, crawl 2. A move a leader command retimes to a later beat keeps only its gait’s normal range.
 
-## Leader command (conditional trigger)
+## Leader command (conditional trigger & heist cues)
 
 * L1. The leader spends 1 AP on beat b to attach a trigger to one ally’s action planned on a later beat y. The trigger names a condition and a destination beat z (z must be after b and free for that ally).
 * L2. Conditions in v0.1: an enemy becomes visible to the crew; a noise marker appears in a named area; an ally is wounded.
 * L3. The condition is checked in phase 8 of each beat from b up to the beat before the earlier of y and z. If it fires, the action moves from y to z. If it never fires, the action stays on y.
 * L4. A leader killed before the condition fires cancels the trigger. Wounding does not.
+* L5. **Heist cues (Bond/Sync orders, switch `bond_sync`).** Instead of a conditional re-timing trigger, the leader may spend 1 AP on beat b to call a paired heist cue (`SyncOrder`, registered in `BOND_ABILITIES`). Both paired roles must have a living ally on the leader’s side.
+* L6. In phase 1 of beat b and each later beat of the turn, every registered `BondAbility` checks its living role pair on that side. When the setup role has completed its half, the payoff role’s shot (`Shoot`, `Bank` or `Overwatch`) gains `+bond_aim_bonus` (default 20%) hit chance and, if `bond_pierce_cover` is on, wounds through cover instead of pinning (emitting `BOND_SYNC`). Current cues:
+  * **Breach & Clear** (`engineer` → `gunner`): the engineer blows open a wall (`WALL_BREACHED`) or opens a door (`DOOR_CHANGED` to open) this turn; the gunner’s follow-up shot is synced.
+  * **Pin & Flank** (`gunner` → `scout`): the gunner fires, overwatches or throws/detonates a grenade this turn (or fires/overwatches on the same beat); the scout’s follow-up shot is synced.
+  * **Mark & Bank** (`scout` → `gunner`): the scout tags an enemy (or a tag is already active); the gunner’s shot or bank shot at a tagged enemy is synced.
+* L7. Like L4, a leader killed before the payoff beat cancels active heist cues; wounding does not.
 
 ## Mission
 

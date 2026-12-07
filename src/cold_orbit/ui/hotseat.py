@@ -24,6 +24,7 @@ from ..engine.actions import (
     Shoot,
     Shove,
     Stance,
+    SyncOrder,
     Tag,
     Throw,
     UseItem,
@@ -506,4 +507,6 @@ def _short(a) -> str:
             return "item" + (f" {x[0]},{x[1]}" if x else "")
         case Command(ally=al, from_beat=f, to_beat=t, condition=c):
             return f"cmd {al} {f}→{t} if {c}"
+        case SyncOrder(cue=cue):
+            return f"cue {cue}"
     return n.lower()
