@@ -17,6 +17,7 @@ from .ai.options import reachable
 from .ai.paths import path_to
 from .ai.policy import make_policy
 from .config import Config
+from .engine.abilities import BOND_ABILITIES
 from .engine.actions import (
     Plan,
     charge_requirement,
@@ -36,6 +37,7 @@ from .engine.combat import (
     role_aim_offset,
     trace_line,
 )
+from .engine.events import EK
 from .engine.grid import DIRECTIONS, DIRS4, add, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
@@ -146,6 +148,9 @@ class Session:
                 "flash_radius": r.flash_radius,
                 "flash_beats": r.flash_beats,
                 "charge_fuse": r.charge_fuse,
+                "bond_sync": r.bond_sync,
+                "bond_aim_bonus": r.bond_aim_bonus,
+                "bond_pierce_cover": r.bond_pierce_cover,
                 "overwatch": r.overwatch,
                 "cover": r.cover,
                 "cover_penalty": r.cover_penalty,
@@ -158,6 +163,15 @@ class Session:
                 "max_turns": r.max_turns,
             },
             "conditions": ["enemy_seen", "noise_in_area", "ally_wounded"],
+            "sync_cues": [
+                {
+                    "name": b.name,
+                    "label": b.label or b.name,
+                    "roles": list(b.roles),
+                    "summary": b.summary,
+                }
+                for b in BOND_ABILITIES.values()
+            ],
             "seed": self.seed,
         }
 
@@ -461,6 +475,155 @@ class Session:
                 plan[uid] = (None,) * self.cfg.rules.beats
         return errs
 
+    def project(self, plan_d: dict[str, list]) -> dict[str, Any]:
+        """Project the crew's joint state beat by beat (1..beats) using only the
+        crew's redacted SideView and no enemy plan. Never mutates `self.state`
+        and never reveals hidden enemies."""
+        if self.state.outcome:
+            return {"beats": []}
+        v = make_view(self.state, CREW, self.cfg)
+        base_vis = v.visible
+        base_holes = set(v.state.holes)
+        base_doors = dict(v.state.doors)
+        prev_pos = {u.id: u.pos for u in v.state.units(CREW, alive=False)}
+        pending_slow: set[str] = {
+            e.id for e in v.state.entities.values() if e.kind == GRENADE and e.present and not e.flash
+        }
+        cp = self._full_plan(plan_d)
+        beats_out: list[dict[str, Any]] = []
+        r = self.cfg.rules
+        for beat, s, evs in iter_turn(v.state, {CREW: cp, GUARD: {}}, self.cfg):
+            proj_vis = make_view(s, CREW, self.cfg).visible
+            opened_sight = sorted(p for p in proj_vis - base_vis if s.air_tile(p))
+            crew_out: dict[str, dict[str, Any]] = {}
+            summary: list[str] = []
+            for u in sorted(s.units(CREW, alive=False), key=lambda e: e.id):
+                walk_path: list[list[int]] = []
+                drift_path: list[list[int]] = []
+                slid = False
+                bumped = False
+                for ev in evs:
+                    if ev.actor != u.id:
+                        continue
+                    if ev.kind == EK.MOVED and "path" in ev.data:
+                        walk_path = [_pos(p) for p in ev.data["path"]]
+                    elif ev.kind in (EK.DRIFTED, EK.VENT_PULLED) and ev.pos is not None:
+                        frm = ev.data.get("from")
+                        if frm is not None and not drift_path:
+                            drift_path.append(_pos(frm))
+                        drift_path.append(_pos(ev.pos))
+                    elif ev.kind == EK.ICE_SLID:
+                        slid = True
+                    elif ev.kind == EK.BLOCKED:
+                        bumped = True
+                crew_out[u.id] = {
+                    "pos": _pos(u.pos),
+                    "from_pos": _pos(prev_pos.get(u.id, u.pos)),
+                    "stance": u.stance,
+                    "status": u.status,
+                    "stunned": u.stunned,
+                    "drifting": list(u.vel) if u.vel != (0, 0) else None,
+                    "walk_path": walk_path,
+                    "drift_path": drift_path,
+                    "slid": slid,
+                    "bumped": bumped,
+                }
+                if drift_path:
+                    summary.append(f"{u.role or u.id} drifts → {u.pos[0]},{u.pos[1]}")
+                elif slid:
+                    summary.append(f"{u.role or u.id} slides on ice → {u.pos[0]},{u.pos[1]}")
+                prev_pos[u.id] = u.pos
+
+            detonations: list[dict[str, Any]] = []
+            shots: list[dict[str, Any]] = []
+            bonds: list[dict[str, Any]] = []
+            for ev in evs:
+                if ev.kind == EK.WALL_BREACHED and ev.pos is not None:
+                    hull = bool(ev.data.get("hull"))
+                    detonations.append(
+                        {
+                            "kind": "charge",
+                            "pos": _pos(ev.pos),
+                            "hull": hull,
+                            "squares": [_pos(p) for p in blast_squares(s, ev.pos, r.blast_radius)],
+                        }
+                    )
+                    summary.append(f"{'Hull' if hull else 'Breach'} blows ({ev.pos[0]},{ev.pos[1]})")
+                elif ev.kind == EK.DETONATED and ev.pos is not None and not (ev.actor or "").startswith("charge."):
+                    is_slow = (ev.actor or "") in pending_slow
+                    detonations.append(
+                        {
+                            "kind": "slow_grenade" if is_slow else "grenade",
+                            "pos": _pos(ev.pos),
+                            "squares": [_pos(p) for p in blast_squares(s, ev.pos, r.blast_radius)],
+                        }
+                    )
+                    summary.append(f"{'Slow grenade' if is_slow else 'Grenade'} blows ({ev.pos[0]},{ev.pos[1]})")
+                elif ev.kind == EK.FLASHED and ev.pos is not None:
+                    detonations.append(
+                        {
+                            "kind": "flashbang",
+                            "pos": _pos(ev.pos),
+                            "squares": [_pos(p) for p in blast_squares(s, ev.pos, r.flash_radius)],
+                        }
+                    )
+                    summary.append(f"Flashbang ({ev.pos[0]},{ev.pos[1]})")
+                elif ev.kind in (EK.SHOT, EK.BANK_SHOT) and ev.actor in crew_out:
+                    shots.append(
+                        {
+                            "uid": ev.actor,
+                            "kind": ev.kind.value,
+                            "from": _pos(ev.pos),
+                            "lean": _pos(ev.data["lean"]) if ev.data.get("lean") is not None else None,
+                            "bounce": _pos(ev.data["bounce"]) if ev.data.get("bounce") is not None else None,
+                            "aim": _pos(ev.data["aim"]),
+                            "end": _pos(ev.data.get("end", ev.data["aim"])),
+                        }
+                    )
+                elif ev.kind == EK.BOND_SYNC:
+                    label = str(ev.data.get("label") or ev.data.get("bond", "Sync"))
+                    bonds.append(
+                        {
+                            "bond": ev.data.get("bond"),
+                            "label": label,
+                            "actor": ev.actor,
+                            "partner": ev.target,
+                        }
+                    )
+                    summary.append(f"✦ {label}")
+                elif ev.kind == EK.GRAVITY_CHANGED:
+                    summary.append(f"Gravity {'on' if ev.data.get('on') else 'off'}")
+                elif ev.kind == EK.DOOR_CHANGED:
+                    summary.append(f"Door {ev.target} {ev.data.get('state')}")
+
+            if opened_sight:
+                summary.append(f"+{len(opened_sight)} sight")
+
+            # Track any grenades still live at the end of this beat (slow grenades)
+            for e in s.entities.values():
+                if e.kind == GRENADE and e.present and not e.flash:
+                    pending_slow.add(e.id)
+
+            new_holes = [_pos(h) for h in sorted(s.holes - base_holes)]
+            changed_doors = {
+                d: s.doors[d] for d in s.map.doors if d in s.doors and s.doors[d] != base_doors.get(d)
+            }
+            beats_out.append(
+                {
+                    "beat": beat,
+                    "crew": crew_out,
+                    "detonations": detonations,
+                    "shots": shots,
+                    "bonds": bonds,
+                    "holes": new_holes,
+                    "doors": changed_doors,
+                    "gravity": s.gravity,
+                    "opened_sight": [_pos(p) for p in opened_sight],
+                    "summary": summary[:4],
+                }
+            )
+        return {"beats": beats_out}
+
     # ----- resolution ---------------------------------------------------------------
     def resolve(self, plan_d: dict[str, list], plan_seconds: float | None = None) -> dict[str, Any]:
         """Resolve one turn. `plan_seconds` is how long the person spent planning it,
@@ -530,6 +693,10 @@ def options(uid: str, at_json: str = "null") -> str:
 
 def validate(plan_json: str) -> str:
     return json.dumps(_need().validate(json.loads(plan_json)))
+
+
+def project(plan_json: str) -> str:
+    return json.dumps(_need().project(json.loads(plan_json)))
 
 
 def auto_plan() -> str:
