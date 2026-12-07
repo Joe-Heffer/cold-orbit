@@ -41,13 +41,22 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const g = canvas.getContext("2d");
   const ZOOM_MIN = 0.36;
   const ZOOM_MAX = 18;
-  const SPEEDS = [0, 1, 3, 10]; // days a second while docked; 0 is paused
+  const DEFAULT_SPEED = 1 / 24; // 1 day every 24 seconds (1 game hour a second)
+  const SPEEDS = [0, DEFAULT_SPEED, 0.25, 1]; // days a second while docked; 0 is paused
+  const speedEq = (a, b) => Math.abs(a - b) < 1e-9;
+  const parseSpeed = (s) => {
+    if (typeof s === "string" && s.includes("/")) {
+      const [a, b] = s.split("/").map(Number);
+      return a / b;
+    }
+    return Number(s);
+  };
   const C = {
     open: false, info: null, view: null, routes: [], log: [], sel: null, throttle: "cruise",
     hover: null, hoverBody: null, tab: "jobs", busy: false, anim: null,
     zoom: 1, panX: 0, panY: 0, tzoom: 1, tpanX: 0, tpanY: 0, follow: null,
     drag: null, justDragged: false, lastFrame: 0,
-    speed: 0, lastSpeed: 1, clockFrac: 0, clockLast: 0, ticking: null,
+    speed: DEFAULT_SPEED, lastSpeed: DEFAULT_SPEED, clockFrac: 0, clockLast: 0, ticking: null,
     report: null, launchCrew: null, trail: [], burst: null,
   };
   const keys = new Set();
@@ -246,15 +255,17 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       btn.classList.toggle("on", v === "ship" && C.follow === "ship");
     });
     document.querySelectorAll("#space-nav [data-speed]").forEach((btn) => {
-      const on = Number(btn.dataset.speed) === C.speed;
+      const on = speedEq(parseSpeed(btn.dataset.speed), C.speed);
       btn.classList.toggle("on", on);
       btn.setAttribute("aria-pressed", String(on));
     });
   }
   const anyDialogOpen = () => !!document.querySelector("dialog[open]");
   function setSpeed(s, silent = false) {
-    const next = SPEEDS.includes(s) ? s : 0;
-    if (next === C.speed) return;
+    const val = parseSpeed(s);
+    const match = SPEEDS.find((x) => speedEq(x, val));
+    const next = match !== undefined ? match : 0;
+    if (speedEq(next, C.speed)) return;
     C.speed = next;
     if (next > 0) C.lastSpeed = next;
     C.clockLast = performance.now();
@@ -262,10 +273,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     updateNavUi();
   }
   function togglePause() {
-    setSpeed(C.speed > 0 ? 0 : (C.lastSpeed || 1));
+    setSpeed(C.speed > 0 ? 0 : (C.lastSpeed || DEFAULT_SPEED));
   }
   function stepSpeed(dir) {
-    const i = SPEEDS.indexOf(C.speed);
+    const i = SPEEDS.findIndex((x) => speedEq(x, C.speed));
     const next = SPEEDS[clamp((i < 0 ? 0 : i) + dir, 0, SPEEDS.length - 1)];
     setSpeed(next);
   }
@@ -617,27 +628,38 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       // Front half of planetary rings
       if (b.rings) drawRings(p, r, b.id === "uranus", false);
 
+      const hotBody = C.hoverBody === b.id || (st && (C.hover === st[0] || C.sel === st[0]));
+      // Planets are always labelled clearly, even when they host a named station (e.g. Earth / Gateway Ring).
+      if (b.kind === "planet") {
+        const pad = st ? r + 5 : r * (b.rings ? 2.25 : 1);
+        drawLabel(
+          b.name,
+          p[0] - pad - 8,
+          p[1] + 4,
+          hotBody ? "#fff" : "rgba(232,240,255,.94)",
+          `${hotBody ? 700 : 600} 12px system-ui, sans-serif`,
+          "right",
+        );
+      }
+
       if (!st) {
-        const hotBody = C.hoverBody === b.id;
-        const showUnstationed = hotBody
-          || b.kind === "planet"
+        const showUnstationed = b.kind !== "planet" && (
+          hotBody
           || (b.kind === "dwarf" && (C.zoom <= 1.15 || C.zoom >= 1.8))
           || (b.kind === "comet" && C.zoom <= 1.6)
-          || (b.kind === "moon" && C.zoom >= 2.3);
+          || (b.kind === "moon" && C.zoom >= 2.3)
+        );
         if (showUnstationed) {
-          g.font = `${hotBody ? 600 : 500} ${b.kind === "moon" ? 10 : 11}px system-ui, sans-serif`;
-          g.fillStyle = hotBody ? "#fff" : b.kind === "planet" ? "rgba(185,202,228,.82)" : "rgba(155,175,205,.68)";
+          const font = `${hotBody ? 600 : 500} ${b.kind === "moon" ? 10 : 11}px system-ui, sans-serif`;
+          const fill = hotBody ? "#fff" : "rgba(175,195,222,.78)";
           if (b.parent) {
             const pp = bodyScreen(b.parent, day);
             const dx = p[0] - pp[0], dy = p[1] - pp[1], n = Math.hypot(dx, dy) || 1;
             const ux = dx / n, uy = dy / n;
-            g.textAlign = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
-            g.fillText(b.name, p[0] + ux * (r + 5), p[1] + uy * (r + 7) + 3);
+            const align = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
+            drawLabel(b.name, p[0] + ux * (r + 5), p[1] + uy * (r + 7) + 3, fill, font, align);
           } else {
-            g.textAlign = b.kind === "planet" ? "right" : "center";
-            const xLbl = b.kind === "planet" ? p[0] - r * (b.rings ? 2.2 : 1) - 8 : p[0];
-            const yLbl = b.kind === "planet" ? p[1] + 4 : p[1] + r + 12;
-            g.fillText(b.name, xLbl, yLbl);
+            drawLabel(b.name, p[0], p[1] + r + 12, fill, font, "center");
           }
         }
         continue;
@@ -653,26 +675,52 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         g.strokeStyle = `rgba(255,215,90,${0.4 + 0.5 * pulse})`; g.lineWidth = 2;
         g.beginPath(); g.arc(p[0], p[1], d + 6 + pulse * 3, 0, Math.PI * 2); g.stroke();
       }
-      const showLabel = hot || C.zoom > 1.35 || !b.parent || sid === arcTarget || jobSites.has(sid) || sid === v.station;
+      const showLabel = hot || C.zoom > 1.35 || !b.parent || sid === arcTarget || jobSites.has(sid) || sid === v.station || (b.id === "luna" && C.zoom >= 0.9);
       if (showLabel) {
-        g.font = `${hot ? 600 : 500} 11px system-ui, sans-serif`;
-        g.textAlign = "center";
-        g.fillStyle = hot ? "#fff" : col;
+        const stFont = `${hot ? 600 : 500} 11px system-ui, sans-serif`;
+        const stFill = hot ? "#fff" : col;
         const tag = jobSites.has(sid) ? " ◆ job" : "";
         if (b.parent) {
           // a moon's label sits outward from its planet, so planet and moons do not collide
           const pp = bodyScreen(b.parent, day);
           const dx = p[0] - pp[0], dy = p[1] - pp[1], n = Math.hypot(dx, dy) || 1;
           const ux = dx / n, uy = dy / n;
-          g.textAlign = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
-          g.fillText(s.name + tag, p[0] + ux * (d + 6), p[1] + uy * (d + 8) + 4);
-        } else g.fillText(s.name + tag, p[0], p[1] + d + 13);
+          const align = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
+          const lx = p[0] + ux * (d + 6);
+          const ly = p[1] + uy * (d + 8) + 4;
+          const needsBody = !stationNamesBody(b, s);
+          if (needsBody) {
+            const topY = uy < -0.35 ? ly - 12 : ly;
+            drawLabel(b.name, lx, topY, hot ? "#fff" : "rgba(232,240,255,.92)", `${hot ? 700 : 600} 11px system-ui, sans-serif`, align);
+            drawLabel(s.name + tag, lx, topY + 12, stFill, `${hot ? 600 : 500} 10.5px system-ui, sans-serif`, align);
+          } else {
+            drawLabel(s.name + tag, lx, ly, stFill, stFont, align);
+          }
+        } else {
+          drawLabel(s.name + tag, p[0], p[1] + d + 13, stFill, stFont, "center");
+        }
       }
     }
     drawShip(day, now);
     drawBurst(now);
     drawScaleBar();
     placeCard(now);
+  }
+
+  function stationNamesBody(b, s) {
+    const bn = b.name.toLowerCase(), sn = s.name.toLowerCase();
+    return sn.includes(bn) || bn.startsWith(sn);
+  }
+
+  function drawLabel(text, x, y, fill, font, align = "center") {
+    g.font = font;
+    g.textAlign = align;
+    g.lineWidth = 3;
+    g.lineJoin = "round";
+    g.strokeStyle = "rgba(4,8,18,.82)";
+    g.strokeText(text, x, y);
+    g.fillStyle = fill;
+    g.fillText(text, x, y);
   }
 
   function drawRings(p, r, isUranus, backHalf) {
@@ -911,7 +959,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   if (zInBtn) zInBtn.onclick = () => zoomBy(1.4);
   if (zOutBtn) zOutBtn.onclick = () => zoomBy(1 / 1.4);
   document.querySelectorAll("#space-nav [data-speed]").forEach((btn) => {
-    btn.onclick = () => setSpeed(Number(btn.dataset.speed));
+    btn.onclick = () => setSpeed(parseSpeed(btn.dataset.speed));
   });
 
   function fmtPeriod(days) {
@@ -1064,7 +1112,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const fromDay = before.day + C.clockFrac;
     const days = out.view.day - before.day;
     C.clockFrac = 0;
-    const scale = C.speed >= 10 ? 0.25 : C.speed >= 3 ? 0.5 : 1;
+    const scale = C.speed >= 1 ? 0.25 : C.speed >= 0.25 ? 0.5 : 1;
     C.anim = {
       fromDay, toDay: out.view.day, start: performance.now(),
       ms: clamp(days * 110 * scale, 280, 1200),
@@ -1098,8 +1146,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     C.clockFrac = 0;
     side(true, t.dest);
     syncAudio(action.throttle === "burn" || (t.throttle === "burn") ? "burn" : true);
-    const flightScale = C.speed >= 10 ? 0.3 : C.speed >= 3 ? 0.55 : 1;
-    const minMs = C.speed > 1 ? 350 : 900;
+    const flightScale = C.speed >= 1 ? 0.3 : C.speed >= 0.25 ? 0.55 : 1;
+    const minMs = C.speed >= 0.25 ? 350 : 900;
     C.anim = {
       fromDay: before.day, toDay: out.view.day, start: performance.now(), ms: clamp(days * 80 * flightScale, minMs, 4000), transit: { ...t }, k0, k1,
       done: () => { take(out); if (!out.view.transit && out.view.station) sfx.campaign("arrive"); afterAct(out); },
@@ -1340,14 +1388,16 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   // ---- open, close, start ------------------------------------------------------------------
   function open() {
     $("space").hidden = false;
+    C.clockLast = performance.now();
     if (!C.open) { C.open = true; requestAnimationFrame(draw); }
+    updateNavUi();
     syncAudio();
     sfx.bed(false);
   }
   // Leaving for a mission or the skirmish: the mission tracks return and the ship falls quiet.
   function close() {
     $("space").hidden = true; C.open = false; keys.clear(); tip(null); $("space-course").hidden = true;
-    C.speed = 0; C.clockFrac = 0; C.clockLast = 0; updateNavUi();
+    C.clockFrac = 0; C.clockLast = 0; updateNavUi();
     music.setScene("mission");
     ambience.set({ active: false });
     sfx.bed(true);
@@ -1364,7 +1414,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       C.log = [];
     }
     C.sel = null; C.tab = "jobs"; C.follow = null;
-    C.speed = 0; C.clockFrac = 0; C.clockLast = 0;
+    C.speed = DEFAULT_SPEED; C.lastSpeed = DEFAULT_SPEED; C.clockFrac = 0; C.clockLast = 0;
     snapCamera(1, 0, 0);
     updateNavUi();
     take(out);
