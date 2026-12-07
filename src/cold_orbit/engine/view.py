@@ -8,7 +8,7 @@ from typing import Any
 from ..config import Config
 from .actions import Aim, Bank, Move, Overwatch, Plan, Shoot, Throw, costs_ap
 from .combat import blast_squares
-from .grid import Pos, line
+from .grid import Pos
 from .physics import throw_path
 from .state import CANISTER, CRATE, UNIT, GameState, Knowledge, other
 from .vision import visible_tiles
@@ -58,7 +58,7 @@ class SideView:
 def _lane_squares(state: GameState, origin: Pos, aim: Pos, shot_range: int) -> tuple[Pos, ...]:
     """Squares along the shot line from `origin` towards `aim` before the first wall."""
     out: list[Pos] = []
-    for p in line(origin, aim)[1:]:
+    for p in state.fire_line(origin, aim)[1:]:
         if len(out) >= shot_range or not state.map.in_bounds(p) or state.blocks_effect(p):
             break
         out.append(p)

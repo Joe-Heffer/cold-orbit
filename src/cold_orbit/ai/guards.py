@@ -330,7 +330,7 @@ def _hold_fire(s: GameState, plan: Plan, beats: int) -> Plan:
                 continue
             me = _where(g.pos, slots, b)
             allies = {_where(s.entities[o].pos, os, b) for o, os in plan.items() if o != gid}
-            pts = line(me, a.aim)[1:]
+            pts = s.fire_line(me, a.aim)[1:]
             if any(p in allies for p in pts):
                 new[b] = None
         out[gid] = tuple(new)
@@ -449,7 +449,7 @@ def _clear_lane(s: GameState, a: Pos, b: Pos) -> bool:
     """True when no wall or closed door blocks the shot line from `a` to `b`."""
     if a == b:
         return False
-    return not any(s.blocks_effect(p) for p in line(a, b)[1:])
+    return not any(s.blocks_effect(p) for p in s.fire_line(a, b)[1:])
 
 
 def _vantage_target(s: GameState, origin: Pos, path: list[Pos], fallback: Pos, shot_range: int) -> Pos | None:

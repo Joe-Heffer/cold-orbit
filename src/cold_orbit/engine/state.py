@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
-from .grid import DIRS4, DIRS8, Pos, add
+from .grid import DIRS4, DIRS8, Pos, add, line
 
 CREW = "crew"
 GUARD = "guard"
@@ -577,6 +577,19 @@ class GameState:
         if c == WALL or c == PIPE or c == WINDOW:
             return True
         return c == DOOR and not self.doors[self.map.door_at[p]]
+
+    def fire_line(self, a: Pos, b: Pos) -> tuple[Pos, ...]:
+        """S1: the squares a shot from `a` to `b` passes, both ends included. Like sight,
+        a shot takes whichever of the two Bresenham lines between the squares is clear:
+        `line(a, b)` unless a wall, pipe, window or closed door stands strictly between
+        the ends on it while the reverse line is clear. Units never change the choice."""
+        fwd = line(a, b)
+        if not any(self.blocks_effect(p) for p in fwd[1:-1]):
+            return fwd
+        rev = line(b, a)
+        if any(self.blocks_effect(p) for p in rev[1:-1]):
+            return fwd
+        return rev[::-1]
 
     def air_tile(self, p: Pos) -> bool:
         """Square that holds air (part of an air zone)."""

@@ -155,7 +155,7 @@ def trace_line(
     Dust sparks are not reported here; see `_trace`. Pure: reads `s` only."""
     squares: list[Pos] = []
     for a, b in segments:
-        for p in line(a, b)[1:]:
+        for p in s.fire_line(a, b)[1:]:
             if len(squares) >= shot_range:
                 return squares, None
             squares.append(p)
@@ -403,7 +403,7 @@ def finish_overwatch(ctx: Ctx, effects: list) -> None:
 
 def bank_segments(s, origin: Pos, bounce: Pos, aim: Pos) -> list[tuple[Pos, Pos]] | None:
     """S6: the shot travels to the square before the bounce wall, then on to the aim."""
-    pts = line(origin, bounce)
+    pts = s.fire_line(origin, bounce)
     prev = origin
     for p in pts[1:]:
         if p == bounce:

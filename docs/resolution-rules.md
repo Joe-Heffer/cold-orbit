@@ -45,6 +45,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 ## Shooting
 
 * S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, canister, closed door, window or pipe on the line is hit; a unit must first be hit by a roll (A1 to A3). Friendly fire applies. Waist-high objects (low walls, crates and consoles) do not stop shots passing over them, except that low cover can take a shot meant for a unit keeping low behind it (B5); that unit can shoot over its own cover.
+* S1a. Line of fire is symmetric, like sight (I1): there are two grid lines between two squares (traced from each end), and a shot takes the one from the shooter unless a wall, pipe, window or closed door stands strictly between the ends on it while the other line is clear. So if a unit can shoot you, you can shoot it back from the same square. Units on the line never change which one is taken.
 * S2. A target that moves away in phase 2 is not hit. A unit is only hit where it stands after movement, never mid-path.
 * S3. Shots between shooters on the same beat all resolve, so mutual kills are possible.
 * S4. A door sealed in phase 1 blocks a shot in phase 3.
