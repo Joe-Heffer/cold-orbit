@@ -31,6 +31,7 @@ python3 -m http.server -d web 8000        # then open http://localhost:8000
 * The page opens on a title screen over a view of Saturn, its moons and the Kittiwake passing (drawn in the browser by `web/js/vista.js`; still under reduced motion).
 * **Continue campaign** (when a save exists) or **New campaign** enters the campaign layer (`Campaign ✦` in a skirmish's top bar switches back). A new campaign first plays the skippable narrated prologue ([`intro-narration.md`](intro-narration.md)) and opens the crew manifest.
 * Click a station to plot an intercept course: the line runs to where the station will be on arrival and is coloured by region (open space, the belt, a faction's space), and the panel shows days, fuel and risk at cruise or hard burn.
+* **Jobs on the map:** a station where a held job waits gets a pulsing green ring, a flag with the number of jobs and a green label (the job's title, or the count, and the total pay). Hovering it or plotting a course there lists the jobs with their deadlines; **Plot course** beside each held contract in the Jobs tab plots a course to its site, and the Jobs tab shows a count when a job can be launched where you are docked.
 * Docked, the station panel has jobs, a market, the ship and the crew. **Withdraw** in the top bar ends a mission early (crew in the dock get away, anyone outside is left behind). The campaign saves itself in the browser.
 
 ## Architecture

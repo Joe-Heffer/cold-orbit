@@ -956,6 +956,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     // bodies and stations
     const v = C.view;
     const jobSites = new Set(v.jobs.map((j) => j.site));
+    const jobPulse = reduced() ? 1 : 0.5 + 0.5 * Math.sin(now / 420);
     const arcTarget = v.arc ? (v.arc.held ? v.arc.site : v.arc.offer) : null;
     for (const b of C.info.bodies) {
       if (b.kind === "star") continue;
@@ -1048,6 +1049,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       g.strokeStyle = col; g.lineWidth = hot ? 2 : 1.2;
       const d = r + 5;
       g.beginPath(); g.moveTo(p[0], p[1] - d); g.lineTo(p[0] + d, p[1]); g.lineTo(p[0], p[1] + d); g.lineTo(p[0] - d, p[1]); g.closePath(); g.stroke();
+      if (jobSites.has(sid)) drawJobMarker(p, d, jobsAt(sid), jobPulse);
       if (sid === arcTarget) {
         const pulse = 0.5 + 0.5 * Math.sin(now / 300);
         g.strokeStyle = `rgba(255,215,90,${0.4 + 0.5 * pulse})`; g.lineWidth = 2;
@@ -1057,7 +1059,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       if (showLabel) {
         const stFont = `${hot ? 600 : 500} 11px system-ui, sans-serif`;
         const stFill = hot ? "#fff" : col;
-        const tag = jobSites.has(sid) ? " ◆ job" : "";
+        const jobs = jobsAt(sid);
+        const jobLine = jobs.length ? jobTag(jobs) : "";
+        const jobFont = "700 10.5px system-ui, sans-serif";
         if (b.parent) {
           // a moon's label sits outward from its planet, so planet and moons do not collide
           const pp = bodyScreen(b.parent, day);
@@ -1070,12 +1074,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
           if (needsBody) {
             const topY = uy < -0.35 ? ly - 12 : ly;
             drawLabel(b.name, lx, topY, hot ? "#fff" : "rgba(232,240,255,.92)", `${hot ? 700 : 600} 11px system-ui, sans-serif`, align);
-            drawLabel(s.name + tag, lx, topY + 12, stFill, `${hot ? 600 : 500} 10.5px system-ui, sans-serif`, align);
+            drawLabel(s.name, lx, topY + 12, stFill, `${hot ? 600 : 500} 10.5px system-ui, sans-serif`, align);
+            if (jobLine) drawLabel(jobLine, lx, topY + 24, JOB_COLOUR, jobFont, align);
           } else {
-            drawLabel(s.name + tag, lx, ly, stFill, stFont, align);
+            drawLabel(s.name, lx, ly, stFill, stFont, align);
+            if (jobLine) drawLabel(jobLine, lx, ly + 12, JOB_COLOUR, jobFont, align);
           }
         } else {
-          drawLabel(s.name + tag, p[0], p[1] + d + 13, stFill, stFont, "center");
+          drawLabel(s.name, p[0], p[1] + d + 13, stFill, stFont, "center");
+          if (jobLine) drawLabel(jobLine, p[0], p[1] + d + 25, JOB_COLOUR, jobFont, "center");
         }
       }
     }
@@ -1167,6 +1174,36 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       g.moveTo(sx, sy - 4.5); g.lineTo(sx + 4.5, sy); g.lineTo(sx, sy + 4.5); g.lineTo(sx - 4.5, sy); g.closePath();
       g.fill();
     }
+    g.restore();
+  }
+
+  // ---- held jobs: a station where a job waits gets a pulsing ring, a numbered flag and a label
+  const JOB_COLOUR = "#66d98f";
+  const jobsAt = (sid) => (C.view ? C.view.jobs.filter((j) => j.site === sid) : []);
+  function jobTag(jobs) {
+    const pay = jobs.reduce((n, j) => n + j.pay, 0);
+    return jobs.length === 1 ? `◆ Job: ${jobs[0].title} · ${pay} cr` : `◆ ${jobs.length} jobs · ${pay} cr`;
+  }
+  function jobDue(j) {
+    if (j.arc) return "story job";
+    const left = j.deadline - C.view.day;
+    return left < 0 ? "overdue" : `by day ${j.deadline} (${left} d left)`;
+  }
+  function drawJobMarker(p, d, jobs, pulse) {
+    g.save();
+    g.strokeStyle = `rgba(102,217,143,${0.35 + 0.5 * pulse})`;
+    g.lineWidth = 2;
+    g.setLineDash([3, 3]);
+    g.beginPath(); g.arc(p[0], p[1], d + 4 + pulse * 2, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]);
+    // a numbered flag above the station
+    const fx = p[0], fy = p[1] - d - 13, fr = 7;
+    g.strokeStyle = JOB_COLOUR; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(p[0], p[1] - d); g.lineTo(fx, fy + fr); g.stroke();
+    g.fillStyle = JOB_COLOUR;
+    g.beginPath(); g.moveTo(fx, fy - fr); g.lineTo(fx + fr, fy); g.lineTo(fx, fy + fr); g.lineTo(fx - fr, fy); g.closePath(); g.fill();
+    g.fillStyle = "#06120b"; g.font = "800 9px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillText(String(jobs.length), fx, fy + 3);
     g.restore();
   }
 
@@ -1591,6 +1628,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const rb = C.routes.find((r) => r.dest === sid && r.throttle === "burn");
       h = `<b>${esc(s.name)}</b> <span style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span><br><span class="muted">${esc(b.name)}${b.parent ? ` (${esc(body(b.parent).name)})` : ""} · ${Math.hypot(...auPos(b.id, C.view.day)).toFixed(2)} AU</span>`;
       h += `<br>${s.services.length ? s.services.map((x) => SERVICE_NAME[x]).join(" · ") : "No services"}`;
+      h += jobsHereHtml(sid);
       if (sid === C.view.station) h += "<br><i>You are docked here.</i>";
       else if (sid === C.sel) { el.hidden = true; return; } // the course card already says it all
       else if (rc) {
@@ -1617,6 +1655,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     el.hidden = false;
     el.style.left = `${Math.min(x + 16, innerWidth - 290)}px`;
     el.style.top = `${Math.min(y + 12, innerHeight - 150)}px`;
+  }
+  function jobsHereHtml(sid) {
+    const jobs = jobsAt(sid);
+    if (!jobs.length) return "";
+    return `<div class="jobs-here"><div class="k">◆ Your job${jobs.length > 1 ? "s" : ""} here</div>${jobs.map((j) => `<div><b>${j.arc ? "★ " : ""}${esc(j.title)}</b> <span class="pay">${j.pay} cr</span><br><span class="small muted">${esc(jobDue(j))}</span></div>`).join("")}</div>`;
   }
   const riskWord = (e) => (e < 0.3 ? "low" : e < 0.9 ? "moderate" : e < 1.6 ? "high" : "very high") + ` (~${e.toFixed(1)} encounters)`;
 
@@ -1671,6 +1714,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       <div class="fuel" title="Fuel after the trip"><span class="left" style="width:${leftPct}%"></span><span class="use ${problem && !r.refused ? "bad" : ""}" style="width:${fuelPct}%"></span></div>
       <div class="muted small">Through ${Object.keys(regions).join(", ") || "open space"}. Risk ${riskWord(r.expected_encounters)}.</div>
       ${problem ? `<div class="warn small">${esc(problem)}</div>` : ""}
+      ${jobsHereHtml(C.sel)}
       <button class="primary engage" ${problem ? "disabled" : ""}>${C.throttle === "burn" ? "Burn" : "Engage"} ▶</button>
       <div class="muted small keys">or click ${esc(s.name)} again · <kbd>Enter</kbd> go · <kbd>B</kbd> burn · <kbd>Esc</kbd> cancel</div>`;
     el.hidden = false;
@@ -1850,7 +1894,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyLead" })}'>Buy lead (${d.rumour_price} cr)</button>`);
     }
     if (orbitRow.length) h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${orbitRow.join("")}</div>`;
-    const tabs = [["jobs", "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["chrome", "Chrome"], ["log", "Log"]];
+    const hereJobs = jobsAt(v.station).length;
+    const tabs = [["jobs", hereJobs ? `Jobs <span class="badge">${hereJobs}</span>` : "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["chrome", "Chrome"], ["log", "Log"]];
     h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
     h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, chrome: chromeTab, log: logHtml }[C.tab]()}</div>`;
     h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</span></div>`;
@@ -1862,6 +1907,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const ids = [...el.querySelectorAll(`[data-pick="${b.dataset.launch}"]:checked`)].map((x) => x.value);
       act({ type: "Launch", contract: b.dataset.launch, crew: ids });
     }));
+    el.querySelectorAll("[data-plot]").forEach((b) => (b.onclick = () => selectDest(b.dataset.plot)));
     const undockBtn = el.querySelector("#sp-undock");
     if (undockBtn) undockBtn.onclick = () => toggleAutopilot();
     const sel = el.querySelector("#sp-outfit");
@@ -2028,7 +2074,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         <button data-act='${JSON.stringify({ type: "Take", contract: o.id })}'>Take the job</button></div>`;
     }
     const away = v.jobs.filter((j) => j.site !== v.station);
-    if (away.length) h += `<h3>Contracts held</h3>` + away.map((j) => `<div class="job held"><div class="row"><b>${j.arc ? "★ " : ""}${esc(j.title)}</b><span class="pay">${j.pay} cr</span></div><div class="small muted">At ${esc(j.site_name)}${j.arc ? "" : `, by day ${j.deadline}`}</div></div>`).join("");
+    if (away.length) h += `<h3>Contracts held</h3>` + away.map((j) => `<div class="job held"><div class="row"><b>${j.arc ? "★ " : ""}${esc(j.title)}</b><span class="pay">${j.pay} cr</span></div><div class="row"><span class="small muted">At <b>${esc(j.site_name)}</b> · ${esc(jobDue(j))}</span><button class="small" data-plot="${j.site}" title="Plot a course to ${esc(j.site_name)}">Plot course</button></div></div>`).join("");
     return h || `<p class="muted">No work here. Try another port, or wait for new offers.</p>`;
   }
 
