@@ -6,7 +6,7 @@ Thank you for taking an interest. This is a small sandbox for tuning a simultane
 
 * **Play it.** Open the browser build, play a mission or a short campaign, and press **Feedback** when you finish. The form takes about two minutes and attaches your replay. Nothing else tells us as much about whether the game is fun.
 * **Break it.** Look for a trick that wins every time, a rule that contradicts the docs, or a turn that resolves in a way you cannot explain. Open an issue with the replay file.
-* **Argue with the rules.** The open questions at the end of `AGENTS.md` are real. If you have an opinion on cover, stance, overwatch or campaign carry-over, say so in an issue.
+* **Argue with the rules.** Every rule in `docs/` is provisional (see `docs/tuning-log.md`). If you have an opinion on cover, stance, overwatch or campaign carry-over, say so in an issue.
 * **Add a map.** Maps are ASCII files in `maps/`. A new map with a different shape of problem is one of the most useful contributions.
 * **Add a bot or a check.** Bots live in `src/cold_orbit/ai/`, analysis checks in `src/cold_orbit/analysis/checks.py`.
 * **Improve the docs.** Typos, unclear rules and missing examples are all welcome.
