@@ -15,13 +15,13 @@ from .state import PRONE, STAND, Entity, GameState
 
 
 def screen_square(state: GameState, unit: Entity, other: Pos) -> Pos | None:
-    """B5: the low wall screening a crouched or prone `unit` from square `other`,
-    or None. The wall must be orthogonally next to the unit, inside the K2 cone that
-    faces `other`, and `other` must be at least two squares away. When two walls
-    qualify, the lowest (x, y) is returned, so the result is fixed."""
+    """B5: the low cover (low wall, crate, or console) screening a crouched or prone
+    `unit` from square `other`, or None. The cover must be orthogonally next to the
+    unit, inside the K2 cone that faces `other`, and `other` must be at least two
+    squares away. When two squares qualify, the lowest (x, y) is returned."""
     if unit.stance == STAND or cheb(unit.pos, other) < 2:
         return None
-    found = [add(unit.pos, d) for d in cover_dirs(other, unit.pos) if state.low_wall(add(unit.pos, d))]
+    found = [add(unit.pos, d) for d in cover_dirs(other, unit.pos) if state.low_cover(add(unit.pos, d))]
     return min(found) if found else None
 
 
@@ -30,17 +30,35 @@ def screened_between(state: GameState, a: Entity, b: Pos, rules: Rules) -> bool:
     return rules.stance and screen_square(state, a, b) is not None
 
 
-def unit_sees_unit(state: GameState, viewer: Entity, target: Entity, rules: Rules) -> bool:
-    """Line of sight between two units: I1 plus screening (B5), prone (B6) and optic links (U3)."""
+def _sees_from(state: GameState, viewer: Entity, origin: Pos, target: Entity, rules: Rules) -> bool:
     from .vision import unit_can_see
 
-    if not unit_can_see(state, viewer, target.pos, rules):
+    if not unit_can_see(state, viewer, target.pos, rules, origin=origin):
         return False
     if not rules.stance:
         return True
-    if target.stance == PRONE and cheb(viewer.pos, target.pos) > rules.prone_sight_range:
+    if target.stance == PRONE and cheb(origin, target.pos) > rules.prone_sight_range:
         return False
-    return screen_square(state, target, viewer.pos) is None
+    return screen_square(state, target, origin) is None
+
+
+def unit_sees_unit(state: GameState, viewer: Entity, target: Entity, rules: Rules) -> bool:
+    """Line of sight between two units: I1 plus screening (B5), prone (B6), peeking round corners (Y3) and optic links (U3)."""
+    from .vision import sight_range, unit_can_see
+
+    if _sees_from(state, viewer, viewer.pos, target, rules):
+        return True
+    if not rules.lean or unit_can_see(state, viewer, target.pos, rules):
+        return False
+    dist = cheb(viewer.pos, target.pos)
+    if dist > sight_range(state, viewer.pos, target.pos, rules):
+        return False
+    if rules.stance and target.stance == PRONE and dist > rules.prone_sight_range:
+        return False
+    for lp in state.lean_squares(viewer.pos):
+        if not state.opaque(lp) and _sees_from(state, viewer, lp, target, rules):
+            return True
+    return False
 
 
 def set_stance(ctx: Ctx, e: Entity, stance: str, causes: tuple[int | None, ...] = ()) -> None:

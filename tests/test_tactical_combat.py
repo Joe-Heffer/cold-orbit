@@ -1,0 +1,197 @@
+"""Tactical combat: role HP, cover/flank accuracy, low-box cover, and doorway peeking."""
+
+from __future__ import annotations
+
+from helpers import kinds, run, scenario
+
+from cold_orbit.config import default_config
+from cold_orbit.engine.actions import Move, Overwatch, Shoot, Stance, UseItem, unit_ap
+from cold_orbit.engine.combat import hit_chance
+from cold_orbit.engine.view import make_view
+
+
+def test_default_crew_takes_three_hits_and_medical_foam_heals_bruised_crew():
+    cfg = default_config()
+    s, c = scenario(
+        """
+        #########
+        #L..1...#
+        #########
+        """,
+        cfg=cfg,
+        rules={"accuracy": False},
+    )
+    assert s.entities["l"].hp == 3 and s.entities["l"].max_hp == 3
+    # First hit: 3 -> 2 HP, still ok with full AP.
+    s2, ev1 = run(s, c, guard={"g1": (Shoot((1, 1)), None, None)})
+    assert s2.entities["l"].hp == 2 and s2.entities["l"].status == "ok"
+    assert unit_ap(s2.entities["l"], c) == c.rules.ap
+    assert "wounded" in kinds(ev1)
+    # Medical foam can top up a bruised (2/3 HP) unit.
+    healed, _ = run(s2, c, crew={"l": (UseItem(), None, None)})
+    assert healed.entities["l"].hp == 3 and healed.entities["l"].status == "ok"
+    # Second hit: 2 -> 1 HP, wounded (-1 AP).
+    s3, _ = run(s2, c, guard={"g1": (Shoot((1, 1)), None, None)})
+    assert s3.entities["l"].hp == 1 and s3.entities["l"].status == "wounded"
+    assert unit_ap(s3.entities["l"], c) == c.rules.wounded_ap
+    # Third hit: 1 -> 0 HP, killed.
+    s4, ev3 = run(s3, c, guard={"g1": (Shoot((1, 1)), None, None)})
+    assert s4.entities["l"].hp == 0 and s4.entities["l"].status == "dead"
+    assert "killed" in kinds(ev3)
+
+
+def test_default_patroller_drops_in_one_flanked_hit_but_cover_pins():
+    cfg = default_config()
+    s, c = scenario(
+        """
+        #########
+        #G...1..#
+        #########
+        """,
+        cfg=cfg,
+        rules={"accuracy": False},
+    )
+    assert s.entities["g1"].hp == 1
+    s2, ev = run(s, c, crew={"g": (Shoot((5, 1)), None, None)})
+    assert s2.entities["g1"].status == "dead"
+    assert "killed" in kinds(ev)
+
+    # Behind cover, the same guard is pinned instead of killed.
+    cov, c2 = scenario(
+        """
+        #########
+        #G.._1..#
+        #########
+        """,
+        cfg=cfg,
+        rules={"accuracy": False},
+    )
+    cov2, ev2 = run(cov, c2, crew={"g": (Shoot((5, 1)), None, None)})
+    assert cov2.entities["g1"].status == "ok" and cov2.entities["g1"].pinned
+    assert "killed" not in kinds(ev2)
+
+
+def test_cover_penalty_and_flank_bonus_shift_hit_chance():
+    s_cov, cfg = scenario(
+        """
+        #########
+        #G..._1.#
+        #########
+        """,
+        rules={"accuracy": True},
+    )
+    _, ev_cov = run(s_cov, cfg, crew={"g": (Shoot((6, 1)), None, None)})
+    shot_cov = next(e for e in ev_cov if e.kind.value == "shot")
+    expected_cov = round(hit_chance(cfg.rules, 5, covered=True), 4)
+    assert shot_cov.data["chance"] == expected_cov
+
+    s_flank, cfg2 = scenario(
+        """
+        #########
+        #G....1.#
+        #########
+        """,
+        rules={"accuracy": True},
+    )
+    _, ev_flank = run(s_flank, cfg2, crew={"g": (Shoot((6, 1)), None, None)})
+    shot_flank = next(e for e in ev_flank if e.kind.value == "shot")
+    expected_flank = round(hit_chance(cfg2.rules, 5, flanked=True), 4)
+    assert shot_flank.data["chance"] == expected_flank
+    assert shot_flank.data["chance"] > shot_cov.data["chance"] + 0.3
+
+
+def test_role_aim_offset_makes_guards_less_accurate_than_crew():
+    cfg = default_config()
+    s, c = scenario(
+        """
+        ###########
+        #G.....1..#
+        ###########
+        """,
+        cfg=cfg,
+        rules={"accuracy": True},
+    )
+    _, ev = run(
+        s,
+        c,
+        crew={"g": (Shoot((7, 1)), None, None)},
+        guard={"g1": (Shoot((1, 1)), None, None)},
+    )
+    shots = {e.actor: e.data["chance"] for e in ev if e.kind.value == "shot"}
+    assert shots["g"] > shots["g1"]
+
+
+def test_shoot_over_crate_and_hide_behind_crate_when_crouched():
+    # Standing behind a crate: you can shoot over it at an enemy.
+    s, cfg = scenario(
+        """
+        #########
+        #Go...1.#
+        #########
+        """
+    )
+    s2, ev = run(s, cfg, crew={"g": (Shoot((6, 1)), None, None)})
+    assert s2.entities["g1"].status == "wounded"
+    assert "screened" not in kinds(ev)
+
+    # Crouched behind a crate: screened from frontal fire, hidden from enemy, and still shoots over it.
+    s3, ev3 = run(
+        s,
+        cfg,
+        crew={"g": (Stance("crouch"), Shoot((6, 1)), None)},
+        guard={"g1": (Shoot((1, 1)), None, None)},
+    )
+    assert s3.entities["g"].status == "ok" and not s3.entities["g"].pinned
+    assert "screened" in kinds(ev3)
+    assert s3.entities["g1"].status == "wounded"
+    assert "g" not in s3.knowledge["guard"].visible
+
+
+def test_peek_shoot_and_overwatch_round_a_doorway():
+    # G at (2, 1) is tucked behind wall (2, 2) beside the open door at (3, 2);
+    # g1 at (2, 4) stands in the open room (not beside a wall), so direct LOS
+    # between (2, 1) and (2, 4) is blocked by wall (2, 2).
+    tucked = """
+        #######
+        #.G...#
+        ###+###
+        #.....#
+        #.1...#
+        #.....#
+        #######
+    """
+    s, cfg = scenario(tucked)
+    # G at (2, 1) peeks into (3, 1) above door (3, 2) and sees g1, while g1 cannot see G.
+    assert "g1" in s.knowledge["crew"].visible
+    assert "g" not in s.knowledge["guard"].visible
+    assert (2, 4) in make_view(s, "crew", cfg).visible
+
+    # G can lean out to shoot g1 through the doorway without leaving cover.
+    s2, ev = run(s, cfg, crew={"g": (Shoot((2, 4)), None, None)})
+    assert s2.entities["g1"].status == "wounded"
+    assert s2.entities["g"].pos == (2, 1)
+    shot = next(e for e in ev if e.kind.value == "shot")
+    assert shot.data["lean"] == (3, 1)
+
+    # G can also lean out to Overwatch a guard walking past the doorway in the open room.
+    ow_layout = """
+        #######
+        #.G...#
+        ###+###
+        #.....#
+        #..1..#
+        #.....#
+        #######
+    """
+    s3, cfg3 = scenario(ow_layout)
+    s4, ev4 = run(
+        s3,
+        cfg3,
+        crew={"g": (Overwatch((2, 4)), None, None)},
+        guard={"g1": (Move(((2, 4),)), None, None)},
+    )
+    assert "overwatch_fired" in kinds(ev4)
+    ow = next(e for e in ev4 if e.kind.value == "overwatch_fired")
+    assert ow.data["lean"] == (3, 1)
+    assert s4.entities["g1"].status == "wounded"
+    assert s4.entities["g"].pos == (2, 1)

@@ -88,6 +88,7 @@ class StaticMap:
     crew_spawns: tuple[Pos, ...]
     guard_spawns: tuple[GuardSpawn, ...]
     objects: tuple[tuple[str, str, Pos], ...]  # (id, kind, pos)
+    flank_spawns: tuple[Pos, ...] = ()  # S7: optional alternate entry unlocked by clean orbital skim
     source: str = ""  # original TOML text, kept for replays
     door_at: dict[Pos, str] = field(default_factory=dict)
     window_at: dict[Pos, str] = field(default_factory=dict)
@@ -175,6 +176,7 @@ class CrewStart:
     decoys: int | None = None
     charges: int | None = None
     augments: tuple[str, ...] = ()  # U1 to U4
+    sealed: bool = False  # V6: vacuum-rated chassis (frame or salvaged bionic)
 
     def to_dict(self) -> dict[str, Any]:
         d = {f: getattr(self, f) for f in self.__slots__}
@@ -212,7 +214,10 @@ class Entity:
     pinned: bool = False  # K4: loses AP next turn
     stance: str = STAND  # B1: stand | crouch | prone
     vacuum_beats: int = 0  # V3: consecutive beats spent in vacuum (buffer up to rules.suit_air)
+    hp: int = 2  # H1: remaining hits before dying
+    max_hp: int = 2  # H1: starting hits for this role
     augments: tuple[str, ...] = ()  # U1 to U4: fitted for good, never used up
+    sealed: bool = False  # V6: immune to V3 vacuum asphyxiation; still subject to V2 vent pull
 
     def clone(self) -> Entity:
         return Entity(
@@ -238,7 +243,10 @@ class Entity:
             self.pinned,
             self.stance,
             self.vacuum_beats,
+            self.hp,
+            self.max_hp,
             self.augments,
+            self.sealed,
         )
 
     def walks(self, gravity: bool) -> bool:
@@ -422,6 +430,8 @@ class GameState:
     knowledge: dict[str, Knowledge] = field(default_factory=dict)
     seed: int = 0  # A7, A8: fixes the rolls to hit; views redact it
     holes: set[Pos] = field(default_factory=set)  # X4: walls blown open by breach charges
+    exterior: str = "vacuum"  # S10: vacuum | dust | fog (inward breach atmosphere)
+    dark_exterior: bool = False  # S10: >15 AU outer dark (no exterior ambient light)
 
     # ----- copying -------------------------------------------------------
     def clone(self) -> GameState:
@@ -446,6 +456,8 @@ class GameState:
             knowledge={k: v.clone() for k, v in self.knowledge.items()},
             seed=self.seed,
             holes=set(self.holes),
+            exterior=self.exterior,
+            dark_exterior=self.dark_exterior,
         )
 
     # ----- cache keys ----------------------------------------------------
@@ -559,8 +571,30 @@ class GameState:
         return c == DOOR and self.doors[self.map.door_at[p]]
 
     def low_wall(self, p: Pos) -> bool:
-        """B5: a low wall square, the only thing that screens a crouched or prone unit."""
+        """A low wall tile (`_`)."""
         return self.char(p) == LOW_WALL
+
+    def low_cover(self, p: Pos) -> bool:
+        """B5: waist-high cover (low wall, console, or standing crate) that a unit
+        can shoot over and that screens a crouched or prone unit behind it."""
+        c = self.char(p)
+        if c == LOW_WALL or c in CONSOLES:
+            return True
+        return any(e.kind == CRATE and e.solid for e in self.entities_at(p))
+
+    def lean_squares(self, pos: Pos) -> tuple[Pos, ...]:
+        """Y1, Y2: open squares orthogonally next to `pos` that a unit beside a wall
+        can lean into to peek, shoot, or watch round a corner or doorway."""
+        if not any(self.char(add(pos, d)) == WALL for d in DIRS4):
+            return ()
+        out = []
+        for p in sorted(add(pos, d) for d in DIRS4):
+            if not self.map.in_bounds(p) or self.blocks_effect(p):
+                continue
+            if any(o.solid for o in self.entities_at(p)):
+                continue
+            out.append(p)
+        return tuple(out)
 
     def gives_cover(self, p: Pos) -> bool:
         """K1: low walls, consoles, standing crates and canisters, walls, pipes,

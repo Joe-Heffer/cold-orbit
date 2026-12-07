@@ -121,7 +121,16 @@ def run_campaign(
         "income_contract": st.get("income:contract", 0),
         "income_arc": st.get("income:arc", 0),
         "income_trade": st.get("income:trade", 0),
-        "income_encounter": sum(v for k, v in st.items() if k.startswith("income:") and k[7:] not in ("contract", "arc", "trade")),
+        "income_charts": st.get("income:charts", 0),
+        "income_encounter": sum(
+            v for k, v in st.items() if k.startswith("income:") and k[7:] not in ("contract", "arc", "trade", "charts")
+        ),
+        "orbits": st.get("orbits_entered", 0),
+        "bodies_charted": st.get("bodies_charted", 0),
+        "delves": st.get("delves_started", 0),
+        "explore_drops": st.get("explore_drops", 0),
+        "fuel_skimmed": st.get("fuel_skimmed", 0),
+        "bionics": st.get("bionics_found", 0),
         "spent_trade": st.get("spent:trade", 0),
         "spent_fuel": st.get("spent:fuel", 0),
         "wages": st.get("wages", 0),

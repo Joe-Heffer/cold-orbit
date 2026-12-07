@@ -85,3 +85,16 @@ Augments are what the setting calls chrome: bionic and neural upgrades, almost a
 * **Q2** Winning the current arc job moves the story on.
 * **Q3** Losing an arc job puts it back on offer.
 * **Q4** Finishing the last arc job wins the campaign. It is lost if the whole crew is dead, the hull breaks, debt passes the limit, the ship is stranded (M8), or `max_days` pass.
+
+## Orbital survey and exploration (S)
+
+* **S1** Any surveyable body (`surveyable = true` in `system.toml`; all rocky worlds, moons, dwarfs, rings, hulks and comets, excluding the Sun and gas/ice giant cores) may be targeted by `Orbit(body, throttle)` from a station, another orbit, or manual flight (`T9` capture). Entering orbit around the ship's current body costs 0 days and 0 fuel.
+* **S2** Each surveyable body has `sectors` (6) longitude sectors and `site_slots` fixed sites procedurally generated once from `(seed, body_id)` via `config/campaign/exploration.toml`. Sites never respawn; once cleared they remain marked cleared for the entire campaign.
+* **S3** Local orbit advances in **6-hour Watches** (`watches_per_day = 4`). Each watch advances the ship's sector by 1 and rotates any active `orbit_hazard` arc (`radiation`, `plume`, `solar`, `shear`, `patrol`) by 1 sector. Every fourth watch wraps to 0 and runs the daily tick (`T5`).
+* **S4** `Survey("drift")` costs `drift_watches` (1 watch) and 0 fuel; it narrows hidden telemetry signatures (`THM`, `EM`, `MAS`) inside the ship's high-orbit sensor arc (`3 + sensor_arc` sectors) from a 2-sector blur to an exact sector.
+* **S5** `Survey("skim", sector)` costs `skim_scan_watches` (1 watch) and `skim_scan_fuel` (2 fuel) to dip into low orbit, pinpointing sites in that sector (applying `hazard_hull × hazard_mult` if the sector is swept by an orbital hazard). `Survey("probe", sector)` spends 1 expendable survey probe (`probe_price`, up to `probe_max`) to pinpoint safely in 0 watches with zero hazard damage. A hazard-free skim or probe unlocks flank insertion (`entry = "flank"`).
+* **S6** `SkimFuel(sector)` costs `refuel_watches` (2 watches) and 0 fuel over volatile-rich worlds (`skim_fuel > 0`), requiring either a fitted `scoop` upgrade (full yield) or a fit engineer (`engineer_skim_ratio` yield). Active hazards in the skimmed sector damage the hull.
+* **S7** `ExploreSite(slot, entry, crew)` costs `excursion_watches` (2 watches) and `excursion_fuel` (2 fuel) on a pinpointed site. Uncontested sites open a multi-stage **Expedition Delve** card chain (`delves` in `exploration.toml`); contested sites launch a tactical mission with world-physics and orbital-recon overrides (`Mission.env`).
+* **S8** Exploration leads (`BuyLead` at stations, delve discoveries, or tactical mission intel) reveal the body and exact sector of a real undiscovered site seeded in the campaign.
+* **S9** Pinpointing or clearing every site on a body compiles an orbital survey chart (`charts`). `SellCharts` at any friendly station sells compiled charts for `chart_base_pay + AU × chart_au_pay` credits and `chart_rep` reputation per chart.
+* **S10** Contested sites beyond `outer_frame_au` (15 AU) are guarded by **Machine-Mind Security Frames** (`frame` / `frame_breacher` roles, tactical rule V6). Salvaged pre-Singularity **Sealed Vacuum Chassis** bionics grant the same `sealed` trait to a living crew member.

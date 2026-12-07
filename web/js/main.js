@@ -180,7 +180,7 @@ function intentAt(p) {
     }
     case "shoot": case "watch": {
       if (cheb(at, p) === 0 || cheb(at, p) > r.shot_range) return null;
-      const pv = preview("shot", S.sel, at, p, null, S.beat, tool === "shoot");
+      const pv = preview("shot", S.sel, at, p, null, S.beat, true);
       let what = "";
       const pct = (c) => `${Math.round(100 * c)}%`;
       const odds = pv && pv.chance != null
@@ -188,14 +188,14 @@ function intentAt(p) {
       if (pv && pv.stop) {
         const s = pv.stop;
         what = s.kind === "unit" ? (s.ref.startsWith("g")
-          ? (pv.cover ? ` – <b>${guardLabel(s.ref)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – hits <b>${guardLabel(s.ref)}</b> if it stays put${odds}`)
+          ? (pv.cover ? ` – <b>${guardLabel(s.ref)}</b> is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – <b>flanked!</b> Hits <b>${guardLabel(s.ref)}</b> if it stays put${odds}`)
           : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
-          : s.kind === "screen" ? " – stops on the low wall: whoever is there is keeping low"
+          : s.kind === "screen" ? " – stops on low cover: whoever is there is keeping low"
           : s.kind === "wall" ? " – stops at a wall" : ` – hits the ${s.kind}`;
       }
       const leanNote = pv && pv.lean ? " (leaning round the corner)" : "";
       const tgNote = guard ? telegraphSummary(guard.id) : "";
-      if (tool === "watch") return { kind: "watch", aim: p, pv, text: `<b>Overwatch</b> this line ${beatTxt}: fires at the first guard that walks into it${tgNote}` };
+      if (tool === "watch") return { kind: "watch", aim: p, pv, text: `<b>Overwatch</b> this line ${beatTxt}${leanNote}: fires at the first guard that walks into it${tgNote}` };
       return { kind: "shoot", aim: p, pv, text: `<b>Shoot</b> ${beatTxt}${leanNote}${what}${tgNote}${guard ? ". Guards that move on this beat dodge – Shift-click for overwatch" : ""}` };
     }
     case "bank": {
@@ -469,8 +469,9 @@ function drawCrew() {
     const d = document.createElement("div");
     d.className = "card" + (S.sel === u.id && !S.pb ? " sel" : "") + (ok ? "" : " dead");
     const used = ok && S.plan[u.id] ? apUsed(u.id) : 0;
-    const hp = u.status === "ok" ? 2 : u.status === "wounded" ? 1 : 0;
-    const pips = [0, 1].map((i) => `<span class="pip ${i < hp ? (hp === 2 ? "hp" : "hurt") : ""}"></span>`).join("")
+    const maxHp = u.max_hp ?? 2;
+    const hp = u.hp ?? (u.status === "ok" ? maxHp : u.status === "wounded" ? 1 : 0);
+    const pips = [...Array(maxHp)].map((_, i) => `<span class="pip ${i < hp ? (hp > 1 ? "hp" : "hurt") : ""}"></span>`).join("")
       + "&nbsp;" + [...Array(u.ap)].map((_, i) => `<span class="pip ${i < u.ap - used ? "ap" : "used"}"></span>`).join("");
     const kit = [];
     if (u.grenades) kit.push(`${u.grenades} grenade${u.grenades > 1 ? "s" : ""}`);

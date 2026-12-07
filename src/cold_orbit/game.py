@@ -136,8 +136,9 @@ def play_game(
     on_turn=None,
     probe_every: int = 0,
     crew_start: list[CrewStart] | None = None,
+    env: dict[str, Any] | None = None,
 ) -> tuple[GameState, GameRecord]:
-    state, setup = new_game(smap, cfg, seed, crew_start)
+    state, setup = new_game(smap, cfg, seed, crew_start, env=env)
     rec = GameRecord(smap.name, smap.source, cfg, {CREW: crew.name, GUARD: guard.name}, seed, setup)
     rec.crew_start = crew_start
     rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}

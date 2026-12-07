@@ -26,6 +26,7 @@ ABILITIES = (
     "decoy",  # scout
     "command",  # leader
     "breach_charge",  # engineer: plant a fused charge that blows a hole in a wall
+    "sealed",  # V6: vacuum-rated frame or bionic chassis; immune to V3 asphyxiation
 )
 CONDITIONS = ("enemy_seen", "noise_in_area", "ally_wounded")
 
@@ -53,6 +54,8 @@ class Rules(Strict):
     aim_short_range: int = Field(3, ge=0, description="A2: squares a shot can travel before its hit chance falls")
     aim_falloff: float = Field(0.06, ge=0, le=1, description="A2: hit chance lost per square beyond aim_short_range")
     aim_bonus: float = Field(0.25, ge=0, le=1, description="A4: hit chance added by aiming on an earlier beat")
+    cover_penalty: float = Field(0.25, ge=0, le=1, description="A5: hit chance lost when shooting a unit in cover")
+    flank_bonus: float = Field(0.15, ge=0, le=1, description="A5: hit chance added when flanking an uncovered unit")
     overwatch_penalty: float = Field(0.15, ge=0, le=1, description="A2: hit chance lost by an overwatch shot")
     aim_min: float = Field(0.1, ge=0, le=1, description="A2: lowest hit chance")
     aim_max: float = Field(0.95, ge=0, le=1, description="A2: highest hit chance")
@@ -115,6 +118,8 @@ class Rules(Strict):
 
 class Role(Strict):
     abilities: tuple[str, ...] = ()
+    hp: int = Field(2, ge=1, description="H1: hits a unit of this role can take before dying")
+    aim_offset: float = Field(0.0, ge=-1.0, le=1.0, description="A2: accuracy modifier for shots fired by this role")
     grenades: int = 0
     slow_grenades: int = 0
     decoys: int = 0

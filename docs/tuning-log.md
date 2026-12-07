@@ -185,6 +185,16 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Why: requested feature, to make the Solar System realistic and enjoyable to explore.
 * Decision: keep. Station travel distances change only slightly from planetary eccentricities (Mercury most, Saturn/Mars moderately); watch whether Mercury or Mars contract deadlines ever feel tight near aphelion.
 
+## 2026-12-07: tactical combat pass — role HP, cover/flank accuracy, low boxes and doorway peeking
+
+* Change:
+  * Added role-based `hp` and `aim_offset` (`config.py`, `config/default.toml`, `state.py`, `combat.py`): crew roles start at 3 HP (wounded only at 1 HP), patrollers and breachers at 1 HP (one flanked hit kills), suppressors at 2 HP; guard roles carry `aim_offset = -0.15`. `medical_foam` restores any hurt or wounded unit to full HP.
+  * Added `cover_penalty = 0.25` and `flank_bonus = 0.15` to hit chance (A2, A5), so flanking an uncovered target is both far more accurate and lethal while cover both reduces hit odds and converts hits into pins.
+  * Waist-high cover (low walls `_`, crates `o`, and consoles) now lets shots pass over crates and screens crouched or prone units behind any of them (S1, B5).
+  * Units beside a wall or doorframe now peek from their open lean squares (without extending sight or prone-detection range) and can lean out for Overwatch as well as plain Shoot (Y1 to Y3).
+  * Updated `web_api.py`, `web/js/plan.js` and `web/js/main.js` to display multi-pip crew HP, flank/cover accuracy previews and doorway Overwatch lean.
+* Why: player feedback that combat felt punishing and not tactical enough — crew died too quickly, enemies felt too accurate and durable, crates blocked shots instead of acting as low cover, and units beside doorways could not peek or watch round corners.
+* Decision: keep; verify with human playtests and batch simulations.
 
 ## 2026-12-07: chrome and debt (tactical rules U1 to U4, campaign rules U5 to U9)
 
@@ -194,3 +204,10 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Runs compared: `campaign-sim --campaigns 60`, greedy crew, seeds 0 to 59, same code; baseline bots ignore clinics (`runs/chrome-base-*`) vs bots that buy chrome (`runs/chrome-*`). Mercenary finances by role (engineer air tank then boots, scout optic link, gunner and leader boots) while it owes under 1,500 cr; trader pays cash with 1,500 cr to spare; cautious buys none. No bot buys wired reflexes, because crew bots never plan the extra square.
 * Result: mercenary win rate 0% → 0%, arc stage 0.33 → 0.30, missions won 34.5% → 32.4%, deaths per campaign 4.47 → 4.35; financed 254 cr per campaign, 0.7 missed instalments and 0.07 repossessions per campaign. Trader 0% → 0%, unchanged within noise, 35 cr of chrome per campaign. Both bots lose about 90% of campaigns to a whole-crew wipe by a median of day 52 to 60, so they rarely reach a clinic with money or standing to spare. These batches cannot judge whether chrome is worth its price.
 * Decision: keep, flagged provisional. Next: judge with human playtests; measure the tactical value of each augment directly (`simulate` with the config crew given `augments`, paired seeds, per map) before tuning prices; teach crew bots the reflex square (U4) and guards to take advantage of their own sight in smoke if guards ever get chrome.
+
+## Solar System exploration: Orbital Survey & Drop (campaign S1 to S10, tactical V6)
+
+* Change: added meso-scale orbital exploration across the 33 surveyable bodies in `config/campaign/system.toml` (all rocky worlds, moons, dwarfs, rings, hulks and `1P/Halley`; Sun and gas/ice giant cores remain unsurveyable). Local orbit advances in 6-hour Watches (`watches_per_day = 4`, syncing with `T5` every 4th watch and with `FreeFlight.day_frac`), rotating orbital hazards across 6 sectors. Sites are procedurally generated once from `(CampaignState.seed, body_id)` via `config/campaign/exploration.toml` and stay fixed for the campaign. Added `Orbit`, `Survey` (`drift`, `skim`, `probe`), `SkimFuel`, `ExploreSite`, `BuyProbe`, `SellCharts`, and `BuyLead`, three ship upgrades (`scoop`, `array`, `shielding`), multi-stage delve chains, side-symmetric `sealed` machine-mind security frames (`>15 AU`) and salvaged `sealed` crew bionics (V6), world tactical baselines (`gravity`, inward `"dust"`/`"fog"` breaches, `unpressurised` vaults, `flank_spawns`, Scout `pre_noise`), a `prospector` campaign bot, terminal CLI commands, and the browser Polar Orbital Chart in `web/js/system.js`.
+* Why: 25 of the 38 orbiting bodies in `system.toml` had no stations and no gameplay purpose, and tactical drops had no connection to planetary environments or orbital reconnaissance.
+* Smoke run: `campaign-sim --campaigns 10 --bot prospector --crew advance` (seeds 0–9): 0 stuck campaigns; exercised orbiting, volatile fuel skimming (up to +50 fuel on icy moons), multi-stage delves, bionic salvage (`sealed`), tactical drops, and chart sales (590 cr on seed 3).
+* Decision: keep, flagged provisional. Next: run a 60-campaign `greedy` comparison across `prospector`, `mercenary`, `trader`, and `cautious` to tune `chart_base_pay`, `skim_fuel`, and delve risk/reward.

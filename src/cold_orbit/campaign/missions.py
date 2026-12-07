@@ -29,7 +29,9 @@ def play_mission(
     smap = load_map(map_path(mission.map, maps_dir))
     crew = make_policy(crew_policy, CREW, mission.seed, cfg)
     guard = make_policy(mission.guards, GUARD, mission.seed + GUARD_SEED_OFFSET, cfg)
-    state, rec = play_game(smap, cfg, crew, guard, mission.seed, measure=False, crew_start=list(mission.crew))
+    state, rec = play_game(
+        smap, cfg, crew, guard, mission.seed, measure=False, crew_start=list(mission.crew), env=mission.env or None
+    )
     return debrief(state).to_dict(), rec
 
 

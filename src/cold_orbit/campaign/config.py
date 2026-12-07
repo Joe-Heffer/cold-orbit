@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..config import AUGMENTS, ITEMS, Config, default_config
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
-FILES = ("rules", "system", "factions", "goods", "encounters", "arc")
+FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration")
 SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
 REGIONS = ("open", "belt", "faction")
 KITS = ("grenades", "slow_grenades", "decoys", "charges")
@@ -54,6 +54,9 @@ class Upgrade(Strict):
     cargo_max: int = 0
     speed_mult: float = Field(1.0, gt=0)
     evade: float = 0.0
+    skim_mult: float = Field(0.0, ge=0.0)
+    sensor_arc: int = Field(0, ge=0)
+    hazard_mult: float = Field(1.0, gt=0.0, le=1.0)
 
 
 class CampaignRules(Strict):
@@ -127,6 +130,22 @@ class CampaignRules(Strict):
     contract_fail_rep: int = Field(ge=0, description="J6: reputation lost with the client on failure or expiry")
     max_jobs: int = Field(gt=0, description="J2: contracts held at once")
     max_days: int = Field(gt=0, description="Q4: days before the campaign is lost")
+    sectors: int = Field(6, ge=2, description="S2: longitude sectors around each body")
+    watches_per_day: int = Field(4, ge=1, description="S3: 6-hour watches per campaign day")
+    drift_watches: int = Field(1, ge=1, description="S4: watches for a high-orbit Drift & Integrate pass")
+    skim_scan_watches: int = Field(1, ge=1, description="S5: watches for a low-orbit Skim scan")
+    skim_scan_fuel: int = Field(2, ge=0, description="S5: fuel burned by a low-orbit Skim scan")
+    refuel_watches: int = Field(2, ge=1, description="S6: watches for a volatile fuel skim")
+    excursion_watches: int = Field(2, ge=1, description="S7: watches for a skiff excursion")
+    excursion_fuel: int = Field(2, ge=0, description="S7: fuel burned by a skiff excursion")
+    engineer_skim_ratio: float = Field(0.5, ge=0.0, le=1.0, description="S6: fuel share harvested by an engineer without a scoop")
+    probe_price: int = Field(80, ge=0, description="S5: credits per survey probe at outfitters")
+    probe_max: int = Field(4, ge=0, description="S5: maximum survey probes carried aboard ship")
+    chart_base_pay: int = Field(140, ge=0, description="S9: base credits per charted world log")
+    chart_au_pay: float = Field(25.0, ge=0.0, description="S9: extra credits per AU of body orbit for a chart log")
+    chart_rep: int = Field(5, ge=0, description="S9: reputation gained with the buying faction per chart log")
+    outer_frame_au: float = Field(15.0, ge=0.0, description="S10: heliocentric AU beyond which frames guard vaults")
+    rumour_price: int = Field(120, ge=0, description="S8: credits to buy a lead at a free port")
     crew_names: dict[str, list[str]] = Field(description="C6: names for each role, used in turn")
 
 
@@ -141,6 +160,14 @@ class Body(Strict):
     mass_solar: float = Field(0.0, ge=0.0, description="T7: body mass in solar masses for gravitational wells")
     parent: str | None = None
     kind: Literal["star", "planet", "moon", "dwarf", "comet", "hulk"] = "planet"
+    surveyable: bool = True
+    world_class: Literal["rock", "ice", "cloud", "asteroid", "comet", "hulk", "star", "giant"] = "rock"
+    orbit_hazard: Literal["none", "radiation", "plume", "solar", "shear", "patrol"] = "none"
+    hazard_hull: int = Field(0, ge=0)
+    hazard_arc: int = Field(0, ge=0)
+    skim_fuel: int = Field(0, ge=0)
+    site_slots: int = Field(0, ge=0)
+    tactical_env: dict[str, Any] = {}
     size: float = Field(4.0, gt=0, description="drawing size (presentation only)")
     colour: str = "#aaaaaa"
     rings: bool = False
@@ -199,7 +226,11 @@ class Outcome(Strict):
     wound: int = 0
     board: str | None = None  # E7: a tactical map to launch
     board_guards: str = "ai"
+    board_frames: bool = False  # S10: replace human guard roles with sealed security frames
     reward: Outcome | None = None  # E7: applied if the boarding mission is won
+    next_delve: str | None = None  # S7: follow-up delve stage card
+    lead: bool = False  # S8: reveals an undiscovered seeded site in the system
+    bionic: str | None = None  # S10: pre-Singularity bionic trait (e.g. "sealed")
 
 
 class Choice(Strict):
@@ -247,6 +278,27 @@ class StartCrew(Strict):
     charges: int = 0
 
 
+class SiteArchetype(Strict):
+    title: str
+    world_classes: tuple[str, ...]
+    signatures: tuple[str, ...]
+    mode: Literal["delve", "tactical"]
+    delve: str | None = None
+    map: str | None = None
+    guards: str = "ai"
+    frames: bool = False
+    min_au: float = 0.0
+    max_au: float = 1000.0
+    weight: float = Field(1.0, gt=0)
+    reward: Outcome | None = None
+
+
+class DelveCard(Strict):
+    title: str
+    text: str
+    choices: tuple[Choice, ...]
+
+
 class CampaignConfig(Strict):
     rules: CampaignRules
     roles: dict[str, tuple[str, ...]] = {}  # role -> abilities, from the tactical config
@@ -260,6 +312,9 @@ class CampaignConfig(Strict):
     arc_title: str = ""
     arc_intro: str = ""
     arc_win: str = ""
+    archetypes: dict[str, SiteArchetype] = {}
+    delves: dict[str, DelveCard] = {}
+    site_names: dict[str, tuple[str, ...]] = {}
 
     @model_validator(mode="after")
     def _links(self) -> CampaignConfig:

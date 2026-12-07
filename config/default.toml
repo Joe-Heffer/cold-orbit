@@ -38,6 +38,8 @@ aim_base = 0.85    # A2: hit chance up to aim_short_range squares
 aim_short_range = 3
 aim_falloff = 0.06 # A2: chance lost per square beyond aim_short_range (10 squares: 0.43)
 aim_bonus = 0.25   # A4: added by Aim on an earlier beat of the same turn
+cover_penalty = 0.25  # A5: hit chance lost when shooting a unit in cover
+flank_bonus = 0.15    # A5: hit chance added when flanking an uncovered unit
 overwatch_penalty = 0.15
 aim_min = 0.1
 aim_max = 0.95
@@ -88,34 +90,58 @@ jam = 5
 
 [roles.engineer]
 abilities = ["control", "breach_charge"]
+hp = 3
 charges = 1
 
 [roles.gunner]
 abilities = ["bank_shot", "slow_grenade", "grenade"]
+hp = 3
 grenades = 1
 slow_grenades = 2
 
 [roles.scout]
 abilities = ["listen", "tag", "decoy"]
+hp = 3
 decoys = 2
 
 [roles.leader]
 abilities = ["command"]
+hp = 3
 
 [roles.guard]
 abilities = []
+hp = 1
+aim_offset = -0.15
 grenades = 0
 
 [roles.patroller]
 abilities = []
+hp = 1
+aim_offset = -0.15
 grenades = 0
 
 [roles.suppressor]
 abilities = []
+hp = 2
+aim_offset = -0.15
 grenades = 0
 
 [roles.breacher]
 abilities = ["grenade"]
+hp = 1
+aim_offset = -0.15
+grenades = 1
+
+[roles.frame]
+abilities = ["sealed"]
+hp = 2
+aim_offset = -0.15
+grenades = 0
+
+[roles.frame_breacher]
+abilities = ["sealed", "grenade"]
+hp = 2
+aim_offset = -0.15
 grenades = 1
 
 [[crew]]
