@@ -58,7 +58,9 @@ uv run python scripts/build_web.py        # then serve web/ for the browser buil
 * Noise cells are 3 × 3. The predictability lift in reports says how readable clues are.
 * Stance (B1 to B7): run, sneak (crouch) or crawl (prone). Is prone too strong at range? No map has a low wall yet, so screening (B5) is untested in play.
 * Torches (brief: combine with power cuts) are not implemented.
-* The transmitter job is a stub event (`job_offered`) with no effect.
+* Side jobs (O3 to O5, campaign J7): salvage caches (`$`) and the transmitter job (`T`, only the `transmitter_job` crew member) are optional and pay only if whoever did them gets out alive. Does that create the stay-or-go dilemma for people, or do players ignore them? `greedy:looter` is the bot that chases them. Read cache owners and the transmitter through `GameState.loot`, `transmitter_job` and `transmitter`.
+* The first story job is on `hollow-vault` (three guards, a coolant pipe in sight of the spawn), not `cold-storage`. Is the pipe opener the "aha" it is meant to be for first-time players?
+* Greedy crew still lose some games on time with the drill started: units stuck sliding on ice, or stopping while guards they cannot see are thought to be alive.
 * Chains count causes within one turn only; an environment change made on an earlier turn is not part of the chain.
 * Doors are open or closed; any unit next to a door can work it, and the engineer can work any door from the door control (K).
 * Breach charges (X1 to X7): the engineer blows a hole in a wall a beat after planting. Holes live in `GameState.holes`; read tiles through `GameState.char`, not `map.char`, wherever state matters. A hull hole cannot be sealed: too strong? Crew bots never plant one yet.

@@ -56,6 +56,8 @@ alert_pay = 1.5             # J4
 contract_rep_gain = 10      # J5
 contract_rep_loss = 10      # J5
 contract_fail_rep = 5       # J6
+cache_pay = 300             # J7: per salvage cache carried out alive, win or lose
+transmitter_pay = 250       # J7: the transmitter job, if its planter comes back alive
 max_jobs = 3                # J2
 max_days = 730              # Q4: two years
 

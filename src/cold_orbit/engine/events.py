@@ -71,6 +71,8 @@ class EK(StrEnum):
     # mission
     OBJECTIVE = "objective"
     JOB_OFFERED = "job_offered"
+    LOOT_TAKEN = "loot_taken"  # O3: a salvage cache is taken
+    TRANSMITTER_PLANTED = "transmitter_planted"  # O4: the transmitter job is done
     MISSION_END = "mission_end"
 
 
@@ -291,7 +293,11 @@ def describe(e: Event) -> str:
         case EK.OBJECTIVE:
             return f"{a} starts the drill: objective complete"
         case EK.JOB_OFFERED:
-            return f"{a} offers the transmitter job (stub)"
+            return f"{a} offers the transmitter job: plant it at {p}"
+        case EK.LOOT_TAKEN:
+            return f"{a} takes the salvage in {t} at {p}"
+        case EK.TRANSMITTER_PLANTED:
+            return f"{a} plants the transmitter at {p}"
         case EK.MISSION_END:
             return f"mission over: {d.get('outcome')} ({d.get('reason')})"
     return f"{k.value} {a or ''} {t or ''} {p or ''}"

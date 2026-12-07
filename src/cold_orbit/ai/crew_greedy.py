@@ -24,7 +24,7 @@ from ..engine.resolve import resolve_turn
 from ..engine.state import GameState
 from ..engine.view import SideView, make_view
 from .belief import determinise
-from .evaluate import W, score
+from .evaluate import W, score, wants_side_jobs
 from .guards import GuardAI
 from .options import enemy_targets, reachable, unit_options
 from .paths import distance_field, goal_squares, path_to
@@ -121,7 +121,9 @@ class _Evaluator:
         return total / max(1, len(self.worlds))
 
 
-def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: Plan) -> list[tuple]:
+def unit_candidates(
+    view: SideView, uid: str, rng: random.Random, k: int, plan: Plan, side_jobs: bool = False
+) -> list[tuple]:
     s = view.state
     cfg = view.cfg
     beats = cfg.rules.beats
@@ -129,7 +131,7 @@ def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: 
     ap = min(unit_ap(u, cfg), beats)
     if ap <= 0:
         return []
-    opts = unit_options(view, uid, u.pos, rng)
+    opts = unit_options(view, uid, u.pos, rng, side_jobs=side_jobs)
     out: list[tuple] = []
     seen = set()
 
@@ -148,7 +150,7 @@ def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: 
         bs = sorted(rng.sample(range(beats), n))
         at = u.pos
         for b in bs:
-            choices = opts if at == u.pos else unit_options(view, uid, at, rng, max_moves=3)
+            choices = opts if at == u.pos else unit_options(view, uid, at, rng, max_moves=3, side_jobs=side_jobs)
             if not choices:
                 break
             a = rng.choice(choices)
@@ -215,7 +217,7 @@ class GreedyCrew:
         units = sorted(u.id for u in view.state.units(view.side))
         for _ in range(self.passes):
             for uid in units:
-                for cand in unit_candidates(view, uid, self.rng, self.k, plan):
+                for cand in unit_candidates(view, uid, self.rng, self.k, plan, wants_side_jobs(self.weights)):
                     trial = {**plan, uid: cand}
                     if validate_plan(view.state, view.side, trial, self.cfg):
                         continue

@@ -217,7 +217,7 @@ def test_campaign_session_flies_launches_and_debriefs():
         r = json.loads(web_api.campaign_act(json.dumps({"type": "Choose", "choice": i})))
     assert r["view"]["station"] == "hollow"
     r = json.loads(web_api.campaign_act(json.dumps({"type": "Launch", "contract": "arc-0"})))
-    assert r["view"]["mission"]["map"] == "cold-storage"
+    assert r["view"]["mission"]["map"] == "hollow-vault"
     m = json.loads(web_api.campaign_launch())
     assert len(m["view"]["units"]) == 4
     s = web_api._session

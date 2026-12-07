@@ -61,6 +61,11 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
             "losses_after_objective": sum(1 for g in games if not int(g["crew_win"]) and int(g["objective_done"])),
             "wins_with_losses": sum(1 for g in wins if int(g["crew_dead"]) > 0),
         },
+        # O3 to O5: side jobs per game, and how many got out with whoever did them.
+        "side_jobs": {
+            k: round(mean(int(g.get(k) or 0) for g in games), 3) if n else 0
+            for k in ("caches_taken", "caches_out", "transmitter", "transmitter_out")
+        },
     }
 
     # ----- usage and dominance ---------------------------------------------------
@@ -205,6 +210,12 @@ def write_report(out: Path, meta: dict, s: dict) -> Path:
     L.append(f"| Crew killed per game | {s['crew_dead_mean']} |")
     L.append(f"| Guards killed per game | {s['guards_dead_mean']} |")
     L.append(f"| Near misses | {s['near_misses']['losses_after_objective']} losses after the objective, {s['near_misses']['wins_with_losses']} wins with casualties |")
+    sj = s.get("side_jobs") or {}
+    if any(sj.values()):
+        L.append(
+            f"| Side jobs per game | caches {sj['caches_taken']} taken, {sj['caches_out']} out; "
+            f"transmitter {sj['transmitter']} planted, {sj['transmitter_out']} out |"
+        )
     if s.get("invalid_plan_turns"):
         L.append(f"| Turns with invalid bot plans | {s['invalid_plan_turns']} |")
     L.append("")

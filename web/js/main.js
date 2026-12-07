@@ -29,7 +29,7 @@ import {
   crewPositionsAt as crewPositionsAtOf, crewBumps as crewBumpsOf,
   chargeBlows as chargeBlowsOf, chargeVictims as chargeVictimsOf, chargesLeft as chargesLeftOf,
   roomName, nameList as nameListOf, describeAction, squaresWithin as squaresWithinOf,
-  toolCount as toolCountOf, toolAvailable as toolAvailableOf,
+  toolCount as toolCountOf, toolAvailable as toolAvailableOf, interactLabel,
 } from "./plan.js";
 
 const setStatus = (t) => ($("status").textContent = t);
@@ -467,7 +467,7 @@ function drawPrompt(u, planning) {
   if (S.tool === "interact") {
     getOpts().then((o) => {
       if (S.tool !== "interact") return;
-      const items = o.interacts.map((i) => [`${i.feature.replace("power:", "power ")} ${i.value}`, () => place({ type: "Interact", feature: i.feature, value: i.value })]);
+      const items = o.interacts.map((i) => [interactLabel(i.feature, i.value), () => place({ type: "Interact", feature: i.feature, value: i.value })]);
       pr.textContent = items.length ? "Choose:" : "Nothing here to use. Move next to a door or console on an earlier beat first.";
       choice(items);
     });
@@ -647,13 +647,40 @@ function drawTimeline() {
   $("problems").innerHTML = general.map(esc).join("<br>") + (cells.size ? `${general.length ? "<br>" : ""}${cells.size} planned action${cells.size > 1 ? "s" : ""} won’t work (orange in the timeline; hover for why). A unit with a problem does nothing.` : "");
 }
 
+// A crew member's short name: the campaign name if there is one, else the role.
+function unitName(id) {
+  const who = S.campaign && S.campaign.crew[id];
+  if (who) return who.name.split(" ")[0];
+  const u = S.view && S.view.units.find((x) => x.id === id);
+  return u ? ROLE_NAME[u.role] : id;
+}
+
+// O3, O4: optional side jobs. They pay only if whoever did them gets out alive.
+function sideJobsHtml(env) {
+  const parts = [];
+  for (const c of env.caches || []) {
+    parts.push(c.taken_by
+      ? `<span title="Salvage pays only if ${esc(unitName(c.taken_by))} gets out alive.">salvage: ${esc(unitName(c.taken_by))} carries it</span>`
+      : `<span title="A crew member next to the gold cache can Use it. Loud. Pays only if the carrier gets out alive.">salvage cache</span>`);
+  }
+  const tx = env.transmitter;
+  if (tx) {
+    parts.push(tx.planted_by
+      ? `<span title="Pays only if ${esc(unitName(tx.job))} gets out alive.">transmitter planted</span>`
+      : `<span title="Only ${esc(unitName(tx.job))} can plant it, from next to the purple point. Pays if they get out alive.">${esc(unitName(tx.job))}’s transmitter</span>`);
+  }
+  return parts.length ? `<span class="side">Optional: ${parts.join(" · ")}</span>` : "";
+}
+
 function drawTop() {
   const v = S.view;
   const done = v.env.objective_done;
   const live = livingUnits();
   const inDock = live.filter((u) => S.info.room_grid[u.pos[1]]?.[u.pos[0]] === S.info.extraction_room).length;
   const dockCount = done ? ` (${inDock}/${live.length})` : "";
-  $("objective").innerHTML = `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>`;
+  const side = sideJobsHtml(v.env);
+  $("objective").innerHTML = `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>` + side;
+  $("objective").classList.toggle("two", !!side);
   const t = Math.min(v.turn, S.info.rules.max_turns);
   const left = S.info.rules.max_turns - t;
   $("turn").innerHTML = `Turn <b>${t}</b>/${S.info.rules.max_turns} · <b>${v.enemy_roster.length}</b> guard${v.enemy_roster.length === 1 ? "" : "s"}`;
@@ -704,7 +731,7 @@ function drawHud() {
 function logClass(e) {
   const crew = new Set(S.view.units.map((u) => u.id));
   if (e.kind === "wounded" || e.kind === "killed" || e.kind === "vacuum" || e.kind === "ejected") return crew.has(e.target) ? "bad" : "good";
-  if (e.kind === "objective") return "good";
+  if (e.kind === "objective" || e.kind === "loot_taken" || e.kind === "transmitter_planted") return "good";
   if (["heard", "spotted", "overwatch_fired", "window_broken", "pipe_broken", "ignited"].includes(e.kind)) return "info";
   return "";
 }

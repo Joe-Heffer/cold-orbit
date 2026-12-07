@@ -6,7 +6,7 @@ from ..engine.cover import covered
 from ..engine.events import COMBO_KINDS
 from ..engine.stance import unit_sees_unit
 from ..engine.state import CREW, GUARD, GameState
-from .paths import distance_field, goal_squares
+from .paths import distance_field, goal_squares, side_squares
 
 W = {
     "guard_killed": 10.0,
@@ -16,6 +16,11 @@ W = {
     "guard_pinned": 1.0,  # K4: a pin costs the unit 1 AP next turn
     "crew_pinned": -1.5,
     "objective": 40.0,
+    # O3, O4: side jobs. The default crew ignores them, so the tuning panel's numbers do
+    # not move; the looter profile chases them (2026-12-07 in docs/tuning-log.md).
+    "loot": 0.0,  # O3: per cache held by a living crew member (lost again if the carrier dies)
+    "transmitter": 0.0,  # O4: transmitter planted by a living crew member
+    "side_distance": 0.0,  # O3, O4: per square between the crew and the nearest open side job (looter)
     "win": 200.0,
     "loss": -200.0,
     "lead_distance": -1.2,
@@ -40,6 +45,8 @@ PROFILES: dict[str, dict[str, float]] = {
     "aggressive": _scaled(guard_killed=2, guard_wounded=2, exposed=0.3),
     "saboteur": {**W, "environment": 3.0},
     "rusher": _scaled(lead_distance=3, mean_distance=3, guard_killed=0, guard_wounded=0, exposed=0.5),
+    # Greedy for side jobs: walks to every cache and the transmitter point. Measures what greed costs.
+    "looter": {**W, "loot": 60.0, "transmitter": 40.0, "side_distance": -3.0},
 }
 
 
@@ -61,6 +68,33 @@ def progress(state: GameState, w: dict[str, float] = W, crew=None) -> float:
     ds = [field.get(u.pos, 40) for u in crew]
     lead = min(ds) if not state.objective_done else max(ds)
     return w["lead_distance"] * lead + w["mean_distance"] * sum(ds) / len(ds)
+
+
+def wants_side_jobs(w: dict[str, float] | None) -> bool:
+    """Whether a crew with these weights cares about side jobs (O3, O4) at all."""
+    return bool(w) and any(w[k] for k in ("loot", "transmitter", "side_distance"))
+
+
+def side_value(state: GameState, w: dict[str, float] = W, crew=None) -> float:
+    """O3, O4: side jobs count only while the crew member responsible is alive (O5)."""
+    if not (w["loot"] or w["transmitter"] or w["side_distance"]):
+        return 0.0
+    if not state.loot and state.transmitter is None and not w["side_distance"]:
+        return 0.0
+    crew = state.units(CREW) if crew is None else crew
+    alive = {u.id for u in crew}
+    v = w["loot"] * sum(1 for who in state.loot.values() if who in alive)
+    if state.transmitter in alive:
+        v += w["transmitter"]
+    if w["side_distance"]:
+        ds = [
+            distance_field(state, sq).get(u.pos, 40)
+            for u in crew
+            if (sq := side_squares(state, u.id))
+        ]
+        if ds:
+            v += w["side_distance"] * min(ds)
+    return v
 
 
 def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, events=None, trick: str | None = None) -> float:
@@ -85,6 +119,7 @@ def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, e
     elif after.outcome == "guard_win":
         v += w["loss"]
     v += progress(after, w, crew)
+    v += side_value(after, w, crew) - side_value(before, w)
     breached: set = set()
     if after.has_breaches():
         for zone, breaches in after.air_zones():

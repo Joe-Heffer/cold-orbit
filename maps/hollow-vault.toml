@@ -1,0 +1,59 @@
+# Hollow Vault: a Free Ports factor's cold store in Ceres Hollow. The first story job.
+# Built to be forgiving and to teach the environment in the first ten minutes: three
+# guards, a short route to the drill, and a coolant pipe in the dock wall, in sight of
+# the spawn, beside the only door out. Breaking it fills the hall with fog and ice
+# just as the patrol walks through.
+# Objective: reach the vault, start the ledger download (drill console C), then get
+# every survivor back to the dock.
+# Side jobs (O3, O4): a salvage cache ($) in the cold room, beside a window and its
+# guard; a transmitter point (T) in the office.
+#
+# Layout key as in repossession.toml, plus $ salvage cache and T transmitter point.
+# Coordinates are [x, y], [0, 0] top left.
+
+name = "Hollow Vault"
+description = "Small cold store, first job. Four crew against three guards; a coolant pipe guards the door."
+width = 18
+height = 12
+extraction_room = "dock"
+crew_spawns = [[1, 7], [3, 7], [1, 9], [3, 9]]
+
+layout = """
+##################
+#....#.......#...#
+#....#..C....#.$.#
+#....#.......#...W
+#....###+#####...#
+#....~...._..#...#
+#....+.......+...#
+#....#.......#...#
+#....####+####...#
+#....#..o....#...#
+#.K..#......T#...#
+##################
+"""
+
+[rooms]
+dock = [2, 2]
+vault = [7, 1]
+hall = [7, 6]
+cold = [15, 5]
+office = [7, 9]
+
+[[guards]]
+id = "g1"
+role = "patroller"
+pos = [9, 6]
+patrol = [[9, 6], [6, 7], [12, 7]]
+
+[[guards]]
+id = "g2"
+role = "suppressor"
+pos = [10, 2]
+patrol = [[10, 2], [7, 1], [11, 3]]
+
+[[guards]]
+id = "g3"
+role = "patroller"
+pos = [15, 5]
+patrol = [[15, 5], [15, 9], [14, 3]]

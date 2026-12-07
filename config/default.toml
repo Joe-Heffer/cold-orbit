@@ -3,7 +3,7 @@
 
 name = "default"
 guard_role = "guard"
-transmitter_job = "sco"   # crew member who offers the transmitter job (stub, no effect yet)
+transmitter_job = "sco"   # O4: crew member who offers the transmitter job and alone can plant it
 
 # Combinations we designed on purpose. Chains seen in play whose signature is not
 # listed here are reported as candidate unplanned combinations.
@@ -81,6 +81,7 @@ run = 5
 shot = 10
 door = 5
 drill = 8
+cache = 6          # O3: breaking open a salvage cache
 bump = 3
 blast = 12
 decoy = 6

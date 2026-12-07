@@ -59,8 +59,8 @@ class Throw:
 
 @dataclass(frozen=True)
 class Interact:
-    feature: str  # door id, "gravity", "power:<circuit>", "drill"
-    value: str  # open | closed | on | off | start
+    feature: str  # door id, "gravity", "power:<circuit>", "drill", "cache<n>", "transmitter"
+    value: str  # open | closed | on | off | start | take | plant
 
 
 @dataclass(frozen=True)
@@ -245,6 +245,25 @@ def interact_requirement(state: GameState, e: Any, feature: str, value: str, at:
         if c is None:
             return "no drill on this map"
         return None if cheb(at, c.pos) <= 1 else "must stand next to the drill console"
+    c = m.consoles.get(feature)
+    if c is not None and c.kind == "cache":
+        if value != "take":
+            return "a cache takes take"
+        if e.side != "crew":
+            return "only the crew can take salvage"
+        if feature in state.loot:
+            return "the cache is empty"
+        return None if cheb(at, c.pos) <= 1 else "must stand next to the cache"
+    if feature == "transmitter":
+        if value != "plant":
+            return "the transmitter takes plant"
+        if c is None or state.transmitter_job is None:
+            return "no transmitter job on this mission"
+        if e.id != state.transmitter_job:
+            return "only the crew member who took the transmitter job can plant it"
+        if state.transmitter is not None:
+            return "the transmitter is already planted"
+        return None if cheb(at, c.pos) <= 1 else "must stand next to the transmitter point"
     return f"unknown feature {feature!r}"
 
 

@@ -53,7 +53,8 @@ HELP = """Commands (beats are 1 to {beats}; squares are x,y):
   <unit> <beat> watch x,y          overwatch: fire at the first guard that walks into the line
   <unit> <beat> bank wx,wy x,y     gunner: ricochet off wall square wx,wy towards x,y
   <unit> <beat> throw x,y [slow]   throw a grenade (gunner: slow grenades go off a beat later)
-  <unit> <beat> set <thing> <val>  D1 open|closed, gravity on|off, power:main on|off, drill start
+  <unit> <beat> set <thing> <val>  D1 open|closed, gravity on|off, power:main on|off, drill start,
+                                   cache1 take, transmitter plant
   <unit> <beat> shove <dir>        push whatever is in that direction
   <unit> <beat> listen | tag <id> | decoy x,y | charge x,y | item [x,y] | wait
   <unit> <beat> command <ally> <from> <to> <condition> [room]
@@ -89,7 +90,7 @@ USAGE = {
     "watch": "watch x,y  (overwatch the line to that square for this beat)",
     "bank": "bank wx,wy x,y  (wall square to bounce off, then the target)",
     "throw": "throw x,y [slow]",
-    "set": "set <thing> <value>, for example set D1 closed, set gravity off, set drill start",
+    "set": "set <thing> <value>, for example set D1 closed, set gravity off, set drill start, set cache1 take",
     "shove": "shove <direction> (n ne e se s sw w nw)",
     "tag": "tag <enemy id>",
     "decoy": "decoy x,y",
