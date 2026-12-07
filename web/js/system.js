@@ -42,6 +42,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const ZOOM_MIN = 0.36;
   const ZOOM_MAX = 18;
   const DEFAULT_SPEED = 1 / 24; // 1 day every 24 seconds (1 game hour a second)
+  // Manual helm keeps its own warp: at one game hour a second a burn moves the ship by less
+  // than a pixel, so thrusting looked like doing nothing. A day a second makes it visible.
+  const HELM_SPEED = 1;
   const SPEEDS = [0, DEFAULT_SPEED, 0.25, 1, 10, 30]; // days a second while docked or in manual flight; 0 is paused
   const AU_DAY_TO_KMS = 1731.4568; // 1 AU/day in km/s
   const speedEq = (a, b) => Math.abs(a - b) < 1e-9;
@@ -57,7 +60,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     hover: null, hoverBody: null, tab: "jobs", busy: false, anim: null,
     zoom: 1, panX: 0, panY: 0, tzoom: 1, tpanX: 0, tpanY: 0, follow: null,
     drag: null, justDragged: false, lastFrame: 0,
-    speed: DEFAULT_SPEED, lastSpeed: DEFAULT_SPEED, clockFrac: 0, clockLast: 0, ticking: null,
+    speed: DEFAULT_SPEED, lastSpeed: DEFAULT_SPEED, helmSpeed: HELM_SPEED, clockFrac: 0, clockLast: 0, ticking: null,
     autopilot: true, manual: null, manualLastUi: 0,
     report: null, launchCrew: null, trail: [], burst: null,
   };
@@ -398,13 +401,18 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const next = match !== undefined ? match : 0;
     if (speedEq(next, C.speed)) return;
     C.speed = next;
-    if (next > 0) C.lastSpeed = next;
+    if (next > 0) {
+      if (inHelm()) C.helmSpeed = next;
+      else C.lastSpeed = next;
+    }
     C.clockLast = performance.now();
     if (!silent) ui("select");
     updateNavUi();
   }
+  const inHelm = () => !C.autopilot && !!(C.view && C.view.free_flight);
+  const resumeSpeed = () => (inHelm() ? C.helmSpeed || HELM_SPEED : C.lastSpeed || DEFAULT_SPEED);
   function togglePause() {
-    setSpeed(C.speed > 0 ? 0 : (C.lastSpeed || DEFAULT_SPEED));
+    setSpeed(C.speed > 0 ? 0 : resumeSpeed());
   }
   function stepSpeed(dir) {
     const i = SPEEDS.findIndex((x) => speedEq(x, C.speed));
@@ -570,7 +578,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       }
       C.autopilot = false;
       initManualFromView();
-      if (C.speed === 0) setSpeed(C.lastSpeed || DEFAULT_SPEED, true);
+      setSpeed(C.helmSpeed || HELM_SPEED, true);
       focusShip(clamp(C.tzoom, 1.4, 3.2));
       updateNavUi();
       side();
@@ -641,7 +649,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const rev = keys.has("ArrowDown") || keys.has("s") || keys.has("S");
     // Thrust needs the clock running: a thrust key while paused (Space, an encounter, a
     // mission) resumes at the last warp rather than doing nothing.
-    if (C.speed <= 0 && (fwd || rev)) setSpeed(C.lastSpeed || DEFAULT_SPEED, true);
+    if (C.speed <= 0 && (fwd || rev)) setSpeed(resumeSpeed(), true);
     if (C.speed <= 0) {
       m.thrusting = 0;
       m.burning = false;
@@ -2231,8 +2239,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       C.log = [];
     }
     C.sel = null; C.tab = "jobs"; C.follow = null;
-    C.speed = DEFAULT_SPEED; C.lastSpeed = DEFAULT_SPEED; C.clockFrac = 0; C.clockLast = 0;
     C.autopilot = !(out.view && out.view.free_flight);
+    C.lastSpeed = DEFAULT_SPEED; C.helmSpeed = HELM_SPEED;
+    C.speed = C.autopilot ? DEFAULT_SPEED : HELM_SPEED; C.clockFrac = 0; C.clockLast = 0;
     C.manual = null;
     snapCamera(1, 0, 0);
     updateNavUi();
