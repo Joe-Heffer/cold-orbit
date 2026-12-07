@@ -384,6 +384,12 @@ button.wide { width: 100%; margin-top: 6px; }
 .job.arc { border-color: rgba(255,215,90,.6); background: rgba(255,215,90,.06); }
 .job.here { border-color: var(--good); }
 .job .pay { color: #ffe08a; font-weight: 700; white-space: nowrap; }
+.job.held .row { align-items: center; gap: 6px; }
+.job.held button.small { padding: 2px 8px; font-size: 11.5px; flex: none; margin-left: auto; }
+.tabs .badge { display: inline-block; min-width: 15px; padding: 0 4px; margin-left: 3px; border-radius: 8px; background: var(--good); color: #06120b; font-size: 10.5px; font-weight: 800; line-height: 15px; text-align: center; }
+.jobs-here { border: 1px solid rgba(102,217,143,.6); background: rgba(102,217,143,.08); border-radius: 8px; padding: 5px 8px; margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
+.jobs-here .k { color: var(--good) !important; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; }
+.jobs-here .pay { color: #ffe08a; font-weight: 700; }
 .job .pick { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
 .crew-card.dead { opacity: .6; } .crew-card.wounded { border-color: rgba(255,120,120,.5); }
 table.mkt { width: 100%; border-collapse: collapse; font-size: 13px; }
