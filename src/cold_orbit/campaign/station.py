@@ -113,7 +113,7 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
             m.sealed = False
             m.look, m.bio, m.augments = {}, "", []
             forget_wearer(s, m.id)
-            m.grenades = m.slow_grenades = m.decoys = m.charges = 0
+            m.grenades = m.slow_grenades = m.decoys = m.charges = m.flashbangs = 0
             s.credits -= cost
             ctx.stat("spent:hire", cost)
             ctx.emit(

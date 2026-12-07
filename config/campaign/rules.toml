@@ -124,6 +124,11 @@ price = 90
 max = 2
 ability = "breach_charge"
 
+[kits.flashbangs]        # F1: stun a room before storming it
+price = 40
+max = 3
+ability = "flashbang"
+
 [upgrades.plating]       # M9
 name = "Ablative plating"
 cost = 900

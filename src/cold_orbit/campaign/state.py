@@ -26,6 +26,7 @@ class CrewMember:
     decoys: int = 0
     charges: int = 0
     missions: int = 0
+    flashbangs: int = 0  # F1
     sealed: bool = False  # S10: pre-Singularity Vacuum-Rated Chassis bionic
     look: dict[str, int] = field(default_factory=dict)  # portrait parameters: presentation only
     bio: str = ""  # background line: presentation only
@@ -43,6 +44,7 @@ class CrewMember:
             self.charges,
             augments=tuple(self.augments),
             sealed=self.sealed,
+            flashbangs=self.flashbangs,
         )
 
     @property

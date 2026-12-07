@@ -29,6 +29,7 @@ CREW_CHOICES = {
     "door_changed": "doors",
     "bank_shot": "gunner: banked shot",
     "thrown": "gunner: grenades",
+    "flashed": "leader: flashbang",
     "listened": "scout: listen",
     "tagged": "scout: tag",
     "decoy_placed": "scout: decoy",

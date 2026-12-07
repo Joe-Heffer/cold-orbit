@@ -52,7 +52,8 @@ HELP = """Commands (beats are 1 to {beats}; squares are x,y):
   <unit> <beat> aim                steady your next shot this turn (lost if you move first)
   <unit> <beat> watch x,y          overwatch: fire at the first guard that walks into the line
   <unit> <beat> bank wx,wy x,y     gunner: ricochet off wall square wx,wy towards x,y
-  <unit> <beat> throw x,y [slow]   throw a grenade (gunner: slow grenades go off a beat later)
+  <unit> <beat> throw x,y [slow|flash]  throw a grenade (gunner: slow grenades go off a beat
+                                   later; leader: a flashbang stuns everyone in sight for 2 beats)
   <unit> <beat> set <thing> <val>  D1 open|closed, gravity on|off, power:main on|off, drill start,
                                    cache1 take, transmitter plant
   <unit> <beat> shove <dir>        push whatever is in that direction
@@ -89,7 +90,7 @@ USAGE = {
     "shoot": "shoot x,y",
     "watch": "watch x,y  (overwatch the line to that square for this beat)",
     "bank": "bank wx,wy x,y  (wall square to bounce off, then the target)",
-    "throw": "throw x,y [slow]",
+    "throw": "throw x,y [slow|flash]",
     "set": "set <thing> <value>, for example set D1 closed, set gravity off, set drill start, set cache1 take",
     "shove": "shove <direction> (n ne e se s sw w nw)",
     "tag": "tag <enemy id>",
@@ -385,7 +386,8 @@ class HotSeat:
             case "bank":
                 return uid, beat, Bank(parse_pos(args[0]), parse_pos(args[1]))
             case "throw":
-                return uid, beat, Throw(parse_pos(args[0]), slow=len(args) > 1 and args[1] == "slow")
+                mod = args[1] if len(args) > 1 else ""
+                return uid, beat, Throw(parse_pos(args[0]), slow=mod == "slow", flash=mod == "flash")
             case "set":
                 return uid, beat, Interact(args[0], args[1])
             case "shove":
@@ -486,6 +488,8 @@ def _short(a) -> str:
             return f"watch {x[0]},{x[1]}"
         case Bank(bounce=b, aim=x):
             return f"bank {b[0]},{b[1]}→{x[0]},{x[1]}"
+        case Throw(aim=x, flash=True):
+            return f"flashbang {x[0]},{x[1]}"
         case Throw(aim=x, slow=sl):
             return f"{'slow ' if sl else ''}grenade {x[0]},{x[1]}"
         case Interact(feature=f, value=v):

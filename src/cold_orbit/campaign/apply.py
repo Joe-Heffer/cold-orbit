@@ -131,6 +131,7 @@ def new_campaign(
                 m.slow_grenades,
                 m.decoys,
                 m.charges,
+                flashbangs=m.flashbangs,
                 look=_clean_look(pick_info.get("look")),
                 bio=" ".join(str(pick_info.get("bio") or "").split())[:120],
             )

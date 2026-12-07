@@ -18,7 +18,7 @@ CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
 FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration")
 SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
 REGIONS = ("open", "belt", "faction")
-KITS = ("grenades", "slow_grenades", "decoys", "charges")
+KITS = ("grenades", "slow_grenades", "decoys", "charges", "flashbangs")
 THROTTLES = ("cruise", "burn")
 
 
@@ -278,6 +278,7 @@ class StartCrew(Strict):
     slow_grenades: int = 0
     decoys: int = 0
     charges: int = 0
+    flashbangs: int = 0
 
 
 class SiteArchetype(Strict):
@@ -394,6 +395,7 @@ def campaign_from_texts(texts: dict[str, str], cfg: Config | None = None) -> Cam
                 "slow_grenades": cfg.roles[m.role].slow_grenades,
                 "decoys": cfg.roles[m.role].decoys,
                 "charges": cfg.roles[m.role].charges,
+                "flashbangs": cfg.roles[m.role].flashbangs,
             }
             for m in cfg.crew
         ],

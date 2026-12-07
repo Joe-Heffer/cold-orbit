@@ -52,7 +52,7 @@ class Hire:
 @dataclass(frozen=True)
 class Outfit:
     crew: str
-    kit: str  # grenades | slow_grenades | decoys | charges | item:<escape item>
+    kit: str  # grenades | slow_grenades | decoys | charges | flashbangs | item:<escape item>
     qty: int = 1
 
 

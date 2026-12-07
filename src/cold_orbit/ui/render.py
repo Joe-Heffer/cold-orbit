@@ -146,12 +146,16 @@ def status_lines(s: GameState, side: str) -> list[str]:
             kit.append(f"slow grenades {u.slow_grenades}")
         if u.decoys:
             kit.append(f"decoys {u.decoys}")
+        if u.flashbangs:
+            kit.append(f"flashbangs {u.flashbangs}")
         if u.item:
             kit.append(u.item.replace("_", " "))
         if u.tether:
             kit.append(f"tethered {u.tether}")
         if u.vel != (0, 0):
             kit.append(f"drifting {u.vel}")
+        if u.stunned and u.alive:
+            kit.insert(0, f"stunned {u.stunned}")  # F4: beats of stun left
         if u.stance != "stand" and u.alive:
             kit.insert(0, {"crouch": "crouching", "prone": "prone"}.get(u.stance, u.stance))
         out.append(
