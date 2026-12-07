@@ -12,6 +12,12 @@ export const ROLE_ABOUT = {
 
 export const GAIT_STANCE = { run: "stand", sneak: "crouch", crawl: "prone" };
 export const STANCE_NAME = { stand: "standing", crouch: "crouching", prone: "prone" };
+export const ITEM_NAME = {
+  smoke: "Smoke",
+  breach_seal: "Breach seal",
+  medical_foam: "Med foam",
+  tether: "Tether",
+};
 
 export const ACTION_INFO = {
   Move: { ic: "➜", name: "Move" }, Shoot: { ic: "⌖", name: "Shoot" }, Aim: { ic: "⊕", name: "Aim" }, Overwatch: { ic: "◎", name: "Overwatch" },
@@ -29,13 +35,13 @@ export const TOOLS = [
   ["watch", "Overwatch", "◎", "O", "Cover a line for one beat: shoot the first guard that walks into it."],
   ["bank", "Bank shot", "↯", "B", "Ricochet a shot off a wall (gunner)."],
   ["throw", "Grenade", "●", "G", "Blast everything around where it lands."],
-  ["slow", "Slow grenade", "◐", "H", "Goes off a beat later (gunner)."],
+  ["slow", "Slow gren.", "◐", "H", "Slow grenade: goes off a beat later (gunner)."],
   ["interact", "Use", "⚙", "I", "Doors, consoles and the drill, from the next square."],
   ["shove", "Shove", "✋", "X", "Push a crate or unit next to you."],
   ["listen", "Listen", "◉", "L", "Hear further and more precisely this beat (scout)."],
   ["tag", "Tag", "⌑", "T", "Mark a guard in sight; you see it for 2 turns (scout)."],
   ["decoy", "Decoy", "◈", "D", "Fake noise to pull guards away (scout)."],
-  ["charge", "Breach charge", "✸", "N", "Stick a charge on a wall straight next to you. It blows on the next beat: a gap into the next room, or a hull breach that vents the room (engineer)."],
+  ["charge", "Breach", "✸", "N", "Breach charge: stick it on a wall straight next to you. It blows on the next beat: a gap into the next room, or a hull breach that vents the room (engineer)."],
   ["item", "Item", "✚", "U", "Use the escape item."],
   ["command", "Order", "★", "C", "If something happens, move an ally’s action to another beat (leader)."],
   ["wait", "Wait", "…", "W", "Do nothing on this beat (free)."],
@@ -79,6 +85,7 @@ export const gaitRange = (S, g) =>
 
 export const apUsed = (S, uid) => S.plan[uid].filter((a) => a && a.type !== "Wait").length;
 export const apLeft = (S, uid) => unitById(S, uid).ap - apUsed(S, uid);
+export const totalApLeft = (S) => livingUnits(S).reduce((n, u) => n + (S.plan[u.id] ? Math.max(0, apLeft(S, u.id)) : 0), 0);
 
 // Where each crew member stands after the movement phase of beat `idx`, by the plan.
 // Shots are traced from there (S1), so this is what a preview must assume.
@@ -184,6 +191,15 @@ export function squaresWithin(S, at, range) {
       if (d > 0 && d <= range) out.push([x, y]);
     }
   return out;
+}
+
+export function toolCount(S, u, t) {
+  const slots = S.plan[u.id] || [];
+  if (t === "throw") return Math.max(0, (u.grenades || 0) - slots.filter((a) => a && a.type === "Throw" && !a.slow).length);
+  if (t === "slow") return Math.max(0, (u.slow_grenades || 0) - slots.filter((a) => a && a.type === "Throw" && a.slow).length);
+  if (t === "decoy") return Math.max(0, (u.decoys || 0) - slots.filter((a) => a && a.type === "PlantDecoy").length);
+  if (t === "charge") return Math.max(0, chargesLeft(S, u));
+  return null;
 }
 
 export function toolAvailable(S, u, t) {

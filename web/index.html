@@ -20,17 +20,22 @@
   <span class="sep"></span>
   <button id="rot-l" class="icon" title="Rotate view (Q)">⟲</button>
   <button id="rot-r" class="icon" title="Rotate view (E)">⟳</button>
+  <button id="fit-view" class="icon" title="Fit station to view (0)">⊡</button>
   <button id="labels" class="icon" title="Show door names">ID</button>
-  <button id="art" class="icon" title="Modelled art or plain shapes (A)">◆</button>
+  <button id="art" class="icon" title="Modelled art or plain shapes (Shift+A)">◆</button>
   <button id="music" class="icon" title="Music on/off (P)" aria-pressed="true">♪</button>
-  <button id="sfx" class="icon" title="Sound effects on/off (M)" aria-pressed="true">🔊</button>
+  <button id="sfx" class="icon" title="Sound effects on/off (Shift+M)" aria-pressed="true">🔊</button>
   <button id="voice" class="icon" title="Voices on/off (V)" aria-pressed="true">🗣</button>
   <input id="volume" type="range" min="0" max="100" step="5" value="40" title="Music volume" aria-label="Music volume">
-  <span id="objective" class="chip"></span>
-  <span id="turn" class="chip"></span>
   <button id="withdraw" title="End this campaign mission now: crew in the dock get away, anyone outside is left behind" hidden>Withdraw</button>
   <span id="status" role="status">Starting…</span>
 </header>
+
+<div id="mission-hud" aria-label="Mission status">
+  <span id="objective" class="chip"></span>
+  <span id="turn" class="chip"></span>
+  <span id="env-alerts"></span>
+</div>
 
 <div id="hint" role="note"></div>
 
@@ -39,11 +44,15 @@
   <div id="actions"></div>
   <div id="prompt"></div>
   <div id="problems"></div>
-  <div id="turn-buttons">
-    <button id="auto" title="Let the bot suggest a plan">Suggest plan</button>
-    <button id="clear">Clear plan</button>
-    <button id="replay-last" title="Watch the last turn again (R)" disabled>↺ Replay last turn</button>
-    <button id="end" class="primary" title="End turn (Enter)">End turn ▶</button>
+  <div id="turn-controls">
+    <div id="plan-tools">
+      <button id="undo" title="Undo last plan change (Z or Ctrl+Z)" disabled>↶ Undo</button>
+      <button id="clear-unit" title="Clear the selected crew member’s plan">Clear unit</button>
+      <button id="clear" title="Clear everyone’s plan">Clear all</button>
+      <button id="auto" title="Let the bot suggest a plan">Suggest</button>
+      <button id="replay-last" title="Watch the last turn again (R)" disabled>↺ Replay</button>
+    </div>
+    <button id="end" class="primary" title="End turn (Enter)"><span>End turn ▶</span><span id="ap-badge"></span></button>
   </div>
   <details id="logbox" open><summary>What happened</summary><div id="log"></div></details>
 </aside>
@@ -55,10 +64,12 @@
 
 <div id="playback" hidden>
   <span id="pb-label"></span>
-  <button id="pb-replay" title="Watch this turn again">↺ Replay</button>
+  <div id="pb-beats" class="pb-beats" aria-label="Beats"></div>
+  <button id="pb-replay" title="Watch this turn again">↺</button>
+  <button id="pb-prev" title="Previous beat (←)">◀</button>
   <button id="pb-pause" title="Pause (Space)">⏸</button>
-  <button id="pb-step" title="Next beat (→)">Next beat ▶</button>
-  <select id="pb-speed" title="Speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  <button id="pb-step" title="Next beat (→)">▶</button>
+  <select id="pb-speed" title="Speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
   <button id="pb-done" title="Skip to planning (Enter)">Skip ▶</button>
 </div>
 
@@ -157,10 +168,10 @@
   </ol>
   <h3>Controls</h3>
   <ul>
-    <li>Click a crew member, press <kbd>F1</kbd>–<kbd>F4</kbd> (or <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd>) to pick one directly, or <kbd>Tab</kbd> to cycle. Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to pick a beat.</li>
+    <li>Click a crew member, press <kbd>F1</kbd>–<kbd>F4</kbd> (or <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd>) to pick one directly, or <kbd>Tab</kbd> to cycle. Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (or click a beat header) to pick a beat. Right-click a timeline cell to clear it; press <kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo.</li>
     <li>With no action chosen: click a lit square to <b>move</b> there, click a guard to <b>shoot</b> it, <kbd>Shift</kbd>-click to set <b>overwatch</b>.</li>
     <li>Or pick an action on the right (hotkeys shown) and click a target. Hover to see exactly what a shot would hit.</li>
-    <li><kbd>Esc</kbd> or right-click cancels. <kbd>Q</kbd>/<kbd>E</kbd> rotate the view. <kbd>A</kbd> switches between modelled art and plain shapes. <kbd>Enter</kbd> ends the turn. <kbd>P</kbd> turns the music on or off, <kbd>M</kbd> the sound effects and <kbd>V</kbd> the voices. Mouse wheel zooms, drag with the right button to pan.</li>
+    <li><kbd>Esc</kbd> or right-click cancels. <kbd>Q</kbd>/<kbd>E</kbd> rotate the view, arrow keys or right-drag pan, <kbd>Space</kbd> (or double-clicking a crew card) centres on the selected crew member, <kbd>0</kbd> fits the station, and mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms. <kbd>Shift</kbd>+<kbd>A</kbd> switches between modelled art and plain shapes. <kbd>Enter</kbd> ends the turn. <kbd>P</kbd> turns the music on or off, <kbd>Shift</kbd>+<kbd>M</kbd> the sound effects and <kbd>V</kbd> the voices.</li>
   </ul>
   <h3>Hitting guards</h3>
   <p>A shot is aimed at a <b>square</b>. A guard that walks away on the same beat <b>dodges</b>. So:</p>
