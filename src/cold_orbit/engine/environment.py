@@ -141,6 +141,18 @@ def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
         pos = s.map.consoles["drill"].pos
         ev = ctx.emit(EK.OBJECTIVE, actor=actor, pos=pos, caused_by=causes)
         ctx.noise(pos, "drill", e.side, ev)
+    elif feature == "transmitter":
+        if s.transmitter is not None:
+            return
+        s.transmitter = actor
+        ctx.emit(EK.TRANSMITTER_PLANTED, actor=actor, pos=s.map.consoles["transmitter"].pos, caused_by=causes)
+    elif feature in s.map.consoles and s.map.consoles[feature].kind == "cache":
+        if feature in s.loot:
+            return
+        s.loot[feature] = actor
+        pos = s.map.consoles[feature].pos
+        ev = ctx.emit(EK.LOOT_TAKEN, actor=actor, target=feature, pos=pos, caused_by=causes)
+        ctx.noise(pos, "cache", e.side, ev)
 
 
 def _plant_charge(ctx: Ctx, e: Entity, wall, causes) -> None:

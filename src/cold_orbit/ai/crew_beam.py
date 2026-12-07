@@ -9,6 +9,7 @@ from ..config import Config
 from ..engine.actions import Plan, validate_plan
 from ..engine.view import SideView
 from .crew_greedy import _Evaluator, advance_plan, unit_candidates
+from .evaluate import wants_side_jobs
 
 
 class BeamCrew:
@@ -42,7 +43,7 @@ class BeamCrew:
             nxt: list[tuple[float, Plan]] = list(beam)
             seen = {repr(sorted(p.items())) for _, p in beam}
             for _v, plan in beam:
-                for cand in unit_candidates(view, uid, self.rng, self.k, plan):
+                for cand in unit_candidates(view, uid, self.rng, self.k, plan, wants_side_jobs(self.weights)):
                     trial = {**plan, uid: cand}
                     key = repr(sorted(trial.items()))
                     if key in seen or validate_plan(view.state, view.side, trial, self.cfg):

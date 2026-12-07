@@ -26,7 +26,7 @@ WINDOW = "W"
 PIPE = "~"
 LOW_WALL = "_"  # K5: blocks movement, not sight or shots; gives cover
 FULL_COVER = frozenset({WALL, PIPE, WINDOW})  # K1, plus closed doors
-CONSOLES = {"V": "gravity", "P": "power", "K": "doors", "C": "drill"}
+CONSOLES = {"V": "gravity", "P": "power", "K": "doors", "C": "drill", "$": "cache", "T": "transmitter"}
 
 UNIT = "unit"
 CRATE = "crate"
@@ -58,7 +58,7 @@ def other(side: str) -> str:
 @dataclass(frozen=True, slots=True)
 class Console:
     id: str
-    kind: str  # gravity | power | doors | drill
+    kind: str  # gravity | power | doors | drill | cache | transmitter
     pos: Pos
     circuit: str | None = None
 
@@ -422,6 +422,9 @@ class GameState:
     knowledge: dict[str, Knowledge] = field(default_factory=dict)
     seed: int = 0  # A7, A8: fixes the rolls to hit; views redact it
     holes: set[Pos] = field(default_factory=set)  # X4: walls blown open by breach charges
+    loot: dict[str, str] = field(default_factory=dict)  # O3: cache id -> crew member carrying it
+    transmitter_job: str | None = None  # O4: crew member offered the transmitter job (None: no job)
+    transmitter: str | None = None  # O4: who planted the transmitter
 
     # ----- copying -------------------------------------------------------
     def clone(self) -> GameState:
@@ -446,6 +449,9 @@ class GameState:
             knowledge={k: v.clone() for k, v in self.knowledge.items()},
             seed=self.seed,
             holes=set(self.holes),
+            loot=dict(self.loot),
+            transmitter_job=self.transmitter_job,
+            transmitter=self.transmitter,
         )
 
     # ----- cache keys ----------------------------------------------------

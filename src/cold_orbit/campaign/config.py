@@ -123,6 +123,8 @@ class CampaignRules(Strict):
     alert_share: float = Field(ge=0, le=1, description="J4: share of contracts guarded by alert guards")
     alert_pay: float = Field(ge=1, description="J4: pay multiplier for alert guards")
     contract_rep_gain: int = Field(ge=0, description="J5: reputation with the client on success")
+    cache_pay: int = Field(300, ge=0, description="J7: credits per salvage cache carried out (tactical rule O3)")
+    transmitter_pay: int = Field(250, ge=0, description="J7: credits for the transmitter job (tactical rule O4)")
     contract_rep_loss: int = Field(ge=0, description="J5: reputation with the target on success")
     contract_fail_rep: int = Field(ge=0, description="J6: reputation lost with the client on failure or expiry")
     max_jobs: int = Field(gt=0, description="J2: contracts held at once")

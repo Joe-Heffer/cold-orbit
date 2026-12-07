@@ -107,3 +107,15 @@ def _dock_inside(smap, holes: tuple[Pos, ...]) -> tuple[Pos, ...]:
     ways_in = [p for p in smap.doors.values()] + [h for h in holes if not smap.is_hull(h)]
     inside = tuple(sorted(p for p in dock if all(max(abs(p[0] - w[0]), abs(p[1] - w[1])) >= 2 for w in ways_in)))
     return inside or tuple(sorted(dock))
+
+
+def side_squares(s: GameState, uid: str) -> tuple[Pos, ...]:
+    """O3, O4: where crew member `uid` could take an open side job: next to a cache nobody
+    has taken, or next to the transmitter point if the job is theirs and not yet done."""
+    out: list[Pos] = []
+    for c in s.map.consoles.values():
+        if (c.kind == "cache" and c.id not in s.loot) or (
+            c.kind == "transmitter" and s.transmitter is None and s.transmitter_job == uid
+        ):
+            out.extend(add(c.pos, d) for d in DIRS8 if s.map.char(add(c.pos, d)) == ".")
+    return tuple(out)

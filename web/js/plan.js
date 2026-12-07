@@ -163,7 +163,7 @@ export function describeAction(S, a, i = null) {
     case "Overwatch": return `Overwatch → ${p(a.aim)}`;
     case "Bank": return `Bank via ${p(a.bounce)}`;
     case "Throw": return `${a.slow ? "Slow gren." : "Grenade"} ${p(a.aim)}`;
-    case "Interact": return `${a.feature.replace("power:", "power ")} ${a.value}`;
+    case "Interact": return interactLabel(a.feature, a.value);
     case "Shove": return `Shove ${a.dirName || p(a.dir)}`;
     case "Listen": return "Listen";
     case "Tag": return `Tag ${a.target}`;
@@ -203,4 +203,11 @@ export function toolAvailable(S, u, t) {
     case "command": return ab.includes("command");
     default: return true;
   }
+}
+
+// What an Interact does, in words: "D1 closed", "power main off", "take salvage" (O3), "plant transmitter" (O4).
+export function interactLabel(feature, value) {
+  if (/^cache\d+$/.test(feature)) return "take salvage";
+  if (feature === "transmitter") return "plant transmitter";
+  return `${feature.replace("power:", "power ")} ${value}`;
 }

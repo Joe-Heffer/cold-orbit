@@ -190,6 +190,15 @@ Added for the campaign’s chrome (campaign rules U5 to U9): a crew member can c
 * O1. Interacting with the drill console in drill control completes the objective. A unit killed in the same beat it interacts still completes it (phase 1 precedes harm), which is deliberate.
 * O2. The crew win when the objective is complete and every surviving crew member stands on a dock square at the end of a turn. They lose if all crew are dead or the turn limit (`max_turns`) passes.
 
+### Side jobs
+
+Optional work inside a mission. Neither is needed to win, and neither changes O2. They exist to make the crew choose between getting out now and pushing one more room for the payday. Config: the `cache` noise radius and `transmitter_job`.
+
+* O3. **Salvage cache** (`$` on a map, ids `cache1`, `cache2`, … in reading order). A crew unit next to it (diagonals count) spends 1 AP on Interact `take` in phase 1. The cache is empty from then on and that unit carries the salvage. Breaking it open makes `cache` noise. Guards cannot take salvage. A cache is a console: it blocks movement like any other.
+* O4. **Transmitter job.** The crew member named by `transmitter_job` (default the scout) offers the job at the start of the mission (`job_offered`), if the map has a transmitter point (`T`) and that crew member is on the mission. Only they can plant it: 1 AP on Interact `plant` from next to the point, quietly, once a mission.
+* O5. A side job counts only if the crew member responsible gets out alive (ok or wounded at the debrief), whether the mission is won or lost. Salvage is lost with its carrier: a dead or ejected carrier, or one left outside the dock on a withdrawal (campaign rule C8), carries nothing out. Nobody else can pick it up. What a side job pays is campaign rule J7.
+* O6. Side jobs are not shown to the guards as objectives and change no guard behaviour; the noise of a cache (O3) is what draws them.
+
 ## Starting from a campaign roster
 
 These apply only when a campaign starts the mission (see [`campaign-rules.md`](campaign-rules.md)). A mission started any other way uses the config's crew, unhurt, with their role's kit.

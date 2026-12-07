@@ -43,6 +43,7 @@ class CK(StrEnum):
     LAUNCHED = "mission_launched"
     MISSION_ENDED = "mission_ended"
     PAID = "contract_paid"
+    SIDE_PAID = "side_job_paid"
     FAILED = "contract_failed"
     ARC = "arc_advanced"
     WAITED = "waited"

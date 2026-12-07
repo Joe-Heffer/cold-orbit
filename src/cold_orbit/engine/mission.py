@@ -1,4 +1,4 @@
-"""Setting up a mission, objectives and win or loss (rules O1, O2)."""
+"""Setting up a mission, objectives, side jobs and win or loss (rules O1 to O6)."""
 
 from __future__ import annotations
 
@@ -86,8 +86,13 @@ def new_game(
     )
     refresh_knowledge(state, cfg.rules)
     events: list[Event] = []
-    if cfg.transmitter_job and cfg.transmitter_job in ents:
-        events.append(Event(state.next_event_id, 0, 0, "setup", EK.JOB_OFFERED, actor=cfg.transmitter_job))
+    tx = smap.consoles.get("transmitter")
+    if tx is not None and cfg.transmitter_job and cfg.transmitter_job in ents:
+        # O4: the job is offered only if the map has a transmitter point and its crew member came.
+        state.transmitter_job = cfg.transmitter_job
+        events.append(
+            Event(state.next_event_id, 0, 0, "setup", EK.JOB_OFFERED, actor=cfg.transmitter_job, pos=tx.pos)
+        )
         state.next_event_id += 1
     return state, events
 
@@ -128,6 +133,14 @@ class MissionResult:
     crew: list[CrewStart] = field(default_factory=list)  # status ok | wounded | dead
     kills: int = 0
     withdrawn: bool = False  # C8: ended early by the player; nobody is carried out
+    loot: dict[str, str] = field(default_factory=dict)  # O3: cache id -> who took it
+    transmitter: str | None = None  # O4: who planted the transmitter
+
+    def side_jobs(self) -> tuple[int, bool]:
+        """O5: caches carried out and whether the transmitter job counts. Each needs the
+        crew member responsible to come back alive (ok or wounded), win or lose."""
+        back = {c.id for c in self.crew if c.status in ("ok", "wounded")}
+        return sum(1 for who in self.loot.values() if who in back), self.transmitter in back
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -138,6 +151,8 @@ class MissionResult:
             "crew": [c.to_dict() for c in self.crew],
             "kills": self.kills,
             "withdrawn": self.withdrawn,
+            "loot": dict(self.loot),
+            "transmitter": self.transmitter,
         }
 
 
@@ -150,4 +165,13 @@ def debrief(state: GameState) -> MissionResult:
             CrewStart(u.id, u.role or "", u.item, status, u.grenades, u.slow_grenades, u.decoys, u.charges, u.augments)
         )
     kills = sum(1 for u in state.units(GUARD, alive=False) if not u.alive)
-    return MissionResult(state.outcome, state.outcome_reason, state.objective_done, state.turn, crew, kills)
+    return MissionResult(
+        state.outcome,
+        state.outcome_reason,
+        state.objective_done,
+        state.turn,
+        crew,
+        kills,
+        loot=dict(state.loot),
+        transmitter=state.transmitter,
+    )

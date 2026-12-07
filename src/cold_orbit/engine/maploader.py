@@ -7,6 +7,8 @@ Layout characters:
   W  window            ~  coolant pipe (in a wall)
   _  low wall (cover; blocks movement, not sight or shots)
   V  gravity switch    P  power panel      K  door control    C  drill console
+  $  salvage cache (O3; any number, ids cache1, cache2, ...)
+  T  transmitter point (O4; at most one)
   o  crate (floor)     *  ice-dust canister (floor)
 """
 
@@ -185,6 +187,9 @@ def parse_map(text: str) -> StaticMap:
                 raise MapError(f"power panel at {pos} is not the console of any circuit")
             cid = f"power:{circ}"
             consoles[cid] = Console(cid, kind, pos, circ)
+        elif kind == "cache":
+            cid = f"cache{sum(1 for c in consoles.values() if c.kind == 'cache') + 1}"
+            consoles[cid] = Console(cid, kind, pos)
         else:
             if kind in consoles:
                 raise MapError(f"more than one {kind} console")

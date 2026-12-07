@@ -248,6 +248,17 @@ class Session:
                 "pipes": pipes,
                 "holes": [{"pos": _pos(h), "hull": m.is_hull(h)} for h in sorted(s.holes)],
                 "objective_done": s.objective_done,
+                # O3, O4: side jobs
+                "caches": [
+                    {"id": c.id, "pos": _pos(c.pos), "taken_by": s.loot.get(c.id)}
+                    for c in m.consoles.values()
+                    if c.kind == "cache"
+                ],
+                "transmitter": (
+                    {"pos": _pos(m.consoles["transmitter"].pos), "job": s.transmitter_job, "planted_by": s.transmitter}
+                    if "transmitter" in m.consoles and s.transmitter_job
+                    else None
+                ),
             },
         }
 
@@ -268,9 +279,17 @@ class Session:
         interacts = []
         feats = [*s.map.doors, *(["gravity"] if "gravity" in s.map.consoles else []),
                  *(c for c in s.map.consoles if c.startswith("power:")),
-                 *(["drill"] if "drill" in s.map.consoles else [])]
+                 *(["drill"] if "drill" in s.map.consoles else []),
+                 *(c for c, k in s.map.consoles.items() if k.kind in ("cache", "transmitter"))]
+        side_vals = {"cache": ("take",), "transmitter": ("plant",)}
         for f in feats:
-            vals = ("open", "closed") if f in s.map.doors else ("start",) if f == "drill" else ("on", "off")
+            con = s.map.consoles.get(f)
+            vals = (
+                ("open", "closed") if f in s.map.doors
+                else ("start",) if f == "drill"
+                else side_vals[con.kind] if con is not None and con.kind in side_vals
+                else ("on", "off")
+            )
             for val in vals:
                 if interact_requirement(s, e, f, val, here, self.cfg) is None:
                     interacts.append({"feature": f, "value": val})

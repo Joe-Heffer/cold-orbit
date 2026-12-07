@@ -9,6 +9,7 @@ const TIPS = [
   { at: "stage", text: "<b>Click a lit square</b> to move there. <b>Click a guard</b> to shoot it. Hover first: the red line shows exactly what the shot would hit." },
   { at: "actions", text: "<b>Guards that move dodge plain shots.</b> Use <b>Overwatch</b> (<kbd>O</kbd>, or <kbd>Shift</kbd>-click) to cover a line: the first guard that walks into it is shot." },
   { at: "objective", text: "<b>Goal:</b> start the glowing green <b>drill</b> (stand next to it, <b>Use</b>), then get everyone back to the striped dock. Press <b>End turn</b> when your plan is set." },
+  { at: "objective", text: "<b>Side jobs are optional.</b> A gold <b>salvage</b> cache or a purple <b>transmitter</b> point pays extra, but only if whoever does it gets out alive. Grab it, or cut your losses." },
 ];
 
 export function initCoach() {

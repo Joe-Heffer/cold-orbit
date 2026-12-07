@@ -213,7 +213,17 @@ const CONSOLE_INFO = {
   V: { name: "GRAVITY", colour: "#7ab8ff", sprite: "console_gravity" },
   P: { name: "POWER", colour: "#ffcc4d", sprite: "console_power" },
   K: { name: "DOORS", colour: "#ff9b54", sprite: "console_doors" },
+  $: { name: "SALVAGE", colour: "#ffd54f", sprite: "console_cache" }, // O3: optional, pays if carried out
+  T: { name: "TRANSMITTER", colour: "#e57bff", sprite: "console_transmitter" }, // O4: one crew member's side job
 };
+
+// O3, O4: a side-job console is done once its cache is taken or the transmitter planted.
+function sideJobDone(scene, g, x, y) {
+  const env = scene.view.env;
+  if (g === "$") return !!(env.caches || []).find((c) => c.pos[0] === x && c.pos[1] === y && c.taken_by);
+  if (g === "T") return !env.transmitter || !!env.transmitter.planted_by;
+  return false;
+}
 
 function drawTile(ctx, cam, scene, x, y, t) {
   const g = scene.view.grid[y][x];
@@ -328,7 +338,7 @@ function drawTile(ctx, cam, scene, x, y, t) {
     block(ctx, cam, x, y, 12, shade("#7b8496", dim), shade("#596173", dim), shade("#464c5b", dim));
   } else if (CONSOLE_INFO[g]) {
     const ci = CONSOLE_INFO[g];
-    const done = g === "C" && scene.view.env.objective_done;
+    const done = (g === "C" && scene.view.env.objective_done) || sideJobDone(scene, g, x, y);
     const col = done ? "#7d8a8f" : ci.colour;
     const sprite = ci.sprite + (done ? "_done" : "");
     if (!drawSprite(ctx, cam, sprite, x, y, { dim: dark })) {
@@ -786,7 +796,7 @@ export function draw(ctx, cam, scene, w, h, t) {
   const items = [];
   for (const [x, y, d] of order) {
     const g = view.grid[y][x];
-    if (TALL.has(g) || "'CVPK_^".includes(g)) items.push([d, 0, () => drawTile(ctx, cam, scene, x, y, t)]);
+    if (TALL.has(g) || "'CVPK_^$T".includes(g)) items.push([d, 0, () => drawTile(ctx, cam, scene, x, y, t)]);
     if (view.visible[y][x] === "1" && (g === "%" || g === ",")) {
       items.push([d + 0.4, 2, () => puffs(ctx, cam, x, y, g === "%" ? "rgba(230,240,255,.28)" : "rgba(210,180,130,.30)", t)]);
     }
