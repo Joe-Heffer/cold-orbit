@@ -78,7 +78,10 @@ flashbang = true   # F1 to F7: flashbangs stun everyone in sight of the flash
 flash_radius = 2   # F2: squares a flashbang reaches, with line of effect
 flash_beats = 2    # F4: beats a stunned unit loses after the flash
 telegraph = true   # I8: visible enemies telegraph key commitments before planning
-max_turns = 20
+max_turns = 20     # O2, O7: the most turns any mission allows
+min_turns = 8      # O7: the fewest turns a mission allows
+turn_pace = 3.0    # O7: squares of route (spawn to drill to dock) the crew cover in a turn
+turn_slack = 10    # O7: turns added to the walk, for fighting and detours
 
 [rules.noise]   # hearing radius in path squares through air
 run = 5

@@ -171,6 +171,7 @@ class Session:
         s, m = v.state, state.map
         k = v.knowledge
         vis = v.visible
+        limit = state.turn_limit or self.cfg.rules.max_turns  # O7
 
         def glyph(p):
             if p in vis or p in s.holes:  # X7: every hole is known
@@ -239,6 +240,8 @@ class Session:
         pipes = {k: {"pos": _pos(p), "broken": s.pipes[k] if p in vis else None} for k, p in m.pipes.items()}
         return {
             "turn": state.turn,
+            "turn_limit": limit,
+            "turns_left": max(limit - state.turn, 0),
             "outcome": state.outcome,
             "outcome_reason": state.outcome_reason,
             "grid": _rows(m, glyph),

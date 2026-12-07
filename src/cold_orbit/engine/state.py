@@ -442,6 +442,7 @@ class GameState:
     transmitter: str | None = None  # O4: who planted the transmitter
     exterior: str = "vacuum"  # S10: vacuum | dust | fog (inward breach atmosphere)
     dark_exterior: bool = False  # S10: >15 AU outer dark (no exterior ambient light)
+    turn_limit: int = 0  # O7: turns this mission allows (0: not set, use rules.max_turns)
 
     # ----- copying -------------------------------------------------------
     def clone(self) -> GameState:
@@ -471,6 +472,7 @@ class GameState:
             transmitter=self.transmitter,
             exterior=self.exterior,
             dark_exterior=self.dark_exterior,
+            turn_limit=self.turn_limit,
         )
 
     # ----- cache keys ----------------------------------------------------

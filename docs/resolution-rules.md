@@ -203,7 +203,7 @@ Added for the campaign’s chrome (campaign rules U5 to U9): a crew member can c
 ## Mission
 
 * O1. Interacting with the drill console in drill control completes the objective. A unit killed in the same beat it interacts still completes it (phase 1 precedes harm), which is deliberate.
-* O2. The crew win when the objective is complete and every surviving crew member stands on a dock square at the end of a turn. They lose if all crew are dead or the turn limit (`max_turns`) passes. A loss on time says which half was missing: the objective console never started, or survivors not back in the dock. Reaching a side-job point (O3, O4) never counts towards O2.
+* O2. The crew win when the objective is complete and every surviving crew member stands on a dock square at the end of a turn. They lose if all crew are dead or the mission’s turn limit (O7) passes. Extracting on the final turn still wins. A loss on time says which half was missing: the objective console never started, or survivors not back in the dock. Reaching a side-job point (O3, O4) never counts towards O2.
 
 ### Side jobs
 
@@ -213,6 +213,8 @@ Optional work inside a mission. Neither is needed to win, and neither changes O2
 * O4. **Transmitter job.** The crew member named by `transmitter_job` (default the scout) offers the job at the start of the mission (`job_offered`), if the map has a transmitter point (`T`) and that crew member is on the mission. Only they can plant it: 1 AP on Interact `plant` from next to the point, quietly, once a mission.
 * O5. A side job counts only if the crew member responsible gets out alive (ok or wounded at the debrief), whether the mission is won or lost. Salvage is lost with its carrier: a dead or ejected carrier, or one left outside the dock on a withdrawal (campaign rule C8), carries nothing out. Nobody else can pick it up. What a side job pays is campaign rule J7.
 * O6. Side jobs are not shown to the guards as objectives and change no guard behaviour; the noise of a cache (O3) is what draws them.
+
+* O7. **Turn limit.** The limit is set per mission when it starts: the walk from the nearest crew member to a square next to the drill console, then on to the dock, divided by `turn_pace` (squares a turn) and rounded up, plus `turn_slack` turns for fighting and detours. It never exceeds `max_turns` or falls below `min_turns`. A map with no drill, or a route that cannot be walked, gets `max_turns`. The mission environment can set its own figure with `turn_limit` (still capped by `max_turns`). The player sees the limit on the turn counter, the number of crew in the dock beside it, and from 6 turns left a warning that names the missing half of O2. The route is measured once, with every door open, so doors that later close or holes that open do not move the limit.
 
 ## Starting from a campaign roster
 
@@ -225,6 +227,7 @@ These apply only when a campaign starts the mission (see [`campaign-rules.md`](c
 
 ## Open questions for playtest
 
+* Turn limit (O7): whether `turn_pace` 3 and `turn_slack` 10 leave a human enough time on a long map and whether the warning from 6 turns left is early enough; watch out-of-time losses and the `timeouts` finding per map. Short routes now get fewer turns than before (hollow-vault: 15).
 * Whether overwatch (W1 to W5) makes moving through sight lines too punishing; watch its usage and share of wins.
 * Accuracy (A1 to A8): whether misses read as fair or as bad luck, whether Aim is worth its AP, and whether cover should lower the hit chance instead of (or as well as) pinning.
 * Cover (K1 to K5): whether pins make firefights stall, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.

@@ -95,7 +95,10 @@ class Rules(Strict):
     flash_radius: int = Field(2, ge=0, description="F2: squares from a flashbang that it stuns, with line of effect")
     flash_beats: int = Field(2, ge=1, description="F4: beats a stunned unit loses after the flash")
     telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
-    max_turns: int = Field(20, ge=1)
+    max_turns: int = Field(20, ge=1, description="O2, O7: the most turns any mission allows")
+    min_turns: int = Field(8, ge=1, description="O7: the fewest turns a mission allows")
+    turn_pace: float = Field(3.0, gt=0, description="O7: squares of route the crew cover in a turn")
+    turn_slack: int = Field(10, ge=0, description="O7: turns on top of the walk, for fighting and detours")
     noise: dict[str, int] = Field(
         default_factory=lambda: {
             "run": 5,

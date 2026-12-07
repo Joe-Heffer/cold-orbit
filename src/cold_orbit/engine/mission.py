@@ -8,6 +8,7 @@ from typing import Any
 
 from ..config import Config
 from .events import EK, Event
+from .routes import turn_limit
 from .state import (
     CREW,
     GUARD,
@@ -116,6 +117,7 @@ def new_game(
         dark_exterior=bool(env.get("dark_exterior", False)),
     )
     refresh_knowledge(state, cfg.rules)
+    state.turn_limit = turn_limit(state, cfg, env)
     if env.get("pre_noise"):
         cell = cfg.rules.noise_cell
         seen_areas: set[tuple[int, int, int, int]] = set()
@@ -158,7 +160,7 @@ def check_turn_end(state: GameState, cfg: Config) -> tuple[str, str] | None:
         return r
     if crew_extracted(state):
         return ("crew_win", "objective complete and crew extracted")
-    if state.turn >= cfg.rules.max_turns:
+    if state.turn >= (state.turn_limit or cfg.rules.max_turns):
         # Say which half of O2 was missing, so a player knows what they left undone.
         if not state.objective_done:
             return ("guard_win", "out of time: the objective console was never started")

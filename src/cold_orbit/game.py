@@ -91,6 +91,7 @@ def state_features(state: GameState) -> dict[str, Any]:
         "crew_wounded": sum(1 for u in crew if u.status == "wounded"),
         "guards_alive": len(state.units(GUARD)),
         "objective": int(state.objective_done),
+        "turn_limit": state.turn_limit,
         "goal_dist": (max(ds) if state.objective_done else min(ds)) if ds else None,
     }
 
