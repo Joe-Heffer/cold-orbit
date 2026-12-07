@@ -643,11 +643,13 @@ colour = "#b8ecff"
 note = "Short-period retrograde comet plunging from beyond Neptune to inside Venus."
 
 # Stations: where the ship docks. Services (M, C, J rules), fuel price per unit,
-# price multipliers per good, and the tactical maps a mission here can use.
+# price multipliers per good, the tactical maps a mission here can use, and the
+# walkable colony base the crew land in (`base`, a layout in bases.toml).
 
 [stations.tycho]
 name = "Tycho Freeport"
 body = "luna"
+base = "crater"
 faction = "inner"
 text = "A crater port under Luna's dust. Your ship's home berth."
 services = ["fuel", "repair", "market", "outfitter", "medbay", "hire", "contracts"]
@@ -657,6 +659,7 @@ goods = { ice = 1.5, ore = 1.1, parts = 0.9, medicine = 0.8 }
 [stations.gateway]
 name = "Gateway Ring"
 body = "earth"
+base = "ring"
 faction = "inner"
 text = "The great spin ring over Earth. Shipyards for those who can pay."
 services = ["fuel", "repair", "market", "shipyard", "medbay", "contracts", "clinic"]
@@ -668,6 +671,7 @@ upgrades = ["plating", "pods", "ecm", "array"]
 [stations.aerostat]
 name = "Aphrodite Aerostat"
 body = "venus"
+base = "aerostat"
 faction = "inner"
 text = "A floating city in Venus's clouds, built around a signal relay."
 services = ["fuel", "market", "medbay", "contracts"]
@@ -678,6 +682,7 @@ maps = ["relay"]
 [stations.caloris]
 name = "Caloris Foundry"
 body = "mercury"
+base = "crater"
 faction = "ares"
 text = "Smelters on Mercury's night side, run by Directorate contractors."
 services = ["fuel", "market", "repair"]
@@ -688,6 +693,7 @@ maps = ["cold-storage"]
 [stations.phobos]
 name = "Phobos Yard"
 body = "phobos"
+base = "cavern"
 faction = "ares"
 text = "Dry docks cut into Phobos. Every second hull in the system was laid down here."
 services = ["fuel", "repair", "market", "outfitter", "shipyard", "contracts", "clinic"]
@@ -700,6 +706,7 @@ maps = ["relay"]
 [stations.hollow]
 name = "Ceres Hollow"
 body = "ceres"
+base = "cavern"
 faction = "belt"
 text = "A free port inside a mined-out cavern. Everything is for sale."
 services = ["fuel", "repair", "market", "outfitter", "hire", "contracts", "medbay", "clinic"]
@@ -711,6 +718,7 @@ maps = ["cold-storage"]
 [stations.drift]
 name = "Vesta Drift Market"
 body = "vesta"
+base = "cavern"
 faction = "belt"
 text = "Tethered hulls lashed together into a market."
 services = ["fuel", "market", "shipyard", "contracts"]
@@ -728,6 +736,7 @@ maps = ["derelict"]
 [stations.ganymede]
 name = "Ganymede Relay"
 body = "ganymede"
+base = "outpost"
 faction = "belt"
 text = "A free relay that passes traffic for anyone who pays."
 services = ["fuel", "medbay", "market", "contracts"]
@@ -738,6 +747,7 @@ maps = ["relay"]
 [stations.callisto]
 name = "Callisto Ice Works"
 body = "callisto"
+base = "outpost"
 faction = "ring"
 text = "The Union's Jovian outpost: ice for every tank between here and the Sun."
 services = ["fuel", "market", "repair", "contracts"]
@@ -748,6 +758,7 @@ maps = ["cold-storage"]
 [stations.titan]
 name = "Titan Port"
 body = "titan"
+base = "outpost"
 faction = "ring"
 text = "Union headquarters under Titan's orange sky."
 services = ["fuel", "repair", "market", "outfitter", "medbay", "hire", "contracts", "clinic"]
@@ -758,6 +769,7 @@ goods = { ice = 0.5, ore = 1.2, parts = 1.7, medicine = 1.7 }
 [stations.drill9]
 name = "Drill 9"
 body = "drill9"
+base = "outpost"
 faction = "ring"
 text = "A mining station in Saturn's rings."
 services = ["fuel"]

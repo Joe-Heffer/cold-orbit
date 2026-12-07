@@ -1,0 +1,458 @@
+# Walkable colony bases (docs/browser-build.md, "Colony bases"). Presentation only: walking
+# a base changes no rule, and every point opens a dock panel whose buttons are the usual
+# docked campaign actions. Each station names its base in system.toml (`base`).
+#
+# Layout key (src/cold_orbit/campaign/bases.py): # wall, . floor, + door, W window,
+# ~ pipe, _ low wall, o crate, k kiosk or counter. Coordinates are [x, y], [0, 0] top left.
+#
+# A point opens one panel: ship (fuel, repairs, shipyard), market, jobs, crew (medbay,
+# hiring, outfitter), chrome (clinic) or bar (leads, probes, charts). A point with `needs`
+# shows only at stations that offer one of those services; the rest always show.
+
+[bases.crater]
+name = "Crater port"
+text = "Pressurised halls cut into the crater wall, round a domed concourse."
+spawn = [11, 11]
+layout = """
+########################
+#......#.......#.......#
+#.k.k..#..kkk..#...k...#
+#......#.......#.......#
+#......#.......#.......#
+###+#######+#######+####
+#.....................k#
+#...__........__.......W
+#......................#
+###+#######+#######+####
+#.....#.........#......#
+#..k..#.........#..kk..#
+#.....#.........#......#
+########################
+"""
+
+[bases.crater.points.berth]
+pos = [11, 12]
+label = "Berth"
+panel = "ship"
+colour = "#5fd3e6"
+text = "Your ship sits in the cradle. Fuel, repairs and refits are arranged here."
+
+[bases.crater.points.market]
+pos = [3, 3]
+label = "Market"
+panel = "market"
+needs = ["market"]
+colour = "#f2a541"
+text = "Stalls of ice, ore, parts and medicine under hard white light."
+
+[bases.crater.points.jobs]
+pos = [11, 3]
+label = "Job board"
+panel = "jobs"
+needs = ["contracts"]
+colour = "#66d98f"
+text = "Contracts scroll past on a cracked screen."
+
+[bases.crater.points.clinic]
+pos = [19, 3]
+label = "Chrome clinic"
+panel = "chrome"
+needs = ["clinic"]
+colour = "#ff6bd6"
+text = "A surgeon’s chair, a sterile field and a finance desk."
+
+[bases.crater.points.medbay]
+pos = [4, 11]
+label = "Medbay & hiring"
+panel = "crew"
+needs = ["medbay", "hire"]
+colour = "#ff8a8a"
+text = "Beds, a dispensary and a notice of spacers looking for a berth."
+
+[bases.crater.points.outfitter]
+pos = [21, 6]
+label = "Outfitter"
+panel = "crew"
+needs = ["outfitter"]
+colour = "#b18cff"
+text = "Grenades, decoys, breach charges and escape kit, sold by the piece."
+
+[bases.crater.points.bar]
+pos = [19, 10]
+label = "Bar"
+panel = "bar"
+colour = "#ffd84d"
+text = "Recycled water, strong spirits and loose talk."
+
+[[bases.crater.npcs]]
+pos = [20, 12]
+name = "Bartender"
+colour = "#c9b28a"
+lines = ["Buy something or let someone else have the stool.", "Surveyors drink here. They talk when they’re paid."]
+
+[[bases.crater.npcs]]
+pos = [8, 8]
+name = "Dock hand"
+colour = "#8fa3b8"
+lines = ["Mind the cradle clamps on your way out.", "Dust gets everywhere down here. Everywhere."]
+
+[bases.ring]
+name = "Spin ring"
+text = "A long curved corridor on the rim, with offices and bays off either side."
+spawn = [25, 8]
+layout = """
+##############################
+#.....#......#......#........#
+#.kk..#..k...#...k..#..o..o..#
+#.....#......#......#........#
+###+#####+######+#######+#####
+W............................W
+W....__....__......__........W
+###+#####+######+#######+#####
+#.....#......#......#........#
+#..k..#..kk..#......#...k....#
+##############################
+"""
+
+[bases.ring.points.berth]
+pos = [26, 9]
+label = "Berth"
+panel = "ship"
+colour = "#5fd3e6"
+text = "Your ship hangs in the docking spindle. Fuel and repairs are arranged here."
+
+[bases.ring.points.market]
+pos = [3, 3]
+label = "Exchange"
+panel = "market"
+needs = ["market"]
+colour = "#f2a541"
+text = "Brokers trade cargo they will never touch."
+
+[bases.ring.points.jobs]
+pos = [9, 3]
+label = "Contracts office"
+panel = "jobs"
+needs = ["contracts"]
+colour = "#66d98f"
+text = "Polite clerks, and jobs nobody wants written down."
+
+[bases.ring.points.clinic]
+pos = [17, 3]
+label = "Chrome clinic"
+panel = "chrome"
+needs = ["clinic"]
+colour = "#ff6bd6"
+text = "Clean, quiet and very expensive."
+
+[bases.ring.points.shipyard]
+pos = [26, 3]
+label = "Shipyard"
+panel = "ship"
+needs = ["shipyard"]
+colour = "#7fd1ff"
+text = "Hull plates and drive parts stacked for fitting."
+
+[bases.ring.points.medbay]
+pos = [4, 9]
+label = "Medbay & hiring"
+panel = "crew"
+needs = ["medbay", "hire"]
+colour = "#ff8a8a"
+text = "A ward with a view of the planet turning below."
+
+[bases.ring.points.outfitter]
+pos = [17, 9]
+label = "Outfitter"
+panel = "crew"
+needs = ["outfitter"]
+colour = "#b18cff"
+text = "Kit for crews who expect trouble."
+
+[bases.ring.points.bar]
+pos = [9, 8]
+label = "Lounge"
+panel = "bar"
+colour = "#ffd84d"
+text = "Soft music and a long window on the rim."
+
+[[bases.ring.npcs]]
+pos = [11, 9]
+name = "Host"
+colour = "#c9b28a"
+lines = ["Welcome aboard the Ring. Please keep to the spinward side.", "The view is free. The drinks are not."]
+
+[[bases.ring.npcs]]
+pos = [6, 5]
+name = "Ring guide"
+colour = "#8fa3b8"
+lines = ["Offices run clockwise. The berths are at the far end.", "Gravity is a little light here. You’ll get used to it."]
+
+[bases.aerostat]
+name = "Aerostat"
+text = "Gondolas hung beneath a lifting envelope, with windows onto yellow cloud."
+spawn = [10, 10]
+layout = """
+##WWWW########WWWW####
+#........#...........#
+#..k.k...#....kk.....#
+#........+...........#
+####+#####____####+###
+W....................W
+W...__........__.....W
+W....................W
+####+######+#####+####
+#......#.......#.....#
+#..k...#...o...#..k..#
+#......#.......#.....#
+###WWW#####WWW########
+"""
+
+[bases.aerostat.points.berth]
+pos = [12, 11]
+label = "Berth"
+panel = "ship"
+colour = "#5fd3e6"
+text = "Your ship rides on a gantry under the envelope. Fuel and repairs are arranged here."
+
+[bases.aerostat.points.market]
+pos = [4, 3]
+label = "Market"
+panel = "market"
+needs = ["market"]
+colour = "#f2a541"
+text = "Traders shout over the wind noise."
+
+[bases.aerostat.points.jobs]
+pos = [14, 3]
+label = "Relay office"
+panel = "jobs"
+needs = ["contracts"]
+colour = "#66d98f"
+text = "Signal traffic, and work for those who carry it."
+
+[bases.aerostat.points.medbay]
+pos = [4, 10]
+label = "Medbay & hiring"
+panel = "crew"
+needs = ["medbay", "hire"]
+colour = "#ff8a8a"
+text = "Acid burns are the speciality here."
+
+[bases.aerostat.points.outfitter]
+pos = [10, 6]
+label = "Outfitter"
+panel = "crew"
+needs = ["outfitter"]
+colour = "#b18cff"
+text = "Kit sold off a folding table."
+
+[bases.aerostat.points.clinic]
+pos = [17, 3]
+label = "Chrome clinic"
+panel = "chrome"
+needs = ["clinic"]
+colour = "#ff6bd6"
+text = "A private ward behind frosted glass."
+
+[bases.aerostat.points.bar]
+pos = [18, 9]
+label = "Sky bar"
+panel = "bar"
+colour = "#ffd84d"
+text = "Fifty kilometres of cloud under the floor."
+
+[[bases.aerostat.npcs]]
+pos = [19, 10]
+name = "Bartender"
+colour = "#c9b28a"
+lines = ["Don’t lean on the window. It’s older than you.", "Pilots who skim the clouds drink here. Ask about the deep layers."]
+
+[[bases.aerostat.npcs]]
+pos = [8, 7]
+name = "Cloud pilot"
+colour = "#8fa3b8"
+lines = ["Seventy kilometres down it rains acid. Ninety down it rains lead.", "The super-rotation will tear a careless hull apart."]
+
+[bases.cavern]
+name = "Cavern port"
+text = "Galleries in a mined-out rock, joined by a wide gallery where the ore trains once ran."
+spawn = [18, 10]
+layout = """
+##########################
+###.....####......########
+##..k.k..##..kkk...#######
+#.........+.........######
+#..o......##........+....#
+##+#######_####__####..k.#
+#......................###
+#...__......o.......__...#
+#........................#
+###+######+######+#####+##
+#......##.....#.......#..#
+#..k...##..k..#..oo...#..#
+#......##.....#.......#..#
+##....###.....###....##..#
+##########################
+"""
+
+[bases.cavern.points.berth]
+pos = [20, 11]
+label = "Berth"
+panel = "ship"
+colour = "#5fd3e6"
+text = "Your ship is moored in a blast pit. Fuel and repairs are arranged here."
+
+[bases.cavern.points.market]
+pos = [5, 3]
+label = "Market"
+panel = "market"
+needs = ["market"]
+colour = "#f2a541"
+text = "Anything can be bought here, and most things have been stolen once."
+
+[bases.cavern.points.jobs]
+pos = [14, 3]
+label = "Job board"
+panel = "jobs"
+needs = ["contracts"]
+colour = "#66d98f"
+text = "Hand-written jobs pinned to the rock."
+
+[bases.cavern.points.clinic]
+pos = [22, 4]
+label = "Chrome clinic"
+panel = "chrome"
+needs = ["clinic"]
+colour = "#ff6bd6"
+text = "A back-room surgery with very good lighting."
+
+[bases.cavern.points.outfitter]
+pos = [11, 6]
+label = "Outfitter"
+panel = "crew"
+needs = ["outfitter"]
+colour = "#b18cff"
+text = "Mining charges, resold as breach charges."
+
+[bases.cavern.points.medbay]
+pos = [4, 11]
+label = "Medbay & hiring"
+panel = "crew"
+needs = ["medbay", "hire"]
+colour = "#ff8a8a"
+text = "Bunks for the hurt, and a bench for those looking for work."
+
+[bases.cavern.points.bar]
+pos = [11, 10]
+label = "Bar"
+panel = "bar"
+colour = "#ffd84d"
+text = "Low ceiling, loud voices."
+
+[bases.cavern.points.shipyard]
+pos = [24, 11]
+label = "Shipyard"
+panel = "ship"
+needs = ["shipyard"]
+colour = "#7fd1ff"
+text = "Cutting torches and a stack of salvaged plating."
+
+[[bases.cavern.npcs]]
+pos = [12, 12]
+name = "Bartender"
+colour = "#c9b28a"
+lines = ["Pay first. Everybody pays first.", "Prospectors come back with stories. Some come back with maps."]
+
+[[bases.cavern.npcs]]
+pos = [7, 8]
+name = "Miner"
+colour = "#8fa3b8"
+lines = ["They dug this place out by hand, once. Now we live in the hole.", "Watch the belt patrols. They don’t ask twice."]
+
+[bases.outpost]
+name = "Outpost"
+text = "Prefabricated modules round a central hall, half buried against the cold."
+spawn = [16, 10]
+layout = """
+####################
+#.....#.....#......#
+#.k...#..k..#...k..#
+#.....+.....+......#
+##+######+######+###
+#..................W
+#..__.....o....__..#
+#..................W
+####+#####+####+####
+#......#......#....#
+#..k...#..kk..#....#
+#......#......#..o.#
+#......#......#....#
+####################
+"""
+
+[bases.outpost.points.berth]
+pos = [16, 12]
+label = "Berth"
+panel = "ship"
+colour = "#5fd3e6"
+text = "Your ship is clamped to the pad outside. Fuel and repairs are arranged here."
+
+[bases.outpost.points.market]
+pos = [2, 3]
+label = "Stores"
+panel = "market"
+needs = ["market"]
+colour = "#f2a541"
+text = "Shelves of what the last freighter brought."
+
+[bases.outpost.points.jobs]
+pos = [9, 3]
+label = "Job board"
+panel = "jobs"
+needs = ["contracts"]
+colour = "#66d98f"
+text = "Work for anyone with a ship and a crew."
+
+[bases.outpost.points.clinic]
+pos = [16, 3]
+label = "Chrome clinic"
+panel = "chrome"
+needs = ["clinic"]
+colour = "#ff6bd6"
+text = "A Union clinic with a waiting list."
+
+[bases.outpost.points.outfitter]
+pos = [8, 6]
+label = "Outfitter"
+panel = "crew"
+needs = ["outfitter"]
+colour = "#b18cff"
+text = "Kit on a trestle table by the heaters."
+
+[bases.outpost.points.medbay]
+pos = [3, 11]
+label = "Medbay & hiring"
+panel = "crew"
+needs = ["medbay", "hire"]
+colour = "#ff8a8a"
+text = "Frostbite and broken bones, mostly."
+
+[bases.outpost.points.bar]
+pos = [12, 11]
+label = "Canteen"
+panel = "bar"
+colour = "#ffd84d"
+text = "Hot food and whatever news came in on the last ship."
+
+[[bases.outpost.npcs]]
+pos = [11, 9]
+name = "Cook"
+colour = "#c9b28a"
+lines = ["Soup’s hot. Don’t ask what’s in it.", "Survey crews pay for their meals in rumours."]
+
+[[bases.outpost.npcs]]
+pos = [12, 7]
+name = "Ice worker"
+colour = "#8fa3b8"
+lines = ["Outside is a hundred and eighty below. Keep your seals checked.", "Every tank between here and the Sun was filled with our ice."]

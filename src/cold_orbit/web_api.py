@@ -644,6 +644,15 @@ class CampaignSession:
                     continue
             self.log.append(ev)
 
+    def base(self) -> dict[str, Any]:
+        """The docked station's walkable colony base (presentation only)."""
+        from .campaign.bases import base_info
+
+        try:
+            return base_info(self.state, self.cc)
+        except ValueError as e:
+            return {"error": str(e)}
+
     def launch(self) -> dict[str, Any]:
         """Start the pending mission as a tactical session the page plays as usual."""
         global _session
@@ -727,6 +736,10 @@ def campaign_plot(dest: str, throttle: str = "cruise") -> str:
 
 def campaign_act(action_json: str) -> str:
     return json.dumps(_need_campaign().act(json.loads(action_json)))
+
+
+def campaign_base() -> str:
+    return json.dumps(_need_campaign().base())
 
 
 def campaign_launch() -> str:
