@@ -104,7 +104,7 @@ def _dock_inside(smap, holes: tuple[Pos, ...]) -> tuple[Pos, ...]:
     Crew who stop just inside a door block a team-mate in the doorway, whose only step
     into the room may be the occupied square, so the goal is a step further in."""
     dock = smap.rooms[smap.extraction_room]
-    ways_in = [p for p in smap.doors.values()] + [h for h in holes if not smap.is_hull(h)]
+    ways_in = list(smap.doors.values()) + [h for h in holes if not smap.is_hull(h)]
     inside = tuple(sorted(p for p in dock if all(max(abs(p[0] - w[0]), abs(p[1] - w[1])) >= 2 for w in ways_in)))
     return inside or tuple(sorted(dock))
 

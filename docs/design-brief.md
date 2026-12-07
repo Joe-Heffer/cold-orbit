@@ -130,11 +130,13 @@ Decision record:
 * Shots at units roll to hit (rules A1 to A8). Close shots are reliable; long shots need an Aim action, which costs the turn’s other AP.
 * With gravity off, a move is a push-off and the unit drifts until it hits something. The same rule applies to guards and objects.
 * The leader’s ability is a conditional trigger (see above).
+* Missions offer optional side jobs (rules O3 to O5): salvage caches in dangerous rooms and the transmitter job, which only one crew member can do. They pay only if whoever did them gets out alive, so a wounded crew with the drill started has to choose between leaving now and pushing one more room for the payday.
+* The story opens on a small, forgiving map (Hollow Vault: three guards, a coolant pipe in sight of the spawn) so players meet the environment early.
 
 ## Out of scope for now
 
 * Art, sound, animation and polish
 * Bases, fleets, ship-to-ship tactical combat and a longer campaign than the four-job arc
-* Dialogue and the traitor mechanic, except a stub for the optional transmitter job, which one crew member can offer during the mission. The story is limited to the arc’s short briefings
+* Dialogue and the traitor mechanic. The transmitter job (O4) is a plain side job that one crew member offers; it has no hidden loyalty or betrayal yet. The story is limited to the arc’s short briefings
 * Bond abilities, multiple decks and destructible stations
 * Augments beyond the first four (U1 to U4), and any for guards; neural upgrades are still lore only
