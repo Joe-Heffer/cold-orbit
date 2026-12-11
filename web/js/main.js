@@ -885,7 +885,7 @@ function logClass(e) {
   const crew = new Set(S.view.units.map((u) => u.id));
   if (e.kind === "wounded" || e.kind === "killed" || e.kind === "vacuum" || e.kind === "ejected") return crew.has(e.target) ? "bad" : "good";
   if (e.kind === "objective" || e.kind === "loot_taken" || e.kind === "transmitter_planted" || e.kind === "bond_sync") return "good";
-  if (["heard", "spotted", "overwatch_fired", "window_broken", "pipe_broken", "ignited", "sync_ordered"].includes(e.kind)) return "info";
+  if (["heard", "spotted", "cache_noticed", "overwatch_fired", "window_broken", "pipe_broken", "ignited", "sync_ordered"].includes(e.kind)) return "info";
   return "";
 }
 const LOG_SKIP = new Set(["moved", "lost_sight", "overwatch_set", "noise"]);
