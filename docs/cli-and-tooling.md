@@ -4,7 +4,11 @@ Reference for running Cold Orbit from the terminal, running bot batches, automat
 
 ## Commands
 
-Run via `uv run cold-orbit ...`.
+Run via `uv run cold-orbit ...`, or from the container image published to GitHub Packages (`docs/releases.md`). The image's working directory is `/work`, so mount a folder there to keep output:
+
+```bash
+docker run --rm -it -v "$PWD:/work" ghcr.io/joe-heffer/cold-orbit playtest --quick 0.25 --no-replays --out runs/scratch
+```
 
 | Command | What it does |
 |---|---|
@@ -55,6 +59,8 @@ Each analysis tool tests one of the claims in [`design-brief.md`](design-brief.m
 | No single trick wins every time | Trick dominance table: share of wins and win rate with and without each environment change or ability; `search` runs the strongest bot to hunt for dominant tricks |
 
 `cold-orbit playtest` runs a panel of players on several missions and checks for symptoms that make tactics games boring or annoying: one trick that wins, missions too easy or too hard for a skill level, a small gap between planners and walkers, timing that rarely matters, unused or pointless abilities, dead turns, endings that drag, few swings in estimated win chance, harm from guards the crew had no clue about, self-inflicted harm, hopeless early setbacks, surprising no-op outcomes, units that bounce between squares or stand idle, long quiet stretches, deaths from guards the crew never saw, a first wound that decides the game, play that collapses onto one action, and crew members whose actions rarely lead to anything. Each finding has a severity, a confidence (from the number of games), evidence and replays to watch. Rate-based findings need the Wilson 90% bound, not the point estimate, to pass the threshold, so a handful of games cannot trigger one. These are symptoms, not a measure of fun; thresholds are first guesses and are revised in [`tuning-log.md`](tuning-log.md) when wrong. Round reports live in `docs/rounds/`.
+
+The round's panel-wide measures include a doorway line (Y4): the share of shots at a unit taken from or at a unit standing next to a door frame, the hit rate on those shots against all others, and how often door-frame heavy cover applied. It reads only events: shot events carry `first` (the first unit reached), `from_doorway`, `at_doorway` and `heavy`, and the per-game columns are `shots`, `shot_hits`, `door_shots`, `door_hits`, `door_from`, `door_at`, `heavy_shots` and `heavy_hits`.
 
 Each round also writes `next.md`: the worst finding, its replays and the levers that can move it, with the one-change and held-out rules. With `--compare ROUND --target FINDING_ID`, `verdict.md` ends in a decision, using the `[verdict]` gates in `config/checks.toml`: **KEEP** (the target's rank fell and nothing regressed), **REVERT** (a new finding above the rank limit, a paired win-rate drop on a tuning map, a worse held-out map or a worse headline measure) or **INCONCLUSIVE** (no regression, but the target did not move). Every `COMBO_KINDS` entry must be either in `CREW_CHOICES` or `KIT_EXEMPT` in `analysis/checks.py`, so new abilities are judged by the unused and pointless-ability checks (a test enforces this).
 

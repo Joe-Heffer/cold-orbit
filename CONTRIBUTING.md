@@ -31,6 +31,7 @@ The tests take about ten seconds. `uv run cold-orbit play` starts a hot-seat ski
 The full list is in `AGENTS.md`. The ones that matter most for a first pull request:
 
 * British English in prose, comments and commit messages.
+* Pull request titles use Conventional Commits (`feat:`, `fix:`, `tune:`, `docs:` and so on). Releases are automated from them; see [`docs/releases.md`](docs/releases.md).
 * Every rule number lives in `config/default.toml` and `src/cold_orbit/config.py`. Do not hard-code a rule value in the engine.
 * The engine is pure: `resolve_turn` never mutates its input.
 * Every effect emits an event, and metrics, replays and the UI read only events.

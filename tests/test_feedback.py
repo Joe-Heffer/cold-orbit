@@ -157,3 +157,42 @@ def test_report_groups_answers_and_copies_replays(tmp_path: Path):
     assert "### A failure can be explained" in text and "> I could not tell why." in text
     assert "### Bugs" in text
     assert (tmp_path / "out" / "replays" / "fb-test-1.json").exists()
+
+
+def test_side_job_and_engagement_feedback_round_trip_and_report(tmp_path: Path):
+    answers = {
+        "side_job": "The cache was worth the detour.",
+        "engagement": "The enemy's next move was readable.",
+    }
+    questions = {q["key"]: q for q in json.loads(web_api.feedback_questions())["questions"]}
+    assert questions["side_job"]["label"] == "Side jobs"
+    assert questions["engagement"]["label"] == "Ship fights"
+    assert questions["side_job"]["hint"] and questions["engagement"]["hint"]
+
+    result = fb.issue_url("owner/repo", bundle(answers=answers))
+    assert "### Side jobs" in result["body"]
+    assert "### Ship fights" in result["body"]
+    parsed = fb.parse_issue(result["body"])
+    assert parsed["answers"] == answers
+
+    report = fa.write_report([parsed], tmp_path)
+    text = report.read_text(encoding="utf-8")
+    assert "**Side jobs**" in text
+    assert "**Ship fights**" in text
+    assert all(answer in text for answer in answers.values())
+    summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert summary["answers"]["side_job"] == 1
+    assert summary["answers"]["engagement"] == 1
+
+    # An issue written before these questions existed parses without them.
+    old = fb.parse_issue(fb.issue_url("owner/repo", bundle())["body"])
+    assert old["answers"] == bundle()["answers"]
+    fa.write_report([old], tmp_path / "old")
+    old_summary = json.loads((tmp_path / "old" / "summary.json").read_text(encoding="utf-8"))
+    assert old_summary["answers"]["side_job"] == 0 and old_summary["answers"]["engagement"] == 0
+
+
+def test_ship_fights_question_is_campaign_only():
+    modes = {q["key"]: q["modes"] for q in json.loads(web_api.feedback_questions())["questions"]}
+    assert set(modes["engagement"]) == {"campaign", "campaign-mission"}
+    assert modes["side_job"] == []  # side jobs happen in skirmish missions too

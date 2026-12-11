@@ -2,7 +2,7 @@
 
 Cold Orbit mechanics sandbox: a deterministic rules engine, bots, analysis and Pyodide browser build for tuning a simultaneous-turn tactics game and its Solar System campaign.
 
-Docs: `docs/design-brief.md` (overview), `docs/resolution-rules.md` (tactical rules), `docs/campaign-rules.md` (campaign rules), `docs/cli-and-tooling.md` (CLI, bots, maps), `docs/browser-build.md` (web UI and audio).
+Docs: `docs/design-brief.md` (overview), `docs/resolution-rules.md` (tactical rules), `docs/campaign-rules.md` (campaign rules), `docs/cli-and-tooling.md` (CLI, bots, maps), `docs/browser-build.md` (web UI and audio), `docs/releases.md` (versioning and releases).
 
 ## Conventions
 
@@ -12,7 +12,7 @@ Docs: `docs/design-brief.md` (overview), `docs/resolution-rules.md` (tactical ru
 * **Entity symmetry:** crew, guards and loose objects share `Entity`; physics and sight inspect entity state, never side (`tests/test_properties.py`). Read tiles via `GameState.char` (accounts for `holes`), not `map.char`.
 * **Events only:** every effect emits an `Event` (`engine/events.py`) with `caused_by` links. Metrics, chains, replays and UIs read only events; add new environment or ability kinds to `COMBO_KINDS`.
 * **Evidence-led rule changes:** one change per round. Update `docs/resolution-rules.md` or `docs/campaign-rules.md`, add a scenario test, compare on fixed seeds (`playtest --compare`), and log kept or reverted results in `docs/tuning-log.md`. Never inspect the held-out map (`salvage`) when choosing a change.
-* **Git & secrets:** make small commits with clear messages. Never read, edit, print or inspect `.env` or `.env.*` files (except `.env.example`).
+* **Git & secrets:** make small commits with Conventional Commit messages (`feat:`, `fix:`, `tune:`, `docs:`; release-please reads them, see `docs/releases.md`). Never hand-edit `CHANGELOG.md` or version numbers. Never read, edit, print or inspect `.env` or `.env.*` files (except `.env.example`).
 
 ## Commands
 

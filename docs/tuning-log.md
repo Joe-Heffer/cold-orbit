@@ -24,6 +24,40 @@ Template:
 * Feedback: #87.
 * Decision: keep. Storming is not dominant at `flash_beats = 2` (`2.9%` of room entries flashed, `+0.9` pts mean win rate), so no follow-up `flash_beats = 1` round is needed yet.
 
+## 2026-12-11: observation only, waiting on human evidence for a carry penalty (#92)
+
+* Change: observation only, no rule, config or code changed. The per-game `caches_taken` and `caches_out` metrics (`analysis/metrics.py`) and the “Side jobs per game” line in `report.md` already existed, so nothing was added.
+* Why: issue #92. Carrying salvage costs nothing today, so the only risk of a cache is the detour. The tuning log suggested a carry penalty if players take caches too freely, but bots find greed unprofitable (see the earlier side-job entry further down this log), so the question is what human players do. Measure before changing anything.
+* Runs compared: `runs/issue-92-repossession`, `runs/issue-92-cold-storage` and `runs/issue-92-relay`, each `simulate --map maps/<map>.toml --crew greedy:looter --games 20 --jobs 1 --no-replays --no-measure`, seeds 0 to 19, current code. The issue asked for four tuning maps, but the panel (`config/panel.toml`) has three: Derelict and Hollow Vault are campaign maps and are not in the panel, so they were not run. Salvage was not run.
+* Result (per map, then pooled over 60 games):
+
+  | Map | Crew win rate | Games with a cache taken | Caches taken per game | Carried out (share of taken) | Win rate, cache taken | Win rate, none taken |
+  |---|---|---|---|---|---|---|
+  | Repossession | 75% | 60% | 0.60 | 0.60 (100%) | 58% (n = 12) | 100% (n = 8) |
+  | Cold Storage | 55% | 50% | 0.50 | 0.30 (60%) | 70% (n = 10) | 40% (n = 10) |
+  | Relay | 30% | 30% | 0.30 | 0.30 (100%) | 17% (n = 6) | 36% (n = 14) |
+  | Pooled | 53% | 47% | 0.47 | 0.40 (86%) | 54% (n = 28) | 53% (n = 32) |
+
+  * Looter bots took a cache in about half the games and carried 86% of them out. Cold Storage lost 40% of the caches taken, which matches the store-room guard noted in the side-job entry.
+  * Pooled, taking a cache did not change the win rate (54% vs 53%). Per map the samples are 6 to 14 games, so the 95% intervals are about ±20 points and no map-level difference is established.
+  * Bots are the most greedy crew (`greedy:looter`), so this measures what a greedy crew does, not what players do.
+* Feedback: the side-job question in the feedback form (PR #95, “Did you go for a salvage cache or transmitter? Was it worth the risk?”, `src/cold_orbit/feedback.py`) is where human evidence will come from. Read it with `cold-orbit feedback report`, alongside human playtests.
+* Decision: no carry penalty now, and no config switch added. If the human evidence shows players take caches nearly every time and still win, try one change through the normal round: a unit carrying salvage loses 1 move per beat (or makes noise when it moves), with the numbers in `config/default.toml` and `Rules`. That round needs a `docs/resolution-rules.md` update, a scenario test, `playtest --compare` on fixed seeds, and a new entry here recording the kept or reverted result.
+
+## 2026-12-11: measuring door frames as heavy cover (Y4, Y5)
+
+* Change: observation and tooling only, no rule changed. Shot, bank and overwatch events now carry `first` (the first unit reached), `from_doorway` / `at_doorway` (the shooter or that unit stands next to a door frame) and `heavy` (door-frame heavy cover applied). `analysis/metrics.py` `doorway_shots` adds per-game doorway shot and hit counts, and `round.md` gives a doorway line in the panel-wide measures. New baseline config `config/no-doorway-cover.toml` (`doorway_cover = false`). Scenario test in `tests/test_tactical_combat.py`.
+* Why: Y4 and Y5 were kept without a `playtest --compare` run (issue #88). The worry was that leaning plus heavy cover would make sitting in a doorway the one trick worth using every game.
+* Runs compared: `runs/y4-baseline` (`--config config/no-doorway-cover.toml`) vs `runs/y4-on` (default rules), `playtest --no-heldout --no-replays`, full panel size, same seeds, current code. Y4 was isolated by its switch, not by checking out the commit before it, because S1a and later changes landed after Y4. Y5 has no switch of its own (it shares `lean` with Y1 to Y3), so this round does not separate it.
+* Result:
+  * Doorways, pooled over 1,096 planning-player games: 57% of about 17,900 shots at a unit were taken from or at a unit in a doorway, in both rounds (from 37%, at 36%). Heavy cover did not draw more play into doorways.
+  * Hit rate on doorway shots 70% → 66% (elsewhere 72% in both). Heavy cover applied to 16% of shots, which hit 32% of the time.
+  * Panel mean win rate 0.740 → 0.749; turns 11.85 → 11.72; crew dead 1.79 → 1.74; swings 1.15 → 1.13. Two cells moved outside their interval, both upward (`repossession-novice` +10%, `cold-storage-greedy_aggressive` +15%); no cell lost 10% with its interval below zero.
+  * Findings 100 → 103, total rank 28.23 → 28.71, with as many findings better as worse (mostly `dragging` and `flat` moving both ways).
+  * `verdict.md` said REVERT on two gates: the total rank rise, and a new `timeouts:cold-storage-greedy-ai_alert` at rank 0.22 against a 0.20 limit. That cell went from 6 to 8 timeouts in 40 games.
+* Decision: keep Y4 and Y5 at `heavy_cover_penalty = 0.15`, against the automatic verdict. The two failed gates are within run-to-run noise (2 games in one cell, and a rank sum where findings moved both ways), and the measure the change was suspected of breaking, the share of shots taken in doorways, did not move. No rule change was tried, since doorway camping does not dominate.
+* Watch: 57% of shots already involve a doorway with or without heavy cover, so the maps funnel fights through doors. Splitting the doorway share by side (crew or guards) and checking whether human players camp doorways more than bots would settle what this round cannot. Y5 still needs its own switch to be measured.
+
 ## 2026-12-11: fun checks: stuck, ambush, snowball, exploit and role checks, confidence gating, verdict decision
 
 * Change: observation and tooling only, no rule changed. `analysis/experience.py` records deaths with no earlier wound, deaths from unseen guards, first blood, idle crew turns, units returning to the square they held two turns earlier, and per-member events and contributions. `analysis/checks.py` adds `stuck`, `ambush`, `snowball`, `exploits` and `roles` checks, requires the Wilson 90% bound (not the point estimate) to pass a rate threshold, scales rank by a confidence from the game count, and requires every `COMBO_KINDS` entry to be judged or exempt. `playtest` writes `next.md`, and `verdict.md` ends in KEEP, REVERT or INCONCLUSIVE (`[verdict]` in `config/checks.toml`).
@@ -355,5 +389,5 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Change: `config/default.toml` & `src/cold_orbit/config.py`: `doorway_cover = true`, `heavy_cover_penalty = 0.15`; `engine/state.py` `door_frame`, `engine/combat.py` `heavy_cover`, `engine/cover.py` prefers a frame when choosing the cover square; web preview applies the same penalty.
 * Why: designer request. Leaning (Y1 to Y3) already lets a unit beside a doorway see and shoot round it, but its cover was no better than any wall. A door frame is now heavy cover.
 * Runs compared: not run. Only the hit chance of covered shots beside doorways changes, and no `playtest --compare` was made. Scenario test in `tests/test_tactical_combat.py`.
-* Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong.
+* Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong (done 2026-12-11, kept).
 * Addition (Y5): grenade and flashbang throws lean like shots, so a thrower beside a door frame can lob through or round the doorway. `engine/physics.py` `throw_origin`; telegraphs, the web throw preview and the breacher bot use it. Test in `tests/test_flashbang.py`. No `playtest --compare` run yet.

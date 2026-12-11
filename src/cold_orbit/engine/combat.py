@@ -251,14 +251,15 @@ def _trace(
     effects: list,
     aimed: bool = False,
     reaction: bool = False,
-) -> tuple[Pos, float | None, set[str], int | None]:
-    """Queue the effects of one shot. Returns the square where it stopped, the hit
-    chance at the first unit it reached (None if it reached none), the units it hit
-    and any BOND_SYNC event emitted.
+) -> tuple[Pos, dict, set[str], int | None]:
+    """Queue the effects of one shot. Returns the square where it stopped, the event
+    data for the first unit it reached (empty if it reached none: its hit `chance`, its
+    id as `first`, and `heavy` / `doorway` flags for Y4 analysis), the units it hit and
+    any BOND_SYNC event emitted.
     A1 to A5: each unit the line reaches rolls; a miss passes through and carries on."""
     s, r = ctx.s, ctx.r
     skip: set[str] = set()
-    first: float | None = None
+    first: dict = {}
     hit: set[str] = set()
     bond = ctx.bond_buffs.get(shooter)
     bond_ev: int | None = None
@@ -283,19 +284,24 @@ def _trace(
             break
         pierce = synced and r.bond_pierce_cover
         cov = None if pierce else cover_for(s, r, segments, squares)
+        heavy = heavy_cover(s, r, cov)
         chance = hit_chance(
             r,
             len(squares),
             aimed,
             reaction,
             covered=cov is not None,
-            heavy=heavy_cover(s, r, cov),
+            heavy=heavy,
             flanked=r.cover and cov is None,
             role_offset=offset,
             bond_bonus=r.bond_aim_bonus if synced else 0.0,
         )
-        if first is None:
-            first = chance
+        if not first:
+            first = {"chance": round(chance, 4), "first": tid}
+            if heavy:
+                first["heavy"] = True
+            if s.in_doorway(s.entities[tid].pos):
+                first["at_doorway"] = True
         x = roll(s.seed, ctx.turn, ctx.beat, ctx.phase, origin, squares[-1])
         if x < chance:
             break
@@ -397,8 +403,9 @@ def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list)
         ev = ctx.reserve()
         aim, _, aimed = ctx.watchers[uid]
         origin = lean or w.pos
-        end, chance, hit, bond_ev = _trace(ctx, uid, origin, [(origin, aim)], ev, effects, aimed=aimed, reaction=True)
-        extra: dict = {} if chance is None else {"chance": round(chance, 4)}
+        end, extra, hit, bond_ev = _trace(ctx, uid, origin, [(origin, aim)], ev, effects, aimed=aimed, reaction=True)
+        if s.in_doorway(w.pos):
+            extra["from_doorway"] = True
         if lean is not None:
             extra["lean"] = lean
         ctx.emit(EK.OVERWATCH_FIRED, actor=uid, target=target.id, pos=end, caused_by=(set_ev, bond_ev), event_id=ev,
@@ -466,9 +473,10 @@ def phase_shoot(ctx: Ctx) -> None:
             segs = [(lean or e.pos, act.aim)]
         else:
             segs = bank_segments(s, e.pos, act.bounce, act.aim) or [(e.pos, act.bounce)]
-        end, chance, _hit, bond_ev = _trace(ctx, uid, segs[0][0], segs, ev, effects, aimed=aim_ev is not None)
+        end, extra, _hit, bond_ev = _trace(ctx, uid, segs[0][0], segs, ev, effects, aimed=aim_ev is not None)
         causes = causes + (bond_ev,)
-        extra = {} if chance is None else {"chance": round(chance, 4)}
+        if s.in_doorway(e.pos):
+            extra["from_doorway"] = True
         if lean is not None:
             extra["lean"] = lean
         if isinstance(act, Shoot):

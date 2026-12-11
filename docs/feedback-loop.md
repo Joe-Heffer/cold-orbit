@@ -21,7 +21,7 @@ The bot loop (`cold-orbit playtest`) finds problems that can be measured. People
 
 ## 1. Collect
 
-The browser build has a **Feedback** button in the mission top bar and on the campaign map, and **Give feedback** on the end-of-mission banner. The form asks for an enjoyment rating, whether the player would play again straight away, and the questions from [`playtest-template.md`](playtest-template.md), each tied to one of the claims in the README. Every answer is optional.
+The browser build has a **Feedback** button in the mission top bar and on the campaign map, and **Give feedback** on the end-of-mission banner. The form asks for an enjoyment rating, whether the player would play again straight away, and the questions from [`playtest-template.md`](playtest-template.md), each tied to one of the claims in the README. Every answer is optional. The **Side jobs** question explores whether salvage caches or transmitters are worth the risk, and the **Ship fights** question, shown only in the campaign, explores whether an engagement is readable and the orders feel meaningful. These answers appear in the report under the dominance and explainability claims respectively.
 
 **Send via GitHub** downloads a bundle (`cold-orbit-feedback-<id>.json`: answers, what they were playing, the build, the replay of the game and, in the campaign, the save) and opens a new issue in `Joe-Heffer/cold-orbit` with the answers filled in. The player drags the file into the issue and submits. **Download only** is for players without a GitHub account: they send the file to you, and you put it in `playtests/`.
 

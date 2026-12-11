@@ -1,0 +1,8 @@
+# Baseline for the door-frame round (Y4): the default rules with heavy cover off,
+# so a door frame is ordinary cover.
+#   uv run cold-orbit playtest --config config/no-doorway-cover.toml --no-heldout --out runs/y4-baseline
+extends = "default.toml"
+name = "no-doorway-cover"
+
+[rules]
+doorway_cover = false

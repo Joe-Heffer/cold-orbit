@@ -222,3 +222,26 @@ def test_y4_door_frame_is_heavy_cover():
     shot2 = next(e for e in ev2 if e.kind.value == "shot" and e.actor == "g1")
     assert shot2.data["chance"] == round(hit_chance(cfg2.rules, 2, covered=True), 4)
     assert shot.data["chance"] < shot2.data["chance"]
+
+
+def test_y4_shot_events_tag_doorways_for_the_doorway_metric():
+    # The doorway metric reads only events: a shot at G, tucked beside the frame, is
+    # tagged `at_doorway` and `heavy`; g1 stands beside the far frame (4, 2), so it is
+    # `from_doorway` too. With the switch off both are still in doorways but heavy
+    # cover no longer applies.
+    from cold_orbit.analysis.metrics import doorway_shots
+
+    s, cfg = scenario(DOORWAY, rules={"accuracy": True})
+    assert s.in_doorway((2, 1)) and s.in_doorway((4, 3)) and not s.in_doorway((5, 4))
+    _, ev = run(s, cfg, guard={"g1": (Shoot((2, 1)), None, None)})
+    shot = next(e for e in ev if e.kind.value == "shot" and e.actor == "g1")
+    assert shot.data["first"] == "g" and shot.data["heavy"] and shot.data["at_doorway"]
+    assert shot.data["from_doorway"]
+    m = doorway_shots(ev)
+    assert m["shots"] == m["door_shots"] == m["door_at"] == m["door_from"] == m["heavy_shots"] == 1
+    assert m["shot_hits"] == m["door_hits"] == m["heavy_hits"]
+
+    s2, cfg2 = scenario(DOORWAY, rules={"accuracy": True, "doorway_cover": False})
+    _, ev2 = run(s2, cfg2, guard={"g1": (Shoot((2, 1)), None, None)})
+    m2 = doorway_shots(ev2)
+    assert m2["door_at"] == 1 and m2["heavy_shots"] == 0
