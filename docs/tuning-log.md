@@ -15,6 +15,17 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: heavy engagement hits wound crew at the station they strike (B13 trial, issue #89)
+
+* Change: `[battle]` gained `wound_damage = 11` and `wound_chance = 0.5` (`config/campaign/rules.toml`, `Battle` in `src/cold_orbit/campaign/config.py`). In `battle.py`, an enemy hit of at least 11 hull (close or medium range, unbraced) rolled a seeded chance, then a seeded station, and wounded the fit crew member manning it (event `crew_wounded` with `station`, caused by the shot). Reverted, see Decision.
+* Why: engagements wounded nobody, and a wound at a station would make the B5 veteran station bonus matter.
+* Runs compared: `campaign-sim --campaigns 60 --seed 1 --jobs 2`, main (`runs/B`, `runs/F`) vs the change (`runs/G`), bots `cautious` and `mercenary`.
+* Result:
+  * Cautious: wins 17 → 18, whole-crew wipes 13 → 15, wounds 1.65 → 2.00 and deaths 1.70 → 1.90 a campaign, median credits 108 → 197. The win change is inside the noise of 60 campaigns (about ±11 points).
+  * Mercenary: 0 wins either way, wounds 3.00 → 2.93, deaths 6.42 → 6.38; it fights 0.02 engagements a campaign, so it cannot exercise the rule.
+  * Only the cautious bot fights, so the rule is measured on 68 engagements.
+* Decision: revert. No gain in wins, slightly more deaths and wipes, and no batch bot that fights enough to show the veteran station bonus mattering. The code commit is reverted and this entry kept. Revisit once `CampaignBot.choose()` picks engagements deliberately (issue #93), so the rule can be measured on more fights.
+
 ## 2026-12-11: what lifted the cautious bot after ship engagements (issue #89)
 
 * Change: observation only, no rule changed. Temporary local patches (not committed): `CampaignBot.choose()` scored the raiders' “Open fire” and the gunship's “Fight” either by their old check chance (0.5 / 0.3, plus 0.2 / 0.15 with a fit gunner) or as unchecked choices, and `config/campaign/encounters.toml` either kept the battles or had the two old checks put back.
