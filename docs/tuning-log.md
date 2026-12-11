@@ -15,6 +15,28 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: what lifted the cautious bot after ship engagements (issue #89)
+
+* Change: observation only, no rule changed. Temporary local patches (not committed): `CampaignBot.choose()` scored the raiders' “Open fire” and the gunship's “Fight” either by their old check chance (0.5 / 0.3, plus 0.2 / 0.15 with a fit gunner) or as unchecked choices, and `config/campaign/encounters.toml` either kept the battles or had the two old checks put back.
+* Why: the ship engagements entry (2026-12-07) credited the cautious bot's 7 → 20 wins to two tangled causes: the bot now picks the fight, and engagements wound no crew. `git show efc190e` shows `choose()` itself was not edited; the scoring changed because the choices lost their `check`. With no chance, `choose()` gives an unchecked choice 0.5, where the old check scored `chance - 0.3` (0.2 and 0.0 for the cautious bot, against 0.5 for the other choices), so the old bot almost never fought.
+* Runs compared: `campaign-sim --campaigns 60 --seed 1 --bot cautious --jobs 2`, a 2 x 2 on current main (`runs/B`, `C`, `D`, `E`), plus fb684c0 itself as a control. “Old checks” puts the two old checks back in place of the battles; “new scoring” treats those choices as unchecked.
+
+| Cell | Wins | Whole-crew wipes | Bankrupt | Stranded | Wounds / campaign | Deaths / campaign | Median credits |
+|---|---|---|---|---|---|---|---|
+| fb684c0 (control) | 7 | 3 | 18 | 32 | 1.63 | 1.00 | -581 |
+| old scoring, old checks (main code) | 8 | 14 | 9 | 29 | 1.48 | 1.57 | -121 |
+| old scoring, battles | 10 | 14 | 11 | 25 | 1.45 | 1.72 | -101 |
+| new scoring, old checks | 19 | 14 | 7 | 20 | 1.87 | 1.70 | 126 |
+| new scoring, battles (main) | 17 | 13 | 9 | 21 | 1.65 | 1.70 | 108 |
+
+* Result:
+  * The control reproduces the 7 wins. Main now gives 17, not the 20 logged on 2026-12-07, because later commits (veterans, C9, and others) moved the baseline: the same checks on main code give 8.
+  * Choice scoring: +11 wins with the old checks (8 → 19) and +7 with battles (10 → 17), about +9 on average. It is nearly the whole gain.
+  * Battle rules instead of checks (and so no crew wounds): +2 wins with the old scoring (8 → 10) and -2 with the new (19 → 17), about 0 on average. Engagements are not an easier fight than the old checks. Wounds per campaign did not drop (1.65 against 1.87 with the checks and the same scoring, 1.45 against 1.48 with the old scoring), so “engagements wound nobody” is not what lifts the bot: it fought 1.13 engagements per campaign, and the wound counts are dominated by tactical missions.
+  * The two causes interact weakly: the scoring gain is the same size with or without battles to within the noise of 60 campaigns (the interval on a 60-campaign win rate is about ±11 points, so the ±2 differences are not distinguishable from zero).
+  * Whole-crew wipes rose from 3 to 13 or 14 in every cell on main code, with or without battles, so that change comes from commits between fb684c0 and main, not from this feature. Not investigated here.
+* Decision: the gain is a scoring artefact of the bot, not a battle-rule effect, so no rule changes. `choose()` is left alone (issue #93 owns it). Next: station wounds from heavy hits (next entry), and look at what moved the wipes between fb684c0 and main.
+
 ## 2026-12-11: measuring door frames as heavy cover (Y4, Y5)
 
 * Change: observation and tooling only, no rule changed. Shot, bank and overwatch events now carry `first` (the first unit reached), `from_doorway` / `at_doorway` (the shooter or that unit stands next to a door frame) and `heavy` (door-frame heavy cover applied). `analysis/metrics.py` `doorway_shots` adds per-game doorway shot and hit counts, and `round.md` gives a doorway line in the panel-wide measures. New baseline config `config/no-doorway-cover.toml` (`doorway_cover = false`). Scenario test in `tests/test_tactical_combat.py`.
