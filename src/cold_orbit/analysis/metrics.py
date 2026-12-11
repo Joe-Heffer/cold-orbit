@@ -22,6 +22,35 @@ def actor_side(ev, record: GameRecord, crew_ids: set[str]) -> str | None:
     return record.unit_sides.get(a)
 
 
+SHOT_KINDS = (EK.SHOT, EK.BANK_SHOT, EK.OVERWATCH_FIRED)
+
+
+def doorway_shots(events) -> dict[str, int]:
+    """Y4: shots that reached a unit, split by whether the shooter or the first unit
+    reached stood in a doorway (next to a door frame), and whether door-frame heavy
+    cover applied. A shot counts as a hit when a HIT event it caused names that unit."""
+    hits = {(c, e.target) for e in events if e.kind == EK.HIT for c in e.caused_by}
+    out = dict.fromkeys(
+        ("shots", "shot_hits", "door_shots", "door_hits", "door_from", "door_at", "heavy_shots", "heavy_hits"), 0
+    )
+    for e in events:
+        if e.kind not in SHOT_KINDS or "first" not in e.data:
+            continue
+        d = e.data
+        hit = int((e.id, d["first"]) in hits)
+        out["shots"] += 1
+        out["shot_hits"] += hit
+        if d.get("from_doorway") or d.get("at_doorway"):
+            out["door_shots"] += 1
+            out["door_hits"] += hit
+        out["door_from"] += int(bool(d.get("from_doorway")))
+        out["door_at"] += int(bool(d.get("at_doorway")))
+        if d.get("heavy"):
+            out["heavy_shots"] += 1
+            out["heavy_hits"] += hit
+    return out
+
+
 def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
     events = rec.events
     chains = find_chains(events, crew_ids)
@@ -80,6 +109,7 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
         "caches_out": sum(1 for e in loot if e.actor not in lost),
         "transmitter": len(planted),
         "transmitter_out": sum(1 for e in planted if e.actor not in lost),
+        **doorway_shots(events),
         "approach": "|".join(approach),
         "action_mix": "|".join(f"{k}:{v}" for k, v in sorted(action_mix.items())),
     }

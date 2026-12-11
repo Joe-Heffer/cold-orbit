@@ -630,6 +630,11 @@ class GameState:
         """Y4: a wall square orthogonally next to a door square (open or closed)."""
         return self.char(p) == WALL and any(self.char(add(p, d)) == DOOR for d in DIRS4)
 
+    def in_doorway(self, p: Pos) -> bool:
+        """Y4 analysis: a square orthogonally next to a door frame, where a unit is
+        tucked into a doorway. Used only to tag shot events, not by any rule."""
+        return any(self.door_frame(add(p, d)) for d in DIRS4)
+
     def gives_cover(self, p: Pos) -> bool:
         """K1: low walls, consoles, standing crates and canisters, walls, pipes,
         windows and closed doors give cover to a unit next to them."""
