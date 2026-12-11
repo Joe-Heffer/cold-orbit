@@ -8,7 +8,7 @@ import random
 from ..config import Config
 from ..engine.actions import Plan, validate_plan
 from ..engine.view import SideView
-from .crew_greedy import _Evaluator, advance_plan, unit_candidates
+from .crew_greedy import _Evaluator, advance_plan, flash_storm_plans, unit_candidates
 from .evaluate import wants_side_jobs
 
 
@@ -38,6 +38,10 @@ class BeamCrew:
         base = advance_plan(view)
         ev = _Evaluator(view, self.rng, self.worlds, self.cfg, self.weights)
         beam: list[tuple[float, Plan]] = [(ev(base), base)]
+        for trial in flash_storm_plans(view, base):  # F1: flash a room, then go in
+            if not validate_plan(view.state, view.side, trial, self.cfg):
+                beam.append((ev(trial), trial))
+        beam = sorted(beam, key=lambda t: -t[0])[: self.width]
         units = sorted(u.id for u in view.state.units(view.side))
         for uid in units:
             nxt: list[tuple[float, Plan]] = list(beam)

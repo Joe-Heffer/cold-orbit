@@ -2,6 +2,10 @@
 
 from helpers import kinds, run, scenario
 
+from cold_orbit.ai.crew_beam import BeamCrew
+from cold_orbit.ai.crew_greedy import GreedyCrew
+from cold_orbit.ai.guards import GuardAI
+from cold_orbit.ai.options import flash_aims
 from cold_orbit.engine.actions import (
     Interact,
     Move,
@@ -16,6 +20,7 @@ from cold_orbit.engine.actions import (
 )
 from cold_orbit.engine.resolve import iter_turn
 from cold_orbit.engine.view import make_view
+from cold_orbit.game import room_entries
 
 
 def _ev(ev, kind):
@@ -309,3 +314,98 @@ def test_y5_throw_leans_round_a_doorway():
     assert "thrown" not in kinds(ev2) and _ev(ev2, "blocked")[0].data["reason"] == "no throw line"
     assert not _ev(ev2, "stunned")
     assert s2.entities["l"].flashbangs == off.entities["l"].flashbangs
+
+
+# ----- crew bots flash a room before storming it (issue #87) ------------------
+# The leader waits beside the door frame, out of the suppressor's sight; the
+# suppressor knows where the crew is and watches the doorway.
+STACK = """
+    #########
+    #GL..E..#
+    ###+#####
+    #.......#
+    #..1..C.#
+    #.......#
+    #########
+"""
+
+
+def _stack(flashbangs: int = 2, rules: dict | None = None):
+    s, cfg = scenario(STACK, rules=rules)
+    s.entities["g1"].role = "suppressor"
+    s.entities["l"].flashbangs = flashbangs
+    for c in s.units("crew"):
+        s.knowledge["guard"].last_known[c.id] = (c.pos, s.turn, 1)
+    return s, cfg
+
+
+def test_flash_aims_lean_into_the_next_room_and_spare_the_stack():
+    s, cfg = _stack()
+    aims = flash_aims(make_view(s, "crew", cfg), "l", s.entities["l"].pos)
+    assert aims, "the leader should have a flash into the guard's room"
+    for _aim, land, enemy in aims:
+        assert s.map.room_of[land] == s.map.room_of[(3, 4)] != s.map.room_of[(2, 1)]
+        assert enemy == (3, 4)
+    # Y5: the throw leans out of the doorway, and the flash reaches nobody in the stack.
+    s2, ev = run(s, cfg, crew={"l": (Throw(aims[0][0], flash=True), None, None)})
+    assert _ev(ev, "thrown")[0].data["lean"] == (3, 1)
+    assert {e.target for e in _ev(ev, "stunned")} == {"g1"}
+
+
+def test_flash_aims_need_another_room_and_no_ally_in_reach():
+    s, cfg = scenario(ROOM)  # g1 shares the leader's room: no door or breach to go through
+    assert flash_aims(make_view(s, "crew", cfg), "l", s.entities["l"].pos) == []
+    s, cfg = _stack()
+    s.entities["e"].pos = (3, 3)  # the engineer already stands in the room, in reach of any flash at g1
+    assert flash_aims(make_view(s, "crew", cfg), "l", s.entities["l"].pos) == []
+
+
+def _bot_turn(bot, s, cfg, seed=0):
+    plan = bot.plan(make_view(s, "crew", cfg))
+    guard = GuardAI(seed, cfg).plan(make_view(s, "guard", cfg))
+    return plan, guard, run(s, cfg, crew=plan, guard=guard)
+
+
+def test_greedy_crew_flashes_on_beat_1_then_storms():
+    for seed in range(3):
+        s, cfg = _stack()
+        plan, guard, (s2, ev) = _bot_turn(GreedyCrew(seed, cfg), s, cfg, seed)
+        assert isinstance(guard["g1"][0], Overwatch)  # the doorway is watched
+        first = plan["l"][0]
+        assert isinstance(first, Throw) and first.flash
+        # The rest of the stack holds back on beat 1, then goes in while g1 is stunned.
+        assert all(not isinstance(sl[0], Move) for uid, sl in plan.items() if uid != "l")
+        movers = [uid for uid, sl in plan.items() if any(isinstance(a, Move) for a in sl[1:])]
+        assert movers and any(s.map.room_of.get(s2.entities[u].pos) == s.map.room_of[(3, 4)] for u in movers)
+        assert {e.target for e in _ev(ev, "stunned")} == {"g1"}
+        assert "overwatch_fired" not in kinds(ev)
+        assert all(s2.entities[u.id].status == "ok" for u in s.units("crew"))
+
+
+def test_beam_crew_flashes_too():
+    s, cfg = _stack()
+    plan, _, (_, ev) = _bot_turn(BeamCrew(0, cfg), s, cfg)
+    assert isinstance(plan["l"][0], Throw) and plan["l"][0].flash
+    assert {e.target for e in _ev(ev, "stunned")} == {"g1"}
+
+
+def test_without_a_flashbang_the_bot_does_not_try():
+    s, cfg = _stack(flashbangs=0)
+    plan = GreedyCrew(0, cfg).plan(make_view(s, "crew", cfg))
+    assert not any(isinstance(a, Throw) and a.flash for sl in plan.values() for a in sl)
+    s, cfg = _stack(rules={"flashbang": False})
+    plan = GreedyCrew(0, cfg).plan(make_view(s, "crew", cfg))
+    assert not any(isinstance(a, Throw) and a.flash for sl in plan.values() for a in sl)
+
+
+def test_room_entries_count_flashed_storms():
+    s, cfg = _stack()
+    plan = GreedyCrew(0, cfg).plan(make_view(s, "crew", cfg))
+    after, ev = run(s, cfg, crew=plan)
+    m = room_entries(s, after, ev)
+    assert m["room_entries"] >= 1 and m["flashed_entries"] == m["room_entries"]
+    # The same storm without the flash is an entry, but not a flashed one.
+    bare = {uid: (sl if uid != "l" else (None,) * len(sl)) for uid, sl in plan.items()}
+    after, ev = run(s, cfg, crew=bare)
+    m = room_entries(s, after, ev)
+    assert m["room_entries"] >= 1 and m["flashed_entries"] == 0

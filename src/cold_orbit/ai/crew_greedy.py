@@ -14,6 +14,7 @@ from ..engine.actions import (
     Move,
     Plan,
     Shoot,
+    Throw,
     costs_ap,
     interact_requirement,
     unit_ap,
@@ -26,7 +27,7 @@ from ..engine.view import SideView, make_view
 from .belief import determinise
 from .evaluate import W, score, wants_side_jobs
 from .guards import GuardAI
-from .options import enemy_targets, reachable, unit_options
+from .options import can_flash, enemy_targets, flash_aims, reachable, unit_options
 from .paths import distance_field, goal_squares, path_to
 
 
@@ -166,6 +167,9 @@ def unit_candidates(
             slots = [None] * beats
             slots[0], slots[1] = Aim(), Shoot(t)
             add(slots)
+    if ap >= 1 and can_flash(view, u):
+        for slots in flash_entries(view, uid, ap):
+            add(slots)
     # leader commands built from the current plan
     if any(isinstance(o, Command) for o in opts) or cfg.roles[u.role].abilities.count("command"):
         for ally, sl in sorted(plan.items()):
@@ -179,6 +183,75 @@ def unit_candidates(
                         slots = [None] * beats
                         slots[0] = Command(ally, fb, tb, cond)
                         add(slots)
+    return out
+
+
+def flash_entries(view: SideView, uid: str, ap: int) -> list[list]:
+    """F1: flash a room, then go in. A flashbang on beat 1 into the room beyond an open
+    door or a breach, at a known or believed guard, followed by a move into that room
+    (towards the guard or the goal) or a shot while the guards are stunned (F4, F6).
+    Beside a closed door, the door is opened on beat 1 and the flash follows on beat 2,
+    leaving the storm to the others."""
+    s = view.state
+    cfg = view.cfg
+    r = cfg.rules
+    beats = r.beats
+    u = s.entities[uid]
+    at = u.pos
+    out: list[list] = []
+    aims = flash_aims(view, uid, at)
+    if aims:
+        parent = reachable(view, at)
+        goal = distance_field(s, goal_squares(s))
+        visible = set(enemy_targets(view))
+        for aim, land, enemy in aims:
+            throw = Throw(aim, flash=True)
+            out.append([throw] + [None] * (beats - 1))
+            if ap < 2 or beats < 2:
+                continue
+            room = s.map.room_of.get(land)
+            inside = [p for p in parent if p != at and s.map.room_of.get(p) == room]
+            dests = []
+            if inside:
+                dests.append(min(inside, key=lambda p: (cheb(p, enemy), len(path_to(parent, p)), p)))
+                dests.append(min(inside, key=lambda p: (goal.get(p, 999), p)))
+            for d in dict.fromkeys(dests):
+                out.append([throw, Move(tuple(path_to(parent, d)))] + [None] * (beats - 2))
+            if enemy in visible and cheb(at, enemy) <= r.shot_range:
+                out.append([throw, Shoot(enemy)] + [None] * (beats - 2))
+    if ap >= 2 and beats >= 2:
+        for did, dp in sorted(s.map.doors.items()):
+            if s.doors[did] or interact_requirement(s, u, did, "open", at, cfg) is not None or cheb(at, dp) > 1:
+                continue
+            opened = s.clone()
+            opened.doors[did] = True
+            for aim, _land, _enemy in flash_aims(view, uid, at, opened, limit=1):
+                out.append([Interact(did, "open"), Throw(aim, flash=True)] + [None] * (beats - 2))
+    return out
+
+
+def _hold_back(slots: tuple) -> tuple:
+    """Delay a beat-1 move by one beat so the unit waits round the corner while a
+    flashbang goes off (F2: a flash stuns the crew's own stack too)."""
+    if not isinstance(slots[0], Move) or len(slots) < 2 or slots[-1] is not None:
+        return slots
+    return (None, *slots[:-1])
+
+
+def flash_storm_plans(view: SideView, plan: Plan) -> list[Plan]:
+    """F1: joint plans that flash a room before the stack goes in. Each flash-capable
+    unit takes one of its `flash_entries`; everyone else's beat-1 move is held back a
+    beat, so nobody stands in the doorway or the flash when it goes off."""
+    s = view.state
+    cfg = view.cfg
+    out: list[Plan] = []
+    for u in sorted(s.units(view.side), key=lambda e: e.id):
+        ap = min(unit_ap(u, cfg), cfg.rules.beats)
+        if ap < 1 or not can_flash(view, u):
+            continue
+        held = {uid: (sl if uid == u.id else _hold_back(sl)) for uid, sl in plan.items()}
+        for slots in flash_entries(view, u.id, ap):
+            out.append({**held, u.id: tuple(slots)})
     return out
 
 
@@ -214,6 +287,12 @@ class GreedyCrew:
             return plan
         ev = _Evaluator(view, self.rng, self.worlds, self.cfg, self.weights, self.trick, self.lookahead)
         best = ev(plan)
+        for trial in flash_storm_plans(view, plan):
+            if validate_plan(view.state, view.side, trial, self.cfg):
+                continue
+            v = ev(trial)
+            if v > best:
+                plan, best = trial, v
         units = sorted(u.id for u in view.state.units(view.side))
         for _ in range(self.passes):
             for uid in units:

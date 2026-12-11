@@ -25,9 +25,10 @@ from ..engine.actions import (
     interact_requirement,
     unit_ap,
 )
-from ..engine.combat import bank_segments
+from ..engine.combat import bank_segments, blast_squares
 from ..engine.cover import covered
 from ..engine.grid import DIRS4, DIRS8, Pos, add, cheb
+from ..engine.physics import aimed_throw
 from ..engine.stance import screen_square
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
@@ -43,6 +44,59 @@ def enemy_targets(view: SideView) -> list[Pos]:
         if eid not in k.visible and view.turn - turn <= 1:
             pts.append(pos)
     return list(dict.fromkeys(pts))
+
+
+def believed_enemies(view: SideView, memory: int = 2) -> list[Pos]:
+    """Squares where enemies are, were seen within `memory` turns, or were heard (I3):
+    the guards a crew member storming a room should expect to meet."""
+    k = view.knowledge
+    pts = [e.pos for e in view.state.units(other(view.side))]
+    for eid, (pos, turn, _b) in sorted(k.last_known.items()):
+        if eid not in k.visible and view.turn - turn <= memory:
+            pts.append(pos)
+    for m in k.markers:
+        x0, y0, x1, y1 = m.area
+        pts.append(((x0 + x1) // 2, (y0 + y1) // 2))
+    return list(dict.fromkeys(pts))
+
+
+def can_flash(view: SideView, e) -> bool:
+    """F1: the unit has a flashbang to throw and the rules allow it."""
+    cfg = view.cfg
+    return cfg.rules.flashbang and e.flashbangs > 0 and has_ability(e, "flashbang", cfg)
+
+
+def flash_aims(view: SideView, uid: str, at: Pos, s=None, limit: int = 2) -> list[tuple[Pos, Pos, Pos]]:
+    """F1, F2, Y5: flashbang aims into another room (through a door or a breach) that
+    stun at least one known or believed enemy and none of the thrower's own side. Throws
+    lean from beside a door frame as the engine does (`aimed_throw`). `s` lets a caller
+    judge the throw in a state with a door already opened. Returns (aim, landing, enemy)
+    triples, best first: most enemies stunned, then the nearest landing to the aim."""
+    s = view.state if s is None else s
+    r = view.cfg.rules
+    room_of = s.map.room_of
+    here = room_of.get(at)
+    threats = [t for t in believed_enemies(view) if cheb(at, t) <= r.throw_range + 1]
+    if not threats:
+        return []
+    own = {u.pos for u in s.units(view.side)} | {at}
+    scored: dict[Pos, tuple[int, int, Pos, Pos]] = {}
+    for t in threats:
+        for aim in [t, *(add(t, d) for d in DIRS8)]:
+            if aim in scored or not s.map.in_bounds(aim) or cheb(at, aim) > r.throw_range or s.blocks_effect(aim):
+                continue
+            path, _lean, blocked = aimed_throw(s, at, aim, r.lean)
+            land = path[-1]
+            if blocked or room_of.get(land) in (None, here):
+                continue
+            reach = {p for p in blast_squares(s, land, r.flash_radius) if not s.blocks_effect(p)}
+            if reach & own:
+                continue  # F2: the flash would stun the thrower or an ally
+            hit = [x for x in threats if x in reach]
+            if hit:
+                scored[aim] = (len(hit), cheb(land, aim), land, hit[0])
+    best = sorted(scored.items(), key=lambda kv: (-kv[1][0], kv[1][1], kv[0]))
+    return [(aim, v[2], v[3]) for aim, v in best[:limit]]
 
 
 def reachable(view: SideView, at: Pos) -> dict[Pos, Pos | None]:

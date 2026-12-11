@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..engine.cover import covered
-from ..engine.events import COMBO_KINDS
+from ..engine.events import COMBO_KINDS, EK
 from ..engine.stance import unit_sees_unit
 from ..engine.state import CREW, GUARD, GameState
 from .paths import distance_field, goal_squares, side_squares
@@ -15,6 +15,11 @@ W = {
     "crew_wounded": -6.0,
     "guard_pinned": 1.0,  # K4: a pin costs the unit 1 AP next turn
     "crew_pinned": -1.5,
+    # F4: per unit stunned this turn. A stun costs the unit up to `flash_beats` beats and
+    # its cover; the one-turn search sees little of that because sampled guards forget
+    # where the crew was, so without this the crew bot never flashes a room (issue #87).
+    "guard_stunned": 4.0,
+    "crew_stunned": -4.0,
     "objective": 40.0,
     # O3, O4: side jobs. The default crew ignores them, so the tuning panel's numbers do
     # not move; the looter profile chases them (2026-12-07 in docs/tuning-log.md).
@@ -140,6 +145,12 @@ def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, e
         if seen_by:
             safe = rules.cover and all(covered(after, g.pos, c.pos) is not None for g in seen_by)
             v += w["exposed"] * (0.5 if safe else 1.0)
+    if events and (w["guard_stunned"] or w["crew_stunned"]):
+        for e in events:
+            if e.kind == EK.STUNNED:
+                u = after.entities.get(e.target)
+                if u is not None:
+                    v += w["guard_stunned"] if u.side == GUARD else w["crew_stunned"]
     if events and (w["environment"] or (trick and w["trick"])):
         crew_ids = {u.id for u in crew_all}
         for e in events:
