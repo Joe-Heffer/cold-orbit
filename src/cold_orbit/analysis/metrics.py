@@ -110,6 +110,9 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
         "transmitter": len(planted),
         "transmitter_out": sum(1 for e in planted if e.actor not in lost),
         **doorway_shots(events),
+        # F1: entries into a room a guard held, and how many a crew flashbang stunned first.
+        "room_entries": sum(int(t.meta.get("room_entries", 0)) for t in turns),
+        "flashed_entries": sum(int(t.meta.get("flashed_entries", 0)) for t in turns),
         "approach": "|".join(approach),
         "action_mix": "|".join(f"{k}:{v}" for k, v in sorted(action_mix.items())),
     }

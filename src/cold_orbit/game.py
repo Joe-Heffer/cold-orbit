@@ -13,7 +13,7 @@ from .ai.options import count_unit_plans
 from .ai.policy import Policy
 from .config import Config
 from .engine.actions import Plan, validate_plan
-from .engine.events import Event
+from .engine.events import EK, Event
 from .engine.mission import new_game
 from .engine.resolve import resolve_turn
 from .engine.state import CREW, GUARD, CrewStart, GameState, StaticMap
@@ -96,6 +96,38 @@ def state_features(state: GameState) -> dict[str, Any]:
     }
 
 
+def room_entries(before: GameState, after: GameState, events: list[Event]) -> dict[str, int]:
+    """F1 analysis: crew members who end the turn in another room (through a door or a
+    breach) that held a living guard at the start of the turn, and how many of those
+    rooms a crew flashbang had stunned a guard in that turn. Reads full state, so it is
+    for analysis only; no policy ever sees it."""
+    room_of = before.map.room_of
+
+    def side(uid: str | None) -> str | None:
+        e = before.entities.get(uid) if uid else None
+        return e.side if e is not None else None
+
+    def thrower(grenade: str | None) -> str | None:
+        parts = (grenade or "").split(".")  # grenade.<thrower>.t<turn>b<beat>
+        return parts[1] if len(parts) > 2 else None
+
+    held = {room_of.get(g.pos) for g in before.units(GUARD)} - {None}
+    crew_flashes = {e.id for e in events if e.kind == EK.FLASHED and side(thrower(e.actor)) == CREW}
+    flashed = {
+        room_of.get(e.pos)
+        for e in events
+        if e.kind == EK.STUNNED and side(e.target) == GUARD and crew_flashes.intersection(e.caused_by)
+    }
+    entries = flashed_entries = 0
+    for u in before.units(CREW):
+        a, b = room_of.get(u.pos), room_of.get(after.entities[u.id].pos)
+        if a is None or b is None or a == b or b not in held:
+            continue
+        entries += 1
+        flashed_entries += int(b in flashed)
+    return {"room_entries": entries, "flashed_entries": flashed_entries}
+
+
 def timing_probe(state: GameState, plans: dict[str, Plan], cfg: Config) -> dict[str, int]:
     """Move each crew action to every other free beat of its unit, re-resolve the
     turn against the same guard plan and count the actions whose beat changed the
@@ -166,8 +198,10 @@ def play_game(
         if probe_every and state.turn % probe_every == 1 % probe_every:
             meta.update(timing_probe(state, {CREW: cp, GUARD: gp}, cfg))
         turn = state.turn
+        before = state
         state, events = resolve_turn(state, {CREW: cp, GUARD: gp}, cfg)
         meta.update(state_features(state))
+        meta.update(room_entries(before, state, events))
         rec.turns.append(TurnRecord(turn, {CREW: cp, GUARD: gp}, events, meta))
         if on_turn:
             on_turn(state, rec.turns[-1])

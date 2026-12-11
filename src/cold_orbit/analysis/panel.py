@@ -226,6 +226,12 @@ def panel_measures(cells: list[Cell]) -> list[str]:
             f"(from {tot('door_from') / shots:.0%}, at {tot('door_at') / shots:.0%}); hit rate {door_rate} there against "
             f"{rest_rate} elsewhere. Door-frame heavy cover applied to {heavy / shots:.0%}{heavy_rate}."
         )
+    entries = tot("room_entries")
+    if entries:
+        L.append(
+            f"* Room entries (F1): {entries} crew entries into a room a guard held; {tot('flashed_entries') / entries:.0%} "
+            "followed a crew flashbang that stunned a guard in that room the same turn."
+        )
     conf = {k.removeprefix("confusion_").replace("_", " "): tot(k) / len(games) for k in games[0] if k.startswith("confusion_") and k != "confusion_total"}
     L.append("* Confusing no-op outcomes a game: " + ", ".join(f"{k} {v:.2f}" for k, v in sorted(conf.items(), key=lambda kv: -kv[1])) + ".")
     uses: dict[str, float] = {}
