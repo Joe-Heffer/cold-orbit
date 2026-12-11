@@ -1,0 +1,49 @@
+# Publishes the browser build to itch.io with butler whenever a GitHub release is published
+# (release-please.yml tags vX.Y.Z), or on demand from the Actions tab.
+#
+# Setup (docs/releases.md): add a BUTLER_API_KEY secret and an ITCH_TARGET variable
+# (`user/game`). The release trigger only fires if releases are created with
+# RELEASE_PLEASE_TOKEN; releases made with GITHUB_TOKEN do not start other workflows.
+name: Publish to itch.io
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: itch
+  cancel-in-progress: false
+
+jobs:
+  itch:
+    if: github.repository == 'Joe-Heffer/cold-orbit'
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+    steps:
+      - name: Check configuration
+        run: |
+          if [ -z "$BUTLER_API_KEY" ] || [ -z "$ITCH_TARGET" ]; then
+            echo "::error::Set the BUTLER_API_KEY secret and the ITCH_TARGET variable (user/game); see docs/releases.md."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync
+      - run: uv run pytest tests/test_web_api.py
+      - run: uv run python scripts/build_web.py
+      - name: Install butler
+        run: |
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          echo "$RUNNER_TEMP/butler" >> "$GITHUB_PATH"
+      - name: Push to itch.io
+        env:
+          REF_NAME: ${{ github.event_name == 'release' && github.event.release.tag_name || github.sha }}
+        run: butler push web "$ITCH_TARGET:html5" --userversion "${REF_NAME#v}"
