@@ -26,7 +26,7 @@ from ..engine.view import SideView, make_view
 from .belief import determinise
 from .evaluate import W, score, wants_side_jobs
 from .guards import GuardAI
-from .options import enemy_targets, reachable, unit_options
+from .options import enemy_targets, flash_options, reachable, unit_options
 from .paths import distance_field, goal_squares, path_to
 
 
@@ -121,6 +121,54 @@ class _Evaluator:
         return total / max(1, len(self.worlds))
 
 
+def storm_candidates(view: SideView, uid: str, current: tuple | None = None) -> list[list]:
+    """F1 to F4: plans that flash a room on beat 1 and use the stun. For each flashbang
+    worth throwing (`flash_options`): flash, move as close to the target as the unit can
+    and shoot it; flash and move in; and flash, then the unit's current plan one beat
+    later. Each is cut to the unit's AP."""
+    s = view.state
+    cfg = view.cfg
+    r = cfg.rules
+    beats = r.beats
+    u = s.entities[uid]
+    ap = min(unit_ap(u, cfg), beats)
+    if ap <= 0 or beats < 2:
+        return []
+    flashes = flash_options(view, uid, u.pos)
+    if not flashes:
+        return []
+    parent = reachable(view, u.pos)
+    dests = [p for p in parent if p != u.pos]
+    goal = distance_field(s, goal_squares(s))
+    later = [a for a in (current or ()) if a is not None]
+    out: list[list] = []
+
+    def fit(actions: list) -> list:
+        slots: list = [None] * beats
+        spent = 0
+        for b, a in enumerate(actions[:beats]):
+            if a is None:
+                continue
+            if costs_ap(a):
+                if spent >= ap:
+                    break
+                spent += 1
+            slots[b] = a
+        return slots
+
+    for flash in flashes:
+        t = min(enemy_targets(view), key=lambda p: (cheb(p, flash.aim), p))
+        if dests:
+            d = min(dests, key=lambda p: (cheb(p, t), goal.get(p, 999), p))
+            move = Move(tuple(path_to(parent, d)))
+            shot = Shoot(t) if cheb(d, t) <= r.shot_range else None
+            out.append(fit([flash, move, shot]))
+            out.append(fit([flash, move]))
+        if later:
+            out.append(fit([flash, *later]))
+    return out
+
+
 def unit_candidates(
     view: SideView, uid: str, rng: random.Random, k: int, plan: Plan, side_jobs: bool = False
 ) -> list[tuple]:
@@ -166,6 +214,9 @@ def unit_candidates(
             slots = [None] * beats
             slots[0], slots[1] = Aim(), Shoot(t)
             add(slots)
+    # F1 to F4: flash the room on beat 1, then storm it while the guards are stunned.
+    for slots in storm_candidates(view, uid, plan.get(uid)):
+        add(slots)
     # leader commands built from the current plan
     if any(isinstance(o, Command) for o in opts) or cfg.roles[u.role].abilities.count("command"):
         for ally, sl in sorted(plan.items()):
