@@ -87,7 +87,7 @@ bond_aim_bonus = 0.20  # L6: hit chance added to a synced payoff shot
 bond_pierce_cover = true  # L6: a synced payoff hit wounds through cover instead of pinning
 telegraph = true   # I8: visible enemies telegraph key commitments before planning
 max_turns = 20     # O2, O7: the most turns any mission allows
-min_turns = 8      # O7: the fewest turns a mission allows
+min_turns = 18     # O7: the fewest turns a mission allows
 turn_pace = 3.0    # O7: squares of route (spawn to drill to dock) the crew cover in a turn
 turn_slack = 10    # O7: turns added to the walk, for fighting and detours
 

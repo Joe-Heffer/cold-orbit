@@ -230,6 +230,31 @@ def test_c1_pipe_fog_and_ice_slide():
     s3, ev = run(s2, cfg, guard={"g1": (Move(((4, 2), (3, 2))), None, None)})
     assert "ice_slid" in kinds(ev)
     assert s3.entities["g1"].pos == (2, 2)
+    # M8: sneaking or crawling onto the same ice does not slide
+    s4, ev = run(s2, cfg, guard={"g1": (Move(((4, 2), (3, 2)), "sneak"), None, None)})
+    assert "ice_slid" not in kinds(ev) and s4.entities["g1"].pos == (3, 2)
+    s5, ev = run(s2, cfg, guard={"g1": (Move(((3, 2),), "crawl"), None, None)})
+    assert "ice_slid" not in kinds(ev) and s5.entities["g1"].pos == (3, 2)
+
+
+def test_m8_crew_can_sneak_out_through_iced_dock_door():
+    """Hollow Vault playtest (seed 2137131732, turns 8 to 13): with the dock-wall pipe
+    broken, the only way to the door at (5, 6) is across ice at (4, 6). Running from
+    (4, 7) slid the leader north to (4, 5) every time; sneaking gets her through."""
+    layout = """
+        ##########
+        #....#...#
+        #....~...#
+        #....+...#
+        #...L#...#
+        ##########
+    """
+    s, cfg = scenario(layout)
+    s.ice |= {(4, 3), (4, 2), (6, 3)}
+    s_run, ev = run(s, cfg, crew={"l": (Move(((4, 3), (5, 3))), None, None)})
+    assert "ice_slid" in kinds(ev) and s_run.entities["l"].pos == (4, 2)
+    s_sneak, ev = run(s, cfg, crew={"l": (Move(((4, 3), (5, 3)), "sneak"), None, None)})
+    assert "ice_slid" not in kinds(ev) and s_sneak.entities["l"].pos == (5, 3)
 
 
 def test_c2_dust_ignites_with_air_and_not_in_vacuum():

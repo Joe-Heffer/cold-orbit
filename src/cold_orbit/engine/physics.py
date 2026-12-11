@@ -10,7 +10,7 @@ from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, cheb, clamp_dir, sub
 from .movement import resolve_steps
-from .state import CHARGE, MAG_BOOTS
+from .state import CHARGE, MAG_BOOTS, UNIT
 
 
 def _movable(e) -> bool:
@@ -92,7 +92,10 @@ def throw_path(s, origin: Pos, aim: Pos, max_len: int = 40) -> list[Pos]:
         prev = out[-1]
         if not s.can_step(prev, p):
             break
-        if s.solid_at(p) is not None:
+        solid = s.solid_at(p)
+        if solid is not None:
+            if s.gravity and p == aim and solid.kind == UNIT:
+                out.append(p)  # G1: lobbed at the feet of the unit it was aimed at
             break
         out.append(p)
     return out
@@ -115,6 +118,17 @@ def throw_origin(s, pos: Pos, aim: Pos, lean: bool = True) -> Pos:
             if d == 0:
                 break
     return best
+
+
+def aimed_throw(s, origin: Pos, aim: Pos, lean: bool = True) -> tuple[list[Pos], Pos | None, bool]:
+    """Y5, G1: how a unit at `origin` throws at `aim`. Returns the flight path (starting
+    on the square the throw leaves from, `throw_origin`), the lean square if the thrower
+    leans out, and whether the throw is blocked: a throw that cannot leave the thrower's
+    own square would only land at the thrower's feet."""
+    start = throw_origin(s, origin, aim, lean)
+    path = throw_path(s, start, aim)
+    blocked = start == origin and origin != aim and len(path) == 1
+    return path, (start if start != origin else None), blocked
 
 
 def phase_physics(ctx: Ctx) -> None:

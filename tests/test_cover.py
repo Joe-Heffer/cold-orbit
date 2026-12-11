@@ -191,3 +191,34 @@ def test_k5_low_wall_blocks_movement_not_sight_and_stays_in_the_room():
     assert (5, 1) in room and (6, 1) in room
     s2, _ = run(s, cfg, guard={"g1": (Move(((5, 1), (4, 1))), None, None)})
     assert s2.entities["g1"].pos == (6, 1)
+
+
+# K4: cover saves a unit once. Hollow Vault playtest (seed 1003800793, turns 4 to 17):
+# a 1-HP guard at (6, 7), covered by the wall beside the dock door, took nine
+# covered hits and was only ever pinned, while it shot back every turn.
+def test_k4_covered_hit_on_a_unit_pinned_last_turn_wounds():
+    s, cfg = room_with("G", (3, 1))
+    s2, _ = run(s, cfg, crew={"g": (Shoot((3, 4)), None, None)})
+    assert s2.entities["g1"].status == "ok" and s2.entities["g1"].pinned
+    s3, ev = run(s2, cfg, crew={"g": (Shoot((3, 4)), None, None)})
+    g1 = s3.entities["g1"]
+    assert g1.status == "wounded"
+    hit = next(e for e in ev if e.kind.value == "hit")
+    assert hit.data["cover"] == (3, 3) and hit.data["pinned"] is True
+    assert "pinned" not in kinds(ev)
+
+
+def test_k4_covered_hit_later_in_the_same_turn_wounds():
+    s, cfg = room_with("G", (3, 1))
+    s2, ev = run(s, cfg, crew={"g": (Shoot((3, 4)), Shoot((3, 4)), None)})
+    assert s2.entities["g1"].status == "wounded"
+    assert kinds(ev).count("pinned") == 1
+
+
+def test_k4_a_pin_wears_off_after_a_quiet_turn():
+    s, cfg = room_with("G", (3, 1))
+    s2, _ = run(s, cfg, crew={"g": (Shoot((3, 4)), None, None)})
+    s3, _ = run(s2, cfg)  # nobody shoots: still pinned down this turn, then it ends
+    assert not s3.entities["g1"].pinned
+    s4, _ = run(s3, cfg, crew={"g": (Shoot((3, 4)), None, None)})
+    assert s4.entities["g1"].status == "ok" and s4.entities["g1"].pinned

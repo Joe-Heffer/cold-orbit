@@ -418,6 +418,20 @@ def test_project_tracks_beats_detonations_drift_and_opened_sight():
     assert len(json.loads(web_api.project(json.dumps({})))["beats"]) == 3
 
 
+
+def test_hollow_vault_previews_lean_round_the_pipe_and_the_jamb():
+    """The two openings that went wrong in the Hollow Vault playtests, as the plan
+    screen previews them: the engineer's shot at the hall leans past the coolant
+    pipe, and the leader's flashbang from round the jamb lands in the doorway."""
+    s = web_api.Session((ROOT / "maps" / "hollow-vault.toml").read_text(), CFG, 2137131732)
+    shot = s.preview_shot("eng", [4, 5], [9, 6])
+    assert shot["lean"] == [4, 6] and shot["stop"] == {"kind": "unit", "ref": "g1"}
+    throw = s.preview_throw([4, 7], [6, 6])
+    assert throw["lean"] == [4, 6] and throw["land"] == [6, 6] and not throw["blocked"]
+    assert [4, 7] not in throw["flash"]
+    assert s.state.turn_limit == 18
+
+
 def test_all_locations_have_soundtracks_and_ambience():
     """Every faction, station and scene in music.js resolves to encoded .ogg/.m4a files and ambience."""
     import re
@@ -470,5 +484,3 @@ def test_all_locations_have_soundtracks_and_ambience():
         scene = f"station-{sid}" if f"station-{sid}" in scenes else ("hulk" if place == "hulk" else f"faction-{place}")
         assert scene in scenes, f"station {sid} ({st.name}) resolved to unknown music scene {scene!r}"
         assert place in places, f"station {sid} ({st.name}) has no ambience room tone ({place!r})"
-
-

@@ -24,6 +24,48 @@ Template:
 * Feedback: none (proactive campaign-layer improvement).
 * Decision: keep `veteran_missions = 2`, `veteran_check_bonus = 0.10` and `veteran_station_bonus = 1`. Next: human playtests to check whether two missions feels earned across the four-job arc, and consider teaching `CampaignBot.choose()` to pick ship engagements so B5 veteran station bonuses are exercised in batch runs.
 
+## 2026-12-07: combat fixes from two Hollow Vault human playtests (S1a, Y1, Y5, M8, K4, O7)
+
+* Why: two human games on Hollow Vault (seeds 2137131732 and 1003800793, both guard wins on time) felt awkward. Turn by turn, six causes repeated:
+  * A guard could shoot a crew member who could not shoot back: shot lines were one-way Bresenham while sight is symmetric. The leader fired four shots at the suppressor and every one stopped on a wall.
+  * In both games the engineer's first shot at the hall broke the dock-wall coolant pipe instead: lean only worked round `#`, not round pipes or windows.
+  * A flashbang thrown from round the door jamb, as the hint says, could not cut the wall corner, landed at the leader's feet and stunned all four crew.
+  * Permanent ice on the only square leading to the dock door made the crew bounce between (4, 5) and (4, 7) for three turns (every gait slid).
+  * A 1-HP guard behind the door-frame wall took nine covered hits over thirteen turns and was only ever pinned, while shooting back every turn.
+  * The first story job had 15 turns, the shortest clock of any map. One game lost one turn after the last guard fell.
+* Change, one commit and one round each:
+  * S1a: a shot takes whichever of the two lines is clear, as sight does (`GameState.fire_line`, used by shots, banks, lanes and the AI).
+  * Y1, Y2: shots lean round pipes and windows. A pipe or window beside a unit counts for leaning; aiming at one still breaks it. The plan screen marks blocked shots and shots that break something.
+  * Y5, G1: throws lean like shots (built alongside #76, which added the same lean as Y5; merged onto its `throw_origin`, adding decoys and smoke). A lobbed throw lands at the feet of a unit on its aim square. Throws are judged after the same beat's doors. A throw that cannot leave the thrower is kept (`blocked`, `no throw line`).
+  * M8: only running slides on ice. Sneaking and crawling cross it. The move preview warns when a run crosses ice.
+  * K4: a pin keeps a unit pinned down for the rest of that turn and all of the next, and a covered hit on a pinned-down unit wounds (`Entity.exposed`). The shot preview says "WOUNDS (pinned)".
+  * O7: `min_turns` 8 → 18 (Hollow Vault 15 → 18; other maps unchanged at 19 to 20). An environment that sets its own clock is no longer raised to `min_turns`.
+* Runs compared: `playtest --quick 0.25 --no-heldout --no-replays`, rounds `runs/r0-baseline` to `runs/r6-min-turns`, each judged against the one before. Plus `simulate --map maps/hollow-vault.toml --crew greedy --games 80` after each change (`runs/hv0` to `runs/hv6`). The held-out map was not run.
+* Result (panel mean win rate, then Hollow Vault crew win rate):
+
+  | Round | Panel win rate | Timeouts | Crew dead | Swings | Hollow Vault |
+  |---|---|---|---|---|---|
+  | r0 baseline | 0.735 | 0.118 | 1.72 | 0.86 | 86% |
+  | r1 S1a symmetric fire | 0.754 | 0.131 | 1.82 | 1.09 | 89% |
+  | r2 Y1 lean round pipes | 0.763 | 0.115 | 1.82 | 1.06 | 83% |
+  | r3 Y5 throws lean | 0.771 | 0.130 | 1.70 | 1.06 | 84% |
+  | r4 M8 only runs slide | 0.756 | 0.135 | 1.73 | 1.06 | 100% |
+  | r5 K4 pinned-down wounds | 0.733 | 0.124 | 1.87 | 1.37 | 100% |
+  | r6 O7 `min_turns` 18 | 0.733 | 0.124 | 1.87 | 1.37 | 100% |
+
+  * No panel cell moved outside its 95% interval in any round.
+  * Self-harm fell from 0.268 to 0.206, most of it at the throw change (0.256 → 0.215).
+  * K4 made firefights swing more (1.06 → 1.37 lead changes a game). It also kills slightly more crew, because pinned crew can now be wounded too.
+  * Hollow Vault: before M8, all 13 bot losses (of 80) were "out of time: not every survivor got back to the dock", the same way the second human game ended. After M8 there were none.
+  * O7 changed nothing for bots: they finish Hollow Vault in about 7 turns, and the panel maps already had 19 to 20.
+* Feedback: two uploaded replay dumps from the designer's own human playtests.
+* Decision: keep all six. The engine changes fix the replayed games:
+  * Game 1: the leader's return fire wounds the suppressor on turn 5 and kills it on turn 6, against turn 14 in the real game.
+  * Game 2: the pipe survives the engineer's shot, and the guard in cover is wounded through cover while pinned and dies on turn 5, against turn 17.
+* Watch:
+  * Whether Hollow Vault is now too easy for people. Greedy bots win every game, but they were at 86% before.
+  * Whether K4 makes cover feel weak. The open question in `resolution-rules.md` is updated.
+
 ## 2026-12-07: per-mission turn limit (O7) and a clearer clock in the browser
 
 * Change: `max_turns` 20 stays as the cap; new `rules.min_turns` 8, `turn_pace` 3.0 and `turn_slack` 10 in `config/default.toml`. The limit is now `ceil(route / turn_pace) + turn_slack` (route: nearest crew to the drill, then to the dock), clamped to `min_turns`..`max_turns`, and `env["turn_limit"]` can override it. The browser shows `Turn n/limit · Dock in/alive · guards` and, from 6 turns left, a warning naming the missing half of O2.

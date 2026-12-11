@@ -261,7 +261,9 @@ function intentAt(p) {
       const gait = S.gait || "run";
       if (!path || path.length > gaitRange(gait)) return null;
       const verb = { run: "Run", sneak: "Sneak (crouched, silent)", crawl: "Crawl (prone, silent)" }[gait];
-      return { kind: "move", path, gait, text: `${verb} here ${beatTxt}` + (gait === "run" && path.length >= r.run_threshold ? " (running is loud)" : "") };
+      const iceAt = gait === "run" ? path.findIndex((q) => S.view.grid[q[1]] && S.view.grid[q[1]][q[0]] === ":") : -1;
+      const iceNote = iceAt >= 0 ? ` – <b style="color:#4fc3f7">running onto ice at ${key(path[iceAt])} slides one square on and loses the rest of the path. Sneak to cross it</b>` : "";
+      return { kind: "move", path, gait, iceAt, text: `${verb} here ${beatTxt}` + (gait === "run" && path.length >= r.run_threshold ? " (running is loud)" : "") + iceNote };
     }
     case "shoot": case "watch": {
       if (cheb(at, p) === 0 || cheb(at, p) > r.shot_range) return null;
@@ -275,10 +277,14 @@ function intentAt(p) {
         const hitG = s.kind === "unit" && s.ref.startsWith("g") ? guardsInSight().find((e) => e.id === s.ref) : null;
         const st = guardStatusNote(hitG);
         what = s.kind === "unit" ? (s.ref.startsWith("g")
-          ? (pv.cover ? ` – <b>${guardLabel(s.ref)}</b>${st} is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Flank it to wound` : ` – <b>flanked!</b> Hits <b>${guardLabel(s.ref)}</b>${st} if it stays put${odds}`)
+          ? (pv.cover && pv.pinned_down ? ` – <b>${guardLabel(s.ref)}</b>${st} is pinned down behind cover: a hit <b>wounds</b> it${odds}`
+            : pv.cover ? ` – <b>${guardLabel(s.ref)}</b>${st} is in cover: pins it (−${r.pinned_ap_loss} AP next turn), no wound${odds}. Hit it again while it is pinned, or flank it, to wound` : ` – <b>flanked!</b> Hits <b>${guardLabel(s.ref)}</b>${st} if it stays put${odds}`)
           : ` – <b style="color:#ff8a80">would hit your ${ROLE_NAME[unitById(s.ref)?.role] || s.ref}, who will be in the way</b>`)
           : s.kind === "screen" ? " – stops on low cover: whoever is there is keeping low"
-          : s.kind === "wall" ? " – stops at a wall" : ` – hits the ${s.kind}`;
+          : s.kind === "wall" ? ` – <b style="color:#ff8a80">blocked: stops at a wall${same(pv.end, p) ? "" : " before it gets there"}</b>`
+          : s.kind === "pipe" ? ` – <b style="color:#4fc3f7">breaks the coolant pipe: fog, and ice that trips runners</b>`
+          : s.kind === "window" ? ` – <b style="color:#4fc3f7">breaks the window</b>`
+          : ` – hits the ${s.kind}`;
       }
       const leanNote = pv && pv.lean ? " (leaning round the corner)" : "";
       const tgNote = guard ? telegraphSummary(guard.id) : "";
@@ -300,7 +306,10 @@ function intentAt(p) {
       const text = tool === "flash"
         ? `Flashbang ${beatTxt}: everyone in sight of it is stunned for ${r.flash_beats} beats (no actions, no sight, no cover). Allies too.`
         : tool === "slow" ? "Slow grenade: goes off a beat later" : `Grenade ${beatTxt}: wounds everything in the blast`;
-      return { kind: tool, aim: p, pv: preview("throw", S.sel, at, p), text };
+      const pv = preview("throw", S.sel, at, p);
+      const how = pv && pv.blocked ? ` – <b style="color:#ff8a80">blocked: no throw line from here, it would land at your feet (not thrown)</b>`
+        : pv && pv.lean ? " (leaning round the corner)" : "";
+      return { kind: tool, aim: p, pv, text: text + how };
     }
     case "decoy":
       if (cheb(at, p) === 0 || cheb(at, p) > r.decoy_range) return null;
@@ -1107,6 +1116,11 @@ function planningScene() {
         const end = pv ? pv.end : a.aim;
         const ff = friendlyFire(uid, i);
         if (ff) sc.badges.push({ pos: end, text: `⚠ hits ${ROLE_NAME[unitById(ff).role]}`, colour: "#ff5252", ink: "#fff", z: 52 });
+        else if (pv && pv.stop && a.type !== "Overwatch") {
+          // A planned shot that will not reach its aim: say so, not just draw a short line.
+          if (pv.stop.kind === "wall" && !same(pv.end, a.aim)) sc.badges.push({ pos: end, text: "✕ blocked", colour: "#ff5252", ink: "#fff", z: 52 });
+          else if (pv.stop.kind === "pipe" || pv.stop.kind === "window") sc.badges.push({ pos: end, text: `breaks ${pv.stop.kind}`, colour: "#4fc3f7", ink: "#051524", z: 52 });
+        }
         const pts = a.bounce ? [at, a.bounce, end] : pv && pv.lean ? [at, pv.lean, end] : [at, end];
         if (a.type === "Overwatch") {
           if (pv) for (const p of pv.squares) mark(p, `rgba(255,154,60,${isCurBeat ? 0.24 : 0.10})`, null);
@@ -1130,7 +1144,8 @@ function planningScene() {
         const pv = preview("throw", uid, at, a.aim);
         if (pv && a.flash) for (const p of pv.flash) mark(p, "rgba(220,235,255,.22)", "rgba(220,235,255,.7)", 1);
         else if (pv) for (const p of pv.blast) mark(p, "rgba(255,110,40,.25)", "rgba(255,110,40,.6)", 1);
-        sc.lines.push({ pts: [at, pv ? pv.land : a.aim], colour: a.flash ? "rgba(220,235,255,.9)" : "rgba(255,170,60,.9)", width: 2, dash: [3, 4], z: 30 });
+        sc.lines.push({ pts: pv && pv.lean ? [at, pv.lean, pv.land] : [at, pv ? pv.land : a.aim], colour: a.flash ? "rgba(220,235,255,.9)" : "rgba(255,170,60,.9)", width: 2, dash: [3, 4], z: 30 });
+        if (pv && pv.blocked) sc.badges.push({ pos: at, text: "✕ throw blocked", colour: "#ff5252", ink: "#fff", z: 52 });
         sc.badges.push({ pos: pv ? pv.land : a.aim, text: `${a.flash ? "✺" : "●"}${i + 1}`, colour: a.flash ? "#e3f2fd" : "#ffab40", ink: a.flash ? "#0d1b2a" : undefined, z: 8 });
       } else {
         sc.badges.push({ pos: at, text: `${ACTION_INFO[a.type].ic}${i + 1}`, colour: col, z: 72 + i * 14 });
@@ -1179,6 +1194,7 @@ function planningScene() {
       const dest = it.path[it.path.length - 1];
       sc.paths.push({ pts: [at, ...it.path], colour: "#ffffff", width: 3, dash: [6, 5], arrow: true });
       sc.ghosts.push({ pos: dest, colour: "#ffffff", alpha: 0.8 });
+      if (it.iceAt >= 0) sc.badges.push({ pos: it.path[it.iceAt], text: "⚠ SLIDES", colour: "#4fc3f7", ink: "#051524", z: 55 });
       if (it.gait === "run" && it.path.length >= S.info.rules.run_threshold) {
         sc.badges.push({ pos: dest, text: "LOUD", colour: "#ffb74d", ink: "#1a1000", z: 54 });
       } else if (it.gait === "sneak" || it.gait === "crawl") {
@@ -1199,12 +1215,15 @@ function planningScene() {
           if (s.kind === "unit" && !s.ref.startsWith("g")) {
             sc.badges.push({ pos: pv.end, text: `⚠ ALLY (${ROLE_NAME[unitById(s.ref)?.role] || s.ref})`, colour: "#ff5252", ink: "#fff", z: 62 });
           } else if (s.kind === "unit") {
-            const txt = pv.cover ? `${leanTag}${pct || "HIT"} · PIN` : `${leanTag}${pct || "HIT"}`;
-            sc.badges.push({ pos: pv.end, text: txt, colour: pv.cover ? "#ffb74d" : "#ff6b6b", ink: pv.cover ? "#1a1000" : "#fff", z: 62 });
+            const pin = pv.cover && !pv.pinned_down;
+            const txt = pin ? `${leanTag}${pct || "HIT"} · PIN` : pv.cover ? `${leanTag}${pct || "HIT"} · WOUNDS (pinned)` : `${leanTag}${pct || "HIT"}`;
+            sc.badges.push({ pos: pv.end, text: txt, colour: pin ? "#ffb74d" : "#ff6b6b", ink: pin ? "#1a1000" : "#fff", z: 62 });
           } else if (s.kind === "screen") {
             sc.badges.push({ pos: pv.end, text: "SCREENED", colour: "#78909c", ink: "#fff", z: 56 });
           } else if (s.kind === "window" || s.kind === "pipe" || s.kind === "canister") {
-            sc.badges.push({ pos: pv.end, text: s.kind.toUpperCase(), colour: "#4fc3f7", ink: "#051524", z: 56 });
+            sc.badges.push({ pos: pv.end, text: s.kind === "canister" ? "CANISTER" : `BREAKS ${s.kind.toUpperCase()}`, colour: "#4fc3f7", ink: "#051524", z: 56 });
+          } else if (s.kind === "wall" && it.aim && !same(pv.end, it.aim)) {
+            sc.badges.push({ pos: pv.end, text: "✕ BLOCKED", colour: "#ff5252", ink: "#fff", z: 56 });
           }
         }
       }
@@ -1216,9 +1235,11 @@ function planningScene() {
       sc.paths.push({ pts: [at, it.wall, ...(c.hull ? [] : [beyond])], colour: c.hull ? "#ff6b6b" : "#ffab40", width: 3, dash: [4, 4], arrow: !c.hull });
       const det = chargeBlows(S.beat).idx;
       for (const v of it.hurt) sc.badges.push({ pos: det === null ? atFor(v, S.info.rules.beats) : crewPositionsAt(det)[v], text: det === null ? "move away next turn" : "⚠ in blast", colour: det === null ? "#ffcc80" : "#ff5252", ink: det === null ? "#1a1000" : "#fff", z: 52 });
+    } else if (["flash", "throw", "slow"].includes(it.kind) && it.pv && it.pv.blocked) {
+      sc.badges.push({ pos: at, text: "✕ BLOCKED: no throw line", colour: "#ff5252", ink: "#fff", z: 58 });
     } else if (it.kind === "flash" && it.pv) {
       for (const p of it.pv.flash) mark(p, "rgba(220,235,255,.32)", "rgba(220,235,255,.85)", 1.5);
-      sc.lines.push({ pts: [at, it.pv.land], colour: "#e3f2fd", width: 2.5, dash: [3, 4], z: 30 });
+      sc.lines.push({ pts: it.pv.lean ? [at, it.pv.lean, it.pv.land] : [at, it.pv.land], colour: "#e3f2fd", width: 2.5, dash: [3, 4], z: 30 });
       const gHits = guardsInSight().filter((e) => it.pv.flash.some((b) => same(b, e.pos))).length;
       const cPos = crewPositionsAt(S.beat);
       const aHits = Object.values(cPos).filter((pos) => it.pv.flash.some((b) => same(b, pos))).length;
@@ -1234,7 +1255,7 @@ function planningScene() {
       });
     } else if ((it.kind === "throw" || it.kind === "slow") && it.pv) {
       for (const p of it.pv.blast) mark(p, "rgba(255,110,40,.35)", "rgba(255,110,40,.8)", 1.5);
-      sc.lines.push({ pts: [at, it.pv.land], colour: "#ffab40", width: 2.5, dash: [3, 4], z: 30 });
+      sc.lines.push({ pts: it.pv.lean ? [at, it.pv.lean, it.pv.land] : [at, it.pv.land], colour: "#ffab40", width: 2.5, dash: [3, 4], z: 30 });
       const gHits = guardsInSight().filter((e) => it.pv.blast.some((b) => same(b, e.pos))).length;
       const cPos = crewPositionsAt(S.beat);
       const aHits = Object.values(cPos).filter((pos) => it.pv.blast.some((b) => same(b, pos))).length;

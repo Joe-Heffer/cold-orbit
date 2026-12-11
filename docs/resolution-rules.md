@@ -33,7 +33,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 * M5. Rotations of three or more units, each moving into the next one’s square, all succeed.
 * M6. Moving into a square occupied by a unit that is not leaving blocks the mover (including enemies the mover could not see). Bump noise.
 * M7. A door sealed in phase 1 blocks movement in phase 2 of the same beat. A door opened in phase 1 can be passed in phase 2.
-* M8. A walker that steps onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6. A unit in mag boots does not slide (U1).
+* M8. A unit that runs onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6. Sneaking and crawling (B2) cross ice without sliding, so a crew can pick its way through ice while running guards are caught by it. A unit in mag boots does not slide (U1). With stances switched off every move counts as a run.
 
 ## Doors, switches and power
 
@@ -45,6 +45,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 ## Shooting
 
 * S1. A shot aims at a square. The line is traced from the shooter’s position after phase 2. The first unit, canister, closed door, window or pipe on the line is hit; a unit must first be hit by a roll (A1 to A3). Friendly fire applies. Waist-high objects (low walls, crates and consoles) do not stop shots passing over them, except that low cover can take a shot meant for a unit keeping low behind it (B5); that unit can shoot over its own cover.
+* S1a. Line of fire is symmetric, like sight (I1): there are two grid lines between two squares (traced from each end), and a shot takes the one from the shooter unless a wall, pipe, window or closed door stands strictly between the ends on it while the other line is clear. So if a unit can shoot you, you can shoot it back from the same square. Units on the line never change which one is taken.
 * S2. A target that moves away in phase 2 is not hit. A unit is only hit where it stands after movement, never mid-path.
 * S3. Shots between shooters on the same beat all resolve, so mutual kills are possible.
 * S4. A door sealed in phase 1 blocks a shot in phase 3.
@@ -81,11 +82,11 @@ Added after the first browser playtest: under S2 a new player could not hit a pa
 
 Added so a unit beside a doorway or wall end can lean out and shoot round the corner, as in X-COM, instead of having to step into the open. Switch: `lean` in `[rules]`.
 
-* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall short of the aim square leans out, if a wall (`#`) is orthogonally next to the shooter. Banked shots do not lean (thrown objects do, Y5).
-* Y2. The shot is traced from the lean square: an open square orthogonally next to the shooter, free of solid units and objects. The first in (x, y) order whose line to the aim is not stopped by a wall short of the aim is used. If none qualifies, the shot is traced from the shooter and stops on the wall as before.
+* Y1. A Shoot or Overwatch whose direct line from the shooter is stopped by a wall, pipe or window short of the aim square leans out, if a wall (`#`), pipe or window is orthogonally next to the shooter. Aiming at a pipe or window square itself never leans, so it can still be broken on purpose (S7); a shot meant for something beyond it no longer breaks it by accident. Banked shots do not lean (thrown objects do, Y5).
+* Y2. The shot is traced from the lean square: an open square orthogonally next to the shooter, free of solid units and objects. The first in (x, y) order whose line to the aim is not stopped by a wall, pipe or window short of the aim is used. If none qualifies, the shot is traced from the shooter and stops (or breaks the pipe or window) as before.
 * Y3. Leaning does not move the unit, and it needs no AP. The shot or overwatch event carries a `lean` square. Range, hit chance (A2) and cover (K3) count from the lean square. The shot noise (S8) is at the shooter. A unit beside a wall also peeks from its open lean squares (within normal sight and prone-detection ranges from its own square), so it can spot enemies round corners and through doorways without stepping out of cover.
 * Y4. A wall square orthogonally next to a door square (open or closed) is a door frame. When the cover that protects a unit (K2, K3) is a door frame, it is heavy cover: a covered hit still pins (K4), and the hit chance falls by a further `heavy_cover_penalty` (default 15%) on top of `cover_penalty` (A2). A unit tucked beside a doorway therefore sees round it and shoots round it (Y1 to Y3) behind its best cover. Switch: `doorway_cover` in `[rules]`. When a unit has both a frame and an ordinary wall in cone, the frame is the cover reported.
-* Y5. A grenade or flashbang throw leans like a shot. When the direct throw from the thrower’s square lands short of the aim, a thrower with a wall orthogonally next to it throws from the first lean square (Y2) whose throw lands nearer the aim, so a grenade can go through or round a doorway from beside the frame. The thrower does not move; the `thrown` event carries a `lean` square and the grenade starts there. Telegraphs (I8), the throw preview and the guard bots use the same origin. Switch: `lean`.
+* Y5. A throw (grenade, flashbang, decoy or smoke) leans like a shot. When the direct throw from the thrower’s square lands short of the aim, a thrower with a wall orthogonally next to it throws from the lean square (Y2) whose throw lands nearest the aim (the first in (x, y) order on a tie), if it lands nearer than the direct throw, so a grenade can go through or round a doorway from beside the frame. The thrower does not move; the `thrown` event carries a `lean` square and the grenade starts there. Telegraphs (I8), the throw preview and the guard bots use the same origin. A grenade, flashbang or decoy that still could not leave the thrower’s own square is not thrown: a `blocked` event (reason `no throw line`) is emitted and nothing is spent. Switch: `lean`.
 
 ## Cover
 
@@ -94,7 +95,7 @@ Added so units can hide behind low walls, consoles and corners, as in X-COM. Whe
 * K1. Cover squares: low walls (`_`), consoles, standing crates and canisters, walls, pipes, windows and closed doors. All give the same cover.
 * K2. A cover square orthogonally next to a unit protects it from a shooter inside the 90° cone that cover faces. With v = shooter − unit and d the direction to the cover: v·d > 0 and v·d ≥ |v × d|. The 45° diagonals count as inside. Two covers at a corner face two cones. A shooter outside every cone is flanking.
 * K3. Cover is judged from the start of the shot’s last segment: the shooter’s square, or the bounce square of a banked shot (S6), so a bank can flank. It uses the state when the shot is traced: after movement for phase 3, at the sub-step for overwatch (W2). An overwatch shot that pins still stops the mover.
-* K4. A covered hit pins: no wound, and the unit has `pinned_ap_loss` fewer AP next turn (T1, T3). Several covered hits in one phase give one pin, and covered hits do not count towards H2. Blasts (G rules), collisions (H3) and vacuum (V3) ignore cover.
+* K4. A covered hit pins: no wound, and the unit has `pinned_ap_loss` fewer AP next turn (T1, T3). Several covered hits in one phase give one pin, and they do not count towards H2. Cover saves a unit once: a unit stays pinned down for the rest of the turn it was pinned and all of its next turn, and a covered hit on a unit that is pinned down wounds it as if uncovered (the `hit` event carries `cover` and `pinned`). So a unit that sits behind the same cover under fire is worn down; moving or flanking is still the quicker way. Blasts (G rules), collisions (H3) and vacuum (V3) ignore cover.
 * K5. A low wall blocks movement and thrown objects, like a console. It does not block sight, shots or air, and belongs to its room.
 
 ## Stance
@@ -130,7 +131,7 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 
 ## Grenades
 
-* G1. A throw targets a square within range. Gravity on: the grenade lands at the first obstacle or the target square in phase 5. Gravity off: it keeps moving in the throw direction until it hits something.
+* G1. A throw targets a square within range. Gravity on: the grenade lands at the first obstacle or the target square in phase 5. A unit standing on the target square does not stop it: it lands at that unit's feet. A throw is judged after the doors and switches of its interact phase, so a door opened on the same beat lets it through. Gravity off: it keeps moving in the throw direction until it hits something.
 * G2. Normal grenades detonate in phase 6 of the beat thrown; slow grenades in phase 6 of the next beat (carrying over into the next turn if thrown on beat 3).
 * G3. Blasts hit every entity within `blast_radius` with line of effect from the grenade, using positions at detonation. Blasts break windows, pipes and canisters in range and ignite ice dust if air is present.
 * G4. Grenades are objects: they can be shoved, pulled by venting and blown out of a breach before detonating.
@@ -172,7 +173,7 @@ Storming, for example: on beat 1 the engineer opens the door (phase 1) and the l
 
 ## Coolant and ice dust
 
-* C1. A broken pipe fills squares within `fog_radius` with fog (blocks sight) and makes floor squares within `ice_radius` icy (see M8). Fog spreads in phase 7 and decays after `fog_beats`.
+* C1. A broken pipe fills squares within `fog_radius` with fog (blocks sight) and makes floor squares within `ice_radius` icy (see M8: runners slide, sneaking and crawling units do not). Ice does not melt. Fog spreads in phase 7 and decays after `fog_beats`.
 * C2. Released ice dust fills an area that blocks sight like fog and suppresses movement noise inside it. Any spark (shot passing through, blast, power switched on in that room) in a zone with air ignites it: every entity in the cloud is hit once and the cloud is removed.
 
 ## Senses and information
@@ -235,10 +236,10 @@ These apply only when a campaign starts the mission (see [`campaign-rules.md`](c
 
 ## Open questions for playtest
 
-* Turn limit (O7): whether `turn_pace` 3 and `turn_slack` 10 leave a human enough time on a long map and whether the warning from 6 turns left is early enough; watch out-of-time losses and the `timeouts` finding per map. Short routes now get fewer turns than before (hollow-vault: 15).
+* Turn limit (O7): whether `turn_pace` 3 and `turn_slack` 10 leave a human enough time on a long map and whether the warning from 6 turns left is early enough; watch out-of-time losses and the `timeouts` finding per map. `min_turns` is 18 so a short map still leaves room for a firefight (hollow-vault: 18; it was 15, and a playtest lost on time one turn after the last guard fell).
 * Whether overwatch (W1 to W5) makes moving through sight lines too punishing; watch its usage and share of wins.
 * Accuracy (A1 to A8): whether misses read as fair or as bad luck, whether Aim is worth its AP, and whether cover should lower the hit chance instead of (or as well as) pinning.
-* Cover (K1 to K5): whether pins make firefights stall, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
+* Cover (K1 to K5): pins made firefights stall (a 1-HP guard took nine covered hits in a Hollow Vault playtest), so a pinned-down unit is now wounded through cover; watch whether cover is now too weak, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
 * Flashbangs (F1 to F7): whether 2 beats of stun is too strong (a stunned room is close to a free kill), and whether line of effect is readable on the plan screen. The crew and guard bots never throw one yet, so batch metrics do not show them.

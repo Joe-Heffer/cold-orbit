@@ -34,7 +34,7 @@ from ..engine.actions import (
 )
 from ..engine.cover import covered
 from ..engine.grid import Pos, cheb, line
-from ..engine.physics import throw_origin, throw_path
+from ..engine.physics import aimed_throw
 from ..engine.stance import screen_square, unit_sees_unit
 from ..engine.state import CREW, GameState
 from ..engine.view import SideView
@@ -206,8 +206,9 @@ class GuardAI:
             dist = cheb(g.pos, t.pos)
             # Flush a covered target with a grenade if the blast reaches them and spares allies.
             if can_throw and r.cover and covered(s, g.pos, t.pos) is not None and 1 < dist <= r.throw_range:
-                land = throw_path(s, throw_origin(s, g.pos, t.pos, r.lean), t.pos)[-1]
-                if cheb(land, t.pos) <= r.blast_radius and _safe_blast(s, land, r.blast_radius, guards):
+                path, _lean, blocked = aimed_throw(s, g.pos, t.pos, r.lean)
+                land = path[-1]
+                if not blocked and cheb(land, t.pos) <= r.blast_radius and _safe_blast(s, land, r.blast_radius, guards):
                     slots[0] = Throw(t.pos, slow=False)
                     if ap > 1:
                         path = _avoid(find_path(s, g.pos, t.pos, near=True)[: r.move_range], claimed)
@@ -330,7 +331,7 @@ def _hold_fire(s: GameState, plan: Plan, beats: int) -> Plan:
                 continue
             me = _where(g.pos, slots, b)
             allies = {_where(s.entities[o].pos, os, b) for o, os in plan.items() if o != gid}
-            pts = line(me, a.aim)[1:]
+            pts = s.fire_line(me, a.aim)[1:]
             if any(p in allies for p in pts):
                 new[b] = None
         out[gid] = tuple(new)
@@ -449,7 +450,7 @@ def _clear_lane(s: GameState, a: Pos, b: Pos) -> bool:
     """True when no wall or closed door blocks the shot line from `a` to `b`."""
     if a == b:
         return False
-    return not any(s.blocks_effect(p) for p in line(a, b)[1:])
+    return not any(s.blocks_effect(p) for p in s.fire_line(a, b)[1:])
 
 
 def _vantage_target(s: GameState, origin: Pos, path: list[Pos], fallback: Pos, shot_range: int) -> Pos | None:

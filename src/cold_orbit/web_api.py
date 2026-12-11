@@ -35,6 +35,7 @@ from .engine.combat import (
     heavy_cover,
     hit_chance,
     lean_origin,
+    pinned_down,
     role_aim_offset,
     trace_line,
 )
@@ -42,7 +43,7 @@ from .engine.events import EK
 from .engine.grid import DIRECTIONS, DIRS4, add, cheb
 from .engine.maploader import parse_map
 from .engine.mission import new_game
-from .engine.physics import throw_origin, throw_path
+from .engine.physics import aimed_throw
 from .engine.resolve import iter_turn
 from .engine.state import (
     CANISTER,
@@ -391,6 +392,8 @@ class Session:
             segs = [(lean or here, a)]
         squares, stop = trace_line(s, uid, segs, r.shot_range, screens=r.stance)
         cover = cover_for(s, r, segs, squares) if stop and stop[0] == "unit" else None
+        target = s.entities.get(stop[1]) if cover is not None else None
+        wounds_through = target is not None and pinned_down(target)  # K4: cover saves a unit once
         reached = r.accuracy and stop is not None and stop[0] == "unit"
         flanked = bool(r.cover and stop and stop[0] == "unit" and cover is None)
         offset = role_aim_offset(self.cfg, s.entities.get(uid))
@@ -399,7 +402,8 @@ class Session:
             "end": _pos(squares[-1]) if squares else _pos(lean or here),
             "lean": _pos(lean) if lean else None,
             "stop": {"kind": stop[0], "ref": stop[1] if isinstance(stop[1], str) else _pos(stop[1])} if stop else None,
-            "cover": _pos(cover) if cover else None,  # K4: the unit hit would be pinned, not wounded
+            "cover": _pos(cover) if cover else None,  # K4: the unit hit would be pinned, not wounded...
+            "pinned_down": wounds_through,  # ...unless it is already pinned down: then it is wounded
             "flanked": flanked,
             # A2, A5: hit chance at the first unit on the line, plain and after Aim (A4).
             "chance": hit_chance(r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset)
@@ -415,16 +419,17 @@ class Session:
 
     def preview_throw(self, at: list[int], aim: list[int]) -> dict[str, Any]:
         """Where a grenade would land, which squares its blast covers and which squares
-        a flashbang landing there would stun (F2)."""
+        a flashbang landing there would stun (F2). A throw round a door jamb leans out
+        (`lean`, Y5); one that cannot leave the thrower's square is `blocked` (G1)."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
-        origin = throw_origin(s, tuple(at), tuple(aim), self.cfg.rules.lean)  # Y5
-        path = throw_path(s, origin, tuple(aim))
+        path, lean, blocked = aimed_throw(s, tuple(at), tuple(aim), self.cfg.rules.lean)
         land = path[-1]
         return {
-            "lean": _pos(origin) if origin != tuple(at) else None,
             "path": [_pos(p) for p in path],
             "land": _pos(land),
+            "lean": _pos(lean) if lean else None,
+            "blocked": blocked,
             "blast": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.blast_radius)],
             "flash": [_pos(p) for p in blast_squares(s, land, self.cfg.rules.flash_radius)],
         }

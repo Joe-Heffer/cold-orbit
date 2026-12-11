@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
-from .grid import DIRS4, DIRS8, Pos, add
+from .grid import DIRS4, DIRS8, Pos, add, line
 
 CREW = "crew"
 GUARD = "guard"
@@ -222,6 +222,7 @@ class Entity:
     flashbangs: int = 0  # F1: flashbangs carried
     flash: bool = False  # F1: this grenade is a flashbang
     stunned: int = 0  # F4: beats of stun left, counting the current beat (0: not stunned)
+    exposed: bool = False  # K4: pinned last turn; a covered hit this turn wounds
 
     def clone(self) -> Entity:
         return Entity(
@@ -254,6 +255,7 @@ class Entity:
             self.flashbangs,
             self.flash,
             self.stunned,
+            self.exposed,
         )
 
     def walks(self, gravity: bool) -> bool:
@@ -578,6 +580,19 @@ class GameState:
             return True
         return c == DOOR and not self.doors[self.map.door_at[p]]
 
+    def fire_line(self, a: Pos, b: Pos) -> tuple[Pos, ...]:
+        """S1: the squares a shot from `a` to `b` passes, both ends included. Like sight,
+        a shot takes whichever of the two Bresenham lines between the squares is clear:
+        `line(a, b)` unless a wall, pipe, window or closed door stands strictly between
+        the ends on it while the reverse line is clear. Units never change the choice."""
+        fwd = line(a, b)
+        if not any(self.blocks_effect(p) for p in fwd[1:-1]):
+            return fwd
+        rev = line(b, a)
+        if any(self.blocks_effect(p) for p in rev[1:-1]):
+            return fwd
+        return rev[::-1]
+
     def air_tile(self, p: Pos) -> bool:
         """Square that holds air (part of an air zone)."""
         c = self.char(p)
@@ -599,8 +614,8 @@ class GameState:
 
     def lean_squares(self, pos: Pos) -> tuple[Pos, ...]:
         """Y1, Y2: open squares orthogonally next to `pos` that a unit beside a wall
-        can lean into to peek, shoot, or watch round a corner or doorway."""
-        if not any(self.char(add(pos, d)) == WALL for d in DIRS4):
+        (or a pipe or window in one) can lean into to peek, shoot, or watch round a corner or doorway."""
+        if not any(self.char(add(pos, d)) in (WALL, PIPE, WINDOW) for d in DIRS4):
             return ()
         out = []
         for p in sorted(add(pos, d) for d in DIRS4):

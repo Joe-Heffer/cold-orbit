@@ -27,7 +27,7 @@ from ..engine.actions import (
 )
 from ..engine.combat import bank_segments
 from ..engine.cover import covered
-from ..engine.grid import DIRS4, DIRS8, Pos, add, cheb, line
+from ..engine.grid import DIRS4, DIRS8, Pos, add, cheb
 from ..engine.stance import screen_square
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
@@ -282,7 +282,7 @@ def _extend(s, a: Pos, b: Pos, rng: int) -> Pos:
 
 
 def _line_clear(s, a: Pos, b: Pos) -> bool:
-    return all(not s.blocks_effect(p) for p in line(a, b)[1:-1])
+    return all(not s.blocks_effect(p) for p in s.fire_line(a, b)[1:-1])
 
 
 def _bank_options(view: SideView, at: Pos, targets: list[Pos]) -> list:
