@@ -16,6 +16,12 @@ uv sync
 uv run cold-orbit play      # terminal skirmish (or `campaign`)
 ```
 
+Or run a released version from GitHub Packages without installing Python:
+
+```bash
+docker run --rm -it ghcr.io/joe-heffer/cold-orbit play
+```
+
 ## Documentation & contributing
 
 * **Rules & design:** [`docs/design-brief.md`](docs/design-brief.md) · [`docs/resolution-rules.md`](docs/resolution-rules.md) · [`docs/campaign-rules.md`](docs/campaign-rules.md)
