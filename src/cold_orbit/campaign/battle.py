@@ -33,15 +33,16 @@ def rules(cc: CampaignConfig) -> Battle:
 
 
 def player_ratings(s: CampaignState, cc: CampaignConfig) -> dict[str, int]:
-    """B5: each station's rating from the crew member of its role, augments and upgrades."""
-    b = rules(cc)
+    """B5, C9: each station's rating from the crew member of its role, veteran standing, augments and upgrades."""
+    b, r = rules(cc), cc.rules
     out: dict[str, int] = {}
     for st, role in b.stations.items():
         m = next((m for m in s.crew if m.role == role and m.status != "dead"), None)
         if m is None:
             out[st] = 0
             continue
-        out[st] = (b.rating_fit if m.fit else b.rating_wounded) + sum(1 for a in m.augments if b.augments.get(a) == st)
+        vet = r.veteran_station_bonus if m.fit and m.missions >= r.veteran_missions else 0
+        out[st] = (b.rating_fit if m.fit else b.rating_wounded) + vet + sum(1 for a in m.augments if b.augments.get(a) == st)
     out["helm"] += eco.helm(s, cc)
     return out
 
@@ -277,7 +278,14 @@ def battle_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any] | None:
         "heat_max": b.heat_max,
         "scram": bs.scram,
         "vented": bs.vented,
-        "stations": {st: {"role": b.stations[st], "rating": me[st]} for st in b.stations},
+        "stations": {
+            st: {
+                "role": b.stations[st],
+                "rating": me[st],
+                "veteran": s.has_fit_veteran(b.stations[st], cc.rules.veteran_missions),
+            }
+            for st in b.stations
+        },
         "enemy": {
             "hull": bs.enemy_hull,
             "hull_max": sp.hull,

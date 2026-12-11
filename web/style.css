@@ -555,6 +555,7 @@ canvas.portrait { border-radius: 8px; flex: none; display: block; }
 .crew-card .crew-id { display: flex; gap: 9px; align-items: center; }
 .crew-card .grow { flex: 1; min-width: 0; }
 .crew-card .bio { color: #b8c4d8; font-style: italic; }
+.crew-card .vet-tag { display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--good); color: var(--good); font-size: 10.5px; font-weight: 600; vertical-align: 1px; }
 .going-in { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 4px; }
 .going { display: grid; justify-items: center; gap: 3px; font-size: 12px; text-align: center; }
 .going i { color: #ff8a80; font-size: 11px; }

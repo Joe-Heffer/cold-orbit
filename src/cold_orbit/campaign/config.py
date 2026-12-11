@@ -149,6 +149,9 @@ class CampaignRules(Strict):
     heal_days: int = Field(gt=0, description="C5: days a wound takes to heal on its own")
     hire_price: int = Field(ge=0, description="C6: credits to hire a replacement for a dead crew member")
     recover_chance: float = Field(ge=0, le=1, description="C7: chance a killed crew member is carried out alive, if anyone sent came back")
+    veteran_missions: int = Field(2, ge=1, description="C9: missions survived to earn veteran standing")
+    veteran_check_bonus: float = Field(0.10, ge=0, le=1, description="C9: extra encounter role-check chance for a fit veteran")
+    veteran_station_bonus: int = Field(1, ge=0, description="C9: extra ship-engagement station rating for a fit veteran")
     item_price: int = Field(ge=0, description="M6: credits for an escape item")
     kits: dict[str, Kit]
     upgrades: dict[str, Upgrade] = {}
