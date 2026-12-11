@@ -39,7 +39,10 @@ class Question:
     label: str
     hint: str
     claim: str  # which claim of README "What the sketch has to prove" it informs
+    modes: tuple[str, ...] = ()  # context modes the page asks it in (empty: every mode)
 
+
+CAMPAIGN_MODES = ("campaign", "campaign-mission")  # ship engagements happen only in the campaign
 
 # The playtest template's questions (docs/playtest-template.md), shortened for a form.
 QUESTIONS: tuple[Question, ...] = (
@@ -50,7 +53,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question("invented", "Something we did not plan for", "Did you use the station in a way that surprised you?", "combinations"),
     Question("trick", "One trick every time", "Is there a move you would use every game?", "dominance"),
     Question("side_job", "Side jobs", "Did you go for a salvage cache or transmitter? Was it worth the risk?", "dominance"),
-    Question("engagement", "Ship fights", "In a ship engagement, could you read what the enemy would do? Did your orders feel like choices?", "explained"),
+    Question("engagement", "Ship fights", "In a ship engagement, could you read what the enemy would do? Did your orders feel like choices?", "explained",
+             CAMPAIGN_MODES),
     Question("next", "Next time", "What would you try next time?", "replay"),
     Question("bug", "Bugs", "Anything broken, stuck or wrong on screen?", "bugs"),
     Question("other", "Anything else", "", "other"),
@@ -75,7 +79,7 @@ ENJOYMENT = {1: "not at all", 2: "a little", 3: "it was fine", 4: "a lot", 5: "l
 def questions_dict() -> dict[str, Any]:
     """What the page needs to draw the form."""
     return {
-        "questions": [{"key": q.key, "label": q.label, "hint": q.hint} for q in QUESTIONS],
+        "questions": [{"key": q.key, "label": q.label, "hint": q.hint, "modes": list(q.modes)} for q in QUESTIONS],
         "again": list(AGAIN),
         "enjoyment": {str(k): v for k, v in ENJOYMENT.items()},
     }

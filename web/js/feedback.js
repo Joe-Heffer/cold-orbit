@@ -24,8 +24,13 @@ export function initFeedback({ callJson, context, onOpen = () => {}, onClose = (
   function saveDraft() {
     const f = dlg.querySelector("form.fb");
     if (!f) return;
-    const d = { answers: {}, enjoyment: val("enjoyment"), again: val("again") };
-    for (const ta of f.querySelectorAll("textarea")) if (ta.value.trim()) d.answers[ta.name] = ta.value;
+    // Keep draft answers to questions this mode does not show (Ship fights outside the campaign).
+    const answers = { ...(draft().answers || {}) };
+    for (const ta of f.querySelectorAll("textarea")) {
+      if (ta.value.trim()) answers[ta.name] = ta.value;
+      else delete answers[ta.name];
+    }
+    const d = { answers, enjoyment: val("enjoyment"), again: val("again") };
     storage.setJson(DRAFT_KEY, d);
     const p = f.querySelector("[name=player]");
     if (p) storage.set(PLAYER_KEY, p.value.trim());
@@ -57,7 +62,7 @@ export function initFeedback({ callJson, context, onOpen = () => {}, onClose = (
       <h3>Would you play again straight away?</h3>
       <div class="picks">${radios("again", again, d.again)}</div>
       <p class="small muted">Answer as many or as few as you like.</p>
-      ${form.questions.map((q) => `<label class="q"><b>${esc(q.label)}</b>${q.hint ? ` <span class="muted">${esc(q.hint)}</span>` : ""}
+      ${form.questions.filter((q) => !q.modes || !q.modes.length || q.modes.includes((ctx || {}).mode)).map((q) => `<label class="q"><b>${esc(q.label)}</b>${q.hint ? ` <span class="muted">${esc(q.hint)}</span>` : ""}
         <textarea name="${q.key}" rows="2">${esc((d.answers || {})[q.key] || "")}</textarea></label>`).join("")}
       <label class="q"><b>Name or handle</b> <span class="muted">optional</span><input name="player" value="${esc(player)}" maxlength="60"></label>
       <label class="check"><input type="checkbox" name="attach"${hasReplay ? " checked" : " disabled"}> Include the replay of this game${hasReplay ? "" : " (none yet)"}</label>
