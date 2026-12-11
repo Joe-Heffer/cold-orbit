@@ -15,6 +15,18 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: crew bots flash a room before storming it (F1 to F7, issue #87)
+
+* Change: bot behaviour only, no rule changed. The greedy-family and beam crews weigh flash entries: a flashbang on beat 1 into the room beyond an open door or a breach, at a guard seen, seen within two turns or heard, leaning from the door frame (Y5), skipping aims whose flash reaches the thrower or a team-mate; the flasher then moves in or shoots, and a joint candidate holds the rest of the stack back a beat. Beside a closed door the flasher opens it on beat 1 and throws on beat 2. The plan score gains `guard_stunned = +4` and `crew_stunned = −4` per unit stunned (`ai/evaluate.py`): sampled guards forget where the crew was, so without them the one-turn search saw no gain in a flash. New measure: crew room entries (a crew member ending a turn in another room a guard held at the start of the turn) and the share that followed a crew flashbang stunning a guard in that room the same turn (`room_entries`, `flashed_entries`; panel line in `round.md`). Scenario tests in `tests/test_flashbang.py`.
+* Why: the 2026-12-07 flashbang round was identical cell for cell because no bot threw one, so `flash_beats = 2` and `flash_radius = 2` could not be judged.
+* Runs compared: `runs/flash-before` (origin/main plus the measure commit) vs `runs/flash-after`, `playtest --quick 0.5 --no-heldout --no-replays --jobs 2`, same seeds (548 planning-player games and 90 `advance` games in each).
+* Result:
+  * Flashbangs: 0 → 0.58 thrown a game (318 in the round, 353 units stunned). Room entries 1,503 → 1,520; flashed share of entries 0% → 4% (3.8% for planning players; up to 10% in a Cold Storage cell, 0% in most Relay cells). Most flashes are not followed by an entry that turn.
+  * Planning players, a game: crew dead 1.74 → 1.76, guards dead 4.15 → 4.20, crew wounds 5.23 → 5.20; win rate 75.2% → 77.2%; turns 12.33 → 12.35. No cell moved with its interval clear of zero; the largest moves were `repossession-greedy_rusher` +20% and `relay-greedy_saboteur` −15%.
+  * `verdict.md` said REVERT on two gates: total finding rank 20.41 → 21.32, and two new findings above 0.20: `pointless:flashed` (0.34; it replaces `unused:flashed`, which is gone) and `too-easy:repossession-greedy` (0.27; 87% → 90%, one game in 30).
+* Decision: keep, against the automatic verdict. The change is what the round was meant to measure, not a rule change, and the failed gates are a finding moving from unused to pointless plus a one-game swing. Storming is not dominant (4% of entries flashed, guard deaths +1%, crew deaths unchanged), so no `flash_beats = 1` round was run.
+* Watch: `pointless:flashed` reads 0% of flashes helping a crew outcome because a hit on a stunned unit does not cite the `stunned` event in `caused_by`, so chains never pass through a stun; linking F6 (no cover while stunned) and F4 (dropped actions) into causes would let the checks credit flashes. Guard bots still never throw one.
+
 ## 2026-12-11: measuring door frames as heavy cover (Y4, Y5)
 
 * Change: observation and tooling only, no rule changed. Shot, bank and overwatch events now carry `first` (the first unit reached), `from_doorway` / `at_doorway` (the shooter or that unit stands next to a door frame) and `heavy` (door-frame heavy cover applied). `analysis/metrics.py` `doorway_shots` adds per-game doorway shot and hit counts, and `round.md` gives a doorway line in the panel-wide measures. New baseline config `config/no-doorway-cover.toml` (`doorway_cover = false`). Scenario test in `tests/test_tactical_combat.py`.
