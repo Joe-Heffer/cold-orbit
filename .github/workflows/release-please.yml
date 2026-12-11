@@ -1,0 +1,43 @@
+# Release automation. The game deploys from main on every push (pages.yml), so releases
+# are batched rather than cut per commit: release-please runs once a day, opens or updates
+# one release PR from the conventional commits since the last tag, and auto-merges it once
+# CI passes. Merging tags the release and publishes a GitHub release.
+#
+# Setup (docs/releases.md): add a RELEASE_PLEASE_TOKEN secret (fine-grained PAT or GitHub
+# App token with contents and pull-requests write). Without it the release PR is created
+# with GITHUB_TOKEN, which does not trigger CI, so a required check never reports.
+name: Release
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.repository == 'Joe-Heffer/cold-orbit'
+    runs-on: ubuntu-latest
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - name: Auto-merge the release PR once CI passes
+        if: steps.release.outputs.prs_created == 'true' || steps.release.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ fromJSON(steps.release.outputs.pr || '{}').number }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr merge --auto --squash "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+          fi
