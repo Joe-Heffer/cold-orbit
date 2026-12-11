@@ -184,5 +184,15 @@ def test_side_job_and_engagement_feedback_round_trip_and_report(tmp_path: Path):
     assert summary["answers"]["side_job"] == 1
     assert summary["answers"]["engagement"] == 1
 
-    # Old bundles still work and do not acquire answers to the optional questions.
-    assert fb.clean(bundle())["answers"] == bundle()["answers"]
+    # An issue written before these questions existed parses without them.
+    old = fb.parse_issue(fb.issue_url("owner/repo", bundle())["body"])
+    assert old["answers"] == bundle()["answers"]
+    fa.write_report([old], tmp_path / "old")
+    old_summary = json.loads((tmp_path / "old" / "summary.json").read_text(encoding="utf-8"))
+    assert old_summary["answers"]["side_job"] == 0 and old_summary["answers"]["engagement"] == 0
+
+
+def test_ship_fights_question_is_campaign_only():
+    modes = {q["key"]: q["modes"] for q in json.loads(web_api.feedback_questions())["questions"]}
+    assert set(modes["engagement"]) == {"campaign", "campaign-mission"}
+    assert modes["side_job"] == []  # side jobs happen in skirmish missions too
