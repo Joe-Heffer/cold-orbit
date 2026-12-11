@@ -94,3 +94,18 @@ def test_the_browser_view_reports_the_limit_and_the_turns_left():
     assert 1 <= v["turn_limit"] <= sess.cfg.rules.max_turns
     assert v["turns_left"] == v["turn_limit"] - v["turn"]
     assert sess.info()["rules"]["max_turns"] == sess.cfg.rules.max_turns
+
+
+def test_o7_short_first_job_gets_min_turns():
+    """Hollow Vault playtest (seed 2137131732): the last guard fell on turn 14 of 15 and
+    the crew lost on time. Its 13-square route now gets `min_turns` (18) turns."""
+    from pathlib import Path
+
+    from cold_orbit.config import default_config
+    from cold_orbit.engine.maploader import parse_map
+
+    cfg = default_config()
+    smap = parse_map((Path(__file__).parent.parent / "maps" / "hollow-vault.toml").read_text())
+    s, _ = new_game(smap, cfg, 0)
+    assert cfg.rules.min_turns == 18
+    assert s.turn_limit == 18

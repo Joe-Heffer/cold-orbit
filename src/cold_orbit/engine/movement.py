@@ -126,8 +126,9 @@ def phase_move(ctx: Ctx) -> None:
             acts[u] += 1
             if u in slide_from and u not in slid:
                 slid[u] = e.pos
-            elif e.pos in s.ice and u not in slide_from and MAG_BOOTS not in e.augments:
-                # M8: lose the rest of the path and slide one more square (U1: not in mag boots).
+            elif e.pos in s.ice and u in running and u not in slide_from and MAG_BOOTS not in e.augments:
+                # M8: a runner loses the rest of its path and slides one more square
+                # (sneaking and crawling pick their way across; U1: not in mag boots).
                 walkers[u].clear()
                 walkers[u].append(add(e.pos, sub(e.pos, old)))
                 slide_from[u] = e.pos

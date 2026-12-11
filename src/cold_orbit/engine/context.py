@@ -135,10 +135,10 @@ class Ctx:
     def noise(self, pos: Pos, kind: str, side: str | None, cause: int | None) -> None:
         self.noises.append((pos, kind, side, cause))
 
-    def hit(self, target: str, causes: tuple[int | None, ...], pos: Pos) -> None:
+    def hit(self, target: str, causes: tuple[int | None, ...], pos: Pos, **data) -> None:
         e = self.s.entities[target]
         mc = e.motion_cause
-        hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=tuple(causes) + (mc,))
+        hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=tuple(causes) + (mc,), **data)
         self.hits.append((target, (hit_id,), pos))
 
     def pin(self, target: str, causes: tuple[int | None, ...], pos: Pos, cover: Pos | None) -> None:

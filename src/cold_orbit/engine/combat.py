@@ -18,7 +18,8 @@ from .state import CANISTER, CHARGE, CRATE, GRENADE, PRONE, UNIT, Entity
 def apply_hits(ctx: Ctx) -> None:
     """H1, H2: apply the hits dealt during this phase, in order. Each hit removes 1 HP;
     at 1 HP the unit is wounded (-1 AP next turn), and at 0 HP it is killed. K4: then
-    the pins; a covered hit never wounds and does not count towards H2."""
+    the pins; a covered hit on a unit not yet pinned down does not wound and does not
+    count towards H2."""
     s = ctx.s
     for target, causes, _pos in ctx.hits:
         e = s.entities[target]
@@ -45,6 +46,11 @@ def apply_hits(ctx: Ctx) -> None:
         e.pinned = True
         ctx.emit(EK.PINNED, target=target, pos=e.pos, caused_by=causes, cover=cover)
     ctx.pins.clear()
+
+
+def pinned_down(e: Entity) -> bool:
+    """K4: pinned earlier this turn, or last turn. A covered hit on such a unit wounds."""
+    return e.pinned or e.exposed
 
 
 def shot_source(segments: list[tuple[Pos, Pos]], n: int) -> Pos:
@@ -160,7 +166,7 @@ def trace_line(
     Dust sparks are not reported here; see `_trace`. Pure: reads `s` only."""
     squares: list[Pos] = []
     for a, b in segments:
-        for p in line(a, b)[1:]:
+        for p in s.fire_line(a, b)[1:]:
             if len(squares) >= shot_range:
                 return squares, None
             squares.append(p)
@@ -412,7 +418,7 @@ def finish_overwatch(ctx: Ctx, effects: list) -> None:
 
 def bank_segments(s, origin: Pos, bounce: Pos, aim: Pos) -> list[tuple[Pos, Pos]] | None:
     """S6: the shot travels to the square before the bounce wall, then on to the aim."""
-    pts = line(origin, bounce)
+    pts = s.fire_line(origin, bounce)
     prev = origin
     for p in pts[1:]:
         if p == bounce:
@@ -423,17 +429,24 @@ def bank_segments(s, origin: Pos, bounce: Pos, aim: Pos) -> list[tuple[Pos, Pos]
     return None
 
 
+def _walled_short(squares: list[Pos], stop: tuple | None, aim: Pos) -> bool:
+    """Y1: a traced shot stopped by a wall, pipe or window short of its aim square."""
+    return stop is not None and stop[0] in ("wall", "pipe", "window") and bool(squares) and squares[-1] != aim
+
+
 def lean_origin(s, e: Entity, aim: Pos, shot_range: int, screens: bool) -> Pos | None:
     """Y1 to Y3: the square a unit leans out to when its direct shot at `aim` is stopped
-    by a wall short of the aim, or None. The unit needs a wall orthogonally beside it
-    (a door frame, a corner). The lean square is an open square orthogonally next to the
-    unit; the first in (x, y) order whose line to `aim` is not stopped by a wall wins."""
-    _, stop = trace_line(s, e.id, [(e.pos, aim)], shot_range, screens=screens)
-    if stop is None or stop[0] != "wall" or stop[1] == aim:
+    by a wall, pipe or window short of the aim, or None. The unit needs one of those
+    orthogonally beside it (a door frame, a corner). The lean square is an open square
+    orthogonally next to the unit; the first in (x, y) order whose line to `aim` is not
+    stopped short wins. Aiming at a pipe or window square itself never leans, so it
+    can still be broken on purpose (S7)."""
+    squares, stop = trace_line(s, e.id, [(e.pos, aim)], shot_range, screens=screens)
+    if not _walled_short(squares, stop, aim):
         return None
     for p in s.lean_squares(e.pos):
-        _, stop = trace_line(s, e.id, [(p, aim)], shot_range, screens=screens)
-        if stop is None or stop[0] != "wall" or stop[1] == aim:
+        squares, stop = trace_line(s, e.id, [(p, aim)], shot_range, screens=screens)
+        if not _walled_short(squares, stop, aim):
             return p
     return None
 
@@ -479,7 +492,11 @@ def _apply_effects(ctx: Ctx, effects: list) -> None:
             ctx.hit(tid, (cause,), p)
         elif kind == "pin":
             _, tid, cause, p, cover = eff
-            ctx.pin(tid, (cause,), p, cover)
+            if cover is not None and pinned_down(s.entities[tid]):
+                # K4: cover saves a unit once; one already pinned down is wounded through it.
+                ctx.hit(tid, (cause,), p, cover=cover, pinned=True)
+            else:
+                ctx.pin(tid, (cause,), p, cover)
         elif kind == "screen":
             _, tid, cause, wall = eff
             ctx.emit(EK.SCREENED, target=tid, pos=wall, caused_by=(cause,))

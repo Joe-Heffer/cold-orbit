@@ -49,7 +49,7 @@ class Rules(Strict):
     run_threshold: int = Field(3, ge=1, description="Squares moved in one action that count as running")
     shot_range: int = Field(10, ge=1)
     overwatch: bool = Field(True, description="W1 to W5: the Overwatch action exists")
-    cover: bool = Field(True, description="K1 to K5: a shot at a unit in cover facing the shooter pins instead of wounding")
+    cover: bool = Field(True, description="K1 to K5: a shot at a unit in cover facing the shooter pins instead of wounding, unless the unit is already pinned down")
     pinned_ap_loss: int = Field(1, ge=0, description="K4: AP a pinned unit loses next turn")
     accuracy: bool = Field(True, description="A1 to A8: a shot that reaches a unit rolls to hit, and the Aim action exists")
     aim_base: float = Field(0.85, ge=0, le=1, description="A2: hit chance at or inside aim_short_range")
@@ -102,7 +102,7 @@ class Rules(Strict):
     bond_pierce_cover: bool = Field(True, description="L6: a synced payoff hit wounds through cover instead of pinning")
     telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
     max_turns: int = Field(20, ge=1, description="O2, O7: the most turns any mission allows")
-    min_turns: int = Field(8, ge=1, description="O7: the fewest turns a mission allows")
+    min_turns: int = Field(18, ge=1, description="O7: the fewest turns a mission allows")
     turn_pace: float = Field(3.0, gt=0, description="O7: squares of route the crew cover in a turn")
     turn_slack: int = Field(10, ge=0, description="O7: turns on top of the walk, for fighting and detours")
     noise: dict[str, int] = Field(
