@@ -1,0 +1,36 @@
+# Weekly refresh of uv.lock so transitive dependencies get patched even when no direct
+# dependency changes. Opens a PR; the Dependabot auto-merge does not apply, so this one
+# auto-merges itself once CI passes.
+name: Refresh lockfile
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    if: github.repository == 'Joe-Heffer/cold-orbit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv lock --upgrade
+      - id: pr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/lock-refresh
+          commit-message: "deps: refresh uv.lock"
+          title: "deps: refresh uv.lock"
+          body: Weekly `uv lock --upgrade`. Merges automatically once CI passes.
+          labels: dependencies
+          delete-branch: true
+      - if: steps.pr.outputs.pull-request-number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr merge --auto --squash "${{ steps.pr.outputs.pull-request-number }}"

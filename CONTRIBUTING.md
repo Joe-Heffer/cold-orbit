@@ -53,3 +53,10 @@ Do not read the held-out map (`salvage`) when choosing a change.
 * If you are unsure whether something fits, open an issue or a draft pull request and ask. Early questions are welcome.
 
 Contributions are released under the [MIT licence](LICENSE).
+
+## Automated maintenance
+
+* Dependabot (`.github/dependabot.yml`) opens weekly grouped PRs for Python dependencies and GitHub Actions.
+* `dependabot-automerge.yml` enables auto-merge on those PRs unless the update is a major version. `lock-refresh.yml` refreshes `uv.lock` weekly and does the same.
+* Auto-merge waits for CI. It needs *Allow auto-merge* in the repository settings and the `check` job as a required status check on `main`.
+* The Pyodide version in `web/worker.js` is not tracked by Dependabot; bump it by hand.
