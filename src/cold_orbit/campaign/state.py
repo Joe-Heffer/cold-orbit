@@ -246,6 +246,9 @@ class CampaignState:
     def has_fit(self, role: str) -> bool:
         return any(m.role == role and m.fit for m in self.crew)
 
+    def has_fit_veteran(self, role: str, threshold: int) -> bool:
+        return any(m.role == role and m.fit and m.missions >= threshold for m in self.crew)
+
     def cargo_used(self) -> int:
         return sum(self.cargo.values())
 

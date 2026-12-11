@@ -15,6 +15,15 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: veteran crew standing (rule C9)
+
+* Change: new campaign rule C9 in `docs/campaign-rules.md` and `config/campaign/rules.toml`: `veteran_missions = 2`, `veteran_check_bonus = 0.10`, `veteran_station_bonus = 1`. Surviving `veteran_missions` missions promotes a crew member once (`crew_veteran` event); while fit, a veteran adds `veteran_check_bonus` to encounter/delve role checks (E4) and `veteran_station_bonus` to their ship-engagement station rating (B5). Wounding suppresses both bonuses until healed, and a replacement hire (C6) starts at zero missions. Browser UI (`web/js/system.js`, `web/style.css`) displays veteran badges, mission progress and veteran-manned battle stations.
+* Why: `CrewMember.missions` was previously tracked and displayed with no mechanical effect, so losing a long-serving crew member only cost replaceable kit or chrome. Rewarding survived missions ties tactical survival directly into ship engagements and in-flight encounters.
+* Runs compared: `runs/scratch-camp-base` vs `runs/scratch-camp-vet` (40 campaigns each, `mercenary` bot, `advance` crew policy, seeds 0 to 39, `cold-orbit campaign-sim --campaigns 40 --crew advance --jobs 4`).
+* Result: 0.85 veterans promoted per campaign across short (mean 2.48 missions) bot runs. Engineer role checks improved on `beacon` (60% → 100%, n = 5) and `leak` (71% → 100%, n = 7); wounds per campaign fell 0.62 → 0.55, median final credits rose 998.0 → 1052.5, and mission win rate edged up 0.566 → 0.586 (fewer crew arriving wounded from failed flight checks). Campaign win rate stayed 0% because the `advance` tactical bot still wipes on `cold-storage` and `derelict`, and the `mercenary` bot currently prefers boarding over ship engagements (`battles = 0.0`).
+* Feedback: none (proactive campaign-layer improvement).
+* Decision: keep `veteran_missions = 2`, `veteran_check_bonus = 0.10` and `veteran_station_bonus = 1`. Next: human playtests to check whether two missions feels earned across the four-job arc, and consider teaching `CampaignBot.choose()` to pick ship engagements so B5 veteran station bonuses are exercised in batch runs.
+
 ## 2026-12-07: per-mission turn limit (O7) and a clearer clock in the browser
 
 * Change: `max_turns` 20 stays as the cap; new `rules.min_turns` 8, `turn_pace` 3.0 and `turn_slack` 10 in `config/default.toml`. The limit is now `ceil(route / turn_pace) + turn_slack` (route: nearest crew to the drill, then to the dock), clamped to `min_turns`..`max_turns`, and `env["turn_limit"]` can override it. The browser shows `Turn n/limit · Dock in/alive · guards` and, from 6 turns left, a warning naming the missing half of O2.

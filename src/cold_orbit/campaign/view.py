@@ -131,6 +131,11 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
         "ship_name": r.ship_name,
         "crew_names": {k: list(v) for k, v in r.crew_names.items()},
         "start_crew": [m.role for m in cc.start_crew],
+        "veteran": {
+            "missions": r.veteran_missions,
+            "check_bonus": r.veteran_check_bonus,
+            "station_bonus": r.veteran_station_bonus,
+        },
         "arc": [{"title": a.title, "offer": a.offer, "site": a.site} for a in cc.arc],
     }
 
@@ -166,6 +171,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
                 "item": m.item,
                 "kit": {k: getattr(m, k) for k in KITS},
                 "missions": m.missions,
+                "veteran": m.status != "dead" and m.missions >= r.veteran_missions,
                 "sealed": m.sealed,
                 "look": dict(m.look),
                 "bio": m.bio,

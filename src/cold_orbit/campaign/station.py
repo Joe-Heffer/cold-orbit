@@ -230,6 +230,7 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
         c = back.get(m.id)
         if c is None:
             continue
+        before_missions = m.missions
         m.missions += 1
         before = m.status
         status = c.get("status", "ok")
@@ -248,6 +249,16 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
             )
             m.status, m.heal_day = "wounded", s.day + r.heal_days * 2
             _sync_kit(m, c)
+            if before_missions < r.veteran_missions <= m.missions:
+                ctx.stat("veterans")
+                ctx.emit(
+                    CK.VETERAN,
+                    f"{m.name} has earned veteran standing.",
+                    caused_by=cause,
+                    crew=m.id,
+                    role=m.role,
+                    missions=m.missions,
+                )
             continue
         if status == "dead" and before != "dead":
             m.status, m.heal_day = "dead", None
@@ -262,6 +273,16 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
         elif status == "ok" and before == "wounded":
             m.status, m.heal_day = "ok", None  # medical foam in the field
         _sync_kit(m, c)
+        if m.status != "dead" and before_missions < r.veteran_missions <= m.missions:
+            ctx.stat("veterans")
+            ctx.emit(
+                CK.VETERAN,
+                f"{m.name} has earned veteran standing.",
+                caused_by=cause,
+                crew=m.id,
+                role=m.role,
+                missions=m.missions,
+            )
     _pay_side_jobs(ctx, res, sent, cause)
     s.mission = None
     ctx.stat("missions")
