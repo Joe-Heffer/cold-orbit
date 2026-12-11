@@ -1,0 +1,23 @@
+# Lightweight hooks. Install with: uv run pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: end-of-file-fixer
+        exclude: ^(web/sprites/|uv\.lock)
+      - id: trailing-whitespace
+        exclude: ^web/fonts/
+      - id: check-toml
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+  - repo: local
+    hooks:
+      # Uses the project's locked ruff so local and CI results agree.
+      - id: ruff
+        name: ruff check
+        entry: uv run ruff check
+        language: system
+        types: [python]
+        files: ^(src|tests|scripts)/

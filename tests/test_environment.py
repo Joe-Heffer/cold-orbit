@@ -501,4 +501,3 @@ def test_playable_maps_load_with_low_walls():
                     q.append(n)
         drill = m.consoles["drill"].pos
         assert any(add(drill, d) in seen for d in DIRS4), f"{name}: drill blocked by objects"
-

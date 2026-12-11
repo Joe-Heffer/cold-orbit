@@ -697,4 +697,3 @@ def test_veteran_bonuses_in_encounters_and_ship_battles(cc):
     wounded_ratings = player_ratings(s, cc)
     assert wounded_ratings["engines"] == r.battle.rating_wounded
     assert battle_view(s, cc)["stations"]["engines"]["veteran"] is False
-
