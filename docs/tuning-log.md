@@ -15,6 +15,16 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: fun checks: stuck, ambush, snowball, exploit and role checks, confidence gating, verdict decision
+
+* Change: observation and tooling only, no rule changed. `analysis/experience.py` records deaths with no earlier wound, deaths from unseen guards, first blood, idle crew turns, units returning to the square they held two turns earlier, and per-member events and contributions. `analysis/checks.py` adds `stuck`, `ambush`, `snowball`, `exploits` and `roles` checks, requires the Wilson 90% bound (not the point estimate) to pass a rate threshold, scales rank by a confidence from the game count, and requires every `COMBO_KINDS` entry to be judged or exempt. `playtest` writes `next.md`, and `verdict.md` ends in KEEP, REVERT or INCONCLUSIVE (`[verdict]` in `config/checks.toml`).
+* Why: the checks were noisy at 10 to 20 games (a loop could chase noise), missed stuck units and unseen deaths, never judged a crew member's usefulness, and `verdict.md` gave no decision.
+* Runs compared: `playtest --no-heldout --no-replays` (full panel size, tuning maps) with the new code, `runs/fun-after`; the quick baseline `runs/fun-before` re-checked with `--check-only` to confirm rounds from before the new columns still load.
+* Result: 103 findings. The new checks fired 3 times: oscillation for `greedy:rusher` on Cold Storage (2.5 a game) and `greedy:saboteur` on Repossession (1.7), and long quiet runs for `novice` on Cold Storage (37% of games). On `greedy` cells oscillation is 0.1 to 0.5 a game, blindsided deaths are 1 to 2 of 68 to 125, contribution is spread over all four roles and first blood does not decide the game, so the first-guess thresholds were kept. Comparing a round against itself gives INCONCLUSIVE.
+* Finding to act on: `advance` (walk to the goal) wins 100% on Relay and Repossession and `novice` wins 87 to 93%, so planning adds nothing there (`skill-gap:Relay:ai`, `too-easy:*`). Not acted on in this round.
+* Dropped: a comeback check. Win-chance traces are estimated from the same games, so trailing games rarely winning is true by construction.
+* Decision: keep. Next: use `next.md` for the skill-gap finding on Relay and Repossession, one rule or map change per round.
+
 ## 2026-12-11: veteran crew standing (rule C9)
 
 * Change: new campaign rule C9 in `docs/campaign-rules.md` and `config/campaign/rules.toml`: `veteran_missions = 2`, `veteran_check_bonus = 0.10`, `veteran_station_bonus = 1`. Surviving `veteran_missions` missions promotes a crew member once (`crew_veteran` event); while fit, a veteran adds `veteran_check_bonus` to encounter/delve role checks (E4) and `veteran_station_bonus` to their ship-engagement station rating (B5). Wounding suppresses both bonuses until healed, and a replacement hire (C6) starts at zero missions. Browser UI (`web/js/system.js`, `web/style.css`) displays veteran badges, mission progress and veteran-manned battle stations.

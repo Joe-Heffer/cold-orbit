@@ -41,6 +41,10 @@ max_timeouts = 0.10        # share of games lost on the turn limit
 foresee_radius = 3         # squares around a known clue where a guard counts as foreseeable
 max_blindsided = 0.25      # share of crew harm from guards the crew had no clue about
 max_self = 0.15            # share of crew harm caused by the crew's own actions
+min_harm = 20              # fewer crew wounds and deaths than this in a cell: not judged
+
+# Wilson 90% bounds gate every rate below: a finding needs its interval, not just its
+# point estimate, past the threshold (a 7 in 10 result is not enough, 70 in 100 is).
 
 [setbacks]
 setback_turn = 3           # crew death or two wounds by this turn is an early setback
@@ -49,3 +53,32 @@ min_setbacks = 10          # fewer setbacks than this: not judged
 
 [confusion]
 max_per_game = 2.0         # failed interacts, ally bumps, jams, contested, invalid plans
+
+[stuck]
+max_oscillations = 1.0     # times a game a unit returns to the square it held two turns earlier
+max_idle_share = 0.35      # share of living-unit turns with no action that costs AP
+dead_run = 4               # quiet turns in a row that make a stretch long
+max_long_run_games = 0.30  # share of games with such a stretch
+
+[ambush]
+min_deaths = 10            # fewer crew deaths than this in a cell: not judged
+max_blindsided_deaths = 0.30   # share of crew deaths from guards the crew had no clue about
+
+[snowball]
+min_games = 8              # games needed on each side of "who drew first blood"
+min_relative_win = 0.25    # win rate after guard first blood / after crew first blood
+
+[exploits]
+min_actions = 60           # decisions (not walking, waiting or stance) needed to judge a cell
+max_action_share = 0.80    # one action type above this share of those decisions
+
+[roles]
+min_contributions = 100    # crew events on a path to a crew outcome, pooled over cells
+min_share_of_equal = 0.35  # a member below this fraction of an equal share is flagged
+
+[verdict]
+min_target_drop = 0.05     # the target finding's rank must fall by at least this
+max_new_rank = 0.20        # a new finding above this rank blocks KEEP
+max_win_drop = 0.10        # a tuning cell losing this much win rate with its interval below zero blocks KEEP
+max_heldout_drop = 0.10    # the held-out map's mean win rate may not fall by more than this
+measure_tolerance = 0.05   # a headline measure (dead share, blindsided, self harm, timeouts, confusion) worsening by more blocks KEEP

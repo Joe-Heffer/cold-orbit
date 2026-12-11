@@ -139,6 +139,8 @@ def cell_numbers(c: Cell, th: dict) -> dict[str, float]:
         "confusion": mean(int(x.get("confusion_total") or 0) for x in g),
         "crew_dead": mean(int(x["crew_dead"]) for x in g),
     }
+    if g and "oscillations" in g[0]:
+        nums["oscillations"] = mean(int(x.get("oscillations") or 0) for x in g)
     if c.features:
         st = pacing_stats(c, th["pacing"])
         if st:
@@ -269,6 +271,132 @@ def write_round(out: Path, cells: list[Cell], findings: list[Finding], title: st
     path = out / "round.md"
     path.write_text("\n".join(L) + "\n", encoding="utf-8")
     (out / "findings.json").write_text(json.dumps(findings_json(findings), indent=2), encoding="utf-8")
+    write_next(out, findings)
+    return path
+
+
+def _target_rank(findings: dict[str, dict], target: str) -> float:
+    """Total rank of findings whose id is the target or starts with `target:`."""
+    return sum(f["rank"] for k, f in findings.items() if k == target or k.startswith(target + ":"))
+
+
+def decide(
+    prev_cells: list[Cell],
+    cur_cells: list[Cell],
+    pf: dict[str, dict],
+    cf: dict[str, dict],
+    target: str | None,
+    th: dict,
+) -> tuple[str, list[tuple[bool, str]]]:
+    """KEEP, REVERT or INCONCLUSIVE for one change, from the gates in `[verdict]`.
+
+    Regressions (new findings, win-rate losses, a worse held-out map, worse headline
+    measures) give REVERT. With no regression, the change is kept only if the target
+    finding moved; otherwise there is not enough evidence either way."""
+    v = th["verdict"]
+    hard: list[tuple[bool, str]] = []
+    prev_by = {c.name: c for c in prev_cells}
+    aims_to_lower_wins = bool(target) and target.split(":")[0] in ("too-easy",)
+
+    new = [(k, f["rank"]) for k, f in cf.items() if k not in pf and f["rank"] > v["max_new_rank"]]
+    hard.append((not new, "no new finding above rank " + f"{v['max_new_rank']:.2f}" + (": " + ", ".join(f"`{k}` {r:.2f}" for k, r in new) if new else "")))
+
+    drops = []
+    for c in cur_cells:
+        p = prev_by.get(c.name)
+        if p is None or c.heldout:
+            continue
+        d, _lo, hi = paired_win_delta(p, c)
+        if d <= -v["max_win_drop"] and hi < 0:
+            drops.append(f"{c.name} {d:+.0%}")
+    if aims_to_lower_wins:
+        hard.append((True, "tuning-cell win-rate losses are the aim of a `too-easy` target (not gated)"))
+    else:
+        hard.append((not drops, f"no tuning cell loses {v['max_win_drop']:.0%} or more with its interval below zero" + (": " + ", ".join(drops) if drops else "")))
+
+    held_prev = [prev_by[c.name].win_rate for c in cur_cells if c.heldout and c.name in prev_by]
+    held_cur = [c.win_rate for c in cur_cells if c.heldout and c.name in prev_by]
+    if held_prev:
+        change = mean(held_cur) - mean(held_prev)
+        hard.append((change > -v["max_heldout_drop"], f"held-out map win rate {mean(held_prev):.0%} → {mean(held_cur):.0%} (limit −{v['max_heldout_drop']:.0%})"))
+    else:
+        hard.append((True, "held-out map not run (not gated)"))
+
+    pn = [cell_numbers(c, th) for c in prev_cells if not c.heldout]
+    cn = [cell_numbers(c, th) for c in cur_cells if not c.heldout]
+    for k, rel in (("dead_share", False), ("blindsided", False), ("self_harm", False), ("timeouts", False), ("confusion", True)):
+        a = [x[k] for x in pn if k in x]
+        b = [x[k] for x in cn if k in x]
+        if not a or not b:
+            continue
+        ma, mb = mean(a), mean(b)
+        limit = ma * (1 + 2 * v["measure_tolerance"]) + 1e-9 if rel else ma + v["measure_tolerance"]
+        hard.append((mb <= limit, f"{k} {ma:.3f} → {mb:.3f} (limit {limit:.3f})"))
+
+    regressed = any(not ok for ok, _ in hard)
+    gates = list(hard)
+    if target:
+        before, after = _target_rank(pf, target), _target_rank(cf, target)
+        improved = before > 0 and before - after >= v["min_target_drop"]
+        gates.insert(0, (improved, f"target `{target}` rank {before:.2f} → {after:.2f} (needs a fall of {v['min_target_drop']:.2f})"))
+    else:
+        before, after = sum(f["rank"] for f in pf.values()), sum(f["rank"] for f in cf.values())
+        improved = before - after >= v["min_target_drop"]
+        gates.insert(0, (improved, f"total finding rank {before:.2f} → {after:.2f} (no target given; needs a fall of {v['min_target_drop']:.2f})"))
+    if regressed:
+        return "REVERT", gates
+    return ("KEEP" if improved else "INCONCLUSIVE"), gates
+
+
+# ----- the next thing to fix -----------------------------------------------------------
+
+# Where to look to move each kind of finding. A hint for the one change a round makes,
+# not a prescription; rule numbers are in docs/resolution-rules.md.
+LEVERS = {
+    "difficulty": "`[rules]` numbers in `config/default.toml` (damage, hit chances, guard count and sight) or the map's guards and cover.",
+    "planning": "Rules that give timing and coordination a payoff (overwatch, doors, gravity), or map choke points that walking cannot pass.",
+    "tricks": "The trick's own numbers in `config/default.toml`, or the map feature it leans on.",
+    "choices": "The ability's cost, noise or effect, or a map feature that makes it useful; check the bots offer it before blaming the rule.",
+    "pacing": "Turn limits (O7), guard patrol and alert numbers, or where objectives and guards sit on the map.",
+    "harm": "Guard sight and noise, telegraphing (`SideView`), or cover near guard routes.",
+    "setbacks": "Medical foam, wound effects, or the spawn and first-contact layout.",
+    "confusion": "Rules text, refusal messages and the plan screen before any number.",
+    "stuck": "Movement and door rules (ice, door frames), or the bot candidates for the units in the replays; check for a bot deadlock first.",
+    "ambush": "Guard patrol routes and sight versus the crew's `listen` and `tag` range; a clue the crew can act on.",
+    "snowball": "Wound effects (a wounded unit's penalties), medical foam, or comeback tools such as flashbangs.",
+    "exploits": "The action's cost or noise, or a competing action that is currently never worth choosing.",
+    "roles": "That member's ability set (`config/default.toml`) or the map's need for it; check the bots use it first.",
+}
+
+
+def write_next(out: Path, findings: list[Finding]) -> Path:
+    """The single finding to work on next, with what is needed to act on it."""
+    L = ["# Next change", ""]
+    if not findings:
+        L.append("No check crossed its threshold. Nothing to fix this round.")
+    else:
+        f = findings[0]
+        L.append(f"Worst finding: `{f.id}`: {f.title} (rank {f.rank:.2f}, severity {f.severity:.2f}, confidence {f.confidence:.2f}).")
+        L.append("")
+        for e in f.evidence:
+            L.append(f"* {e}")
+        if f.replays:
+            L.append("* Replays to watch: " + ", ".join(f"`{r}`" for r in f.replays[:3]))
+        L.append("")
+        L.append(f"Levers: {LEVERS.get(f.check, 'see the check in `analysis/checks.py`')}")
+        L.append("")
+        same = [g.id for g in findings[1:] if g.check == f.check][:5]
+        if same:
+            L.append("Other findings of the same kind: " + ", ".join(f"`{g}`" for g in same) + ".")
+            L.append("")
+        L.append("Rules for the change:")
+        L.append("")
+        L.append("* One change this round. Update `docs/resolution-rules.md` or `docs/campaign-rules.md` and add a scenario test.")
+        L.append(f"* Re-run with `--compare {out} --target {f.id}`; `verdict.md` ends in KEEP, REVERT or INCONCLUSIVE.")
+        L.append("* Never read the held-out map (`salvage`) to choose the change.")
+        L.append("* Log the result, kept or reverted, in `docs/tuning-log.md`.")
+    path = out / "next.md"
+    path.write_text("\n".join(L) + "\n", encoding="utf-8")
     return path
 
 
@@ -329,6 +457,12 @@ def write_verdict(prev: Path, cur: Path, prev_cells: list[Cell], cur_cells: list
     for label, rows in (("Worse", worse), ("Better", better)):
         if rows:
             L.append(f"* {label}: " + ", ".join(f"`{k}` {a:.2f} → {b:.2f}" for k, a, b in sorted(rows)))
+    L.append("")
+    decision, gates = decide(prev_cells, cur_cells, pf, cf, target, th)
+    L.append(f"## Decision: {decision}")
+    L.append("")
+    for ok, text in gates:
+        L.append(f"* {'pass' if ok else 'FAIL'}: {text}")
     L.append("")
     path = cur / "verdict.md"
     path.write_text("\n".join(L) + "\n", encoding="utf-8")

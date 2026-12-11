@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..engine.actions import costs_ap
 from ..engine.events import COMBO_KINDS, EK, Event
+from ..engine.state import CREW
 from ..game import GameRecord
-from .chains import ancestors
+from .chains import ancestors, contributions
 
 HARM_KINDS = (EK.WOUNDED, EK.KILLED, EK.EJECTED)
 ROOT_KINDS = (
@@ -78,6 +80,40 @@ def _foreseeable(guard: str, meta: dict, radius: int) -> bool:
     return False
 
 
+def stall_measures(rec: GameRecord, crew_ids: set[str]) -> dict[str, int]:
+    """Turns where a living crew unit planned nothing that costs action points, and
+    turns where one stepped back to the square it held two turns earlier (the ice
+    bounce and dock-door deadlock seen in human games and bot replays)."""
+    gone: set[str] = set()
+    pos_at: dict[str, dict[int, Any]] = {u: {} for u in crew_ids}
+    for t in rec.turns:
+        for e in t.events:
+            if e.kind == EK.MOVED and e.actor in pos_at and e.pos is not None:
+                pos_at[e.actor][t.turn] = tuple(e.pos)
+    idle = 0
+    bounces = 0
+    for t in rec.turns:
+        plan = t.plans.get(CREW, {}) if t.plans else {}
+        if plan:
+            for u in crew_ids - gone:
+                if not any(costs_ap(a) for a in plan.get(u, ())):
+                    idle += 1
+        for e in t.events:
+            if e.kind in (EK.KILLED, EK.EJECTED) and e.target in crew_ids:
+                gone.add(e.target)
+    for at in pos_at.values():
+        last = None
+        trail: list[Any] = []
+        for t in rec.turns:
+            last = at.get(t.turn, last)
+            trail.append(last)
+        for i in range(2, len(trail)):
+            a, b, c = trail[i - 2], trail[i - 1], trail[i]
+            if a is not None and c == a and b != a and b is not None:
+                bounces += 1
+    return {"idle_unit_turns": idle, "oscillations": bounces}
+
+
 def experience(rec: GameRecord, crew_ids: set[str], foresee_radius: int = 3, setback_turn: int = 3) -> dict[str, Any]:
     events = rec.events
     by_id = {e.id: e for e in events}
@@ -87,13 +123,25 @@ def experience(rec: GameRecord, crew_ids: set[str], foresee_radius: int = 3, set
         m["_turn"] = t.turn
         meta_by_turn[t.turn] = m
     harm = {"crew_harm": 0, "harm_blindsided": 0, "harm_self": 0, "harm_foreseen": 0, "harm_other": 0}
+    deaths = {"crew_deaths": 0, "deaths_oneshot": 0, "deaths_blindsided": 0}
     blind_turns: list[int] = []
+    wounded_before: set[str] = set()
+    first_blood = "none"
     for e in events:
+        if e.kind in HARM_KINDS and first_blood == "none" and e.target:
+            first_blood = "crew" if e.target in crew_ids else "guard"
         if e.kind not in HARM_KINDS or e.target not in crew_ids:
             continue
         if e.kind == EK.KILLED and any(by_id.get(c) and by_id[c].kind == EK.WOUNDED for c in e.caused_by):
             continue
         harm["crew_harm"] += 1
+        is_death = e.kind in (EK.KILLED, EK.EJECTED)
+        if is_death:
+            deaths["crew_deaths"] += 1
+            if e.target not in wounded_before:
+                deaths["deaths_oneshot"] += 1
+        if e.kind == EK.WOUNDED:
+            wounded_before.add(e.target)
         src = harm_sources(e, by_id)
         guards = {s for s in src if s not in crew_ids}
         crew_src = src & crew_ids
@@ -109,6 +157,8 @@ def experience(rec: GameRecord, crew_ids: set[str], foresee_radius: int = 3, set
         if all(not _foreseeable(g, meta, foresee_radius) for g in guards):
             harm["harm_blindsided"] += 1
             blind_turns.append(e.turn)
+            if is_death:
+                deaths["deaths_blindsided"] += 1
         else:
             harm["harm_foreseen"] += 1
 
@@ -138,10 +188,22 @@ def experience(rec: GameRecord, crew_ids: set[str], foresee_radius: int = 3, set
     fired = sum(1 for e in events if e.kind == EK.COMMAND_FIRED)
     invalid = sum(1 for t in rec.turns if "crew" in t.meta.get("invalid", {}))
 
+    # Who did the work: events by each crew member, and those on a path to a crew outcome.
+    contrib = contributions(events, crew_ids)
+    roles: dict[str, int] = {}
+    for u in sorted(crew_ids):
+        mine = [e for e in events if owner_of(e.actor) == u and e.turn > 0]
+        roles[f"crew_acts_{u}"] = len(mine)
+        roles[f"crew_contrib_{u}"] = sum(1 for e in mine if "crew" in contrib.get(e.id, ()))
+
     tried = sum(int(t.meta.get("timing_tried", 0)) for t in rec.turns)
     mattered = sum(int(t.meta.get("timing_mattered", 0)) for t in rec.turns)
     return {
         **harm,
+        **deaths,
+        "first_blood": first_blood,
+        **stall_measures(rec, crew_ids),
+        **roles,
         "blind_turns": "|".join(map(str, blind_turns)),
         "dead_turns": len(dead),
         "dead_share": round(len(dead) / n_turns, 3) if n_turns else 0,
