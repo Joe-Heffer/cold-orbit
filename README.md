@@ -2,6 +2,9 @@
 
 [![CI](https://github.com/Joe-Heffer/cold-orbit/actions/workflows/ci.yml/badge.svg)](https://github.com/Joe-Heffer/cold-orbit/actions/workflows/ci.yml)
 
+> [!NOTE]
+> [**Play the game**](https://joe-heffer.github.io/cold-orbit/) in your web browser.
+
 A sandbox for designing, testing and tuning the core loop of Cold Orbit, a simultaneous-turn tactics game set in a colonised Solar System. It is not the final game: there is no final engine, and the art is placeholder sprites for the browser build. It exists to find out whether the core loop is fun, and to find broken strategies before players do. A first campaign layer flies the crew's ship, the Kittiwake, between stations around the Solar System so missions can be tested with carry-over.
 
 ## Documentation
