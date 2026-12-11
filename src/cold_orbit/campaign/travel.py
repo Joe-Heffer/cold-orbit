@@ -23,6 +23,7 @@ from .orbits import (
     station_position,
     station_velocity,
     step_orbit_checked,
+    strains_at,
 )
 from .rng import pick, roll
 from .state import CampaignState, FreeFlight, Mission, PendingEncounter, Transit
@@ -44,9 +45,12 @@ def plot(s: CampaignState, dest: str, throttle: str, cc: CampaignConfig) -> dict
             "to": list(start),
             "segments": [],
             "expected_encounters": 0.0,
+            **eco.NO_STRAIN,
         }
     days, target, au = intercept(cc, start, dest, s.day, eco.speed(s, cc, throttle))
     seg = cc.rules.segment_days
+    fuel = eco.leg_fuel(cc, throttle, au)
+    sp = eco.strain_preview(s, cc, start, target, days, fuel)
     segments = []
     for k in range(seg, days, seg):
         p = (start[0] + (target[0] - start[0]) * k / days, start[1] + (target[1] - start[1]) * k / days)
@@ -58,11 +62,12 @@ def plot(s: CampaignState, dest: str, throttle: str, cc: CampaignConfig) -> dict
         "days": days,
         "arrive": s.day + days,
         "au": round(au, 3),
-        "fuel": eco.leg_fuel(cc, throttle, au),
+        "fuel": fuel,
         "from": list(start),
         "to": list(target),
         "segments": segments,
         "expected_encounters": round(sum(x["danger"] for x in segments), 2),
+        **sp,
     }
 
 
@@ -341,6 +346,12 @@ def tick(ctx: Ctx, cause: int | None = None) -> None:
         if s.credits < -r.debt_limit:
             over(ctx, "campaign_loss", "bankrupt: the creditors took the ship", ev)
             return
+    if s.station is None:
+        far = round(math.hypot(*ship_position(s, ctx.cc)) * 10)
+        s.stats["reach_au_x10"] = max(s.stats.get("reach_au_x10", 0), far)  # analysis only
+        strain(ctx, cause)
+        if s.outcome:
+            return
     if s.loans:
         collect_loans(ctx, cause)
     for job in list(s.jobs):
@@ -350,6 +361,30 @@ def tick(ctx: Ctx, cause: int | None = None) -> None:
             rep(ctx, job.client, -r.contract_fail_rep, ev)
     if s.day >= r.start_day + r.max_days:
         over(ctx, "campaign_loss", "out of time", cause)
+
+
+def strain(ctx: Ctx, cause: int | None = None) -> None:
+    """R2 to R4: a day outside a dock costs the hull and fuel of the strains where the ship is."""
+    s, cc = ctx.s, ctx.cc
+    if not cc.rules.strains:
+        return
+    ids = strains_at(cc, ship_position(s, cc), s.day)
+    hull, fuel = eco.strain_day(s, cc, ids, s.day)
+    fuel = min(fuel, s.ship.fuel)
+    if not hull and not fuel:
+        return
+    names = ", ".join(cc.rules.strains[i].name.lower() for i in ids)
+    parts = [f"{hull} hull"] if hull else []
+    if fuel:
+        parts.append(f"{fuel} fuel")
+    s.ship.hull -= hull
+    s.ship.fuel -= fuel
+    ctx.stat("strain_hull", hull)
+    ctx.stat("strain_fuel", fuel)
+    ev = ctx.emit(CK.STRAIN, f"{names.capitalize()}: lost {' and '.join(parts)}.", caused_by=cause, strains=ids, hull=-hull, fuel=-fuel)
+    if s.ship.hull <= 0:
+        s.ship.hull = 0
+        over(ctx, "campaign_loss", f"worn down by {names}", ev)
 
 
 def roll_encounter(ctx: Ctx, segment: int) -> None:

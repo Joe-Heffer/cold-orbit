@@ -666,7 +666,7 @@ services = ["fuel", "repair", "market", "shipyard", "medbay", "contracts", "clin
 augments = ["mag_boots", "air_tank", "wired_reflexes"]
 fuel_price = 3.5
 goods = { ice = 1.6, ore = 1.3, parts = 0.8, medicine = 0.7 }
-upgrades = ["plating", "pods", "ecm", "array"]
+upgrades = ["plating", "pods", "ecm", "array", "tanks", "whipple", "sunshade"]
 
 [stations.aerostat]
 name = "Aphrodite Aerostat"
@@ -700,7 +700,7 @@ services = ["fuel", "repair", "market", "outfitter", "shipyard", "contracts", "c
 augments = ["mag_boots", "optic_link"]
 fuel_price = 3.0
 goods = { ice = 1.4, ore = 0.9, parts = 0.7, medicine = 1.1 }
-upgrades = ["drive", "tanks", "plating", "shielding", "scoop"]
+upgrades = ["drive", "tanks", "tanks2", "plating", "shielding", "scoop", "whipple"]
 maps = ["relay"]
 
 [stations.hollow]
@@ -724,7 +724,7 @@ text = "Tethered hulls lashed together into a market."
 services = ["fuel", "market", "shipyard", "contracts"]
 fuel_price = 4.5
 goods = { ice = 1.0, ore = 0.5, parts = 1.4, medicine = 1.5 }
-upgrades = ["tanks", "pods", "ecm", "scoop", "array"]
+upgrades = ["tanks", "tanks2", "pods", "ecm", "scoop", "array", "reactor", "drive2"]
 maps = ["cold-storage"]
 
 [stations.hulk]
@@ -750,8 +750,9 @@ body = "callisto"
 base = "outpost"
 faction = "ring"
 text = "The Union's Jovian outpost: ice for every tank between here and the Sun."
-services = ["fuel", "market", "repair", "contracts"]
+services = ["fuel", "market", "repair", "shipyard", "contracts"]
 fuel_price = 3.0
+upgrades = ["tanks3", "shielding2", "reactor"]
 goods = { ice = 0.4, ore = 1.1, parts = 1.6, medicine = 1.6 }
 maps = ["cold-storage"]
 
@@ -761,8 +762,9 @@ body = "titan"
 base = "outpost"
 faction = "ring"
 text = "Union headquarters under Titan's orange sky."
-services = ["fuel", "repair", "market", "outfitter", "medbay", "hire", "contracts", "clinic"]
+services = ["fuel", "repair", "market", "outfitter", "medbay", "hire", "contracts", "clinic", "shipyard"]
 augments = ["mag_boots", "air_tank"]
+upgrades = ["reactor2", "shielding2", "drive2"]
 fuel_price = 3.5
 goods = { ice = 0.5, ore = 1.2, parts = 1.7, medicine = 1.7 }
 

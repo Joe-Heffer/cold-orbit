@@ -388,6 +388,9 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
                 return [f"{st.name} does not fit that"]
             if a.upgrade in s.ship.upgrades:
                 return ["already fitted"]
+            need_first = cc.rules.upgrades[a.upgrade].requires
+            if need_first is not None and need_first not in s.ship.upgrades:
+                return [f"needs {cc.rules.upgrades[need_first].name} fitted first"]
             if cc.rules.upgrades[a.upgrade].cost > s.credits:
                 return ["not enough credits"]
             return []

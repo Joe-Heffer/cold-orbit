@@ -101,6 +101,21 @@ def region_of(cc: CampaignConfig, p: Vec, day: float) -> tuple[str, str | None]:
     return "open", None
 
 
+def strains_at(cc: CampaignConfig, p: Vec, day: float) -> list[str]:
+    """R1: the strains whose region holds the point `p` on `day`, in config order."""
+    r = math.hypot(*p)
+    out = []
+    for sid, st in cc.rules.strains.items():
+        if st.inside_au is not None and r >= st.inside_au:
+            continue
+        if st.outside_au is not None and r < st.outside_au:
+            continue
+        if st.near_body is not None and dist(p, position(cc, st.near_body, day)) > st.radius_au:
+            continue
+        out.append(sid)
+    return out
+
+
 def nearest_faction(cc: CampaignConfig, p: Vec, day: float) -> str | None:
     """The faction of the nearest station with one (for "@faction" outside faction space)."""
     best: tuple[float, str] | None = None
