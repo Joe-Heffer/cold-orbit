@@ -19,6 +19,8 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
+from ..engine.events import COMBO_KINDS
+
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CHECKS = ROOT / "config" / "checks.toml"
 
@@ -43,7 +45,37 @@ CREW_CHOICES = {
     "crew_treated": "item: medical foam",
     "window_broken": "environment: break a window",
     "pipe_broken": "environment: burst a pipe",
+    "overwatch_fired": "overwatch",
 }
+
+# Combo kinds that are consequences or guard-side events rather than something the
+# crew chooses, so "nobody uses it" is not a design problem. A test requires every
+# `COMBO_KINDS` entry to be in one of these two tables, so a new ability is judged
+# (or consciously exempted) instead of silently skipped.
+KIT_EXEMPT = frozenset(
+    {
+        "ice_slid",
+        "push_off",
+        "drifted",
+        "collided",
+        "vent_pulled",
+        "ejected",
+        "detonated",
+        "stunned",
+        "door_jammed",
+        "dust_released",
+        "ignited",
+        "vacuum",
+        "bond_sync",
+    }
+)
+
+
+def unclassified_kinds() -> list[str]:
+    return sorted(k.value for k in COMBO_KINDS if k.value not in CREW_CHOICES and k.value not in KIT_EXEMPT)
+
+# Actions that are not a decision about what to do (walking, waiting, posture).
+PLAIN_ACTIONS = frozenset({"Move", "Wait", "Stance"})
 
 
 @dataclass
@@ -90,6 +122,7 @@ class Finding:
     cells: list[str] = field(default_factory=list)
     replays: list[str] = field(default_factory=list)
     rank: float = 0.0
+    confidence: float = 1.0
 
 
 def _read(path: Path) -> list[dict]:
@@ -124,6 +157,27 @@ def _sev(excess: float, scale: float) -> float:
     if excess <= 0:
         return 0.0
     return round(min(1.0, excess / scale), 3)
+
+
+def wilson(k: float, n: float, z: float = 1.645) -> tuple[float, float]:
+    """Wilson score interval (90% two-sided) for k successes in n trials."""
+    if n <= 0:
+        return (0.0, 1.0)
+    p = k / n
+    d = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / d
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / d
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def _confidence(n: float, k: float = 20.0) -> float:
+    """How far to trust a finding from n games: 0.5 at k games, towards 1 as n grows."""
+    return round(n / (n + k), 3) if n > 0 else 0.0
+
+
+def _col(games: list[dict], key: str) -> bool:
+    """Whether a games table has this column (rounds from before it was added do not)."""
+    return bool(games) and key in games[0]
 
 
 def _i(v) -> int:
@@ -224,7 +278,8 @@ def check_difficulty(cells: list[Cell], th: dict) -> list[Finding]:
             continue
         lo, hi = bands[c.family]
         wr = c.win_rate
-        if wr > hi:
+        w_lo, w_hi = wilson(sum(int(g["crew_win"]) for g in c.games), c.n)
+        if w_lo > hi:
             out.append(
                 Finding(
                     f"too-easy:{c.name}",
@@ -237,7 +292,7 @@ def check_difficulty(cells: list[Cell], th: dict) -> list[Finding]:
                     _worst(c, lambda g: (int(g["crew_win"]), -_i(g.get("crew_wounds")))),
                 )
             )
-        elif wr < lo:
+        elif w_hi < lo:
             out.append(
                 Finding(
                     f"too-hard:{c.name}",
@@ -461,7 +516,8 @@ def check_pacing(cells: list[Cell], th: dict) -> list[Finding]:
                 )
             )
         timeouts = mean(1.0 if "out of time" in (g.get("reason") or "") else 0.0 for g in c.games)
-        if timeouts > p["max_timeouts"] and c.family != "advance":
+        n_out = sum(1 for g in c.games if "out of time" in (g.get("reason") or ""))
+        if wilson(n_out, c.n)[0] > p["max_timeouts"] and c.family != "advance":
             out.append(
                 Finding(
                     f"timeouts:{c.name}",
@@ -516,11 +572,12 @@ def check_harm(cells: list[Cell], th: dict) -> list[Finding]:
         if c.n < th["min_games"] or c.family in ("random",):
             continue
         harm = sum(_i(g.get("crew_harm")) for g in c.games)
-        if harm < 20:
+        if harm < h["min_harm"]:
             continue
-        blind = sum(_i(g.get("harm_blindsided")) for g in c.games) / harm
-        own = sum(_i(g.get("harm_self")) for g in c.games) / harm
-        if blind > h["max_blindsided"]:
+        n_blind = sum(_i(g.get("harm_blindsided")) for g in c.games)
+        n_own = sum(_i(g.get("harm_self")) for g in c.games)
+        blind, own = n_blind / harm, n_own / harm
+        if wilson(n_blind, harm)[0] > h["max_blindsided"]:
             out.append(
                 Finding(
                     f"blindsided:{c.name}",
@@ -536,7 +593,7 @@ def check_harm(cells: list[Cell], th: dict) -> list[Finding]:
                     _worst(c, lambda g: _i(g.get("harm_blindsided"))),
                 )
             )
-        if own > h["max_self"] and c.family != "hunter":
+        if wilson(n_own, harm)[0] > h["max_self"] and c.family != "hunter":
             out.append(
                 Finding(
                     f"self-harm:{c.name}",
@@ -563,7 +620,7 @@ def check_setbacks(cells: list[Cell], th: dict) -> list[Finding]:
             continue
         wr = mean(int(g["crew_win"]) for g in hit)
         rel = wr / c.win_rate
-        if rel < s["min_relative_win"]:
+        if wilson(sum(int(g["crew_win"]) for g in hit), len(hit))[1] / c.win_rate < s["min_relative_win"]:
             out.append(
                 Finding(
                     f"hopeless:{c.name}",
@@ -607,7 +664,218 @@ def check_confusion(cells: list[Cell], th: dict) -> list[Finding]:
     return out
 
 
-CHECKS = (check_difficulty, check_planning, check_tricks, check_choices, check_pacing, check_harm, check_setbacks, check_confusion)
+def _pooled(cells: list[Cell], key: str) -> int:
+    return sum(_i(g.get(key)) for c in cells for g in c.games)
+
+
+def check_stuck(cells: list[Cell], th: dict) -> list[Finding]:
+    """Units that do nothing or shuffle back and forth: the turns a player would call
+    dead because they cannot act on them."""
+    out = []
+    s = th["stuck"]
+    for c in cells:
+        if c.n < th["min_games"] or c.family in ("random", "advance", "hunter"):
+            continue
+        if _col(c.games, "oscillations"):
+            osc = mean(_i(g.get("oscillations")) for g in c.games)
+            if osc > s["max_oscillations"]:
+                out.append(
+                    Finding(
+                        f"oscillating:{c.name}",
+                        "stuck",
+                        f"Units bounce between two squares for `{c.crew}` on {c.map}",
+                        _sev(osc - s["max_oscillations"], 3),
+                        [f"{osc:.1f} times a game a unit returns to the square it held two turns earlier."],
+                        {"per_game": osc},
+                        [c.name],
+                        _worst(c, lambda g: _i(g.get("oscillations"))),
+                    )
+                )
+        if _col(c.games, "idle_unit_turns"):
+            n_crew = max(1, len([k for k in c.games[0] if k.startswith("crew_acts_")]))
+            units = sum(_i(g["turns"]) for g in c.games) * n_crew
+            idle = _pooled([c], "idle_unit_turns") / units if units else 0.0
+            if idle > s["max_idle_share"]:
+                out.append(
+                    Finding(
+                        f"idle:{c.name}",
+                        "stuck",
+                        f"Crew stand idle for `{c.crew}` on {c.map}",
+                        _sev(idle - s["max_idle_share"], 0.3),
+                        [f"{idle:.0%} of living-unit turns plan no action that costs action points."],
+                        {"idle_share": idle},
+                        [c.name],
+                        _worst(c, lambda g: _i(g.get("idle_unit_turns"))),
+                    )
+                )
+        runs = [_i(g.get("longest_dead_run")) for g in c.games]
+        long_runs = sum(1 for r in runs if r >= s["dead_run"]) / len(runs)
+        if long_runs > s["max_long_run_games"]:
+            out.append(
+                Finding(
+                    f"dead-run:{c.name}",
+                    "stuck",
+                    f"Long quiet stretches for `{c.crew}` on {c.map}",
+                    _sev(long_runs - s["max_long_run_games"], 0.3),
+                    [f"{long_runs:.0%} of games have {s['dead_run']} or more quiet turns in a row."],
+                    {"share_of_games": long_runs},
+                    [c.name],
+                    _worst(c, lambda g: _i(g.get("longest_dead_run"))),
+                )
+            )
+    return out
+
+
+def check_ambush(cells: list[Cell], th: dict) -> list[Finding]:
+    """Deaths nobody could have seen coming, as against wounds (see `check_harm`)."""
+    out = []
+    a = th["ambush"]
+    for c in cells:
+        if c.n < th["min_games"] or c.family in ("random",) or not _col(c.games, "crew_deaths"):
+            continue
+        deaths = _pooled([c], "crew_deaths")
+        if deaths < a["min_deaths"]:
+            continue
+        blind = _pooled([c], "deaths_blindsided")
+        oneshot = _pooled([c], "deaths_oneshot")
+        if wilson(blind, deaths)[0] > a["max_blindsided_deaths"]:
+            out.append(
+                Finding(
+                    f"ambush-death:{c.name}",
+                    "ambush",
+                    f"Crew die to guards they never saw (`{c.crew}` on {c.map})",
+                    _sev(blind / deaths - a["max_blindsided_deaths"], 0.3),
+                    [
+                        f"{blind} of {deaths} crew deaths ({blind / deaths:.0%}) came from guards with no clue to their "
+                        f"position; {oneshot} deaths ({oneshot / deaths:.0%}) came with no earlier wound."
+                    ],
+                    {"blindsided_deaths": blind / deaths, "oneshot_deaths": oneshot / deaths},
+                    [c.name],
+                    _worst(c, lambda g: _i(g.get("deaths_blindsided"))),
+                )
+            )
+    return out
+
+
+def check_snowball(cells: list[Cell], th: dict) -> list[Finding]:
+    """Does the first wound decide the game? Early setbacks are in `check_setbacks`;
+    this looks at who drew first blood at any point."""
+    out = []
+    s = th["snowball"]
+    for c in cells:
+        if c.n < th["min_games"] or c.family in ("random", "advance", "hunter") or not _col(c.games, "first_blood"):
+            continue
+        crew_first = [g for g in c.games if g["first_blood"] == "crew"]
+        guard_first = [g for g in c.games if g["first_blood"] == "guard"]
+        if len(crew_first) < s["min_games"] or len(guard_first) < s["min_games"]:
+            continue
+        w_c = mean(int(g["crew_win"]) for g in crew_first)
+        w_g = mean(int(g["crew_win"]) for g in guard_first)
+        if w_c <= 0:
+            continue
+        hi = wilson(sum(int(g["crew_win"]) for g in guard_first), len(guard_first))[1]
+        if hi / w_c < s["min_relative_win"]:
+            out.append(
+                Finding(
+                    f"first-blood:{c.name}",
+                    "snowball",
+                    f"The first wound decides the game for `{c.crew}` on {c.map}",
+                    _sev(s["min_relative_win"] - w_g / w_c, 0.3),
+                    [
+                        f"When guards draw first blood ({len(guard_first)} games) the crew win {w_g:.0%}; "
+                        f"when the crew do ({len(crew_first)} games) they win {w_c:.0%}."
+                    ],
+                    {"after_crew_first": w_c, "after_guard_first": w_g},
+                    [c.name],
+                    [c.replay(g["seed"]) for g in guard_first[:3]],
+                )
+            )
+    return out
+
+
+def check_exploits(cells: list[Cell], th: dict) -> list[Finding]:
+    """Play that collapses onto one decision: the same action is nearly all a crew
+    chooses beyond walking and waiting."""
+    out = []
+    e = th["exploits"]
+    for c in cells:
+        if c.n < th["min_games"] or c.family in ("random", "advance", "hunter") or not _col(c.games, "action_mix"):
+            continue
+        mix: dict[str, int] = defaultdict(int)
+        for g in c.games:
+            for part in (g.get("action_mix") or "").split("|"):
+                name, _, num = part.partition(":")
+                if name and name not in PLAIN_ACTIONS:
+                    mix[name] += _i(num)
+        total = sum(mix.values())
+        if total < e["min_actions"]:
+            continue
+        top, n = max(mix.items(), key=lambda kv: kv[1])
+        if n / total > e["max_action_share"]:
+            out.append(
+                Finding(
+                    f"degenerate:{c.name}",
+                    "exploits",
+                    f"One action is nearly all the choices for `{c.crew}` on {c.map}",
+                    _sev(n / total - e["max_action_share"], 0.2),
+                    [f"`{top}` is {n / total:.0%} of {total} planned actions other than walking, waiting and stance."],
+                    {"action": top, "share": n / total},
+                    [c.name],
+                )
+            )
+    return out
+
+
+def check_roles(cells: list[Cell], th: dict) -> list[Finding]:
+    """A crew member whose actions rarely lead to anything is dead weight in the
+    squad, whatever their kit looks like on paper."""
+    out = []
+    r = th["roles"]
+    judged = [c for c in cells if c.n >= th["min_games"] and c.family not in ("random", "advance", "hunter") and any(k.startswith("crew_contrib_") for k in c.games[0])]
+    if not judged:
+        return out
+    ids = sorted({k.removeprefix("crew_contrib_") for c in judged for k in c.games[0] if k.startswith("crew_contrib_")})
+    contrib = {u: _pooled(judged, f"crew_contrib_{u}") for u in ids}
+    acts = {u: _pooled(judged, f"crew_acts_{u}") for u in ids}
+    total = sum(contrib.values())
+    if total < r["min_contributions"] or len(ids) < 2:
+        return out
+    for u in ids:
+        share = contrib[u] / total
+        floor = r["min_share_of_equal"] / len(ids)
+        if share < floor:
+            out.append(
+                Finding(
+                    f"role:{u}",
+                    "roles",
+                    f"`{u}` rarely changes the outcome",
+                    _sev(floor - share, floor),
+                    [
+                        f"{contrib[u]} of {total} crew events on a path to a crew outcome ({share:.0%}); an even split is "
+                        f"{1 / len(ids):.0%} and the floor is {floor:.0%}. They took {acts[u]} of {sum(acts.values())} events."
+                    ],
+                    {"share": share, "events": acts[u]},
+                    [c.name for c in judged],
+                )
+            )
+    return out
+
+
+CHECKS = (
+    check_difficulty,
+    check_planning,
+    check_tricks,
+    check_choices,
+    check_pacing,
+    check_harm,
+    check_setbacks,
+    check_confusion,
+    check_stuck,
+    check_ambush,
+    check_snowball,
+    check_exploits,
+    check_roles,
+)
 
 
 def run_checks(cells: list[Cell], th: dict | None = None) -> list[Finding]:
@@ -621,10 +889,13 @@ def run_checks(cells: list[Cell], th: dict | None = None) -> list[Finding]:
     groups: dict[str, list[Finding]] = defaultdict(list)
     for f in findings:
         groups[f.id.split(":")[0] + ":" + (f.id.split(":")[1] if f.check in ("tricks", "choices") else "")].append(f)
+    games = {c.name: c.n for c in tuning}
     for fs in groups.values():
         breadth = len({c for f in fs for c in f.cells}) / n_cells
         for f in fs:
-            f.rank = round(f.severity * (0.5 + 0.5 * min(1.0, breadth)), 3)
+            ns = [games[c] for c in f.cells if c in games]
+            f.confidence = _confidence(mean(ns)) if ns else 1.0
+            f.rank = round(f.severity * (0.5 + 0.5 * min(1.0, breadth)) * f.confidence, 3)
     findings.sort(key=lambda f: (-f.rank, f.id))
     return findings
 
