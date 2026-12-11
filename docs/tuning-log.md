@@ -33,6 +33,35 @@ Template:
 * Decision: keep, as a rule with no measured effect at default strength. It changes nothing on the panel maps, and it only matters when the take goes unheard: behind a closed door (as in the scenario test), through vacuum, or a guard who comes by later. It also puts the guards' reaction into the event log for chains and replays. The premise “taking a cache is silent” was wrong for guards in earshot: O3's `cache` noise already draws them, and on Cold Storage the guard who sees the take also hears it. To make greed costlier, change the noise or where the guards stand, not I9's strength: a 4-turn suspicion still changed nothing.
 * Watch: a map whose caches can be reached out of earshot but in sight of a patrol (for example behind a door that the patrol opens) would test I9. Human players may take caches out of earshot more often than `greedy:looter` does.
 
+## 2026-12-11: crew bots flash a room before storming it (#87)
+
+* Change: `ai/options.py` adds `flash_options` (using `aimed_throw` / `throw_origin`, Y5, and `flash_area`, aiming at a known or recently seen enemy or an adjacent square when a direct throw stops on a corner, and skipping throws that would stun an ally or the thrower's own lean square). `ai/crew_greedy.py` adds `storm_candidates` (flash on beat 1, then move in or continue the unit's plan on later beats). `ai/evaluate.py` scores `STUNNED` events (`guard_stunned = 2.0`, `crew_stunned = -3.0`) so beat-1 stuns are valued even when they expire before turn end. `analysis/metrics.py` and `analysis/report.py` record `room_entries`, `room_entries_flashed` and `room_entry_flash_rate`.
+* Why: flashbangs shipped on 2026-12-07 with zero bot usage, so `flash_beats = 2` and `flash_radius = 2` could not be measured in batch playtests.
+* Runs compared: `playtest --quick 0.25 --no-heldout --no-replays` on `main` (`dadc098`, `runs/scratch-flash-before`) vs this branch (`666ac76`, `runs/scratch-flash-after`), 270 planning games across Cold Storage, Relay and Repossession on fixed seeds.
+* Result: `leader: flashbang` uses rose `0.00 → 0.45` per game; `49 / 1698` (`2.9%`) crew room entries were flashed beforehand (across all rooms, including empty ones). Crew deaths per game fell `1.785 → 1.659`, guard deaths were flat (`4.115 → 4.104`), and mean crew win rate across tuning cells rose `0.743 → 0.752` (`repossession-greedy` `87% → 100%`, `cold-storage-greedy` `67% → 73%`, `cold-storage-greedy_saboteur` `40% → 60%`). Verdict was `INCONCLUSIVE` on finding rank (`0.53 → 0.57`, no new finding above `0.20`, all safety gates passed, `self_harm` `0.224 → 0.210`).
+* Feedback: #87.
+* Decision: keep. Storming is not dominant at `flash_beats = 2` (`2.9%` of room entries flashed, `+0.9` pts mean win rate), so no follow-up `flash_beats = 1` round is needed yet.
+
+## 2026-12-11: observation only, waiting on human evidence for a carry penalty (#92)
+
+* Change: observation only, no rule, config or code changed. The per-game `caches_taken` and `caches_out` metrics (`analysis/metrics.py`) and the “Side jobs per game” line in `report.md` already existed, so nothing was added.
+* Why: issue #92. Carrying salvage costs nothing today, so the only risk of a cache is the detour. The tuning log suggested a carry penalty if players take caches too freely, but bots find greed unprofitable (see the earlier side-job entry further down this log), so the question is what human players do. Measure before changing anything.
+* Runs compared: `runs/issue-92-repossession`, `runs/issue-92-cold-storage` and `runs/issue-92-relay`, each `simulate --map maps/<map>.toml --crew greedy:looter --games 20 --jobs 1 --no-replays --no-measure`, seeds 0 to 19, current code. The issue asked for four tuning maps, but the panel (`config/panel.toml`) has three: Derelict and Hollow Vault are campaign maps and are not in the panel, so they were not run. Salvage was not run.
+* Result (per map, then pooled over 60 games):
+
+  | Map | Crew win rate | Games with a cache taken | Caches taken per game | Carried out (share of taken) | Win rate, cache taken | Win rate, none taken |
+  |---|---|---|---|---|---|---|
+  | Repossession | 75% | 60% | 0.60 | 0.60 (100%) | 58% (n = 12) | 100% (n = 8) |
+  | Cold Storage | 55% | 50% | 0.50 | 0.30 (60%) | 70% (n = 10) | 40% (n = 10) |
+  | Relay | 30% | 30% | 0.30 | 0.30 (100%) | 17% (n = 6) | 36% (n = 14) |
+  | Pooled | 53% | 47% | 0.47 | 0.40 (86%) | 54% (n = 28) | 53% (n = 32) |
+
+  * Looter bots took a cache in about half the games and carried 86% of them out. Cold Storage lost 40% of the caches taken, which matches the store-room guard noted in the side-job entry.
+  * Pooled, taking a cache did not change the win rate (54% vs 53%). Per map the samples are 6 to 14 games, so the 95% intervals are about ±20 points and no map-level difference is established.
+  * Bots are the most greedy crew (`greedy:looter`), so this measures what a greedy crew does, not what players do.
+* Feedback: the side-job question in the feedback form (PR #95, “Did you go for a salvage cache or transmitter? Was it worth the risk?”, `src/cold_orbit/feedback.py`) is where human evidence will come from. Read it with `cold-orbit feedback report`, alongside human playtests.
+* Decision: no carry penalty now, and no config switch added. If the human evidence shows players take caches nearly every time and still win, try one change through the normal round: a unit carrying salvage loses 1 move per beat (or makes noise when it moves), with the numbers in `config/default.toml` and `Rules`. That round needs a `docs/resolution-rules.md` update, a scenario test, `playtest --compare` on fixed seeds, and a new entry here recording the kept or reverted result.
+
 ## 2026-12-11: measuring door frames as heavy cover (Y4, Y5)
 
 * Change: observation and tooling only, no rule changed. Shot, bank and overwatch events now carry `first` (the first unit reached), `from_doorway` / `at_doorway` (the shooter or that unit stands next to a door frame) and `heavy` (door-frame heavy cover applied). `analysis/metrics.py` `doorway_shots` adds per-game doorway shot and hit counts, and `round.md` gives a doorway line in the panel-wide measures. New baseline config `config/no-doorway-cover.toml` (`doorway_cover = false`). Scenario test in `tests/test_tactical_combat.py`.

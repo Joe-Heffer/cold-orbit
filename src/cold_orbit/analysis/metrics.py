@@ -3,14 +3,60 @@
 from __future__ import annotations
 
 from collections import Counter
+from functools import lru_cache
 from statistics import mean
 from typing import Any
 
 from ..engine.actions import costs_ap
 from ..engine.events import COMBO_KINDS, EK
+from ..engine.maploader import parse_map
 from ..engine.state import CREW
 from ..game import GameRecord
 from .chains import contributions, find_chains, is_designed
+
+
+@lru_cache(maxsize=16)
+def _cached_map(source: str):
+    return parse_map(source)
+
+
+def _room_entry_stats(rec: GameRecord, crew_ids: set[str]) -> tuple[int, int]:
+    """Count (turn, room) entries by the crew and how many were flashed beforehand."""
+    if not rec.map_source:
+        return 0, 0
+    room_of = _cached_map(rec.map_source).room_of
+    stunned_in: dict[int, set[str]] = {}
+    for e in rec.events:
+        if e.kind == EK.STUNNED and e.pos is not None and e.caused_by:
+            rm = room_of.get(e.pos)
+            if rm is not None:
+                for cid in e.caused_by:
+                    stunned_in.setdefault(cid, set()).add(rm)
+    flashes: dict[str, list[tuple[int, int]]] = {}
+    for e in rec.events:
+        if e.kind == EK.FLASHED and actor_side(e, rec, crew_ids) == "crew":
+            rooms = set(stunned_in.get(e.id, ()))
+            if e.pos is not None and (rm := room_of.get(e.pos)) is not None:
+                rooms.add(rm)
+            for rm in rooms:
+                flashes.setdefault(rm, []).append((e.turn, e.beat))
+    entries: set[tuple[int, str]] = set()
+    flashed = 0
+    for e in rec.events:
+        if e.kind != EK.MOVED or e.actor not in crew_ids or e.pos is None:
+            continue
+        src = e.data.get("from")
+        r_from = room_of.get(tuple(src)) if src is not None else None
+        r_to = room_of.get(e.pos)
+        if r_to is None or r_to == r_from:
+            continue
+        key = (e.turn, r_to)
+        if key in entries:
+            continue
+        entries.add(key)
+        if any((ft == e.turn and fb <= e.beat) or ft == e.turn - 1 for ft, fb in flashes.get(r_to, ())):
+            flashed += 1
+    return len(entries), flashed
 
 
 def actor_side(ev, record: GameRecord, crew_ids: set[str]) -> str | None:
@@ -80,6 +126,7 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
     lost = {e.target for e in events if e.kind in (EK.KILLED, EK.EJECTED) and e.target in crew_ids}
     loot = [e for e in events if e.kind == EK.LOOT_TAKEN]
     planted = [e for e in events if e.kind == EK.TRANSMITTER_PLANTED]
+    room_entries, room_entries_flashed = _room_entry_stats(rec, crew_ids)
     row = {
         "seed": rec.seed,
         "config_hash": rec.cfg.hash(),
@@ -96,6 +143,8 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
         "crew_pins": sum(1 for e in events if e.kind == EK.PINNED and e.target in crew_ids),
         "guard_wounds": sum(1 for e in events if e.kind == EK.WOUNDED and e.target not in crew_ids),
         "guard_pins": sum(1 for e in events if e.kind == EK.PINNED and e.target not in crew_ids),
+        "room_entries": room_entries,
+        "room_entries_flashed": room_entries_flashed,
         "chains": len(chains),
         "chains_crew": sum(1 for c in chains if c.favours == "crew"),
         "branching_log10_mean": round(mean(b), 3) if b else None,
