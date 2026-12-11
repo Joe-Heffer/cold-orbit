@@ -22,6 +22,8 @@ uv run pytest
 uv run ruff check src tests
 ```
 
+Optionally install the lightweight pre-commit hooks (whitespace, file hygiene and `ruff`) with `uv run pre-commit install`. CI runs the same `ruff` check.
+
 The tests take about ten seconds. `uv run cold-orbit play` starts a hot-seat skirmish in the terminal, and `uv run cold-orbit campaign` starts the campaign. See [`docs/browser-build.md`](docs/browser-build.md) to build and serve the browser client locally, and [`docs/cli-and-tooling.md`](docs/cli-and-tooling.md) for simulation and playtest commands.
 
 ## Conventions
