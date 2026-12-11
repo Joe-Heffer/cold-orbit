@@ -85,11 +85,18 @@ def choice_blocked(s: CampaignState, c, cc: CampaignConfig) -> str | None:
 
 
 def choice_chance(s: CampaignState, c, cc: CampaignConfig) -> float | None:
-    """E4: chance a checked choice succeeds."""
+    """E4, C9: chance a checked choice succeeds."""
     if c.check is None:
         return None
     k = c.check
-    p = k.chance + (k.role_bonus if k.role and s.has_fit(k.role) else 0.0) + (eco.evade(s, cc) if k.evade else 0.0)
+    r = cc.rules
+    p = k.chance
+    if k.role and s.has_fit(k.role):
+        p += k.role_bonus
+        if s.has_fit_veteran(k.role, r.veteran_missions):
+            p += r.veteran_check_bonus
+    if k.evade:
+        p += eco.evade(s, cc)
     return min(1.0, max(0.0, p))
 
 

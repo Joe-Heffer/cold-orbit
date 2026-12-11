@@ -117,6 +117,7 @@ def run_campaign(
         "missions_won": st.get("missions_won", 0),
         "wounds": st.get("wounds", 0),
         "deaths": st.get("deaths", 0),
+        "veterans": st.get("veterans", 0),
         "upgrades": len(s.ship.upgrades),
         "augments_cash": st.get("spent:augment", 0),
         "augments_financed": st.get("financed:augment", 0),
@@ -228,6 +229,7 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
         "days_to_win_median": median(r["days"] for r in wins) if wins else None,
         "deaths_mean": round(mean(r["deaths"] for r in rows), 2) if rows else 0,
         "wounds_mean": round(mean(r["wounds"] for r in rows), 2) if rows else 0,
+        "veterans_mean": round(mean(r.get("veterans", 0) for r in rows), 2) if rows else 0,
         "missions_mean": round(mean(r["missions"] for r in rows), 2) if rows else 0,
         "mission_win_rate": round(mean(m["win"] for m in mrows), 3) if mrows else None,
         "encounters_mean": round(mean(r["encounters"] for r in rows), 2) if rows else 0,
@@ -289,6 +291,7 @@ def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
         f"| Median days (all / wins) | {s['days_median']} / {s['days_to_win_median']} |",
         f"| Missions per campaign | {s['missions_mean']} (win rate {s['mission_win_rate']}) |",
         f"| Deaths / wounds per campaign | {s['deaths_mean']} / {s['wounds_mean']} |",
+        f"| Veterans promoted per campaign (C9) | {s.get('veterans_mean', 0)} |",
         f"| Encounters per campaign (per leg) | {s['encounters_mean']} ({s['encounters_per_leg']}) |",
         f"| Boardings per campaign | {s['boardings_mean']} |",
         f"| Engagements per campaign (B) | {s['battles']['per_campaign']}: "

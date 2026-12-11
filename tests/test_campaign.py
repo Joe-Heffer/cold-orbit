@@ -607,3 +607,94 @@ def test_manual_flight_cuts_thrust_without_fuel_and_crashes_into_sun(cc):
     assert s_dead.outcome == "campaign_loss"
     assert "Sun" in (s_dead.outcome_reason or "")
     assert "campaign_over" in kinds(evs)
+
+
+def test_veteran_promotion_and_replacement_reset(cc):
+    """C9: surviving veteran_missions promotes a crew member once; a dead crew member
+    is not promoted, and a replacement starts back at zero missions."""
+    from cold_orbit.campaign.state import Mission
+
+    s = start(cc)
+    need = cc.rules.veteran_missions
+    eng = next(m for m in s.crew if m.role == "engineer")
+    gun = next(m for m in s.crew if m.role == "gunner")
+    eng.missions = need - 1
+    gun.missions = need - 1
+
+    # Debrief: engineer survives, gunner dies (withdrawn=True so C7 does not apply).
+    s.mission = Mission(
+        "hollow-vault",
+        "ai",
+        1,
+        s.station,
+        None,
+        None,
+        "Test drop",
+        [eng.start(), gun.start()],
+    )
+    res = {
+        "outcome": "crew_loss",
+        "withdrawn": True,
+        "crew": [
+            {"id": eng.id, "status": "ok"},
+            {"id": gun.id, "status": "dead"},
+        ],
+    }
+    s2, evs = apply(s, Debrief(res), cc)
+    vet_evs = [e for e in evs if e.kind == "crew_veteran"]
+    assert [e.data["crew"] for e in vet_evs] == [eng.id]
+    assert s2.stats["veterans"] == 1
+    v2 = make_view(s2, cc)
+    by_id = {m["id"]: m for m in v2["crew"]}
+    assert by_id[eng.id]["veteran"] is True
+    assert by_id[gun.id]["veteran"] is False
+
+    # A further mission does not emit crew_veteran a second time for the engineer.
+    s2.mission = Mission("hollow-vault", "ai", 2, s2.station, None, None, "Test drop 2", [s2.member(eng.id).start()])
+    s3, evs3 = apply(s2, Debrief({"outcome": "crew_win", "crew": [{"id": eng.id, "status": "ok"}]}), cc)
+    assert not any(e.kind == "crew_veteran" for e in evs3)
+
+    # Hiring a replacement for the gunner resets missions to 0 and veteran to False.
+    s3.credits = 2000
+    s4, _ = apply(s3, Hire(gun.id), cc)
+    assert s4.member(gun.id).missions == 0
+    assert {m["id"]: m for m in make_view(s4, cc)["crew"]}[gun.id]["veteran"] is False
+
+
+def test_veteran_bonuses_in_encounters_and_ship_battles(cc):
+    """C9, E4, B5: a fit veteran adds veteran_check_bonus to role checks and
+    veteran_station_bonus to ship station ratings; wounding removes both."""
+    from cold_orbit.campaign.apply import choice_chance
+    from cold_orbit.campaign.battle import battle_view, player_ratings
+    from cold_orbit.campaign.state import BattleState
+
+    s = start(cc)
+    r = cc.rules
+    # Encounter card with an engineer role check (beacon -> "Go to help").
+    choice = cc.encounters["beacon"].choices[0]
+    assert choice.check is not None and choice.check.role == "engineer"
+
+    base_p = choice_chance(s, choice, cc)
+    base_ratings = player_ratings(s, cc)
+
+    # Promote engineer to veteran while fit.
+    eng = next(m for m in s.crew if m.role == "engineer")
+    eng.missions = r.veteran_missions
+    assert choice_chance(s, choice, cc) == pytest.approx(min(1.0, base_p + r.veteran_check_bonus))
+    vet_ratings = player_ratings(s, cc)
+    assert vet_ratings["engines"] == base_ratings["engines"] + r.veteran_station_bonus
+
+    # Battle view reports the veteran flag on engines and boosts vent cooling.
+    s.battle = BattleState("raider_tugs", None, 1, 1, 2, cc.ships["raider_tugs"].hull)
+    bv = battle_view(s, cc)
+    assert bv["stations"]["engines"]["veteran"] is True
+    assert bv["stations"]["guns"]["veteran"] is False
+    assert bv["stations"]["engines"]["rating"] == vet_ratings["engines"]
+
+    # Wounding the veteran removes both veteran bonuses.
+    eng.status = "wounded"
+    assert choice_chance(s, choice, cc) == pytest.approx(choice.check.chance)
+    wounded_ratings = player_ratings(s, cc)
+    assert wounded_ratings["engines"] == r.battle.rating_wounded
+    assert battle_view(s, cc)["stations"]["engines"]["veteran"] is False
+

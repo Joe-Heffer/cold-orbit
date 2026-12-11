@@ -15,6 +15,15 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: veteran crew standing (rule C9)
+
+* Change: new campaign rule C9 in `docs/campaign-rules.md` and `config/campaign/rules.toml`: `veteran_missions = 2`, `veteran_check_bonus = 0.10`, `veteran_station_bonus = 1`. Surviving `veteran_missions` missions promotes a crew member once (`crew_veteran` event); while fit, a veteran adds `veteran_check_bonus` to encounter/delve role checks (E4) and `veteran_station_bonus` to their ship-engagement station rating (B5). Wounding suppresses both bonuses until healed, and a replacement hire (C6) starts at zero missions. Browser UI (`web/js/system.js`, `web/style.css`) displays veteran badges, mission progress and veteran-manned battle stations.
+* Why: `CrewMember.missions` was previously tracked and displayed with no mechanical effect, so losing a long-serving crew member only cost replaceable kit or chrome. Rewarding survived missions ties tactical survival directly into ship engagements and in-flight encounters.
+* Runs compared: `runs/scratch-camp-base` vs `runs/scratch-camp-vet` (40 campaigns each, `mercenary` bot, `advance` crew policy, seeds 0 to 39, `cold-orbit campaign-sim --campaigns 40 --crew advance --jobs 4`).
+* Result: 0.85 veterans promoted per campaign across short (mean 2.48 missions) bot runs. Engineer role checks improved on `beacon` (60% → 100%, n = 5) and `leak` (71% → 100%, n = 7); wounds per campaign fell 0.62 → 0.55, median final credits rose 998.0 → 1052.5, and mission win rate edged up 0.566 → 0.586 (fewer crew arriving wounded from failed flight checks). Campaign win rate stayed 0% because the `advance` tactical bot still wipes on `cold-storage` and `derelict`, and the `mercenary` bot currently prefers boarding over ship engagements (`battles = 0.0`).
+* Feedback: none (proactive campaign-layer improvement).
+* Decision: keep `veteran_missions = 2`, `veteran_check_bonus = 0.10` and `veteran_station_bonus = 1`. Next: human playtests to check whether two missions feels earned across the four-job arc, and consider teaching `CampaignBot.choose()` to pick ship engagements so B5 veteran station bonuses are exercised in batch runs.
+
 ## 2026-12-07: combat fixes from two Hollow Vault human playtests (S1a, Y1, Y5, M8, K4, O7)
 
 * Why: two human games on Hollow Vault (seeds 2137131732 and 1003800793, both guard wins on time) felt awkward. Turn by turn, six causes repeated:

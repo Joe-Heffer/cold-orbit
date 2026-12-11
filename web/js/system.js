@@ -2249,15 +2249,20 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
 
   function crewTab() {
-    const v = C.view, d = v.dock;
+    const v = C.view, d = v.dock, vet = C.info.veteran;
     let h = "";
     const opts = [];
     for (const m of v.crew) {
       const st = m.status === "dead" ? "dead" : m.status === "wounded" ? `wounded (heals day ${m.heal_day})` : "fit";
       const kit = Object.entries(m.kit).filter(([, n]) => n).map(([k, n]) => `${n} ${KIT_NAME[k]}${n > 1 ? "s" : ""}`).join(", ");
-      h += `<div class="crew-card ${m.status}"><div class="crew-id">${portraitHtml(m, 44)}<div class="grow"><div class="row"><b>${esc(m.name)}</b><span class="small">${ROLE_NAME[m.role] || m.role}</span></div>
+      const vetTip = vet ? `Veteran: +${vet.station_bonus} ship station, +${Math.round(vet.check_bonus * 100)}% role checks while fit` : "Veteran";
+      const vetBadge = m.veteran ? ` <span class="vet-tag" title="${esc(vetTip)}">★ Veteran</span>` : "";
+      const missText = m.missions
+        ? (!m.veteran && m.status !== "dead" && vet ? ` · ${m.missions}/${vet.missions} missions` : ` · ${m.missions} mission${m.missions > 1 ? "s" : ""}`)
+        : "";
+      h += `<div class="crew-card ${m.status}"><div class="crew-id">${portraitHtml(m, 44)}<div class="grow"><div class="row"><b>${esc(m.name)}${vetBadge}</b><span class="small">${ROLE_NAME[m.role] || m.role}</span></div>
         <div class="small bio">${esc(m.bio || bioFor(m.name))}</div></div></div>
-        <div class="small ${m.status === "ok" ? "muted" : "warn"}">${st}${m.missions ? ` · ${m.missions} mission${m.missions > 1 ? "s" : ""}` : ""}</div>
+        <div class="small ${m.status === "ok" ? "muted" : "warn"}">${st}${missText}</div>
         <div class="small muted">${m.status === "dead" ? "" : `${kit || "no kit"} · ${m.item ? m.item.replace(/_/g, " ") : "no escape item"}`}</div>`;
       if (m.augments.length && m.status !== "dead") h += `<div class="small">Chrome: ${m.augments.map((a) => esc(C.info.augments[a].name)).join(", ")}</div>`;
       if (m.status === "wounded" && d.medbay_price !== undefined) h += `<button data-act='${JSON.stringify({ type: "Heal", crew: m.id })}'>Treat (${d.medbay_price} cr)</button>`;
@@ -2321,7 +2326,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   function logClass(e) {
     if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused", "loan_instalment_missed", "augment_repossessed"].includes(e.kind)) return "bad";
-    if (["contract_paid", "arc_advanced", "crew_healed", "crew_hired"].includes(e.kind)) return "good";
+    if (["contract_paid", "arc_advanced", "crew_healed", "crew_hired", "crew_veteran"].includes(e.kind)) return "good";
     if (e.kind === "encounter" || e.kind === "battle_started") return "info";
     return "";
   }
@@ -2392,7 +2397,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const cls = [i === b.range ? "here" : "", i >= e.preferred[0] && i <= e.preferred[1] ? "want" : "", i === next && shift ? "next" : ""].join(" ");
       return `<span class="${cls}">${esc(name)}</span>`;
     }).join("");
-    const stations = Object.entries(b.stations).map(([st, x]) => `<span class="chip ${x.rating ? "" : "off"}" title="${esc(ROLE_NAME[x.role] || x.role)}">${STATION[st]} ${x.rating}</span>`).join("");
+    const vetBonus = C.info.veteran ? C.info.veteran.station_bonus : 1;
+    const stations = Object.entries(b.stations).map(([st, x]) => {
+      const tip = `${ROLE_NAME[x.role] || x.role}${x.veteran ? ` · veteran +${vetBonus}` : ""}`;
+      return `<span class="chip ${x.rating ? (x.veteran ? "good" : "") : "off"}" title="${esc(tip)}">${STATION[st]} ${x.rating}${x.veteran ? " ★" : ""}</span>`;
+    }).join("");
     const recent = (out && out.events || []).filter((x) => x.kind === "choice_made" && x.data.outcome).map((x) => `<p class="outcome">${esc(x.text)}</p>`).join("");
     const log = b.log.slice(-4).map((l) => `<div>${esc(l)}</div>`).join("");
     const lastSeen = e.last_order ? ` · last order: ${ORDER[e.last_order]}` : e.last_manoeuvre ? ` · last move: ${MANOEUVRE[e.last_manoeuvre]}` : "";

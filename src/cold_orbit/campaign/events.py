@@ -28,6 +28,7 @@ class CK(StrEnum):
     OUTFITTED = "crew_outfitted"
     UPGRADED = "ship_upgraded"
     AUGMENTED = "crew_augmented"
+    VETERAN = "crew_veteran"
     LOAN_PAID = "loan_instalment_paid"
     LOAN_MISSED = "loan_instalment_missed"
     REPAID = "loan_repaid"
