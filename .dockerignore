@@ -1,0 +1,11 @@
+# Only pyproject.toml, uv.lock, README.md, LICENSE, src/, config/ and maps/ go into the image.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!config/
+!maps/
+**/__pycache__
+**/*.pyc
