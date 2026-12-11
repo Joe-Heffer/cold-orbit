@@ -21,7 +21,8 @@ concurrency:
 jobs:
   itch:
     if: github.repository == 'Joe-Heffer/cold-orbit'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    environment: itch.io
     env:
       BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
       ITCH_TARGET: ${{ vars.ITCH_TARGET }}
