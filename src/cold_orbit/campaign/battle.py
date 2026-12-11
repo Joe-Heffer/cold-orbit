@@ -165,6 +165,26 @@ def _hull(ctx: Ctx, n: int, cause: int) -> int:
     return ctx.emit(CK.HULL, f"Hull {s.ship.hull - before:+d}.", caused_by=cause, delta=s.ship.hull - before)
 
 
+def _wound_station(ctx: Ctx, d: int, cause: int) -> None:
+    """B13: a heavy hit may wound the fit crew member at a station it strikes. Two seeded
+    rolls: whether it wounds, and which station (the four share the hits equally)."""
+    s, cc = ctx.s, ctx.cc
+    b, bs = rules(cc), s.battle
+    assert bs is not None
+    if not b.wound_damage or d < b.wound_damage:
+        return
+    if roll(s.seed, "battle", bs.leg, bs.segment, bs.round, "wound") >= b.wound_chance:
+        return
+    stations = list(b.stations)
+    st = stations[min(len(stations) - 1, int(roll(s.seed, "battle", bs.leg, bs.segment, bs.round, "station") * len(stations)))]
+    m = next((m for m in s.crew if m.role == b.stations[st] and m.status == "ok"), None)
+    if m is None:
+        return
+    m.status, m.heal_day = "wounded", s.day + cc.rules.heal_days
+    ctx.stat("wounds")
+    ctx.emit(CK.WOUNDED, f"{m.name} is wounded at the {st} station.", caused_by=cause, crew=m.id, station=st)
+
+
 def resolve_round(ctx: Ctx, manoeuvre: str, order: str) -> None:
     """B3 to B10: one round. Both plans are fixed before anything resolves."""
     s, cc = ctx.s, ctx.cc
@@ -208,6 +228,7 @@ def resolve_round(ctx: Ctx, manoeuvre: str, order: str) -> None:
             bs.hull_lost += d
             ctx.stat("battle_hull_lost", d)
             bs.log.append(f"They hit you for {d}.")
+            _wound_station(ctx, d, ev)
     # B8: scram above heat_max.
     bs.scram = bs.heat > b.heat_max
     if bs.scram:
