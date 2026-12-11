@@ -84,8 +84,6 @@ class Battle(Strict):
     heat_max: int = Field(gt=0, description="B8: above this at the end of a round, the ship scrams")
     scram_hull: int = Field(ge=0, description="B8: hull lost to a scram")
     max_rounds: int = Field(gt=0, description="B10: rounds before the enemy breaks off")
-    wound_damage: int = Field(0, ge=0, description="B13: a hit of at least this many hull points can wound crew; 0 turns it off")
-    wound_chance: float = Field(0.0, ge=0, le=1, description="B13: chance such a hit wounds the crew member at the station it strikes")
     rating_fit: int = Field(ge=0, description="B5: station rating of a fit crew member")
     rating_wounded: int = Field(ge=0, description="B5: station rating of a wounded crew member")
     heat_warm: int = Field(ge=0, description="B9: blurred enemy heat shows warm above this")
