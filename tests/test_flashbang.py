@@ -309,3 +309,40 @@ def test_y5_throw_leans_round_a_doorway():
     assert "thrown" not in kinds(ev2) and _ev(ev2, "blocked")[0].data["reason"] == "no throw line"
     assert not _ev(ev2, "stunned")
     assert s2.entities["l"].flashbangs == off.entities["l"].flashbangs
+
+
+# ----- bot storming ----------------------------------------------------------
+BOT_DOOR = """
+    ###########
+    #...E.....#
+    #....L#.1C#
+    #.....#...#
+    ###########
+"""
+
+
+def test_bot_flashes_before_storming_through_a_door():
+    from cold_orbit.ai.crew_greedy import GreedyCrew
+
+    s, cfg = scenario(BOT_DOOR)
+    plan = GreedyCrew(1, cfg).plan(make_view(s, "crew", cfg))
+    assert plan["l"][0] == Throw((8, 1), flash=True)
+    assert isinstance(plan["l"][1], Move) and (7, 1) in plan["l"][1].path
+    s2, ev = run(s, cfg, crew=plan, guard={"g1": (None, Overwatch((6, 1)), Shoot((6, 1)))})
+    assert "flashed" in kinds(ev)
+    assert "g1" in {e.target for e in _ev(ev, "stunned")}
+    assert "overwatch_fired" not in kinds(ev)
+    assert s2.entities["l"].status == "ok" and s2.entities["l"].pos == (7, 1)
+
+
+def test_bot_skips_flash_when_an_ally_would_be_stunned():
+    from cold_orbit.ai.options import flash_options
+
+    s, cfg = scenario("""
+        ###########
+        #....L..G.#
+        #....E#.1C#
+        #.....#...#
+        ###########
+    """)
+    assert flash_options(make_view(s, "crew", cfg), "l", s.entities["l"].pos) == []

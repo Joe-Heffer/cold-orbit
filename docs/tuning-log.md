@@ -15,6 +15,15 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: crew bots flash a room before storming it (#87)
+
+* Change: `ai/options.py` adds `flash_options` (using `aimed_throw` / `throw_origin`, Y5, and `flash_area`, aiming at a known or recently seen enemy or an adjacent square when a direct throw stops on a corner, and skipping throws that would stun an ally or the thrower's own lean square). `ai/crew_greedy.py` adds `storm_candidates` (flash on beat 1, then move in or continue the unit's plan on later beats). `ai/evaluate.py` scores `STUNNED` events (`guard_stunned = 2.0`, `crew_stunned = -3.0`) so beat-1 stuns are valued even when they expire before turn end. `analysis/metrics.py` and `analysis/report.py` record `room_entries`, `room_entries_flashed` and `room_entry_flash_rate`.
+* Why: flashbangs shipped on 2026-12-07 with zero bot usage, so `flash_beats = 2` and `flash_radius = 2` could not be measured in batch playtests.
+* Runs compared: `playtest --quick 0.25 --no-heldout --no-replays` on `main` (`dadc098`, `runs/scratch-flash-before`) vs this branch (`666ac76`, `runs/scratch-flash-after`), 270 planning games across Cold Storage, Relay and Repossession on fixed seeds.
+* Result: `leader: flashbang` uses rose `0.00 → 0.45` per game; `49 / 1698` (`2.9%`) crew room entries were flashed beforehand (across all rooms, including empty ones). Crew deaths per game fell `1.785 → 1.659`, guard deaths were flat (`4.115 → 4.104`), and mean crew win rate across tuning cells rose `0.743 → 0.752` (`repossession-greedy` `87% → 100%`, `cold-storage-greedy` `67% → 73%`, `cold-storage-greedy_saboteur` `40% → 60%`). Verdict was `INCONCLUSIVE` on finding rank (`0.53 → 0.57`, no new finding above `0.20`, all safety gates passed, `self_harm` `0.224 → 0.210`).
+* Feedback: #87.
+* Decision: keep. Storming is not dominant at `flash_beats = 2` (`2.9%` of room entries flashed, `+0.9` pts mean win rate), so no follow-up `flash_beats = 1` round is needed yet.
+
 ## 2026-12-11: observation only, waiting on human evidence for a carry penalty (#92)
 
 * Change: observation only, no rule, config or code changed. The per-game `caches_taken` and `caches_out` metrics (`analysis/metrics.py`) and the “Side jobs per game” line in `report.md` already existed, so nothing was added.

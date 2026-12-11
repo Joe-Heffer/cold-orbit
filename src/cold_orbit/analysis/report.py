@@ -56,6 +56,9 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
         "objective_rate": round(sum(int(g["objective_done"]) for g in games) / n, 4) if n else 0,
         "crew_dead_mean": round(mean(int(g["crew_dead"]) for g in games), 3) if n else 0,
         "guards_dead_mean": round(mean(int(g["guards_dead"]) for g in games), 3) if n else 0,
+        "room_entries": (re := sum(int(g.get("room_entries") or 0) for g in games)),
+        "room_entries_flashed": (ref := sum(int(g.get("room_entries_flashed") or 0) for g in games)),
+        "room_entry_flash_rate": round(ref / re, 4) if re else 0.0,
         "outcome_reasons": dict(Counter(f"{g['outcome']}: {g['reason']}" for g in games)),
         "near_misses": {
             "losses_after_objective": sum(1 for g in games if not int(g["crew_win"]) and int(g["objective_done"])),
@@ -335,6 +338,7 @@ KEYS = [
     ("objective_rate", "Objective reached"),
     ("crew_dead_mean", "Crew killed per game"),
     ("guards_dead_mean", "Guards killed per game"),
+    ("room_entry_flash_rate", "Room entries flashed"),
     (("chains", "per_game"), "Chains per game"),
     (("chains", "distinct"), "Distinct chains"),
     (("chains", "distinct_unplanned"), "Distinct unplanned chains"),
