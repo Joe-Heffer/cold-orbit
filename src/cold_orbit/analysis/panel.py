@@ -213,6 +213,19 @@ def panel_measures(cells: list[Cell]) -> list[str]:
         wr_hit = mean(int(g["crew_win"]) for g in hit)
         wr_all = mean(int(g["crew_win"]) for g in games)
         L.append(f"* Early setbacks in {len(hit)} games ({len(hit) / len(games):.0%}); win rate after one {wr_hit:.0%} against {wr_all:.0%} overall.")
+    shots, door = tot("shots"), tot("door_shots")
+    if shots:
+        hits, door_hits = tot("shot_hits"), tot("door_hits")
+        rest = shots - door
+        rest_rate = f"{(hits - door_hits) / rest:.0%}" if rest else "n/a"
+        door_rate = f"{door_hits / door:.0%}" if door else "n/a"
+        heavy = tot("heavy_shots")
+        heavy_rate = f", hit rate {tot('heavy_hits') / heavy:.0%}" if heavy else ""
+        L.append(
+            f"* Doorways (Y4): {door / shots:.0%} of {shots} shots at a unit were taken from or at a unit in a doorway "
+            f"(from {tot('door_from') / shots:.0%}, at {tot('door_at') / shots:.0%}); hit rate {door_rate} there against "
+            f"{rest_rate} elsewhere. Door-frame heavy cover applied to {heavy / shots:.0%}{heavy_rate}."
+        )
     conf = {k.removeprefix("confusion_").replace("_", " "): tot(k) / len(games) for k in games[0] if k.startswith("confusion_") and k != "confusion_total"}
     L.append("* Confusing no-op outcomes a game: " + ", ".join(f"{k} {v:.2f}" for k, v in sorted(conf.items(), key=lambda kv: -kv[1])) + ".")
     uses: dict[str, float] = {}
