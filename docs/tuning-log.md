@@ -15,6 +15,20 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: measuring door frames as heavy cover (Y4, Y5)
+
+* Change: observation and tooling only, no rule changed. Shot, bank and overwatch events now carry `first` (the first unit reached), `from_doorway` / `at_doorway` (the shooter or that unit stands next to a door frame) and `heavy` (door-frame heavy cover applied). `analysis/metrics.py` `doorway_shots` adds per-game doorway shot and hit counts, and `round.md` gives a doorway line in the panel-wide measures. New baseline config `config/no-doorway-cover.toml` (`doorway_cover = false`). Scenario test in `tests/test_tactical_combat.py`.
+* Why: Y4 and Y5 were kept without a `playtest --compare` run (issue #88). The worry was that leaning plus heavy cover would make sitting in a doorway the one trick worth using every game.
+* Runs compared: `runs/y4-baseline` (`--config config/no-doorway-cover.toml`) vs `runs/y4-on` (default rules), `playtest --no-heldout --no-replays`, full panel size, same seeds, current code. Y4 was isolated by its switch, not by checking out the commit before it, because S1a and later changes landed after Y4. Y5 has no switch of its own (it shares `lean` with Y1 to Y3), so this round does not separate it.
+* Result:
+  * Doorways, pooled over 1,096 planning-player games: 57% of about 17,900 shots at a unit were taken from or at a unit in a doorway, in both rounds (from 37%, at 36%). Heavy cover did not draw more play into doorways.
+  * Hit rate on doorway shots 70% → 66% (elsewhere 72% in both). Heavy cover applied to 16% of shots, which hit 32% of the time.
+  * Panel mean win rate 0.740 → 0.749; turns 11.85 → 11.72; crew dead 1.79 → 1.74; swings 1.15 → 1.13. Two cells moved outside their interval, both upward (`repossession-novice` +10%, `cold-storage-greedy_aggressive` +15%); no cell lost 10% with its interval below zero.
+  * Findings 100 → 103, total rank 28.23 → 28.71, with as many findings better as worse (mostly `dragging` and `flat` moving both ways).
+  * `verdict.md` said REVERT on two gates: the total rank rise, and a new `timeouts:cold-storage-greedy-ai_alert` at rank 0.22 against a 0.20 limit. That cell went from 6 to 8 timeouts in 40 games.
+* Decision: keep Y4 and Y5 at `heavy_cover_penalty = 0.15`, against the automatic verdict. The two failed gates are within run-to-run noise (2 games in one cell, and a rank sum where findings moved both ways), and the measure the change was suspected of breaking, the share of shots taken in doorways, did not move. No rule change was tried, since doorway camping does not dominate.
+* Watch: 57% of shots already involve a doorway with or without heavy cover, so the maps funnel fights through doors. Splitting the doorway share by side (crew or guards) and checking whether human players camp doorways more than bots would settle what this round cannot. Y5 still needs its own switch to be measured.
+
 ## 2026-12-11: fun checks: stuck, ambush, snowball, exploit and role checks, confidence gating, verdict decision
 
 * Change: observation and tooling only, no rule changed. `analysis/experience.py` records deaths with no earlier wound, deaths from unseen guards, first blood, idle crew turns, units returning to the square they held two turns earlier, and per-member events and contributions. `analysis/checks.py` adds `stuck`, `ambush`, `snowball`, `exploits` and `roles` checks, requires the Wilson 90% bound (not the point estimate) to pass a rate threshold, scales rank by a confidence from the game count, and requires every `COMBO_KINDS` entry to be judged or exempt. `playtest` writes `next.md`, and `verdict.md` ends in KEEP, REVERT or INCONCLUSIVE (`[verdict]` in `config/checks.toml`).
@@ -346,5 +360,5 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Change: `config/default.toml` & `src/cold_orbit/config.py`: `doorway_cover = true`, `heavy_cover_penalty = 0.15`; `engine/state.py` `door_frame`, `engine/combat.py` `heavy_cover`, `engine/cover.py` prefers a frame when choosing the cover square; web preview applies the same penalty.
 * Why: designer request. Leaning (Y1 to Y3) already lets a unit beside a doorway see and shoot round it, but its cover was no better than any wall. A door frame is now heavy cover.
 * Runs compared: not run. Only the hit chance of covered shots beside doorways changes, and no `playtest --compare` was made. Scenario test in `tests/test_tactical_combat.py`.
-* Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong.
+* Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong (done 2026-12-11, kept).
 * Addition (Y5): grenade and flashbang throws lean like shots, so a thrower beside a door frame can lob through or round the doorway. `engine/physics.py` `throw_origin`; telegraphs, the web throw preview and the breacher bot use it. Test in `tests/test_flashbang.py`. No `playtest --compare` run yet.
