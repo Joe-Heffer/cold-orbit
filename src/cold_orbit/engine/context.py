@@ -131,6 +131,11 @@ class Ctx:
     def env_cause(self, key: str) -> int | None:
         return self.s.causes.get(key)
 
+    def stun_cause(self, uid: str) -> int | None:
+        """F4, F6: the STUNNED event behind a unit's current stun, if it is stunned."""
+        e = self.s.entities.get(uid)
+        return self.s.causes.get(f"stun:{uid}") if e is not None and e.stunned else None
+
     # ----- deferred effects ----------------------------------------------
     def noise(self, pos: Pos, kind: str, side: str | None, cause: int | None) -> None:
         self.noises.append((pos, kind, side, cause))
@@ -138,7 +143,8 @@ class Ctx:
     def hit(self, target: str, causes: tuple[int | None, ...], pos: Pos, **data) -> None:
         e = self.s.entities[target]
         mc = e.motion_cause
-        hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=tuple(causes) + (mc,), **data)
+        # F6: a stunned unit has no cover or screen, so its stun is a cause of the hit.
+        hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=tuple(causes) + (mc, self.stun_cause(target)), **data)
         self.hits.append((target, (hit_id,), pos))
 
     def pin(self, target: str, causes: tuple[int | None, ...], pos: Pos, cover: Pos | None) -> None:

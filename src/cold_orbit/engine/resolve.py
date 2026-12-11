@@ -190,7 +190,7 @@ def _drop_stunned(ctx: Ctx) -> None:
                 EK.STUN_DROPPED,
                 actor=uid,
                 pos=e.pos,
-                caused_by=ctx.act_causes(uid),
+                caused_by=ctx.act_causes(uid) + (ctx.stun_cause(uid),),
                 action=type(act).__name__,
             )
 

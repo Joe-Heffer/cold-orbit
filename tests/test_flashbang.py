@@ -6,6 +6,7 @@ from cold_orbit.ai.crew_beam import BeamCrew
 from cold_orbit.ai.crew_greedy import GreedyCrew
 from cold_orbit.ai.guards import GuardAI
 from cold_orbit.ai.options import flash_aims
+from cold_orbit.analysis.chains import contributions
 from cold_orbit.engine.actions import (
     Interact,
     Move,
@@ -138,6 +139,34 @@ def test_f6_a_stunned_unit_keeps_no_cover_or_screen():
     s2, ev = _shoot_crouched_guard(flash=True)
     assert s2.entities["g1"].status == "wounded"
     assert not _ev(ev, "screened") and not _ev(ev, "pinned")
+
+
+def test_f6_the_wound_on_a_stunned_unit_links_back_to_the_flash():
+    s2, ev = _shoot_crouched_guard(flash=True)
+    stun = next(e for e in _ev(ev, "stunned") if e.target == "g1")
+    hit = next(e for e in _ev(ev, "hit") if e.target == "g1")
+    assert stun.id in hit.caused_by
+    # The checks credit the flash with the wound (pointless:flashed reads this).
+    flash = _ev(ev, "flashed")[0]
+    crew = {u for u, e in s2.entities.items() if e.side == "crew"}
+    assert "crew" in contributions(ev, crew).get(flash.id, set())
+
+
+def test_f4_a_dropped_action_links_back_to_the_stun():
+    s, cfg = scenario(ROOM)
+    guard = {"g1": (None, Overwatch((2, 1)), Shoot((1, 1)))}
+    _, ev = run(s, cfg, crew={"l": (Throw((4, 2), flash=True), Move(((2, 1),)), None)}, guard=guard)
+    stun = next(e for e in _ev(ev, "stunned") if e.target == "g1")
+    assert all(stun.id in e.caused_by for e in _ev(ev, "stun_dropped"))
+
+
+def test_f4_no_stun_link_once_the_unit_has_come_round():
+    s, cfg = scenario(ROOM)
+    s2, _ = run(s, cfg, crew={"l": (Throw((4, 2), flash=True), None, None)})
+    assert s2.entities["g1"].stunned == 0
+    guard = {"g1": (None, None, Shoot((1, 1)))}
+    _, ev = run(s2, cfg, guard=guard)
+    assert not _ev(ev, "stun_dropped")
 
 
 def test_f3_a_frag_blast_sets_off_a_flashbang():

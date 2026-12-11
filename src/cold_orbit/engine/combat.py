@@ -611,7 +611,8 @@ def _flash(ctx: Ctx, g: Entity, set_off: int | None) -> None:
             # The rest of this beat counts as one; a second flash extends, never stacks.
             e.stunned = max(e.stunned, r.flash_beats + 1)
             ctx.aimed.pop(e.id, None)  # F4: a stunned unit loses its aim
-            ctx.emit(EK.STUNNED, target=e.id, pos=p, caused_by=(ev,), beats=r.flash_beats)
+            stun = ctx.emit(EK.STUNNED, target=e.id, pos=p, caused_by=(ev,), beats=r.flash_beats)
+            s.causes[f"stun:{e.id}"] = stun  # F4: later effects of the stun link back to it
 
 
 def _heard_from(s, p: Pos) -> Pos:
