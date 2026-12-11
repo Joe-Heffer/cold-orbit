@@ -2,7 +2,7 @@
 # (release-please.yml tags vX.Y.Z), or on demand from the Actions tab.
 #
 # Setup (docs/releases.md): add a BUTLER_API_KEY secret and an ITCH_TARGET variable
-# (`user/game`). The release trigger only fires if releases are created with
+# (`user/game`) to the `itch.io` environment. The release trigger only fires if releases are created with
 # RELEASE_PLEASE_TOKEN; releases made with GITHUB_TOKEN do not start other workflows.
 name: Publish to itch.io
 
@@ -22,6 +22,7 @@ jobs:
   itch:
     if: github.repository == 'Joe-Heffer/cold-orbit'
     runs-on: ubuntu-latest
+    environment: itch.io
     env:
       BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
       ITCH_TARGET: ${{ vars.ITCH_TARGET }}

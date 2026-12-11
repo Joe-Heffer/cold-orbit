@@ -31,7 +31,7 @@ Use `tune:` for kept rule or balance changes (see `docs/tuning-log.md`). Use `fe
 2. Settings, General: enable **Allow auto-merge**.
 3. Make CI (`check`) a required status check on `main`.
 
-4. For itch.io, add a `BUTLER_API_KEY` repository secret (itch.io, Settings, API keys) and an `ITCH_TARGET` repository variable (`user/game`). On itch.io, create the game with kind of project **HTML**, then tick **This file will be played in the browser** on the `html5` channel after the first push.
+4. For itch.io, in the `itch.io` environment (Settings, Environments), add a `BUTLER_API_KEY` secret (itch.io, Settings, API keys) and an `ITCH_TARGET` variable (`user/game`). On itch.io, create the game with kind of project **HTML**, then tick **This file will be played in the browser** on the `html5` channel after the first push.
 
 Without the secret the workflow still opens the release PR; merge it by hand after running CI via a manual push to its branch.
 
