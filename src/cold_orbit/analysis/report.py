@@ -64,7 +64,7 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
         # O3 to O5: side jobs per game, and how many got out with whoever did them.
         "side_jobs": {
             k: round(mean(int(g.get(k) or 0) for g in games), 3) if n else 0
-            for k in ("caches_taken", "caches_out", "transmitter", "transmitter_out")
+            for k in ("caches_taken", "caches_out", "caches_noticed", "transmitter", "transmitter_out")
         },
     }
 
@@ -213,7 +213,8 @@ def write_report(out: Path, meta: dict, s: dict) -> Path:
     sj = s.get("side_jobs") or {}
     if any(sj.values()):
         L.append(
-            f"| Side jobs per game | caches {sj['caches_taken']} taken, {sj['caches_out']} out; "
+            f"| Side jobs per game | caches {sj['caches_taken']} taken, {sj['caches_out']} out, "
+            f"{sj.get('caches_noticed', 0)} noticed; "
             f"transmitter {sj['transmitter']} planted, {sj['transmitter_out']} out |"
         )
     if s.get("invalid_plan_turns"):
