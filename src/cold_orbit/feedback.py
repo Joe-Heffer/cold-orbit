@@ -49,6 +49,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question("slow", "Slow turns", "Did any turn take too long to plan? What made it slow?", "planning"),
     Question("invented", "Something we did not plan for", "Did you use the station in a way that surprised you?", "combinations"),
     Question("trick", "One trick every time", "Is there a move you would use every game?", "dominance"),
+    Question("side_job", "Side jobs", "Did you go for a salvage cache or transmitter? Was it worth the risk?", "dominance"),
+    Question("engagement", "Ship fights", "In a ship engagement, could you read what the enemy would do? Did your orders feel like choices?", "explained"),
     Question("next", "Next time", "What would you try next time?", "replay"),
     Question("bug", "Bugs", "Anything broken, stuck or wrong on screen?", "bugs"),
     Question("other", "Anything else", "", "other"),

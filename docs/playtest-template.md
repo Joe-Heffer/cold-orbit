@@ -27,6 +27,8 @@ Each question maps to one of the things the sketch has to prove.
 5. Do you want to play again straight away? What would you try? (want another go)
 6. Was there one trick you would use every time? (no single dominant trick)
 7. Were any rules hard to predict from the plan screen? Which ones?
+8. Did you go for a salvage cache or transmitter? Was it worth the risk? (no single dominant trick)
+9. In a ship engagement, could you read what the enemy would do? Did your orders feel like choices? (failure can be explained)
 
 ## Follow-ups
 
