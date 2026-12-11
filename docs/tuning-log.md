@@ -15,6 +15,24 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: campaign bots choose ship engagements (issue 93)
+
+* Change: bot policy and view only, no rule changed. `CampaignBot.choose()` scores a choice that starts an engagement from the visible enemy profile and its own ship (`ENGAGE_*` constants in `campaign/bots.py`). The encounter view gained `engagement` (enemy hull, helm, guns, start range, preferred bands) on such choices, and the ship view gained `ratings` (B5 station ratings). The web UI ignores both. Test in `tests/test_battle.py`.
+* Why: `mercenary` always took the boarding choice, so it fought almost no ship engagements and the B5 veteran station bonus was barely exercised (previous entry, C9).
+* Runs compared: `runs/before-<bot>` (origin/main code) vs `runs/after-<bot>`, `campaign-sim --campaigns 60 --seed 1 --crew greedy --jobs 2`, all four bots.
+* Result (win rate, campaigns lost with the whole crew dead, median final credits, engagements per campaign, engagement endings win/escape/board/standoff):
+
+| Bot | Wins before → after | Wipes before → after | Credits before → after | Engagements before → after | Endings after (w/e/b/s) |
+| --- | --- | --- | --- | --- | --- |
+| mercenary | 0% → 5% | 49 → 45 | 1500 → 1160 | 0.02 → 1.92 | 2/4/90/5% |
+| trader | 5% → 1.7% | 43 → 46 | 608 → 720 | 1.15 → 1.63 | 28/2/27/44% |
+| cautious | 28% → 27% | 13 → 12 | 108 → -24 | 1.13 → 0.93 | 9/14/25/50% |
+| prospector | 1.7% → 1.7% | 50 → 46 | 371 → 313 | 0.73 → 0.97 | 14/2/43/41% |
+
+  Every bot now fights and sees all four endings. Differences in wins are within the noise of 60 campaigns (3 wins is 5%). Mercenaries close to board (`fight()` unchanged), so 90% of their engagements end in boarding and few in a win or standoff.
+* Feedback: issue 93.
+* Decision: keep. Next: the mercenary ending spread is thin (`fight()` always closes); a less eager close could give it more standoffs and wins if B5 veteran bonuses need more exercise.
+
 ## 2026-12-11: measuring door frames as heavy cover (Y4, Y5)
 
 * Change: observation and tooling only, no rule changed. Shot, bank and overwatch events now carry `first` (the first unit reached), `from_doorway` / `at_doorway` (the shooter or that unit stands next to a door frame) and `heavy` (door-frame heavy cover applied). `analysis/metrics.py` `doorway_shots` adds per-game doorway shot and hit counts, and `round.md` gives a doorway line in the panel-wide measures. New baseline config `config/no-doorway-cover.toml` (`doorway_cover = false`). Scenario test in `tests/test_tactical_combat.py`.
