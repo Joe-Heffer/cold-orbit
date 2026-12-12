@@ -58,6 +58,7 @@ class Ship:
     hull: int
     fuel: int
     upgrades: list[str] = field(default_factory=list)
+    look: dict[str, int] = field(default_factory=dict)  # paint and livery: presentation only
 
 
 @dataclass

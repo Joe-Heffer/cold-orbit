@@ -32,6 +32,7 @@ from .actions import (
     Orbit,
     Outfit,
     Refuel,
+    Repaint,
     Repair,
     Repay,
     Sell,
@@ -109,8 +110,8 @@ def new_campaign(
 ) -> tuple[CampaignState, list[CampaignEvent]]:
     """C1, M1: the founding crew with their role kit, at the start station.
 
-    `identity` is what the player chose on the crew manifest: `{"ship": name, "crew":
-    {role: {"name", "look", "bio"}}}`. It is presentation only and changes no rule;
+    `identity` is what the player chose on the ship screen and crew manifest: `{"ship": name,
+    "ship_look": {...}, "crew": {role: {"name", "look", "bio"}}}`. It is presentation only and changes no rule;
     anything missing or blank keeps the default."""
     r = cc.rules
     identity = identity or {}
@@ -143,7 +144,12 @@ def new_campaign(
         seed=seed,
         day=r.start_day,
         station=r.start_station,
-        ship=Ship(_clean_name(identity.get("ship"), r.ship_name), r.hull_max, min(r.start_fuel, r.fuel_max)),
+        ship=Ship(
+            _clean_name(identity.get("ship"), r.ship_name),
+            r.hull_max,
+            min(r.start_fuel, r.fuel_max),
+            look=_clean_look(identity.get("ship_look")),
+        ),
         crew=crew,
         credits=r.start_credits,
         rep={f: fc.start_rep for f, fc in cc.factions.items()},
@@ -262,6 +268,8 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
                     return [f"no living crew member {cid!r}"]
             if len(set(a.crew)) != len(a.crew):
                 return ["a crew member is listed twice"]
+        return []
+    if isinstance(a, Repaint):
         return []
     if isinstance(a, Travel) and (s.free_flight is not None or s.orbit is not None):
         if a.dest not in cc.stations:
@@ -491,6 +499,12 @@ def apply(state: CampaignState, a: Action, cc: CampaignConfig) -> tuple[Campaign
             end(ctx, "surrender", ctx.emit(CK.CHOICE, "Yield.", ship=s.battle.ship))
         case Debrief():
             apply_debrief(ctx, a)
+        case Repaint():
+            old = s.ship.name
+            s.ship.name = _clean_name(a.name, old)
+            s.ship.look = _clean_look(a.look)
+            text = f"The {old} is renamed the {s.ship.name}." if s.ship.name != old else f"The {old} is repainted."
+            ctx.emit(CK.REPAINTED, text, name=s.ship.name, was=old, look=dict(s.ship.look))
         case Wait():
             cause = ctx.emit(CK.WAITED, f"Waited {a.days} days at {cc.stations[s.station].name}.", days=a.days)
             for _ in range(a.days):

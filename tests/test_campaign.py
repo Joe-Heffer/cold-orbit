@@ -19,6 +19,7 @@ from cold_orbit.campaign.actions import (
     Launch,
     Outfit,
     Refuel,
+    Repaint,
     Repair,
     Sell,
     Take,
@@ -402,12 +403,33 @@ def test_manifest_changes_no_rules(cc):
     named, _ = new_campaign(cc, 4, {"ship": "Petrel", "crew": {"gunner": {"name": "Rook", "look": {"face": 2}}}})
     a, b = plain.to_dict(), named.to_dict()
     for d in (a, b):
-        d.pop("ship")["name"]
+        ship = d.pop("ship")
+        ship.pop("name"), ship.pop("look")
         d.pop("names_used")
         for m in d["crew"]:
             m.pop("name"), m.pop("look"), m.pop("bio")
     assert a == b
     assert new_campaign(cc, 4)[0].to_dict() == plain.to_dict()
+
+
+def test_ship_look_is_kept_and_repaint_changes_only_presentation(cc):
+    s, _ = new_campaign(cc, 3, {"ship": "Petrel", "ship_look": {"hull": 2, "trim": 1, "stripe": 3, "bad": True}})
+    assert s.ship.look == {"hull": 2, "trim": 1, "stripe": 3}
+    d = json.loads(json.dumps(s.to_dict()))
+    assert CampaignState.from_dict(d).ship.look == s.ship.look
+    old = s.to_dict()
+    old["ship"].pop("look")
+    assert CampaignState.from_dict(old).ship.look == {}, "saves from before ship looks still load"
+    s2, evs = apply(s, Repaint(name="  Small   Mercy ", look={"hull": 4}), cc)
+    assert s.ship.name == "Petrel" and s.ship.look["hull"] == 2, "the input state is untouched"
+    assert s2.ship.name == "Small Mercy" and s2.ship.look == {"hull": 4}
+    assert [e.kind for e in evs] == [CK.REPAINTED] and "Petrel" in evs[0].text
+    s3, _ = apply(s2, Repaint(name="   ", look={}), cc)
+    assert s3.ship.name == "Small Mercy", "a blank name keeps the current one"
+    a, b = s.to_dict(), s3.to_dict()
+    for x in (a, b):
+        x["ship"].pop("name"), x["ship"].pop("look"), x.pop("next_event_id")
+    assert a == b
 
 
 def test_duplicate_names_on_the_manifest_stay_distinct(cc):

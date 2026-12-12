@@ -117,6 +117,15 @@ class Wait:
 
 
 @dataclass(frozen=True)
+class Repaint:
+    """Rename the ship and change its paint. Presentation only; allowed whenever no mission,
+    encounter or engagement is waiting."""
+
+    name: str = ""
+    look: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Undock:
     """T6: disengage autopilot and leave the current station into manual orbital flight."""
 
@@ -211,6 +220,7 @@ ACTIONS = {
         Launch,
         Debrief,
         Wait,
+        Repaint,
         Undock,
         FlyStep,
         Dock,
@@ -242,6 +252,7 @@ Action = (
     | Launch
     | Debrief
     | Wait
+    | Repaint
     | Undock
     | FlyStep
     | Dock

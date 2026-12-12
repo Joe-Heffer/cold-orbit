@@ -83,7 +83,7 @@ In the browser, docked services can also be reached by walking the station's col
 
 ## The crew (C)
 
-* **C1** The roster has one post per role, filled at the start from the tactical config's crew with their role's kit. A post's id is the tactical unit id. The player may name the ship and each crew member and choose a portrait and a background line on the crew manifest; these are presentation only and change no rule. Blank or missing choices keep the defaults (the first name per role in `crew_names`, and `ship_name`), which is what bots and the terminal campaign use.
+* **C1** The roster has one post per role, filled at the start from the tactical config's crew with their role's kit. A post's id is the tactical unit id. The player may name the ship and choose its paint on the ship screen, and name each crew member and choose a portrait and a background line on the crew manifest; these are presentation only and change no rule. `Repaint` renames the ship or changes its paint later, whenever no mission, encounter or engagement is waiting; it takes no time and costs nothing. Blank or missing choices keep the defaults (the first name per role in `crew_names`, and `ship_name`), which is what bots and the terminal campaign use.
 * **C2** Wounded crew start a mission wounded (fewer AP, tactical rule T1); dead crew stay dead.
 * **C3** The player chooses who goes on a mission. By default everyone alive goes.
 * **C4** After a mission, each crew member who went keeps their status, kit and escape item as the mission left them. A unit ejected into space counts as dead.

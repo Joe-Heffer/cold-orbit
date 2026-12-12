@@ -156,6 +156,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "cargo_used": s.cargo_used(),
             "cargo_max": eco.cargo_max(s, cc),
             "upgrades": list(s.ship.upgrades),
+            "look": dict(s.ship.look),
             "evade": eco.evade(s, cc),
             "probes": s.probes,
             "probe_max": r.probe_max,

@@ -48,6 +48,7 @@ class CK(StrEnum):
     FAILED = "contract_failed"
     ARC = "arc_advanced"
     WAITED = "waited"
+    REPAINTED = "ship_repainted"
     ORBITED = "orbited"
     SURVEYED = "surveyed"
     SITE_FOUND = "site_found"
