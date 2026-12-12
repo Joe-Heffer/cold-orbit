@@ -823,24 +823,29 @@ function drawTop() {
   const done = v.env.objective_done;
   const live = livingUnits();
   const inDock = live.filter((u) => S.info.room_grid[u.pos[1]]?.[u.pos[0]] === S.info.extraction_room).length;
+  const extraction = !!S.info.rules.extraction;
   const dockCount = done ? ` (${inDock}/${live.length})` : "";
   const side = sideJobsHtml(v.env);
-  $("objective").innerHTML = `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>` + side;
+  const steps = extraction
+    ? `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>`
+    : `<span class="step ${done ? "done" : "now"}">Start the drill</span>`;
+  $("objective").innerHTML = steps + side;
   $("objective").classList.toggle("two", !!side);
   // O7: the limit differs by mission. `remaining` counts the turn being planned.
   const limit = v.turn_limit ?? S.info.rules.max_turns;
   const t = Math.min(v.turn, limit);
   const remaining = limit - t + 1;
-  const outside = live.length - inDock;
+  const outside = extraction ? live.length - inDock : 0;
   const guards = v.enemy_roster.length;
-  $("turn").innerHTML = `Turn <b>${t}</b>/${limit} · Dock <b>${inDock}</b>/${live.length} · <b>${guards}</b> guard${guards === 1 ? "" : "s"}`;
-  $("turn").title = "Turn limit for this mission, crew in the dock, and guards left.";
+  const dockChip = extraction ? ` · Dock <b>${inDock}</b>/${live.length}` : "";
+  $("turn").innerHTML = `Turn <b>${t}</b>/${limit}${dockChip} · <b>${guards}</b> guard${guards === 1 ? "" : "s"}`;
+  $("turn").title = extraction ? "Turn limit for this mission, crew in the dock, and guards left." : "Turn limit for this mission and guards left.";
   const warn = clockWarning(remaining, done, outside);
   $("turn").className = "chip" + (warn ? (warn.tier >= 2 ? " late critical" : " late") : "");
   if (warn && warn.tier > (S.clockTier || 0) && !v.outcome) setStatus(warn.text);
   S.clockTier = warn ? warn.tier : 0;
   const alerts = [];
-  if (warn && !v.outcome) alerts.push(`<span class="env-pill clock${warn.tier >= 2 ? " danger" : ""}" title="The mission is lost unless the drill is started and every survivor is in the dock by the end of turn ${limit}.">${esc(warn.text)}</span>`);
+  if (warn && !v.outcome) alerts.push(`<span class="env-pill clock${warn.tier >= 2 ? " danger" : ""}" title="${extraction ? `The mission is lost unless the drill is started and every survivor is in the dock by the end of turn ${limit}.` : `The mission is lost unless the drill is started by the end of turn ${limit}.`}">${esc(warn.text)}</span>`);
   const venting = Object.values(v.env.windows || {}).some((w) => w.state === "broken")
     || (v.env.holes || []).some((h) => h.hull);
   if (venting) alerts.push(`<span class="env-pill danger" title="At least one room is open to space">⚠ Vacuum venting</span>`);

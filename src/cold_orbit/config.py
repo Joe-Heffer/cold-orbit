@@ -104,6 +104,9 @@ class Rules(Strict):
     bond_aim_bonus: float = Field(0.20, ge=0, le=1, description="L6: hit chance added to a synced payoff shot")
     bond_pierce_cover: bool = Field(True, description="L6: a synced payoff hit wounds through cover instead of pinning")
     telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
+    extraction: bool = Field(
+        False, description="O2: the crew must also get every survivor into the dock after the objective to win"
+    )
     max_turns: int = Field(20, ge=1, description="O2, O7: the most turns any mission allows")
     min_turns: int = Field(18, ge=1, description="O7: the fewest turns a mission allows")
     turn_pace: float = Field(3.0, gt=0, description="O7: squares of route the crew cover in a turn")

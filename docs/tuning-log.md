@@ -543,3 +543,11 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Runs compared: not run. Only the hit chance of covered shots beside doorways changes, and no `playtest --compare` was made. Scenario test in `tests/test_tactical_combat.py`.
 * Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong (done 2026-12-11, kept).
 * Addition (Y5): grenade and flashbang throws lean like shots, so a thrower beside a door frame can lob through or round the doorway. `engine/physics.py` `throw_origin`; telegraphs, the web throw preview and the breacher bot use it. Test in `tests/test_flashbang.py`. No `playtest --compare` run yet.
+
+## 2026-12-12: the objective ends the mission (rules O2, O7)
+
+* Change: `config/default.toml` & `src/cold_orbit/config.py`: new switch `extraction = false`. With it off, the crew win at the end of the turn the drill starts (`engine/mission.py`), and the O7 route stops at the drill (`engine/routes.py`). `extraction = true` restores the old walk back to the dock. The browser hides the dock count and dock step when the switch is off.
+* Why: designer request. Walking the team back to the dock after the drill was a chore with little decision in it.
+* Runs compared: `playtest --quick 0.25 --no-heldout --no-replays` on the commit before (3703763) vs this change, same panel and seeds.
+* Result: win rate 76.1% → 91.2% on the tuning maps; turns 12.0 → 8.4; timeouts 0.124 → 0.021; crew dead a game 1.67 → 1.18; dead share 0.257 → 0.187; swings 1.09 → 0.30. Every cell gained or held; the rusher crew gained most (+40 to +60 points, intervals clear of zero), since it reached the drill but often died or ran out of time on the way back. Findings 3 → 3 (rank 0.56 → 0.57). Verdict INCONCLUSIVE (no target finding), no regression gate failed. Turn limits barely move, because `min_turns` (18) sets most of them.
+* Decision: keep. Missions are now noticeably easier for the bots; side jobs must be done before the drill. Next: if missions feel too easy in human playtests, tighten `min_turns` or `turn_slack` rather than bring back the walk.

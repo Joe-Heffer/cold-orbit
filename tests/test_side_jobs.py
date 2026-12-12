@@ -238,7 +238,7 @@ TWO_ROOMS = """
 
 
 def test_o2_running_out_of_time_says_what_was_left_undone():
-    s, cfg = scenario(TWO_ROOMS, rules={"max_turns": 1})
+    s, cfg = scenario(TWO_ROOMS, rules={"max_turns": 1, "extraction": True})
     s2, _ = run(s, cfg)
     assert s2.outcome == "guard_win"
     assert "out of time" in s2.outcome_reason and "never started" in s2.outcome_reason
