@@ -29,6 +29,7 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      pr: ${{ steps.release.outputs.pr }}
     steps:
       - id: release
         uses: googleapis/release-please-action@v4
@@ -44,6 +45,30 @@ jobs:
         run: |
           if [ -n "$PR_NUMBER" ]; then
             gh pr merge --auto --squash "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+          fi
+
+  # release-please cannot edit uv.lock (its TOML updater does not support filter
+  # expressions), so CI's `uv sync --locked` fails on the release PR. Refresh the lockfile
+  # on the release branch; the push needs RELEASE_PLEASE_TOKEN to trigger CI again.
+  lockfile:
+    needs: release-please
+    if: needs.release-please.outputs.pr != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+      - uses: astral-sh/setup-uv@v7
+      - run: uv lock
+      - name: Commit the refreshed lockfile
+        run: |
+          if ! git diff --quiet uv.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add uv.lock
+            git commit -m "chore: refresh uv.lock for release"
+            git push
           fi
 
   container:
