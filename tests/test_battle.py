@@ -295,3 +295,45 @@ def test_bots_finish_engagements_with_a_spread_of_endings(cc, style):
             endings.add(ended(evs) or s.outcome)
         assert s.battle is None
     assert len(endings - {None}) >= 2
+
+
+# ----- Bot policy: choosing engagements (issue 93) ---------------------------------------------
+def _encounter_view(cc, card, ship_hull=None, fuel=None):
+    s, _ = new_campaign(cc, 3)
+    s.encounter = PendingEncounter(card, "open", "belt", 1, 1)
+    if ship_hull is not None:
+        s.ship.hull = ship_hull
+    if fuel is not None:
+        s.ship.fuel = fuel
+    return make_view(s, cc), static_info(cc)
+
+
+def test_view_shows_the_enemy_profile_on_fight_choices_only(cc):
+    v, _ = _encounter_view(cc, "gunship")
+    by_label = {c["label"]: c for c in v["encounter"]["choices"]}
+    en = by_label["Fight"]["engagement"]
+    sp = cc.ships["gunship"]
+    assert (en["hull"], en["helm"], en["guns"], en["preferred"]) == (sp.hull, sp.helm, sp.guns, list(sp.preferred))
+    assert by_label["Run for it"]["engagement"] is None
+    assert "seed" not in json.dumps(v)
+    assert v["ship"]["ratings"]["helm"] >= 0
+
+
+def test_bots_weigh_the_enemy_and_their_own_ship_when_choosing_to_fight(cc):
+    v, info = _encounter_view(cc, "raiders")
+    fight = next(i for i, c in enumerate(v["encounter"]["choices"]) if c["engagement"])
+    merc = CampaignBot(1, info, "mercenary")
+    cautious = CampaignBot(1, info, "cautious")
+    en = v["encounter"]["choices"][fight]["engagement"]
+    assert merc._engage_score(v, en) > cautious._engage_score(v, en)
+    assert merc.choose(v) == fight
+    # A battered, dry ship against the same tugs is a worse bet for every style.
+    weak, _ = _encounter_view(cc, "raiders", ship_hull=10, fuel=1)
+    for style in ("mercenary", "trader", "cautious", "prospector"):
+        bot = CampaignBot(1, info, style)
+        assert bot._engage_score(weak, en) < bot._engage_score(v, en)
+    assert CampaignBot(1, info, "trader").choose(weak) != fight
+    # A tougher, better-gunned enemy lowers the score.
+    gun = cc.ships["gunship"]
+    hard = {"hull": gun.hull * 3, "helm": gun.helm + 2, "guns": gun.guns + 2, "preferred": [2, 3]}
+    assert merc._engage_score(v, hard) < merc._engage_score(v, en)
