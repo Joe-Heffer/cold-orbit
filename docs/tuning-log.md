@@ -15,6 +15,42 @@ Template:
 * Decision:
 ```
 
+## 2026-12-12: upgrade prices for the belt, Jupiter and Saturn (follow-up 3 to R1 to R6)
+
+* Change: `config/campaign/rules.toml`: Whipple shield 500 → 400, Rad shielding Mk I 850 → 600, Fission reactor Mk I 1,300 → 1,000, Drop tanks Mk I 700 → 600. Strain rates unchanged. `campaign-sim` now records the first dock in each region (measurement only, previous commit).
+* Why: follow-up 3. The target is that the bots work outward in order, first docking in the belt, then at Jupiter, then at Saturn, each time with the upgrade that region asks for fitted. Regions: belt Ceres Hollow, Vesta Drift Market and Long Patience; Jupiter Ganymede Relay and Callisto Ice Works; Saturn Titan Port and Drill 9. “Covered” means an upgrade that eases that region's strain (debris, radiation, cold) was fitted at the first dock.
+* Baseline (`campaign-sim --campaigns 60 --seed 1 --crew greedy`, the 60-fuel tank from the previous entry): order is already right, 94 to 100% of campaigns that docked in two regions did so belt, then Jupiter, then Saturn, because the arc sends the ship to Ceres by day 33. What is missing is cover: at the first Jupiter dock 0 to 48% of campaigns had radiation shielding, at the first Saturn dock 0 to 27% a reactor.
+* Runs compared (first dock reached / median day / covered at first dock, in 60 campaigns; strandings, bankruptcies and whole-crew wipes in the same 60):
+
+  | Variant | Bot | Jupiter | Saturn | Upgrades fitted | Stranded / bankrupt / dead |
+  | --- | --- | --- | --- | --- | --- |
+  | Baseline | mercenary | 75% / 110 / 22% | 25% / 193 / 27% | 0.73 | 18 / 7 / 34 |
+  | Prices (kept) | mercenary | 73% / 109 / 30% | 27% / 189 / 38% | 0.92 | 18 / 8 / 32 |
+  | Baseline | trader | 67% / 108 / 13% | 27% / 199 / 13% | 0.55 | 18 / 3 / 35 |
+  | Prices (kept) | trader | 67% / 108 / 28% | 27% / 234 / 25% | 0.77 | 18 / 3 / 36 |
+  | Baseline | prospector | 55% / 107 / 49% | 30% / 108 / 0% | 1.07 | 13 / 3 / 40 |
+  | Prices (kept) | prospector | 53% / 109 / 47% | 35% / 114 / 5% | 1.18 | 13 / 4 / 39 |
+  | Baseline | cautious | 98% / 123 / 0% | 42% / 243 / 0% | 0.02 | 35 / 19 / 6 |
+  | Prices (kept) | cautious | 98% / 123 / 0% | 42% / 242 / 0% | 0.23 | 37 / 17 / 6 |
+
+  Order stays at 94 to 100% (prospector 86% either way). The cautious bot never buys cover (`reserve` 600 and it only fits what it needs for a goal), so it goes everywhere bare and the prices do not reach it.
+* Damage rates tried and not kept (mercenary and prospector only, strain rates changed on top of the 60 tank):
+
+  | Variant | Mercenary Jupiter covered | Mercenary Saturn reached / covered | Stranded / bankrupt (mercenary) |
+  | --- | --- | --- | --- |
+  | Baseline | 22% | 25% / 27% | 18 / 7 |
+  | Radiation 4 → 8 a day | 24% | 18% / 9% | 14 / 8 |
+  | Plus outer cold from 6 AU instead of 4, with 1 hull a day | 27% | 18% / 9% | 9 / 10 |
+  | Radiation 16, outer cold from 6 AU with 2 hull a day | 32% | 15% / 0% | 13 / 13 |
+  | The same plus the four price cuts | 42% | 18% / 9% | 12 / 15 |
+  | The same with outer cold at 3 or 4 hull a day | 40% | 2% / 100% | 5 / 15 |
+
+  * Damage rates alone barely move coverage: a bot flies any leg whose strain leaves 20 hull (`_safe`), repairs afterwards, and so does not fit cover before it must.
+  * At 3 hull a day or more, outer cold fails `_safe` for every uncovered leg, so Saturn is gated: 2% of mercenaries get there, all covered, and prospectors none. Strandings fall (18 → 5), but a bot with no leg it will fly waits and pays wages, and bankruptcies double (7 → 15), the same loop as the first entry today.
+  * At 2 hull a day (and under) it does not gate at all.
+  * So the rates cannot make the bots plan the order; a bot that buys the cover for its next region before it leaves (round 1's arrival check, plus a tank and reactor plan) would. Kept values for strains unchanged.
+* Decision: keep the four price cuts, numbers provisional. The gains in cover (mercenary +8 and +11 points, trader +15 and +12) are within the noise of 60 campaigns (about ±11 points) taken singly, but the direction is the same for every bot that buys upgrades and nothing got worse. The target of cover at the first dock in each region is not met (best 38% against the hoped 50% or more), so the round is not closed. Next, one change at a time: a bot that fits the cover for the region it is heading to before it departs; a cheaper reactor or an earlier shipyard that sells one (Vesta already does); then revisit the strain rates, with the bots able to plan for them.
+
 ## 2026-12-12: the starting tank is 60, so range limits reach (follow-up 2 to R1 to R6)
 
 * Change: `config/campaign/rules.toml`: `fuel_max` 120 → 60 (T4) and `start_fuel` 80 → 60 (it was capped by the tank, so the ship starts full as it would have at 80 with a 60 tank). Tests that refuelled at the start now drain the tank first (`tests/test_campaign.py`, `tests/test_battle.py`). `docs/campaign-rules.md`, “Reach”, says what the tank means.
