@@ -163,7 +163,6 @@ def test_apply_never_mutates_its_input(cc):
 # ----- E1 to E7: encounters ----------------------------------------------------------------
 def fly_until_encounter(cc, seed):
     s = start(cc, seed)
-    s, _ = apply(s, Refuel(), cc)
     s, evs = apply(s, Travel("hollow"), cc)
     return s, evs
 
@@ -272,6 +271,7 @@ def test_wages_are_paid_and_debt_loses(cc):
 def test_refuel_repair_and_upgrade(cc):
     s = start(cc)
     s.ship.hull -= 10
+    s.ship.fuel -= 20
     s2, _ = apply(s, Refuel(), cc)
     assert s2.ship.fuel == eco.fuel_max(s2, cc)
     s3, _ = apply(s2, Repair(), cc)
