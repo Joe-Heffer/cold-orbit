@@ -46,7 +46,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   const canvas = $("space-canvas");
   const g = canvas.getContext("2d");
-  const ZOOM_MIN = 0.36;
+  // Screen pixels per unit of the map's log scale, relative to the original layout. Raising it
+  // spreads the bodies, moons and stations further apart at every zoom level without changing
+  // their drawn sizes, the zoom thresholds for labels or any rule.
+  const MAP_SCALE = 1.5;
+  const ZOOM_MIN = 0.36 / MAP_SCALE;
   const ZOOM_MAX = 18;
   const DEFAULT_SPEED = 1 / 24; // 1 day every 24 seconds (1 game hour a second)
   // Manual helm keeps its own warp: at one game hour a second a burn moves the ship by less
@@ -278,7 +282,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   function centre() { const [vx, vy] = viewCentre(); return [vx + C.panX, vy + C.panY]; }
   const LOG_S = 0.25;
   const LOG_REF = Math.log(1 + 10.0 / LOG_S);
-  function baseR(z = C.zoom) { return Math.min(W() - sideW(), H() - 60) * 0.58 * z; }
+  function baseR(z = C.zoom) { return Math.min(W() - sideW(), H() - 60) * 0.58 * MAP_SCALE * z; }
   const R = (au, z = C.zoom) => baseR(z) * Math.log(1 + au / LOG_S) / LOG_REF;
   function auOffset(p, z = C.zoom) {
     const r = Math.hypot(p[0], p[1]);
@@ -291,7 +295,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const [ox, oy] = auOffset(p);
     return [cx + ox, cy + oy];
   }
-  const moonPx = (orbit, z = C.zoom) => (10 + orbit * 145) * Math.pow(z, 0.72);
+  const moonPx = (orbit, z = C.zoom) => (10 + orbit * 145) * MAP_SCALE * Math.pow(z, 0.72);
   function bodyOffset(id, day, z = C.zoom) {
     const b = body(id);
     if (!b.parent) return auOffset(auPos(id, day), z);
@@ -353,8 +357,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   function setPreset(name) {
     C.follow = null;
     if (name === "ship") return focusShip(2.4);
+    // each preset frames the same region whatever MAP_SCALE is
     const presets = { inner: 1.85, belt: 1.2, giants: 0.92, outer: 0.62, full: 0.48 };
-    C.tzoom = clamp(presets[name] || 1, ZOOM_MIN, ZOOM_MAX);
+    C.tzoom = clamp((presets[name] || MAP_SCALE) / MAP_SCALE, ZOOM_MIN, ZOOM_MAX);
     C.tpanX = 0; C.tpanY = 0;
     if (reduced()) snapCamera(C.tzoom, C.tpanX, C.tpanY);
     updateNavUi();
