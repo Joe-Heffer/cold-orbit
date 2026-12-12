@@ -189,6 +189,7 @@ def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
         s.loot[feature] = actor
         pos = s.map.consoles[feature].pos
         ev = ctx.emit(EK.LOOT_TAKEN, actor=actor, target=feature, pos=pos, caused_by=causes)
+        s.causes[f"cache:{feature}"] = ev  # I9: what a side that notices the empty cache links to
         ctx.noise(pos, "cache", e.side, ev)
 
 

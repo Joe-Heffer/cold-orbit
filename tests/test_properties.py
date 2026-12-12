@@ -214,3 +214,37 @@ def test_crew_guard_symmetry_with_flashbangs(data, flash_beat):
 
     assert body(r1.entities["e"]) == body(r2.entities["g1"])
     assert body(r1.entities["g1"]) == body(r2.entities["e"])
+
+
+CACHE_ROOM = """
+    #########
+    #.$.._..#
+    #.A...B.#
+    #.......#
+    #########
+"""
+
+
+@SETTINGS
+@given(st.data())
+def test_crew_guard_symmetry_noticing_an_emptied_cache(data):
+    """I9: noticing an emptied cache reads the loot state and sight, never the side. Whoever
+    emptied it (body A), the other body notices it the same way, wherever both move."""
+    s1, cfg = scenario(CACHE_ROOM.replace("A", "E").replace("B", "1"))
+    s2, _ = scenario(CACHE_ROOM.replace("A", "1").replace("B", "E"))
+    for s, taker in ((s1, "e"), (s2, "g1")):
+        s.loot["cache1"] = taker  # O3 lets only the crew take one, so empty it by hand
+    pa = data.draw(plans(s1, "crew"))["e"]
+    pb = data.draw(plans(s1, "guard"))["g1"]
+    r1, ev1 = run(s1, cfg, {"e": pa}, {"g1": pb})
+    r2, ev2 = run(s2, cfg, {"e": pb}, {"g1": pa})
+
+    def noticed(ev):
+        return [(e.beat, e.pos, e.target) for e in ev if e.kind.value == "cache_noticed"]
+
+    def suspicion(k):
+        return {c: (m.area, until) for c, (m, until) in k.suspicions.items()}
+
+    assert noticed(ev1) == noticed(ev2) != []
+    assert suspicion(r1.knowledge["guard"]) == suspicion(r2.knowledge["crew"])
+    assert suspicion(r1.knowledge["crew"]) == suspicion(r2.knowledge["guard"]) == {}

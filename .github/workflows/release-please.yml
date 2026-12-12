@@ -1,7 +1,8 @@
 # Release automation. The game deploys from main on every push (pages.yml), so releases
 # are batched rather than cut per commit: release-please runs once a day, opens or updates
 # one release PR from the conventional commits since the last tag, and auto-merges it once
-# CI passes. Merging tags the release and publishes a GitHub release.
+# CI passes. Merging tags the release and publishes a GitHub release; the run that tags it
+# also publishes the container image to GitHub Packages (container.yml).
 #
 # Setup (docs/releases.md): add a RELEASE_PLEASE_TOKEN secret (fine-grained PAT or GitHub
 # App token with contents and pull-requests write). Without it the release PR is created
@@ -25,6 +26,9 @@ jobs:
   release-please:
     if: github.repository == 'Joe-Heffer/cold-orbit'
     runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: release
         uses: googleapis/release-please-action@v4
@@ -41,3 +45,13 @@ jobs:
           if [ -n "$PR_NUMBER" ]; then
             gh pr merge --auto --squash "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
           fi
+
+  container:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/container.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}

@@ -4,7 +4,11 @@ Reference for running Cold Orbit from the terminal, running bot batches, automat
 
 ## Commands
 
-Run via `uv run cold-orbit ...`.
+Run via `uv run cold-orbit ...`, or from the container image published to GitHub Packages (`docs/releases.md`). The image's working directory is `/work`, so mount a folder there to keep output:
+
+```bash
+docker run --rm -it -v "$PWD:/work" ghcr.io/joe-heffer/cold-orbit playtest --quick 0.25 --no-replays --out runs/scratch
+```
 
 | Command | What it does |
 |---|---|
