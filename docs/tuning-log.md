@@ -543,3 +543,28 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Runs compared: not run. Only the hit chance of covered shots beside doorways changes, and no `playtest --compare` was made. Scenario test in `tests/test_tactical_combat.py`.
 * Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong (done 2026-12-11, kept).
 * Addition (Y5): grenade and flashbang throws lean like shots, so a thrower beside a door frame can lob through or round the doorway. `engine/physics.py` `throw_origin`; telegraphs, the web throw preview and the breacher bot use it. Test in `tests/test_flashbang.py`. No `playtest --compare` run yet.
+
+## 2026-12-12: Repossession drill room reached only through the quarters (map only, reverted)
+
+* Target: `skill-gap:Repossession:ai` (rank 0.24, the round’s worst finding). Walking straight to the goal (`advance`) won 100% of 15 panel games, as did the best planners, so planning added nothing. The replays show why: the dock door, the corridor and the drill room door (16, 5) line up, the crew reach the console in three turns, and most guard fire lands on squares the crew have already left.
+* Change tried: wall up the corridor door into the drill room (16, 5) and open a door in the wall between the quarters and the drill room, so every route to the console crosses a guarded room. Map edits only; no rule changes.
+  * Variant A: door at (13, 3), guards unchanged.
+  * Variant E: as A, with breacher g2 moved from the quarters into the drill room (start (17, 2), patrol to (14, 3)) to thin the quarters.
+* Screening (`simulate --no-measure`, seeds 0 to 29, crew win rate, base → variant): A: `advance` 100% → 0% (crew wiped out in about 7 turns, no deadlock), `greedy` 90% → 77%, `novice` 97% → 57%. Variant B (door at (13, 2)) and a door at (13, 4) screened the same as A within noise. E: `advance` 100% → 0%, `greedy` 90% → 80%, `lookahead` 80% → 80%.
+* Runs compared: `playtest --quick 0.25 --no-replays` (panel, fixed seeds, held-out map included but not inspected): `runs/r-base` vs `runs/r-quarters` (A) and `runs/r-quarters-e` (E), `--target skill-gap:Repossession:ai`.
+* Result: both variants remove the target finding (rank 0.24 → 0.00, total rank 0.56 → 0.34) and leave the held-out map unchanged (70% → 70%). Both make Repossession harder for planners as well as walkers on the panel seeds:
+
+  | Cell | Before | A | E |
+  | --- | --- | --- | --- |
+  | `advance` | 100% | 0% | 0% |
+  | `novice` | 80% | 40% | 40% |
+  | `greedy` | 100% | 67% | 73% |
+  | `greedy:cautious` | 100% | 40% | 60% |
+  | `lookahead` | 100% | 50% | 70% |
+  | `greedy vs ai:alert` | 100% | 50% | 70% |
+  | `beam` | 100% | 100% | 100% |
+
+  E also pushed confusion from 3.67 to 4.09 (limit 4.04); timeouts rose 0.12 → 0.16 with both.
+* Verdict: REVERT for both (paired win-rate drops of 10 points or more on Repossession cells; E also fails the confusion gate).
+* Note on the gate: when every planner already wins 100% on a map, this finding can only be cleared by making the walker lose, and the `advance` cell’s own drop then fails `max_win_drop`. A map-side fix for a saturated skill gap cannot reach KEEP as the gates stand. Options for a later round: exclude `advance` (and other floor players) from the win-drop gate, as the checks already do for most findings; or accept a harder Repossession on purpose and retune guards so planners recover.
+* Decision: revert. Repossession is unchanged.
