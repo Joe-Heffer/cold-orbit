@@ -325,6 +325,8 @@ class Knowledge:
     markers: list[NoiseMarker] = field(default_factory=list)  # heard during the last turn
     tags: dict[str, int] = field(default_factory=dict)  # enemy id -> last turn the tag lasts
     known_dead: set[str] = field(default_factory=set)
+    # I9: emptied caches this side has noticed -> (suspicion marker, last turn it is laid again)
+    suspicions: dict[str, tuple[NoiseMarker, int]] = field(default_factory=dict)
 
     def clone(self) -> Knowledge:
         return Knowledge(
@@ -333,6 +335,7 @@ class Knowledge:
             list(self.markers),
             dict(self.tags),
             set(self.known_dead),
+            dict(self.suspicions),
         )
 
 

@@ -68,6 +68,7 @@ class EK(StrEnum):
     LISTENED = "listened"
     TAGGED = "tagged"
     DECOY_PLACED = "decoy_placed"
+    CACHE_NOTICED = "cache_noticed"  # I9: a side sees a salvage cache the other side emptied
     # leader
     COMMAND_SET = "command_set"
     COMMAND_FIRED = "command_fired"
@@ -302,6 +303,8 @@ def describe(e: Event) -> str:
             return f"{a} tags {t}"
         case EK.DECOY_PLACED:
             return f"{a} plants a decoy at {p}"
+        case EK.CACHE_NOTICED:
+            return f"{a} notices that {t} at {p} has been emptied"
         case EK.COMMAND_SET:
             return f"{a} orders {t}: {d.get('condition')}, beat {d.get('from_beat')} → {d.get('to_beat')}"
         case EK.COMMAND_FIRED:

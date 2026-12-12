@@ -78,6 +78,7 @@ function caption(ev, crewIds) {
     case "blocked": return d.reason && d.reason !== "wall" ? { text: "Bump", bg: "rgba(60,60,70,.85)" } : null;
     case "objective": return { text: "Drill started! Get to the dock", bg: "#2e7d32" };
     case "loot_taken": return { text: `${who(ev.actor)} grabs the salvage: get it out!`, bg: "#f9a825", ink: "#201500" };
+    case "cache_noticed": return { text: `${who(ev.actor)} notices the empty cache`, bg: "rgba(229,72,77,.9)" };
     case "transmitter_planted": return { text: "Transmitter planted", bg: "#8e24aa" };
     case "gravity_changed": return { text: `Gravity ${d.on ? "on" : "OFF"}`, bg: "#1565c0" };
     case "power_changed": return { text: `Power ${d.on ? "on" : "OFF"}`, bg: "#f9a825", ink: "#201500" };

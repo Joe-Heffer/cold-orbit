@@ -15,6 +15,24 @@ Template:
 * Decision:
 ```
 
+## 2026-12-11: guards notice an emptied cache (I9)
+
+* Change: new rule I9 in `docs/resolution-rules.md` (O6 reworded). A side that sees a salvage cache emptied by a unit of the other side gets a suspicion marker on the cache's aligned `cache_alert_cell` block, as for a heard noise, laid again until it has been in `cache_alert_turns` plannings, and a `cache_noticed` event with `caused_by` the `loot_taken` event. New `Rules` / `config/default.toml` keys: `cache_alert = true`, `cache_alert_cell = 3`, `cache_alert_turns = 2`. Read from the loot state and sight only (side-swap test in `tests/test_properties.py`); scenario tests in `tests/test_side_jobs.py`. `cache_noticed` is private to the noticing side in playback, like `heard`, and is not in `COMBO_KINDS`: it is a guard-side consequence, not something the crew chooses, and `loot_taken` (also outside `COMBO_KINDS`) is what starts it. Batch metrics gain `caches_noticed`.
+* Why: issue #91, from the side-jobs entry (“make guards react to an empty cache”): guards never reacted to a cache being gone.
+* Runs compared, all `--quick 0.5` where it applies, `--jobs 2`, baseline from `origin/main` (ce7d631) and after from this branch, same seeds:
+  * `playtest --quick 0.5 --no-heldout --no-replays`: `runs/pt-before` vs `runs/pt-after --compare runs/pt-before` (28 cells, 20 to 30 games each, first seed 1000).
+  * `simulate --crew greedy:looter --games 60 --seed 1000 --no-replays --no-measure` on Repossession, Cold Storage and Relay, before and after.
+  * `campaign-sim --campaigns 20 --bot mercenary --crew greedy:looter --seed 0`, before and after.
+  * Probe, not kept: Cold Storage looter run again with `cache_alert_turns = 4`.
+* Result:
+  * Panel: every cell identical, game by game (mean win rate 0.745 → 0.745, turns 11.90 → 11.90, 97 findings at total rank 20.41 in both). No panel player takes a cache, so I9 cannot fire there. `verdict.md`: INCONCLUSIVE (no target, nothing moved, no regression).
+  * Looter crew, win rate before → after: Repossession 68.3% → 68.3%, Cold Storage 51.7% → 51.7%, Relay 58.3% → 58.3%. Caches taken / carried out per game unchanged (0.67 / 0.55, 0.50 / 0.35, 0.30 / 0.23). Not one of the 180 games changed its outcome or length.
+  * Caches noticed per game: Cold Storage 0.27, Repossession and Relay 0. On Cold Storage, all 16 notices came in the same beat as the take, by the store-room guard (15 by `g5`), who also heard the take's `cache` noise (O3, radius 6). The suspicion marker lands in the same block as the heard-noise marker, so it adds no new clue. With `cache_alert_turns = 4` the 60 games were still identical.
+  * Campaign (20 campaigns, 116 missions): side-job income 1,042.5 → 1,042.5 credits a campaign, final credits 1,340 → 1,340, mission win rate 54.3% in both, 0.34 caches a mission in both.
+* Feedback: issue #91.
+* Decision: keep, as a rule with no measured effect at default strength. It changes nothing on the panel maps, and it only matters when the take goes unheard: behind a closed door (as in the scenario test), through vacuum, or a guard who comes by later. It also puts the guards' reaction into the event log for chains and replays. The premise “taking a cache is silent” was wrong for guards in earshot: O3's `cache` noise already draws them, and on Cold Storage the guard who sees the take also hears it. To make greed costlier, change the noise or where the guards stand, not I9's strength: a 4-turn suspicion still changed nothing.
+* Watch: a map whose caches can be reached out of earshot but in sight of a patrol (for example behind a door that the patrol opens) would test I9. Human players may take caches out of earshot more often than `greedy:looter` does.
+
 ## 2026-12-11: crew bots flash a room before storming it (#87)
 
 * Change: `ai/options.py` adds `flash_options` (using `aimed_throw` / `throw_origin`, Y5, and `flash_area`, aiming at a known or recently seen enemy or an adjacent square when a direct throw stops on a corner, and skipping throws that would stun an ally or the thrower's own lean square). `ai/crew_greedy.py` adds `storm_candidates` (flash on beat 1, then move in or continue the unit's plan on later beats). `ai/evaluate.py` scores `STUNNED` events (`guard_stunned = 2.0`, `crew_stunned = -3.0`) so beat-1 stuns are valued even when they expire before turn end. `analysis/metrics.py` and `analysis/report.py` record `room_entries`, `room_entries_flashed` and `room_entry_flash_rate`.
