@@ -59,6 +59,38 @@ class Upgrade(Strict):
     sensor_arc: int = Field(0, ge=0)
     hazard_mult: float = Field(1.0, gt=0.0, le=1.0)
     helm: int = Field(0, ge=0, description="B5: helm rating added in an engagement")
+    traits: dict[str, float] = Field(default_factory=dict, description="R3: strain trait -> multiplier (0 cancels)")
+    requires: str | None = Field(None, description="R6: upgrade that must be fitted first")
+
+    @model_validator(mode="after")
+    def _traits(self) -> Upgrade:
+        for k, v in self.traits.items():
+            if not 0.0 <= v <= 1.0:
+                raise ValueError(f"upgrade trait {k}: multiplier must be between 0 and 1")
+        return self
+
+
+class Strain(Strict):
+    """R1: an environmental cost of a day spent outside a dock. Every region test given must hold."""
+
+    name: str
+    text: str = ""
+    inside_au: float | None = Field(None, gt=0, description="R1: applies below this distance from the Sun")
+    outside_au: float | None = Field(None, ge=0, description="R1: applies at or beyond this distance from the Sun")
+    near_body: str | None = Field(None, description="R1: applies within radius_au of this body")
+    radius_au: float = Field(0.0, ge=0)
+    hull_per_day: float = Field(0.0, ge=0, description="R2: hull lost per day")
+    fuel_per_day: float = Field(0.0, ge=0, description="R2: fuel drained per day")
+    trait: str = Field(description="R3: the upgrade trait that reduces or cancels it")
+    colour: str = "#ff8a5c"
+
+    @model_validator(mode="after")
+    def _region(self) -> Strain:
+        if self.inside_au is None and self.outside_au is None and self.near_body is None:
+            raise ValueError("a strain needs inside_au, outside_au or near_body")
+        if self.near_body is not None and self.radius_au <= 0:
+            raise ValueError("near_body needs a positive radius_au")
+        return self
 
 
 STATIONS = ("helm", "guns", "engines", "sensors")
@@ -155,6 +187,7 @@ class CampaignRules(Strict):
     item_price: int = Field(ge=0, description="M6: credits for an escape item")
     kits: dict[str, Kit]
     upgrades: dict[str, Upgrade] = {}
+    strains: dict[str, Strain] = {}  # R1 to R5
     augments: dict[str, AugmentSpec] = {}
     battle: Battle | None = None  # B1 to B12; without it no engagement can start
     augment_slots: int = Field(2, ge=0, description="U5: most augments one crew member carries")
@@ -451,6 +484,15 @@ class CampaignConfig(Strict):
             raise ValueError(f"kits must be {KITS}")
         if r.start_station not in self.stations:
             raise ValueError("start_station is not a station")
+        traits = {k for u in r.upgrades.values() for k in u.traits}
+        for sid, st in r.strains.items():
+            if st.near_body is not None and st.near_body not in self.bodies:
+                raise ValueError(f"strain {sid}: unknown body {st.near_body}")
+            if st.trait not in traits:
+                raise ValueError(f"strain {sid}: no upgrade has trait {st.trait}")
+        for uid, u in r.upgrades.items():
+            if u.requires is not None and (u.requires not in r.upgrades or u.requires == uid):
+                raise ValueError(f"upgrade {uid}: unknown requirement {u.requires}")
         for bid, b in self.bodies.items():
             if b.parent is not None and b.parent not in self.bodies:
                 raise ValueError(f"body {bid}: unknown parent {b.parent}")
@@ -468,6 +510,8 @@ class CampaignConfig(Strict):
             for u in s.augments:
                 if u not in r.augments:
                     raise ValueError(f"station {sid}: unknown augment {u}")
+            if s.upgrades and "shipyard" not in s.services:
+                raise ValueError(f"station {sid}: upgrades need the shipyard service")
             if s.augments and "clinic" not in s.services:
                 raise ValueError(f"station {sid}: augments need the clinic service")
             if s.base is not None:

@@ -176,10 +176,117 @@ sensor_arc = 1
 text = "High-orbit passive arc +1 sector; sharpens signatures on arrival."
 
 [upgrades.shielding]
-name = "Rad-hardened skiff"
+name = "Rad shielding Mk I"
 cost = 850
 hazard_mult = 0.5
-text = "Halves environmental hull damage during low-orbit skims."
+traits = { radiation = 0.5 }   # R3
+text = "Halves environmental hull damage during low-orbit skims, and radiation damage in flight."
+
+# R6: the upgrade ladder. Later tiers need the earlier one fitted, and are sold further out.
+[upgrades.tanks2]
+name = "Drop tanks Mk II"
+cost = 1100
+fuel_max = 60
+requires = "tanks"
+text = "Fuel tank a further +60."
+
+[upgrades.tanks3]
+name = "Drop tanks Mk III"
+cost = 1600
+fuel_max = 80
+requires = "tanks2"
+text = "Fuel tank a further +80, for the long haul to the outer planets."
+
+[upgrades.drive2]
+name = "Tuned drive Mk II"
+cost = 1800
+speed_mult = 1.2
+requires = "drive"
+text = "Both throttles a further 20% faster for the same fuel per AU."
+
+[upgrades.whipple]
+name = "Whipple shield"
+cost = 500
+traits = { debris = 0.0 }
+text = "Layered bumper plates. No hull lost to belt debris in flight."
+
+[upgrades.sunshade]
+name = "Sunshade"
+cost = 450
+traits = { solar = 0.0 }
+text = "A deployable reflective screen. No hull lost to solar heat near the Sun."
+
+[upgrades.shielding2]
+name = "Rad shielding Mk II"
+cost = 1400
+requires = "shielding"
+traits = { radiation = 0.0 }
+text = "Water-jacketed hull. No hull lost to radiation in flight."
+
+[upgrades.reactor]
+name = "Fission reactor Mk I"
+cost = 1300
+traits = { cold = 0.0 }
+text = "Keeps the ship warm past the belt without burning fuel."
+
+[upgrades.reactor2]
+name = "Fission reactor Mk II"
+cost = 2000
+requires = "reactor"
+traits = { deep_cold = 0.0 }
+text = "Enough heat and power for the deep system beyond Saturn."
+
+# R1 to R5: strains. A day spent outside a dock in a strain's region costs its hull and
+# fuel, times the product of the ship's upgrade multipliers for its trait.
+[strains.solar]
+name = "Solar heat"
+inside_au = 0.45
+hull_per_day = 3
+trait = "solar"
+colour = "#ffb347"
+text = "Close to the Sun, inside Mercury’s aphelion, an unshaded hull cooks."
+
+[strains.debris]
+name = "Belt debris"
+outside_au = 2.1
+inside_au = 3.3
+hull_per_day = 1
+trait = "debris"
+colour = "#c9a27a"
+text = "Grit and pebbles in the main belt pit an unshielded hull."
+
+[strains.radiation]
+name = "Jovian radiation"
+near_body = "jupiter"
+radius_au = 0.6
+hull_per_day = 4
+trait = "radiation"
+colour = "#d36bff"
+text = "Jupiter's radiation belts fry unhardened systems."
+
+[strains.cold]
+name = "Outer cold"
+outside_au = 4.0
+fuel_per_day = 1
+trait = "cold"
+colour = "#6bb8ff"
+text = "Past the belt, heaters burn fuel to keep the crew alive."
+
+[strains.deep_cold]
+name = "Deep cold"
+outside_au = 15.0
+fuel_per_day = 2
+trait = "deep_cold"
+colour = "#4a6bff"
+text = "Beyond Saturn even a reactor-warmed hull loses heat."
+
+[strains.deep_radiation]
+name = "Cosmic rays"
+outside_au = 15.0
+hull_per_day = 2
+trait = "radiation"
+colour = "#9a6bff"
+text = "Far from the Sun's magnetic shelter, cosmic rays wear the hull."
 
 [augments.mag_boots]
 name = "Mag-boots"

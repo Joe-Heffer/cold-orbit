@@ -818,6 +818,40 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     g.restore();
   }
 
+  // R1, R5: strain zones, dashed in their colour; faint once the ship is covered.
+  function drawStrains(cx, cy, day) {
+    const strains = C.info.strains || {};
+    const cover = (C.view && C.view.ship.strain_cover) || {};
+    g.save();
+    g.setLineDash([4, 6]);
+    g.lineWidth = 1;
+    g.font = "11px Workbench, monospace";
+    const used = {}; // strains sharing a ring stack their labels
+    for (const [id, st] of Object.entries(strains)) {
+      const m = cover[id] === undefined ? 1 : cover[id];
+      g.globalAlpha = m === 0 ? 0.12 : m < 1 ? 0.3 : 0.5;
+      g.strokeStyle = g.fillStyle = st.colour;
+      let lx, ly;
+      if (st.near_body) {
+        const [bx, by] = bodyScreen(st.near_body, day);
+        const rr = moonPx(st.radius_au);
+        g.beginPath(); g.arc(bx, by, rr, 0, Math.PI * 2); g.stroke();
+        lx = bx + rr * 0.72; ly = by - rr * 0.72;
+      } else {
+        for (const au of [st.inside_au, st.outside_au]) {
+          if (au == null) continue;
+          g.beginPath(); g.arc(cx, cy, R(au), 0, Math.PI * 2); g.stroke();
+        }
+        const edge = st.outside_au != null ? st.outside_au : st.inside_au;
+        lx = cx + R(edge) * 0.71; ly = cy - R(edge) * 0.71;
+      }
+      const key = `${Math.round(lx)},${Math.round(ly)}`;
+      const n = used[key] = (used[key] || 0) + 1;
+      if (C.zoom > 0.5) g.fillText(m === 0 ? `${st.name} ✓` : st.name, lx + 4, ly - 4 + (n - 1) * 13);
+    }
+    g.restore();
+  }
+
   function traceEllipticalOrbit(b, day) {
     const steps = b.parent ? 48 : b.kind === "comet" ? 160 : 96;
     const pOff = b.parent ? bodyScreen(b.parent, day) : null;
@@ -893,6 +927,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
 
     drawBelts(cx, cy, day);
+    drawStrains(cx, cy, day);
 
     // elliptical orbits
     const activeBody = C.hoverBody || (C.sel && C.info.stations[C.sel].body);
@@ -1642,6 +1677,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       else if (rc) {
         h += `<br>Cruise ${rc.days} d, ${rc.fuel} fuel · Burn ${rb.days} d, ${rb.fuel} fuel`;
         h += `<br>Risk ${riskWord(rc.expected_encounters)}${rc.refused ? " · <b style='color:#ff8a80'>refuses docking</b>" : ""}`;
+        if (rc.strain_hull || rc.strain_fuel) h += `<br>${strainLine(rc)}`;
       }
     } else {
       const b = body(bid);
@@ -1687,6 +1723,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     ui("select");
     side();
   }
+  // R5: what the strains on a course will cost.
+  function strainLine(r) {
+    const names = (r.strains || []).map((id) => C.info.strains[id].name.toLowerCase());
+    const cost = [r.strain_hull ? `${r.strain_hull} hull` : "", r.strain_fuel ? `${r.strain_fuel} fuel` : ""].filter(Boolean).join(" and ");
+    const warn = r.strain_fatal ? " The hull will not survive it." : r.strain_dry ? " The tank will run dry." : "";
+    const col = r.strain_fatal ? "#ff8a80" : r.strain_dry ? "#ffcf6b" : "#c9a27a";
+    return `<span style="color:${col}">Strain: ${esc(names.join(", "))} costs ${cost}.${warn}</span>`;
+  }
+
   const courseProblem = (r) => (r.refused ? "They would refuse to let you dock." : !r.affordable ? `Needs ${r.fuel} fuel; you have ${C.view.ship.fuel}.` : "");
   function engage() {
     if (!C.sel || C.busy || C.anim) return;
@@ -1721,6 +1766,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       <div class="stats"><span><b>${r.days}</b> days</span><span>arrive day <b>${r.arrive}</b></span><span><b>${r.fuel}</b> fuel</span></div>
       <div class="fuel" title="Fuel after the trip"><span class="left" style="width:${leftPct}%"></span><span class="use ${problem && !r.refused ? "bad" : ""}" style="width:${fuelPct}%"></span></div>
       <div class="muted small">Through ${Object.keys(regions).join(", ") || "open space"}. Risk ${riskWord(r.expected_encounters)}.</div>
+      ${r.strain_hull || r.strain_fuel ? `<div class="small">${strainLine(r)}</div>` : ""}
       ${problem ? `<div class="warn small">${esc(problem)}</div>` : ""}
       ${jobsHereHtml(C.sel)}
       <button class="primary engage" ${problem ? "disabled" : ""}>${C.throttle === "burn" ? "Burn" : "Engage"} ▶</button>
@@ -2239,11 +2285,21 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const v = C.view, d = v.dock, sh = v.ship;
     let h = `<div><b>${esc(sh.name)}</b> · hull ${sh.hull}/${sh.hull_max} · fuel ${sh.fuel}/${sh.fuel_max} · cargo ${sh.cargo_max} · cruise ${sh.speed.cruise.toFixed(2)} AU a day</div>`;
     if (sh.upgrades.length) h += `<div class="small muted">Fitted: ${sh.upgrades.map((u) => esc(C.info.upgrades[u].name)).join(", ")}</div>`;
+    const cover = sh.strain_cover || {};
+    const strainNames = (pred) => Object.entries(cover).filter(([, m]) => pred(m)).map(([id]) => esc(C.info.strains[id].name)).join(", ");
+    if (Object.keys(cover).length) {
+      h += `<div class="small muted">Protected from: ${strainNames((m) => m === 0) || "nothing yet"}`;
+      if (strainNames((m) => m > 0 && m < 1)) h += ` · eased: ${strainNames((m) => m > 0 && m < 1)}`;
+      h += `</div>`;
+    }
     if (d.repair_price !== undefined) h += `<div class="row"><span>Repairs ${d.repair_price} cr a point</span><button ${sh.hull >= sh.hull_max ? "disabled" : ""} data-act='${JSON.stringify({ type: "Repair", amount: null })}'>Repair (${d.repair_all} cr)</button></div>`;
     if (d.fuel_price !== undefined) h += `<div class="row"><span>Fuel ${d.fuel_price} cr a unit</span><button ${sh.fuel >= sh.fuel_max ? "disabled" : ""} data-act='${JSON.stringify({ type: "Refuel", amount: null })}'>Fill up (${d.fill_cost} cr)</button></div>`;
     if (d.upgrades) {
       h += `<h3>Shipyard</h3>`;
-      for (const u of d.upgrades) h += `<div class="row"><span><b>${esc(u.name)}</b> <span class="small muted">${esc(u.text)}</span></span><button ${u.owned || u.cost > v.credits ? "disabled" : ""} data-act='${JSON.stringify({ type: "Upgrade", upgrade: u.id })}'>${u.owned ? "Fitted" : `${u.cost} cr`}</button></div>`;
+      for (const u of d.upgrades) {
+        const label = u.owned ? "Fitted" : u.locked ? `Needs ${esc(C.info.upgrades[u.requires].name)}` : `${u.cost} cr`;
+        h += `<div class="row"><span><b>${esc(u.name)}</b> <span class="small muted">${esc(u.text)}</span></span><button ${u.owned || u.locked || u.cost > v.credits ? "disabled" : ""} data-act='${JSON.stringify({ type: "Upgrade", upgrade: u.id })}'>${label}</button></div>`;
+      }
     }
     return h;
   }

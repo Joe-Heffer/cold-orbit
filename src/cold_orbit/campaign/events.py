@@ -52,6 +52,7 @@ class CK(StrEnum):
     SURVEYED = "surveyed"
     SITE_FOUND = "site_found"
     HAZARD = "orbital_hazard"
+    STRAIN = "strain"
     SKIMMED = "fuel_skimmed"
     CHARTS_SOLD = "charts_sold"
     LEAD_FOUND = "lead_found"

@@ -67,7 +67,7 @@ Campaign bots decide whether to start an engagement from the campaign view only:
 * **M6** An outfitter sells grenades, slow grenades, decoys, breach charges and flashbangs (tactical F1; leader only) (`kits`: price, most a crew member can carry, the ability a role needs to carry it) and escape items (`item_price`, one per crew member).
 * **M7** Every `wage_days` days, each living crew member is paid `wage`, in flight or docked.
 * **M8** The campaign is lost if debt passes `debt_limit`, or if the ship is docked where it cannot afford fuel to reach any other station and has no job to do there.
-* **M9** A shipyard fits upgrades: more hull, fuel or cargo, a faster drive, or an evade bonus for E4.
+* **M9** A shipyard fits the upgrades it lists: more hull, fuel or cargo, a faster drive, an evade bonus for E4, or protection from a strain (R3). Some upgrades are a later tier of another and need it fitted first (R6).
 
 In the browser, docked services can also be reached by walking the station's colony base (`bases.toml`, a station's `base` in `system.toml`). This is presentation only: each place opens the same dock panel and changes none of the rules above.
 
@@ -92,6 +92,30 @@ In the browser, docked services can also be reached by walking the station's col
 * **C7** If anyone who went on a mission comes back, each crew member killed in it is carried out alive with chance `recover_chance`, wounded and taking twice as long to heal.
 * **C8** The player can withdraw from a campaign mission at any time. Crew in the extraction room get away as they are; anyone outside it is left behind and counts as dead. The mission is lost, and nobody is carried out (C7 does not apply).
 * **C9** A crew member who survives `veteran_missions` missions earns veteran standing. While fit, a veteran adds `veteran_check_bonus` to encounter and delve role checks for their role (E4) and `veteran_station_bonus` to their station rating in ship engagements (B5). A new hire in a dead crew member's post (C6) starts at zero missions.
+
+## Reach (R)
+
+The crew start in the Earth–Luna system, and the rest of the Solar System is open from day 0, but far places wear an unprepared ship down. Each region beyond the inner system has a strain, and the ship upgrades that cancel the strains are sold at shipyards further and further out, so the ship is fitted out step by step on the way to Saturn and beyond. Numbers are in `[strains.*]` and `[upgrades.*]` in `rules.toml`; which shipyard sells what is each station’s `upgrades` in `system.toml`. The code is `strains_at` (`orbits.py`), `strain_day` and `strain_preview` (`economy.py`) and `strain` (`travel.py`).
+
+* **R1** A strain is the cost of a day spent in a region. Its region is any combination of: closer to the Sun than `inside_au`, at or beyond `outside_au` from the Sun, and within `radius_au` of the body `near_body` (moon distances are the stretched ones of T1). A point must pass every test given.
+* **R2** At the end of every day spent outside a dock (autopilot or manual flight, local orbit, or days lost to an encounter), each strain whose region holds the ship’s position that day costs `hull_per_day` hull and `fuel_per_day` fuel. A docked ship is sheltered. Strains stack.
+* **R3** Each strain names a `trait`. Every fitted upgrade with that trait multiplies the strain’s rates by its value: 0 cancels it, 0.5 halves it. A fractional rate is spread over days without chance: day *d* costs ⌊rate × (*d* + 1)⌋ − ⌊rate × *d*⌋, so a rate of 0.5 costs 1 every other day.
+* **R4** A hull worn to 0 by a strain loses the campaign (E6). Fuel drained by a strain stops at an empty tank; an autopilot leg still arrives (its fuel was paid on departure, T4), but a ship in manual flight then coasts (T8).
+* **R5** The course preview (T2 to T4) shows the strains on the way and the hull and fuel they will cost, sampled day by day along the straight course, and warns when the hull would not survive or the tank would run dry. The ship panel shows which strains the fitted upgrades cancel or ease.
+* **R6** An upgrade with `requires` can only be fitted once that upgrade is fitted.
+
+Starting strains (all provisional):
+
+| Strain | Region | Cost a day | Eased by | Cancelled by |
+|---|---|---|---|---|
+| Solar heat | inside 0.45 AU | 3 hull | | Sunshade (Gateway) |
+| Belt debris | 2.1 to 3.3 AU | 1 hull | | Whipple shield (Gateway, Phobos) |
+| Jovian radiation | within 0.6 AU of Jupiter | 4 hull | Rad shielding Mk I (Phobos) | Rad shielding Mk II (Callisto, Titan) |
+| Outer cold | beyond 4 AU | 1 fuel | | Fission reactor Mk I (Vesta, Callisto) |
+| Deep cold | beyond 15 AU | 2 fuel | | Fission reactor Mk II (Titan) |
+| Cosmic rays | beyond 15 AU | 2 hull | Rad shielding Mk I | Rad shielding Mk II |
+
+Longer range comes from Drop tanks Mk I to III (Gateway and Phobos, Phobos and Vesta, Callisto) and more speed from Tuned drive Mk II (Vesta, Titan).
 
 ## Chrome and debt (U)
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 from .config import CampaignConfig
+from .orbits import strains_at
 from .rng import roll
 from .state import CampaignState
 
@@ -106,6 +107,65 @@ def hazard_mult(s: CampaignState, cc: CampaignConfig) -> float:
     for u in _upgrades(s, cc):
         m *= u.hazard_mult
     return m
+
+
+def strain_mult(s: CampaignState, cc: CampaignConfig, strain: str) -> float:
+    """R3: the product of the fitted upgrades' multipliers for the strain's trait."""
+    trait = cc.rules.strains[strain].trait
+    m = 1.0
+    for u in _upgrades(s, cc):
+        m *= u.traits.get(trait, 1.0)
+    return m
+
+
+def strain_day(s: CampaignState, cc: CampaignConfig, strains: list[str], day: int) -> tuple[int, int]:
+    """R2, R3: whole hull and fuel lost on `day` to these strains. Fractional rates are
+    spread over days without chance: day d costs floor(rate * (d + 1)) - floor(rate * d)."""
+    hull = fuel = 0
+    for sid in strains:
+        st = cc.rules.strains[sid]
+        m = strain_mult(s, cc, sid)
+        for rate, acc in ((st.hull_per_day * m, "h"), (st.fuel_per_day * m, "f")):
+            if rate <= 0:
+                continue
+            n = math.floor(rate * (day + 1) + 1e-9) - math.floor(rate * day + 1e-9)
+            if acc == "h":
+                hull += n
+            else:
+                fuel += n
+    return hull, fuel
+
+
+def covered(s: CampaignState, cc: CampaignConfig) -> dict[str, float]:
+    """R5: each strain's multiplier for this ship (1 bare, 0 cancelled)."""
+    return {sid: strain_mult(s, cc, sid) for sid in cc.rules.strains}
+
+
+NO_STRAIN = {"strain_hull": 0, "strain_fuel": 0, "strains": [], "strain_fatal": False, "strain_dry": False}
+
+
+def strain_preview(s: CampaignState, cc: CampaignConfig, start, target, days: int, fuel: int) -> dict:
+    """R5: hull and fuel a straight leg of `days` days (costing `fuel` to start) would lose
+    to strains, sampled day by day as the leg flies; flags a leg that would break the hull
+    or end with an empty tank."""
+    if not cc.rules.strains or days <= 0:
+        return dict(NO_STRAIN)
+    hull = drain = 0
+    seen: list[str] = []
+    for k in range(1, days + 1):
+        p = (start[0] + (target[0] - start[0]) * k / days, start[1] + (target[1] - start[1]) * k / days)
+        ids = strains_at(cc, p, s.day + k)
+        h, f = strain_day(s, cc, ids, s.day + k)
+        hull += h
+        drain += f
+        seen += [i for i in ids if i not in seen]
+    return {
+        "strain_hull": hull,
+        "strain_fuel": drain,
+        "strains": seen,
+        "strain_fatal": hull >= s.ship.hull,
+        "strain_dry": drain > 0 and fuel + drain >= s.ship.fuel,
+    }
 
 
 def leg_fuel(cc: CampaignConfig, throttle: str, au: float) -> int:

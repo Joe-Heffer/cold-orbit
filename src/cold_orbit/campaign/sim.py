@@ -119,6 +119,10 @@ def run_campaign(
         "deaths": st.get("deaths", 0),
         "veterans": st.get("veterans", 0),
         "upgrades": len(s.ship.upgrades),
+        "spent_upgrade": st.get("spent:upgrade", 0),
+        "strain_hull": st.get("strain_hull", 0),
+        "strain_fuel": st.get("strain_fuel", 0),
+        "reach_au": st.get("reach_au_x10", 0) / 10,
         "augments_cash": st.get("spent:augment", 0),
         "augments_financed": st.get("financed:augment", 0),
         "loan_paid": st.get("spent:loan", 0),
@@ -239,6 +243,12 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
         "final_credits_median": median(r["credits"] for r in rows) if rows else 0,
         "income_share": {k: round(v / total_income, 3) for k, v in income.items()},
         "wages_mean": round(mean(r["wages"] for r in rows), 1) if rows else 0,
+        "reach": {  # R1 to R7
+            "reach_au_median": median(r["reach_au"] for r in rows) if rows else 0,
+            "upgrades_mean": round(mean(r["upgrades"] for r in rows), 2) if rows else 0,
+            "strain_hull_mean": round(mean(r["strain_hull"] for r in rows), 1) if rows else 0,
+            "strain_fuel_mean": round(mean(r["strain_fuel"] for r in rows), 1) if rows else 0,
+        },
         "chrome": {
             k: round(mean(r.get(k, 0) for r in rows), 2) if rows else 0
             for k in ("augments_cash", "augments_financed", "loan_paid", "loan_missed", "repossessed", "debt_end")

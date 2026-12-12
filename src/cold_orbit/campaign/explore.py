@@ -163,8 +163,10 @@ def plot_body(s: CampaignState, body_id: str, throttle: str, cc: CampaignConfig)
             "to": list(start),
             "segments": [],
             "expected_encounters": 0.0,
+            **eco.NO_STRAIN,
         }
     days, target, au = intercept_body(cc, start, body_id, s.day, eco.speed(s, cc, throttle))
+    fuel = eco.leg_fuel(cc, throttle, au)
     seg = cc.rules.segment_days
     segments = []
     for k in range(seg, days, seg):
@@ -177,11 +179,12 @@ def plot_body(s: CampaignState, body_id: str, throttle: str, cc: CampaignConfig)
         "days": days,
         "arrive": s.day + days,
         "au": round(au, 3),
-        "fuel": eco.leg_fuel(cc, throttle, au),
+        "fuel": fuel,
         "from": list(start),
         "to": list(target),
         "segments": segments,
         "expected_encounters": round(sum(x["danger"] for x in segments), 2),
+        **eco.strain_preview(s, cc, start, target, days, fuel),
     }
 
 

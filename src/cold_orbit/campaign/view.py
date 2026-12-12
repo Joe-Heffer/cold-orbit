@@ -13,7 +13,7 @@ from .battle import battle_view, player_ratings
 from .chrome import augment_price, finance_amount, finance_blocked
 from .config import KITS, CampaignConfig
 from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
-from .orbits import orbital_elements, position
+from .orbits import orbital_elements, position, strains_at
 from .state import CampaignState, Contract
 from .travel import dockable_stations, nearest_station_info
 
@@ -92,6 +92,7 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
         },
         "bodies": bodies_at(cc, 0),
         "upgrades": {k: u.model_dump() for k, u in r.upgrades.items()},
+        "strains": {k: x.model_dump() for k, x in r.strains.items()},  # R1, R5
         "augments": {k: a.model_dump() for k, a in r.augments.items()},
         "augment_slots": r.augment_slots,
         "loan": {
@@ -160,6 +161,8 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "probe_max": r.probe_max,
             "has_scoop": eco.has_scoop(s, cc),
             "speed": {t: eco.speed(s, cc, t) for t in r.throttles},
+            "strain_cover": eco.covered(s, cc),  # R5: 1 bare, 0 cancelled
+            "strains_here": [] if s.station is not None else strains_at(cc, ship_position(s, cc), s.day),
             "ratings": player_ratings(s, cc) if r.battle else None,
         },
         "crew": [
@@ -363,7 +366,13 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
         ]
     if "shipyard" in st.services:
         d["upgrades"] = [
-            {"id": u, **r.upgrades[u].model_dump(), "owned": u in s.ship.upgrades} for u in st.upgrades
+            {
+                "id": u,
+                **r.upgrades[u].model_dump(),
+                "owned": u in s.ship.upgrades,
+                "locked": r.upgrades[u].requires is not None and r.upgrades[u].requires not in s.ship.upgrades,
+            }
+            for u in st.upgrades
         ]
     return d
 

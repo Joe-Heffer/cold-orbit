@@ -107,7 +107,34 @@ class CampaignBot:
             orb_act = self._prospector_target(v, routes)
             if orb_act:
                 return orb_act
+        a = self._cover(v, d, svc, routes)
+        if a:
+            return a
         return self.travel(v, routes, here)
+
+    def _goals(self, v) -> list[str]:
+        goals = [j["site"] for j in sorted(v["jobs"], key=lambda j: (not j["arc"], j["deadline"]))]
+        if v["arc"] and not v["arc"]["held"]:
+            goals.append(v["arc"]["offer"])
+        return goals
+
+    def _cover(self, v, d, svc, routes) -> dict[str, Any] | None:
+        """R3, R6: fit an upgrade that eases a strain on the way to the next goal."""
+        if "shipyard" not in svc:
+            return None
+        strains = self.info.get("strains", {})
+        goals = set(self._goals(v))
+        need = {strains[x]["trait"] for r in routes if r["dest"] in goals and r["throttle"] == "cruise" for x in r.get("strains", [])}
+        for u in sorted(d.get("upgrades", []), key=lambda u: u["cost"]):
+            if u["owned"] or u.get("locked") or not set(u.get("traits", {})) & need:
+                continue
+            if v["credits"] >= u["cost"] + self.reserve:
+                return {"type": "Upgrade", "upgrade": u["id"]}
+        return None
+
+    def _safe(self, r, v) -> bool:
+        """R5: a leg the bot will fly: not fatal, and leaving a margin of hull."""
+        return not r.get("strain_fatal") and r.get("strain_hull", 0) <= v["ship"]["hull"] - 20
 
     def _prep_prospector(self, v, d, svc) -> dict[str, Any] | None:
         ship = v["ship"]
@@ -129,16 +156,38 @@ class CampaignBot:
             # Rough fuel check from current position to lead body.
             pos = v["position"]
             bpos = next((b["pos"] for b in v["bodies"] if b["id"] == ld["body"]), None)
-            if bpos is not None and self._dist(pos, bpos) * 5.5 + 15 <= v["ship"]["fuel"]:
+            if bpos is not None and self._dist(pos, bpos) * 5.5 + 15 <= v["ship"]["fuel"] and not self._harsh(v, bpos):
                 return {"type": "Orbit", "body": ld["body"], "throttle": "cruise"}
         here_body = self.info["stations"][v["station"]]["body"]
         if here_body not in v.get("charts", []) and self.rng.random() < 0.35:
             return {"type": "Orbit", "body": here_body, "throttle": "cruise"}
         return None
 
+    def _harsh(self, v, pos) -> bool:
+        """R1 to R3: would a stay at `pos` cost uncovered hull every day?"""
+        cover = v["ship"].get("strain_cover", {})
+        r = self._dist(pos, (0.0, 0.0))
+        bodies = {b["id"]: b["pos"] for b in v.get("bodies", [])}
+        for sid, st in self.info.get("strains", {}).items():
+            if st["hull_per_day"] * cover.get(sid, 1.0) <= 0:
+                continue
+            if st["inside_au"] is not None and r >= st["inside_au"]:
+                continue
+            if st["outside_au"] is not None and r < st["outside_au"]:
+                continue
+            if st["near_body"] is not None and self._dist(pos, bodies.get(st["near_body"], (1e9, 1e9))) > st["radius_au"]:
+                continue
+            return True
+        return False
+
     def _act_orbit(self, v, routes) -> dict[str, Any]:
         orb = v["orbit"]
         ship = v["ship"]
+        if self._harsh(v, v["position"]) and ship["hull"] < 0.6 * ship["hull_max"]:
+            ok = [r for r in routes if r["affordable"] and not r["refused"] and r["throttle"] == "cruise"]
+            ok = [r for r in ok if self._safe(r, v)] or ok
+            if ok:
+                return {"type": "Travel", "dest": min(ok, key=lambda r: r["strain_hull"] or r["days"])["dest"], "throttle": "cruise"}
         fit = [m for m in v["crew"] if m["status"] == "ok"]
         haz = set(orb["hazard_sectors"])
         safe_secs = [i for i in range(orb["sectors"]) if i not in haz]
@@ -165,6 +214,7 @@ class CampaignBot:
             return {"type": "Survey", "mode": "drift"}
         # Leave orbit for the nearest affordable station.
         ok = [r for r in routes if r["affordable"] and not r["refused"] and r["throttle"] == "cruise"]
+        ok = [r for r in ok if self._safe(r, v)] or ok
         if ok:
             dest = min(ok, key=lambda r: r["days"])
             return {"type": "Travel", "dest": dest["dest"], "throttle": "cruise"}
@@ -174,7 +224,11 @@ class CampaignBot:
         stops = [
             r
             for r in routes
-            if r["throttle"] == "cruise" and r["affordable"] and not r["refused"] and "hire" in self.info["stations"][r["dest"]]["services"]
+            if r["throttle"] == "cruise"
+            and r["affordable"]
+            and not r["refused"]
+            and self._safe(r, v)
+            and "hire" in self.info["stations"][r["dest"]]["services"]
         ]
         if not stops:
             return None
@@ -182,7 +236,7 @@ class CampaignBot:
         return {"type": "Travel", "dest": r["dest"], "throttle": "cruise"}
 
     def _reachable(self, v, routes, o) -> bool:
-        r = [x for x in routes if x["dest"] == o["site"] and x["affordable"] and not x["refused"]]
+        r = [x for x in routes if x["dest"] == o["site"] and x["affordable"] and not x["refused"] and self._safe(x, v)]
         return any(x["arrive"] <= o["deadline"] for x in r) or (o["site"] == v["station"])
 
     def _engage_score(self, v, en) -> float:
@@ -315,10 +369,8 @@ class CampaignBot:
         return None
 
     def travel(self, v, routes, here) -> dict[str, Any]:
-        ok = [r for r in routes if r["affordable"] and not r["refused"]]
-        goals: list[str] = [j["site"] for j in sorted(v["jobs"], key=lambda j: (not j["arc"], j["deadline"]))]
-        if v["arc"] and not v["arc"]["held"]:
-            goals.append(v["arc"]["offer"])
+        ok = [r for r in routes if r["affordable"] and not r["refused"] and self._safe(r, v)]
+        goals: list[str] = self._goals(v)
         if self.style == "trader":
             goals.extend(self._trade_goal(v, routes))
         for g in goals:
