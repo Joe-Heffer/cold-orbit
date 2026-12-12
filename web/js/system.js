@@ -50,7 +50,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   // Screen pixels per unit of the map's log scale, relative to the original layout. Raising it
   // spreads the bodies, moons and stations further apart at every zoom level without changing
   // their drawn sizes, the zoom thresholds for labels or any rule.
-  const MAP_SCALE = 1.5;
+  const MAP_SCALE = 2.5;
   const ZOOM_MIN = 0.36 / MAP_SCALE;
   const ZOOM_MAX = 18;
   const DEFAULT_SPEED = 1 / 24; // 1 day every 24 seconds (1 game hour a second)
@@ -2601,6 +2601,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     snapCamera(1, 0, 0);
     updateNavUi();
     take(out);
+    // At MAP_SCALE the inner system overflows the screen, so open centred on the ship.
+    focusShip(1);
+    snapCamera(C.tzoom, C.tpanX, C.tpanY);
+    C.follow = null;
+    updateNavUi();
     afterAct({ events: out.log && !saved ? out.log : [] });
     if (!saved || fresh) dialog(`<div class="k">${esc(C.info.title)}</div><h2>The ${esc(C.view.ship.name)}</h2><p>${esc((out.log[0] || {}).text || "")}</p><p class="small muted">Click a station to plot a course. Missions use the usual tactical screen; wounds, deaths and kit carry over between them.</p>`, [{ label: "Begin", primary: true }]);
     setStatus("Campaign");
