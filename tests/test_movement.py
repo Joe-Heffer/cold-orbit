@@ -141,3 +141,87 @@ def test_run_makes_noise_walk_does_not():
     _, ev = run(s, cfg, crew={"e": (Move(((2, 1), (3, 1), (4, 1))), None, None)})
     heard = [e for e in ev if e.kind.value == "heard"]
     assert heard and heard[0].data["side"] == "guard"
+
+
+def test_m3_allies_swap_squares():
+    s, cfg = scenario("""
+        #####
+        #EG.#
+        #####
+    """)
+    plan = {"e": (Move(((2, 1),)), None, None), "g": (Move(((1, 1),)), None, None)}
+    s2, ev = run(s, cfg, crew=plan)
+    assert s2.entities["e"].pos == (2, 1)
+    assert s2.entities["g"].pos == (1, 1)
+    assert "blocked" not in kinds(ev)
+
+
+def test_m3_allies_swap_blocked_with_ally_pass_off():
+    s, cfg = scenario("""
+        #####
+        #EG.#
+        #####
+    """, rules={"ally_pass": False})
+    plan = {"e": (Move(((2, 1),)), None, None), "g": (Move(((1, 1),)), None, None)}
+    s2, _ = run(s, cfg, crew=plan)
+    assert s2.entities["e"].pos == (1, 1)
+    assert s2.entities["g"].pos == (2, 1)
+
+
+def test_m9_walk_through_standing_allies():
+    s, cfg = scenario("""
+        #######
+        #EGS..#
+        #######
+    """)
+    s2, ev = run(s, cfg, crew={"e": (Move(((2, 1), (3, 1), (4, 1))), None, None)})
+    assert s2.entities["e"].pos == (4, 1)
+    assert s2.entities["g"].pos == (2, 1)
+    assert s2.entities["s"].pos == (3, 1)
+    moved = next(e for e in ev if e.kind.value == "moved" and e.actor == "e")
+    assert moved.data["path"] == ((2, 1), (3, 1), (4, 1))
+    assert moved.data["steps"] == 3
+
+
+def test_m9_cannot_finish_on_an_ally():
+    s, cfg = scenario("""
+        ######
+        #E.G.#
+        ######
+    """)
+    s2, ev = run(s, cfg, crew={"e": (Move(((2, 1), (3, 1))), None, None)})
+    assert s2.entities["e"].pos == (2, 1)
+    blocked = [e for e in ev if e.kind.value == "blocked"]
+    assert [(b.actor, b.target, b.data["reason"]) for b in blocked] == [("e", "g", "ally")]
+
+
+def test_m9_pass_stops_short_when_the_square_beyond_is_held():
+    s, cfg = scenario("""
+        ######
+        #EG1.#
+        ######
+    """)
+    s2, ev = run(s, cfg, crew={"e": (Move(((2, 1), (3, 1), (4, 1))), None, None)})
+    assert s2.entities["e"].pos == (1, 1), "never left standing on the ally"
+    assert any(e.kind.value == "blocked" and e.actor == "e" and e.target == "g1" for e in ev)
+
+
+def test_m9_enemies_still_block():
+    s, cfg = scenario("""
+        ######
+        #E1..#
+        ######
+    """)
+    s2, _ = run(s, cfg, crew={"e": (Move(((2, 1), (3, 1))), None, None)})
+    assert s2.entities["e"].pos == (1, 1)
+
+
+def test_m9_guards_pass_each_other_too():
+    s, cfg = scenario("""
+        #######
+        #.12..#
+        #######
+    """)
+    s2, _ = run(s, cfg, guard={"g1": (Move(((3, 1), (4, 1))), None, None)})
+    assert s2.entities["g1"].pos == (4, 1)
+    assert s2.entities["g2"].pos == (3, 1)

@@ -543,3 +543,11 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Runs compared: not run. Only the hit chance of covered shots beside doorways changes, and no `playtest --compare` was made. Scenario test in `tests/test_tactical_combat.py`.
 * Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong (done 2026-12-11, kept).
 * Addition (Y5): grenade and flashbang throws lean like shots, so a thrower beside a door frame can lob through or round the doorway. `engine/physics.py` `throw_origin`; telegraphs, the web throw preview and the breacher bot use it. Test in `tests/test_flashbang.py`. No `playtest --compare` run yet.
+
+## 2026-12-12: allies do not block movement (rules M3, M9)
+
+* Change: `config/default.toml` & `src/cold_orbit/config.py`: `ally_pass = true`; `engine/movement.py`: units of the same side swap squares and walk through allies that are not stepping, but cannot finish on one (stop quietly, `blocked` reason `ally`). Applies to crew and guards alike, so side-swap symmetry holds. Scenario tests in `tests/test_movement.py`.
+* Why: designer request. A crew member standing in a corridor stopped a teammate behind it, with a bump noise, which felt like the game fighting the player.
+* Runs compared: `playtest --quick 0.25 --no-heldout --no-replays`, `ally_pass = false` vs `true`, same panel and seeds.
+* Result: tuning-map win rate 0.761 → 0.751; confusion 3.67 → 3.27; after_decided 5.21 → 4.87; other headline measures within their limits. One cell fell with its interval below zero: Cold Storage, greedy crew, 73% → 47% (−53% to −7%, 15 seeds), and one new finding (`ladder:Cold Storage:novice>greedy`, rank 0.04). The verdict gate says REVERT on that cell and on the total finding rank (0.56 → 0.61). Guards pass each other too, which may help them on Cold Storage; not checked.
+* Decision: keep provisionally as a design request, pending the designer's call. Next: rerun Cold Storage at full size to see whether the greedy drop holds, and watch whether guards bunching through each other is the cause.
