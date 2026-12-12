@@ -115,7 +115,7 @@ Starting strains (all provisional):
 | Deep cold | beyond 15 AU | 2 fuel | | Fission reactor Mk II (Titan) |
 | Cosmic rays | beyond 15 AU | 2 hull | Rad shielding Mk I | Rad shielding Mk II |
 
-Longer range comes from Drop tanks Mk I to III (Gateway and Phobos, Phobos and Vesta, Callisto) and more speed from Tuned drive Mk II (Vesta, Titan).
+The base tank holds `fuel_max` = 60 and the ship starts full (T4, M1), so the first legs fit the tank but the outer planets do not: a straight leg from Tycho to Drill 9 costs about 50 fuel before the outer cold takes its share. Longer range comes from Drop tanks Mk I to III, which add 60, 60 and 80 (Gateway and Phobos, Phobos and Vesta, Callisto) and more speed from Tuned drive Mk II (Vesta, Titan).
 
 ## Chrome and debt (U)
 

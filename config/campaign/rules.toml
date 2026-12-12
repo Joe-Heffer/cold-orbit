@@ -4,9 +4,9 @@
 start_day = 0
 start_station = "tycho"
 start_credits = 1200     # M1
-start_fuel = 80
+start_fuel = 60
 ship_name = "Kittiwake"
-fuel_max = 120           # T4
+fuel_max = 60            # T4
 hull_max = 100           # E6
 cargo_max = 30           # M4
 min_leg_days = 1         # T3

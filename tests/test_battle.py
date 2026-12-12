@@ -10,7 +10,6 @@ from cold_orbit.campaign import battle as bt
 from cold_orbit.campaign.actions import (
     BattleOrder,
     Choose,
-    Refuel,
     Travel,
     Wait,
     Yield,
@@ -242,7 +241,6 @@ def test_losing_the_hull_loses_the_campaign(cc, rolls):
 def test_fight_choice_starts_an_engagement_and_flight_resumes_after(cc):
     for seed in range(40):
         s, _ = new_campaign(cc, seed)
-        s, _ = apply(s, Refuel(), cc)
         s, _ = apply(s, Travel("hollow"), cc)
         if s.encounter is not None:
             break

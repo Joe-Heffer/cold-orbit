@@ -15,6 +15,24 @@ Template:
 * Decision:
 ```
 
+## 2026-12-12: the starting tank is 60, so range limits reach (follow-up 2 to R1 to R6)
+
+* Change: `config/campaign/rules.toml`: `fuel_max` 120 → 60 (T4) and `start_fuel` 80 → 60 (it was capped by the tank, so the ship starts full as it would have at 80 with a 60 tank). Tests that refuelled at the start now drain the tank first (`tests/test_campaign.py`, `tests/test_battle.py`). `docs/campaign-rules.md`, “Reach”, says what the tank means.
+* Why: follow-up 2 of the R1 to R6 entry. The strains made damage the limit on how far a ship can go, but a full tank of 120 reached every station at the start, so fuel did not limit reach.
+* Runs compared: `campaign-sim --campaigns 60 --seed 1 --crew greedy --jobs 4`, main before (`runs/r1-base`, `runs/r2-base-cautious`, `runs/r2-base-prospector`) against this change (`runs/r2-after-*`), bots `mercenary`, `cautious` and `prospector`.
+* Result (60 campaigns each; reach is the furthest distance from the Sun in AU, counts are campaigns reaching it):
+
+  | Bot | Stranded | Bankrupt | Whole crew dead | Median reach | Reached 5 AU | Reached 9 AU | Arc stage mean | Median days |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Mercenary | 8 → 18 | 4 → 7 | 44 → 34 | 5.3 → 5.3 | 51 → 50 | 22 → 15 | 1.62 → 1.45 | 218 → 219 |
+  | Cautious | 32 → 35 | 19 → 19 | 7 → 6 | 9.0 → 5.3 | 60 → 59 | 34 → 21 | 1.87 → 1.88 | 252 → 258 |
+  | Prospector | 4 → 13 | 5 → 3 | 47 → 40 | 5.2 → 5.3 | 41 → 43 | 19 → 20 | 1.20 → 1.23 | 180 → 174 |
+
+  * Range now limits reach: reaching 9 AU falls by about a third for the mercenary (22 → 15) and the cautious bot (34 → 21), and the cautious bot's median reach drops from 9.0 to 5.3 AU. The prospector is unchanged, because its orbit visits are near the belt anyway.
+  * Strandings rise for every bot except the cautious one, which was already stranded in over half of its campaigns (Titan Port 26 → 18, more spread out now). The mercenary doubles (8 → 18, Long Patience 1 → 7) and the prospector more than triples (4 → 13). The bots do not plan fuel stops beyond hopping to the nearest station that sells it, so this is partly the bot, and partly that legs now fit the tank with little to spare. The mercenary's wipes fall 44 → 34 because it dies earlier of a different cause.
+  * Arc stage and campaign length are within the noise of 60 campaigns (about ±11 points on a rate).
+* Decision: keep, numbers provisional. It does what the round was for, and the strandings are the cost the next round (strain rates and upgrade prices) and a bot that buys tanks have to bring down. Round 3 should measure the bots again with this tank; the mercenary and prospector do not buy Drop tanks at all (`_cover` fits only strain upgrades), which is the next bot change to try.
+
 ## 2026-12-12: why the mercenary bot is stranded (follow-up 1 to R1 to R6)
 
 * Change: observation, then a bot-only patch that was reverted. No rule changed. The patch made `_safe` in `campaign/bots.py` also require that a leg leaves the bot able to move on: credits of at least 150 after the wages due on the way, or at least 30 fuel after the leg and its strain, and 30 fuel at a station that sells none. It needed a `wage_days` field in the static info.
