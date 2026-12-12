@@ -8,7 +8,7 @@ The browser build deploys from `main` on every push (`.github/workflows/pages.ym
 * `release-please.yml` runs daily (and on demand from the Actions tab). It opens or updates a single release PR that bumps the version and prepends to `CHANGELOG.md`, then enables auto-merge on it.
 * When CI passes the PR merges, release-please tags `vX.Y.Z` and publishes a GitHub release. Batching daily avoids one release per push.
 * The same run publishes a container image of the command line to GitHub Packages (`container.yml`), tagged `X.Y.Z`, `X.Y` and `latest`. Running **Container image** from the Actions tab publishes the current branch as `edge`.
-* Versions are bumped in `pyproject.toml`, `src/cold_orbit/__init__.py` (`__version__`, also reported as `engine_version` in games) and the `cold-orbit` entry in `uv.lock`.
+* Versions are bumped in `pyproject.toml` and `src/cold_orbit/__init__.py` (`__version__`, also reported as `engine_version` in games). release-please cannot edit the `cold-orbit` entry in `uv.lock` (its TOML updater has no filter expressions), so the `lockfile` job in `release-please.yml` runs `uv lock` on the release branch and pushes the result. Run `uv lock` by hand if CI reports a stale lockfile.
 
 ## itch.io
 
