@@ -310,6 +310,19 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const [ox, oy] = bodyOffset(id, day);
     return [cx + ox, cy + oy];
   }
+  // drawn radius of a body, as the body loop draws it
+  const bodyRadius = (b, z = C.zoom) => b.size * 1.15 * Math.pow(z, 0.45);
+  // A docked ship circles its station's body: anticlockwise, one lap every DOCK_ORBIT_MS,
+  // wide enough to clear the body and any rings. Reduced motion holds it at one point.
+  const DOCK_ORBIT_MS = 24000;
+  function dockOrbit(sid, day, now) {
+    const b = body(C.info.stations[sid].body);
+    const c = stationScreen(sid, day);
+    const r = bodyRadius(b);
+    const rad = (b.rings ? r * 2.4 : r) + 20;
+    const a = reduced() ? -Math.PI / 4 : -(now / DOCK_ORBIT_MS) * Math.PI * 2;
+    return { c, rad, a, p: [c[0] + Math.cos(a) * rad, c[1] + Math.sin(a) * rad] };
+  }
   const stationAt = (bid) => Object.entries(C.info.stations).find(([, s]) => s.body === bid);
   const stationScreen = (sid, day) => bodyScreen(C.info.stations[sid].body, day);
   // A course is a straight line in AU; on screen its ends are pinned to the bodies drawn.
@@ -1462,10 +1475,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         g.restore();
       }
     } else if (v.station) {
-      const b = body(C.info.stations[v.station].body);
-      p = stationScreen(v.station, day);
-      p = [p[0] + b.size * 1.2 + 10, p[1] - b.size - 8];
-      ang = -Math.PI / 4;
+      const o = dockOrbit(v.station, day, now);
+      p = o.p;
+      ang = o.a - Math.PI / 2; // nose along the direction of travel
+      // a faint ring for the parking orbit
+      g.save();
+      g.strokeStyle = "rgba(79,195,247,.18)"; g.lineWidth = 1; g.setLineDash([2, 5]);
+      g.beginPath(); g.arc(o.c[0], o.c[1], o.rad, 0, Math.PI * 2); g.stroke();
+      g.restore();
     } else return;
     if ((C.anim && C.anim.transit) || (ff && C.speed > 0)) {
       const last = C.trail[C.trail.length - 1];
@@ -1765,7 +1782,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return;
     }
     ui("place");
-    const p = C.view.station ? stationScreen(C.view.station, currentDay()) : toScreen(manualPos());
+    const p = C.view.station ? dockOrbit(C.view.station, currentDay(), performance.now()).p : toScreen(manualPos());
     if (!reduced()) C.burst = { x: p[0], y: p[1], start: performance.now() };
     act({ type: "Travel", dest: C.sel, throttle: C.throttle });
   }
