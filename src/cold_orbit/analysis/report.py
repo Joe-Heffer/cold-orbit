@@ -56,6 +56,9 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
         "objective_rate": round(sum(int(g["objective_done"]) for g in games) / n, 4) if n else 0,
         "crew_dead_mean": round(mean(int(g["crew_dead"]) for g in games), 3) if n else 0,
         "guards_dead_mean": round(mean(int(g["guards_dead"]) for g in games), 3) if n else 0,
+        "room_entries": (re := sum(int(g.get("room_entries") or 0) for g in games)),
+        "room_entries_flashed": (ref := sum(int(g.get("room_entries_flashed") or 0) for g in games)),
+        "room_entry_flash_rate": round(ref / re, 4) if re else 0.0,
         "outcome_reasons": dict(Counter(f"{g['outcome']}: {g['reason']}" for g in games)),
         "near_misses": {
             "losses_after_objective": sum(1 for g in games if not int(g["crew_win"]) and int(g["objective_done"])),
@@ -64,7 +67,7 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
         # O3 to O5: side jobs per game, and how many got out with whoever did them.
         "side_jobs": {
             k: round(mean(int(g.get(k) or 0) for g in games), 3) if n else 0
-            for k in ("caches_taken", "caches_out", "transmitter", "transmitter_out")
+            for k in ("caches_taken", "caches_out", "caches_noticed", "transmitter", "transmitter_out")
         },
     }
 
@@ -213,7 +216,8 @@ def write_report(out: Path, meta: dict, s: dict) -> Path:
     sj = s.get("side_jobs") or {}
     if any(sj.values()):
         L.append(
-            f"| Side jobs per game | caches {sj['caches_taken']} taken, {sj['caches_out']} out; "
+            f"| Side jobs per game | caches {sj['caches_taken']} taken, {sj['caches_out']} out, "
+            f"{sj.get('caches_noticed', 0)} noticed; "
             f"transmitter {sj['transmitter']} planted, {sj['transmitter_out']} out |"
         )
     if s.get("invalid_plan_turns"):
@@ -335,6 +339,7 @@ KEYS = [
     ("objective_rate", "Objective reached"),
     ("crew_dead_mean", "Crew killed per game"),
     ("guards_dead_mean", "Guards killed per game"),
+    ("room_entry_flash_rate", "Room entries flashed"),
     (("chains", "per_game"), "Chains per game"),
     (("chains", "distinct"), "Distinct chains"),
     (("chains", "distinct_unplanned"), "Distinct unplanned chains"),

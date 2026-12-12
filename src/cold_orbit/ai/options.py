@@ -25,9 +25,10 @@ from ..engine.actions import (
     interact_requirement,
     unit_ap,
 )
-from ..engine.combat import bank_segments
+from ..engine.combat import bank_segments, blast_squares
 from ..engine.cover import covered
 from ..engine.grid import DIRS4, DIRS8, Pos, add, cheb
+from ..engine.physics import aimed_throw
 from ..engine.stance import screen_square
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
@@ -125,6 +126,7 @@ def unit_options(
         opts.extend(Throw(t) for t in targets if cheb(at, t) <= r.throw_range)
     if e.slow_grenades and has_ability(e, "slow_grenade", cfg):
         opts.extend(Throw(t, slow=True) for t in targets if cheb(at, t) <= r.throw_range)
+    opts.extend(flash_options(view, uid, at))
 
     # Interactions.
     for did in s.map.doors:
@@ -179,6 +181,46 @@ def unit_options(
             if cheb(at, wp) <= 1 and s.window_state_at(wp) == "broken":
                 opts.append(UseItem(wp))
     return opts
+
+
+def flash_area(s, land: Pos, radius: int) -> set[Pos]:
+    """F2: the squares a flashbang going off at `land` would stun."""
+    return {p for p in blast_squares(s, land, radius) if not s.blocks_effect(p)}
+
+
+def flash_options(view: SideView, uid: str, at: Pos, limit: int = 2) -> list:
+    """F1, F2, Y5: flashbangs worth throwing from `at`. A throw is offered when it lands
+    where a known (or just-seen) enemy is in sight of the flash, and the flash would stun
+    no unit of the thrower's side where it stands now, nor the square the throw leaves
+    from. For each of the nearest targets the aim is the target itself, else the nearest
+    square beside it whose throw works (a throw at the target may stop on a corner)."""
+    s = view.state
+    cfg = view.cfg
+    r = cfg.rules
+    e = s.entities[uid]
+    if not (r.flashbang and getattr(e, "flashbangs", 0) and has_ability(e, "flashbang", cfg)):
+        return []
+    own = {u.pos for u in s.units(view.side) if u.id != uid} | {at}
+    out: list = []
+    lands: set[Pos] = set()
+    targets = [t for t in enemy_targets(view) if 1 < cheb(at, t) <= r.throw_range + 1]
+    for t in sorted(targets, key=lambda p: (cheb(at, p), p))[:limit]:
+        aims = [t] + sorted((add(t, d) for d in DIRS8), key=lambda q: (cheb(at, q), q))
+        for aim in aims:
+            if not s.map.in_bounds(aim) or s.blocks_effect(aim) or not 1 < cheb(at, aim) <= r.throw_range:
+                continue
+            path, lean, blocked = aimed_throw(s, at, aim, r.lean)
+            land = path[-1]
+            if blocked:
+                continue
+            area = flash_area(s, land, r.flash_radius)
+            if t not in area or own & area or (lean is not None and lean in area):
+                continue
+            if land not in lands:
+                lands.add(land)
+                out.append(Throw(aim, flash=True))
+            break
+    return out
 
 
 def _charge_options(view: SideView, at: Pos) -> list:

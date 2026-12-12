@@ -261,3 +261,62 @@ def test_o4_use_next_to_the_transmitter_explains_who_can_plant_it():
     scout = sess.options("sco", beside)
     assert {"feature": "transmitter", "value": "plant"} in scout["interacts"]
     assert not scout["blocked"]
+
+
+STORE = """
+###########
+#E$...#...#
+#.....+1..#
+#.....#...#
+###########
+"""
+
+
+def test_i9_a_guard_that_sees_an_emptied_cache_grows_suspicious():
+    s, cfg = scenario(STORE)
+    s.doors["D1"] = False  # the closed door keeps out both the sight and the noise of the take
+    s2, ev = run(s, cfg, crew={"e": (Interact("cache1", "take"), None, None)})
+    taken = next(e for e in ev if e.kind.value == "loot_taken")
+    assert "heard" not in kinds(ev) and "cache_noticed" not in kinds(ev)
+    assert not s2.knowledge["guard"].markers
+    # The guard opens the door and sees the empty cache.
+    s3, ev = run(s2, cfg, guard={"g1": (Interact("D1", "open"), None, None)})
+    noticed = [e for e in ev if e.kind.value == "cache_noticed"]
+    assert len(noticed) == 1
+    n = noticed[0]
+    assert (n.actor, n.target, n.pos, n.data["side"]) == ("g1", "cache1", (2, 1), "guard")
+    assert n.caused_by == (taken.id,)
+    k = s3.knowledge["guard"]
+    assert [m.noise for m in k.markers] == ["cache_empty"] and k.markers[0].contains((2, 1))
+    assert not s3.knowledge["crew"].suspicions, "a side never notices a cache it emptied itself"
+    # Noticed once; the marker is in cache_alert_turns (2) plannings, then gone.
+    s4, ev = run(s3, cfg)
+    assert "cache_noticed" not in kinds(ev)
+    assert [m.noise for m in s4.knowledge["guard"].markers] == ["cache_empty"]
+    s5, _ = run(s4, cfg)
+    assert not s5.knowledge["guard"].markers
+    assert "cache1" not in s2.knowledge["guard"].suspicions, "resolve_turn must not mutate its input"
+
+
+def test_i9_switched_off_or_unseen_nothing_is_noticed():
+    s, cfg = scenario(STORE, rules={"cache_alert": False})
+    s.doors["D1"] = False
+    s2, _ = run(s, cfg, crew={"e": (Interact("cache1", "take"), None, None)})
+    _, ev = run(s2, cfg, guard={"g1": (Interact("D1", "open"), None, None)})
+    assert "cache_noticed" not in kinds(ev)
+    s, cfg = scenario(STORE)
+    s.doors["D1"] = False
+    s2, _ = run(s, cfg, crew={"e": (Interact("cache1", "take"), None, None)})
+    s3, ev = run(s2, cfg)
+    assert "cache_noticed" not in kinds(ev) and not s3.knowledge["guard"].suspicions
+
+
+def test_i9_the_guard_policy_reads_the_suspicion_as_a_clue():
+    from cold_orbit.ai.guards import _clue
+
+    s, cfg = scenario(STORE)
+    s.doors["D1"] = False
+    s2, _ = run(s, cfg, crew={"e": (Interact("cache1", "take"), None, None)})
+    s3, _ = run(s2, cfg, guard={"g1": (Interact("D1", "open"), None, None)})
+    clue = _clue(make_view(s3, "guard", cfg), s3.entities["g1"].pos)
+    assert clue is not None and s3.knowledge["guard"].markers[0].contains(clue)

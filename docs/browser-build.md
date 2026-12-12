@@ -13,6 +13,7 @@ python3 -m http.server -d web 8000        # then open http://localhost:8000
 * The held-out map (`salvage`) is left out of the map list.
 * The page loads Pyodide (`0.27.7`) and its `pydantic` package from `cdn.jsdelivr.net`, so it needs network access to that host.
 * `.github/workflows/pages.yml` publishes `web/` to GitHub Pages on every push to `main` (enable it once under Settings → Pages → Source: GitHub Actions).
+* `.github/workflows/itch.yml` pushes the same build to itch.io on each release; see [`releases.md`](releases.md).
 
 ## Controls and interface
 

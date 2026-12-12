@@ -22,7 +22,7 @@ from .physics import phase_physics, phase_shove
 from .sound import deliver_noises
 from .stance import phase_stance
 from .state import UNIT, GameState
-from .vision import refresh_knowledge
+from .vision import notice_caches, refresh_knowledge, relay_suspicions
 
 PHASES = ("interact", "move", "shoot", "shove", "physics", "detonate", "environment", "senses", "mission")
 
@@ -66,6 +66,7 @@ def iter_turn(state: GameState, plans: dict[str, Plan], cfg: Config) -> Iterator
         k.markers.clear()
         for t in [t for t, until in k.tags.items() if until < s.turn]:
             del k.tags[t]
+    relay_suspicions(s)  # I9: an emptied cache keeps the side that noticed it suspicious
     for e in s.entities.values():
         if e.vel == (0, 0):
             e.motion_cause = None
@@ -168,6 +169,11 @@ def _refresh_senses(ctx: Ctx) -> None:
         ctx.emit(kind, target=target, pos=pos, side=side)
 
     refresh_knowledge(ctx.s, ctx.r, emit, ctx.beat)
+
+    def noticed(actor, target, pos, side, cause):
+        return ctx.emit(EK.CACHE_NOTICED, actor=actor, target=target, pos=pos, caused_by=(cause,), side=side)
+
+    notice_caches(ctx.s, ctx.r, ctx.beat, noticed)
     ctx.phase = "mission"
 
 
