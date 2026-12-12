@@ -21,6 +21,8 @@ import { $, esc, key, same, cheb, storage } from "./util.js";
 import { initWorker } from "./worker_client.js";
 import { initCoach } from "./coach.js";
 import { initLoading } from "./loading.js";
+import { touchGestures } from "./touch.js";
+import { initDevice } from "./device.js";
 import {
   ROLE_NAME, ROLE_ABOUT, STANCE_NAME, ITEM_NAME, ACTION_INFO, TOOLS,
   alive, unitById as unitByIdOf, livingUnits as livingUnitsOf, guardsInSight as guardsInSightOf,
@@ -1317,9 +1319,15 @@ function resize() {
 function frameCamera() {
   cam.zoomTarget = null;
   FEEL.panTarget = null;
-  const wide = innerWidth > 900;
-  const left = 20, top = 64, right = 20, bottom = wide ? 255 : 290;
-  cam.frame(innerWidth - left - right, innerHeight - top - bottom);
+  const roomy = innerWidth > 900 && innerHeight > 560;
+  let top = 64, bottom = 255;
+  if (!roomy) {
+    // phones and short screens: fit the map between the top bar and the dock as laid out
+    top = Math.max(48, $("top").getBoundingClientRect().bottom + 8);
+    bottom = Math.max(20, innerHeight - $("dock").getBoundingClientRect().top + 8);
+  }
+  const left = 20, right = 20;
+  cam.frame(innerWidth - left - right, Math.max(120, innerHeight - top - bottom));
   cam.panX += left; cam.panY += top;
 }
 function centreOn(pos) {
@@ -1500,6 +1508,21 @@ canvas.addEventListener("wheel", (ev) => {
   cam.zoomTarget = Math.max(0.4, Math.min(2.5, (cam.zoomTarget || cam.zoom) * f));
   cam.zoomAnchor = [ev.clientX, ev.clientY];
 }, { passive: false });
+
+// Touch: drag pans, pinch zooms, long press cancels (as a right-click does).
+touchGestures(canvas, {
+  enabled: () => !!cam,
+  pan(dx, dy) {
+    FEEL.coast = null;
+    FEEL.panTarget = null;
+    cam.panX += dx; cam.panY += dy;
+  },
+  zoom(f, x, y) {
+    cam.zoomTarget = Math.max(0.4, Math.min(2.5, (cam.zoomTarget || cam.zoom) * f));
+    cam.zoomAnchor = [x, y];
+  },
+  longPress: () => cancel(),
+});
 
 function closeDrawers() {
   $("menu-drawer").hidden = true;
@@ -1980,6 +2003,7 @@ $("t-intro").onclick = async () => {
 };
 $("t-skirmish").onclick = () => leaveTitle(() => { music.setScene("mission"); return newGame(); });
 $("t-help").onclick = () => $("space-help").showModal();
+initDevice();
 
 // ---- start --------------------------------------------------------------------------------
 resize();

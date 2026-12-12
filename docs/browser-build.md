@@ -20,6 +20,7 @@ python3 -m http.server -d web 8000        # then open http://localhost:8000
 ### Tactical view
 
 * **Camera:** isometric view — rotate with `Q` and `E`, zoom with the mouse wheel, pan with the right mouse button.
+* **Touch:** on a phone or tablet, a tap acts as a click, one finger drags to pan, two fingers pinch to zoom, and a long press cancels as a right-click does (`web/js/touch.js`, used by the tactical map, the Solar System map and colony bases, where a long press shows a world's tooltip instead).
 * **Planning:** click a crew member, then click a lit square to move, a guard to shoot, or Shift-click to set overwatch; the action buttons on the right cover everything else.
 * **Previews:** hovering shows what an action would do — the path, where a shot stops (counting where your other crew will be on that beat), a grenade's blast, or where a guard could walk.
 * **Flashbangs:** the leader’s **Flashbang** tool (`J`) previews in white which squares the flash reaches and counts the guards and allies it would stun (rules F1 to F7). A stunned unit has stars circling its badge and a **Stunned N** tag in the crew list (the beats of this turn it will lose); playback shows a white flash and a STUNNED caption.
@@ -37,6 +38,13 @@ python3 -m http.server -d web 8000        # then open http://localhost:8000
 * **Colony bases:** docking at a station shows the dock menus, and **Walk the base** opens its base, an isometric map the crew walk round (`web/js/colony.js`, layouts in `config/campaign/bases.toml`). Click the floor to walk, a lit place (berth, market, job board, medbay, outfitter, chrome clinic, shipyard, bar) to use it, or someone to talk to them; `Q`/`E` rotate, the wheel zooms, right-drag pans and `Esc` or **Systems map** returns to the map. Each place opens the matching dock panel, so walking is presentation only. Places for services a station lacks are hidden, and a faction that refuses you leaves only the berth and the bar open. A tick box on the dock panel walks the base automatically on docking; it is off by default.
 * **Strains (R1 to R6):** the system map draws each strain’s region as a dashed ring in its colour (round the Sun, or round Jupiter), faint once the ship is protected. The course card and the station tooltip show the strains on the way and their hull and fuel cost, in red when the hull would not survive. The ship tab lists what the ship is protected from, and the shipyard shows a later-tier upgrade as “Needs …” until the earlier one is fitted.
 * Docked, the station panel has jobs, a market, the ship and the crew. **Withdraw** in the top bar ends a mission early (crew in the dock get away, anyone outside is left behind). The campaign saves itself in the browser.
+
+## Phones, full screen and installing
+
+* **Layout:** below 600 pixels wide the dock becomes a scrolling sheet over the lower half of the screen with compact crew cards; on short landscape screens (560 pixels high or less) the crew list becomes one column, the timeline is hidden and the title menu has two columns. With no hover, key hints are hidden; with a coarse pointer, buttons get larger. The tactical camera frames the map between the top bar and the dock as laid out.
+* **Full screen:** the ⛶ button in the tactical top bar, the Solar System toolbar and the title menu (`data-fullscreen`, `web/js/device.js`) toggles full screen and, on a touch device, asks for landscape. It is hidden where the browser has no full-screen API (Safari on iPhone).
+* **Install:** `web/app.webmanifest` and the service worker `web/sw.js` make the page installable. **Install game** on the title screen and in the menu (`data-install`) appears when the browser offers an install prompt; on an iPhone or iPad it explains Add to Home Screen. An installed game opens full screen. The service worker is network first, so a new build is always used when online, and falls back to its cache offline (Pyodide still comes from its CDN). Neither button appears inside the itch.io frame.
+* **Icons:** `web/icons/icon.svg` is the source; re-render the PNGs with `node scripts/make_icons.mjs` after changing it.
 
 ## Architecture
 

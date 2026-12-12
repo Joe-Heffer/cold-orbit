@@ -4,6 +4,7 @@
 
 import { Camera } from "./iso.js";
 import { draw } from "./render.js";
+import { touchGestures } from "./touch.js";
 
 const WALK = 4.2;            // squares a second
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -296,6 +297,19 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     K.cam.panY = my - (my - K.cam.panY) * k;
     K.cam.zoom = z;
   }, { passive: false });
+  touchGestures(canvas, {
+    enabled: () => K.open && !!K.cam,
+    pan(dx, dy) { K.cam.panX += dx; K.cam.panY += dy; },
+    zoom(f, x, y) {
+      const r = canvas.getBoundingClientRect();
+      const mx = x - r.left, my = y - r.top;
+      const z = Math.max(0.4, Math.min(2.6, K.cam.zoom * f));
+      const k = z / K.cam.zoom;
+      K.cam.panX = mx - (mx - K.cam.panX) * k;
+      K.cam.panY = my - (my - K.cam.panY) * k;
+      K.cam.zoom = z;
+    },
+  });
   function rotate(d) {
     K.cam.rot = (K.cam.rot + d + 4) % 4;
     frame();

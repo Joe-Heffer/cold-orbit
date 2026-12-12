@@ -484,3 +484,19 @@ def test_all_locations_have_soundtracks_and_ambience():
         scene = f"station-{sid}" if f"station-{sid}" in scenes else ("hulk" if place == "hulk" else f"faction-{place}")
         assert scene in scenes, f"station {sid} ({st.name}) resolved to unknown music scene {scene!r}"
         assert place in places, f"station {sid} ({st.name}) has no ambience room tone ({place!r})"
+
+
+def test_page_is_installable():
+    """The web manifest parses, its icons exist, and the page links it and registers the service worker."""
+    web = ROOT / "web"
+    manifest = json.loads((web / "app.webmanifest").read_text(encoding="utf-8"))
+    assert manifest["name"] and manifest["start_url"] == "./"
+    sizes = {i["sizes"] for i in manifest["icons"]}
+    assert {"192x192", "512x512"} <= sizes
+    for icon in manifest["icons"]:
+        assert (web / icon["src"]).is_file(), f"missing icon {icon['src']}"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    assert 'rel="manifest" href="app.webmanifest"' in html
+    assert "data-install" in html and "data-fullscreen" in html
+    assert (web / "sw.js").is_file()
+    assert 'register("sw.js")' in (web / "js" / "device.js").read_text(encoding="utf-8")
