@@ -4,7 +4,7 @@
 import { TW, TH, WALL_H, LOW_WALL_H, diamond } from "./iso.js";
 import { drawSprite } from "./sprites.js";
 import { backOut } from "./feel.js";
-import { PAPER_LO, INK, FONT_LABEL, drawPaper, sheetFrame, rng, hexRgb } from "./sheet.js";
+import { PAPER_LO, SKETCH, DARK, ink, FONT_LABEL, drawPaper, sheetFrame, rng, hexRgb } from "./sheet.js";
 
 export const ROLE_COLOUR = { engineer: "#c07a24", gunner: "#7d62b8", scout: "#3f8a5f", leader: "#a8861a" };
 export const ROLE_LETTER = { engineer: "E", gunner: "G", scout: "S", leader: "L" };
@@ -16,8 +16,7 @@ const GUARD_BODY = "#a8402f";
 // Painted floors: gunmetal greys, each room a slightly different cast, lit hard from the left.
 const ROOM_TINTS = ["#6c7074", "#6b716d", "#706c71", "#687077", "#736f68", "#677179", "#6e7066", "#716a71"];
 const CORRIDOR = "#5f6366", DOCK_FLOOR = "#5f8088";
-// Out of sight is left as the pencil underdrawing: pale paper tones with a graphite edge.
-const SKETCH = "#d6cfbd";
+// Out of sight is left as the pencil underdrawing, faded into the sheet's tone (SKETCH).
 
 const TALL = new Set(["#", "+", "W", "X", "=", "~"]);
 
@@ -63,7 +62,7 @@ function castShadow(ctx, cam, scene) {
   const { info, view } = scene;
   const s = cam.zoom, ox = 16 * s, oy = 12 * s;
   ctx.save();
-  ctx.fillStyle = "rgba(30,32,35,.2)";
+  ctx.fillStyle = DARK ? "rgba(0,0,0,.42)" : "rgba(30,32,35,.2)";
   ctx.beginPath();
   for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
     const g = view.grid[y][x];
@@ -165,7 +164,7 @@ function drawFloor(ctx, cam, scene, x, y) {
     ctx.restore();
     poly(ctx, d);
   }
-  ctx.strokeStyle = seen ? "rgba(20,21,23,.22)" : "rgba(30,32,35,.2)";
+  ctx.strokeStyle = seen ? "rgba(20,21,23,.22)" : ink(.2);
   ctx.lineWidth = 1;
   ctx.stroke();
   if (seen && dark) {
@@ -419,7 +418,7 @@ function drawTile(ctx, cam, scene, x, y, t) {
       ctx.fillRect(cx - 3 * s, cy - 90 * s, 6 * s, 90 * s);
     }
     const [lx, ly] = cam.toScreen(x, y, 14 + (g === "C" && !done ? 100 : 22));
-    label(ctx, lx, ly, g === "C" && !done ? "OBJECTIVE: DRILL" : ci.name, INK, 9.5 * Math.max(1, s), col);
+    label(ctx, lx, ly, g === "C" && !done ? "OBJECTIVE: DRILL" : ci.name, "#1e2023", 9.5 * Math.max(1, s), col);
   }
 }
 
@@ -714,7 +713,7 @@ export function drawUnit(ctx, cam, scene, u, t) {
   const gap = 2 * s;
   const x0 = lx - (maxHp * pipW + (maxHp - 1) * gap) / 2;
   for (let i = 0; i < (u.noPips ? 0 : maxHp); i++) {
-    ctx.fillStyle = i < hp ? (hp > 1 ? "#3d7a4f" : "#a3372c") : "rgba(30,32,35,.2)";
+    ctx.fillStyle = i < hp ? (hp > 1 ? "#3d7a4f" : "#a3372c") : ink(.25);
     ctx.fillRect(x0 + i * (pipW + gap), ly + 11 * Math.max(1, s), pipW, 3 * s);
   }
   ctx.globalAlpha = 1;

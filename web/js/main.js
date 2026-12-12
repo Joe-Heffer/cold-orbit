@@ -13,6 +13,8 @@ import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
 import { initSpace, SAVE_KEY } from "./system.js";
 import { initFeedback } from "./feedback.js";
 import { openManifest } from "./manifest.js";
+import { openShipyard } from "./shipyard.js";
+import { initTheme, toggleTheme } from "./theme.js";
 import { playIntro } from "./intro.js";
 import { initVista } from "./vista.js";
 import { ask } from "./ask.js";
@@ -1580,6 +1582,7 @@ window.addEventListener("keydown", (ev) => {
   // Music works everywhere; on the campaign screen M toggles SFX, while in combat Shift+M toggles SFX so M selects Move.
   if (!mod && k === "p") return music.toggle();
   if (!mod && k === "m" && (space.isOpen() || ev.shiftKey)) return sfx.toggle();
+  if (!mod && k === "t" && ev.shiftKey) return toggleTheme();
   if (space.isOpen()) return;
   if (ev.key === "Shift") S.shift = true;
   if (!mod && k === "v") return voice.toggle();
@@ -1983,14 +1986,22 @@ function leaveTitle(go) {
   });
 }
 $("t-continue").onclick = () => leaveTitle(() => space.start());
-// A new campaign opens with the prologue over the title's backdrop, then the crew manifest;
-// Back returns to the title.
+// A new campaign opens with the prologue over the title's backdrop, then the ship screen (name
+// and paint) and the crew manifest. Back on the manifest returns to the ship screen, and Back
+// there to the title.
 const prologue = () => playIntro({ music, voiceOn: () => voice.on, vista });
 async function newCampaign() {
   const defaults = await callJson("campaign_defaults");
-  const identity = await openManifest(defaults);
-  if (!identity) { showTitle(); return; }
-  await space.start(true, identity);
+  let ship = { name: defaults.ship_name, look: {} };
+  for (;;) {
+    const chosen = await openShipyard({ ...ship, mode: "new", fallback: defaults.ship_name });
+    if (!chosen) { showTitle(); return; }
+    ship = chosen;
+    const identity = await openManifest({ ...defaults, ship_name: ship.name });
+    if (!identity) continue;
+    await space.start(true, { ...identity, ship: ship.name, ship_look: ship.look });
+    return;
+  }
 }
 $("t-new").onclick = async () => {
   if (space.hasSave() && !(await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" }))) return;
@@ -2004,6 +2015,7 @@ $("t-intro").onclick = async () => {
 $("t-skirmish").onclick = () => leaveTitle(() => { music.setScene("mission"); return newGame(); });
 $("t-help").onclick = () => $("space-help").showModal();
 initDevice();
+initTheme();
 
 // ---- start --------------------------------------------------------------------------------
 resize();

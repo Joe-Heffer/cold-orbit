@@ -3,6 +3,7 @@
 // player has switched art off.
 
 import { storage } from "./util.js";
+import { SKETCH, hexRgb, onSheetTheme } from "./sheet.js";
 
 const STORE_KEY = "cold-orbit-art";
 
@@ -14,6 +15,13 @@ export const sprites = {
   img: null,
   dark: null,     // the atlas faded to the pencil underdrawing, for squares out of sight
 };
+
+// The faded copy follows the sheet: repaint it when the theme changes.
+onSheetTheme(() => {
+  if (!sprites.raw) return;
+  const { painted, dark } = paintAtlas(sprites.raw);
+  Object.assign(sprites, { img: painted, dark });
+});
 
 export function spritesOn() {
   return sprites.loaded && sprites.enabled;
@@ -33,7 +41,7 @@ export async function loadSprites(base = "sprites/") {
     img.src = base + "atlas.png";
     await img.decode();
     const { painted, dark } = paintAtlas(img);
-    Object.assign(sprites, { meta, img: painted, dark, loaded: true });
+    Object.assign(sprites, { meta, img: painted, dark, raw: img, loaded: true });
   } catch (e) {
     sprites.failed = true;
     console.warn("Sprites not loaded; drawing shapes instead.", e);
@@ -52,7 +60,7 @@ function paintAtlas(img) {
   const data = g.getImageData(0, 0, img.width, img.height);
   const fade = new ImageData(new Uint8ClampedArray(data.data), img.width, img.height);
   const d = data.data, f = fade.data;
-  const SAT = 0.38, PAPER = [214, 207, 189];
+  const SAT = 0.38, PAPER = hexRgb(SKETCH);
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
     const r = d[i], gg = d[i + 1], b = d[i + 2];

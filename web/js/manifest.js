@@ -1,9 +1,10 @@
-// The crew manifest: name the ship and crew before a new campaign. Presentation only.
+// The crew manifest: name the crew before a new campaign (the ship screen names the ship).
+// Presentation only.
 // It opens filled in with the defaults, so Enter alone signs everyone on.
 
 import { ROLE_COLOUR } from "./render.js";
 import { reducedMotion } from "./feel.js";
-import { BIOS, SHIP_NAMES, bioFor, defaultLook, lookFromSeed, paint, randomName } from "./portrait.js";
+import { BIOS, bioFor, defaultLook, lookFromSeed, paint, randomName } from "./portrait.js";
 import { ROLE_NAME } from "./plan.js";
 import { $ } from "./util.js";
 const ROLE_ABOUT = {
@@ -27,11 +28,7 @@ export function openManifest(defaults) {
     <div class="muster-inner">
       <div class="muster-head">
         <div class="k">Crew manifest</div>
-        <label class="ship">
-          <span class="small muted">Ship</span>
-          <input id="m-ship" maxlength="${NAME_MAX}" spellcheck="false" aria-label="Ship name">
-          <button class="dice" id="m-ship-dice" title="Another ship name" aria-label="Another ship name">🎲</button>
-        </label>
+        <div class="ship"><span class="small muted">Ship</span> <b id="m-ship"></b></div>
         <p class="small muted">Four posts, four people. Name them, or sign on as they are.</p>
       </div>
       <div class="muster-cards">
@@ -53,7 +50,7 @@ export function openManifest(defaults) {
         </section>`).join("")}
       </div>
       <div class="muster-foot">
-        <button id="m-back" title="Back to the title (Esc)">Back</button>
+        <button id="m-back" title="Back to the ship (Esc)">Back</button>
         <button id="m-random" title="Randomise everyone (R)">🎲 Randomise all</button>
         <button id="m-go" class="primary" title="Start the campaign (Enter)">Sign on ▶</button>
       </div>
@@ -88,20 +85,12 @@ export function openManifest(defaults) {
     c.bio = free[Math.floor(Math.random() * free.length)] || BIOS[0];
     fill(i);
   };
-  const newShip = () => {
-    const pool = SHIP_NAMES.filter((n) => n !== M.ship);
-    M.ship = pool[Math.floor(Math.random() * pool.length)];
-    $("m-ship").value = M.ship;
-  };
   function randomiseAll() {
-    newShip();
     const fresh = [];
     M.crew.forEach((c, i) => { newName(i, fresh); fresh.push(c.name); newLook(i, 0); newBio(i); });
   }
 
-  $("m-ship").value = M.ship;
-  $("m-ship").oninput = (e) => (M.ship = e.target.value);
-  $("m-ship-dice").onclick = (e) => { spin(e.currentTarget); newShip(); };
+  $("m-ship").textContent = M.ship;
   cards.forEach((card, i) => {
     fill(i); face(i, false);
     card.querySelector("[data-prev]").onclick = () => newLook(i, -1);

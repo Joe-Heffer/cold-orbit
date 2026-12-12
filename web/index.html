@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cold Orbit</title>
-<meta name="theme-color" content="#ebe5d6">
+<meta name="theme-color" content="#161a1f">
+<script>/* dark unless the player chose the light sheet (web/js/theme.js) */try{document.documentElement.dataset.theme=localStorage.getItem("cold-orbit-theme")==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cold Orbit">
 <link rel="manifest" href="app.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -62,6 +63,7 @@
       <button id="voice" class="icon" title="Voices on/off (V)" aria-pressed="true">🗣</button>
       <input id="volume" type="range" min="0" max="100" step="5" value="40" title="Music volume" aria-label="Music volume">
       <button id="art" class="icon" title="Modelled art or plain shapes (Shift+A)">◆</button>
+      <button id="theme" class="icon" data-theme-toggle>☀</button>
     </div>
   </div>
   <div class="drawer-section">
@@ -161,12 +163,18 @@
       <button id="t-skirmish" title="A single mission, outside the campaign">Skirmish</button>
       <button id="t-intro" title="The story so far (it also plays before a new campaign)">Prologue</button>
       <button id="t-help">How it works</button>
+      <button id="t-theme" data-theme-toggle>Light sheet</button>
       <button id="t-install" data-install title="Install Cold Orbit on this device, to play it full screen from the home screen" hidden>Install game</button>
       <button id="t-fullscreen" data-fullscreen title="Full screen" hidden>Full screen</button>
     </div>
     <p id="t-error" class="small" role="alert" hidden></p>
     <p id="t-saved" class="small muted" hidden>Your campaign is saved in this browser.</p>
   </div>
+</div>
+
+<div id="shipyard" hidden>
+  <canvas id="yard-canvas" aria-hidden="true"></canvas>
+  <div id="yard-panel" class="yard-panel" role="dialog" aria-labelledby="yard-title"></div>
 </div>
 
 <div id="intro" hidden aria-live="polite">
@@ -262,6 +270,7 @@
     <button id="sp-music" class="icon" title="Music on/off (P)" aria-pressed="true">♪</button>
     <button id="sp-sfx" class="icon" title="Sound effects and ship ambience on/off (M)" aria-pressed="true">🔊</button>
     <input id="sp-volume" type="range" min="0" max="100" step="5" value="40" title="Music volume" aria-label="Music volume">
+    <button id="sp-theme" class="icon" data-theme-toggle>☀</button>
     <span class="sep"></span>
     <button id="sp-help">How it works</button>
     <button id="sp-feedback" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>

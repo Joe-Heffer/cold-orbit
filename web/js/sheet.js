@@ -2,16 +2,43 @@
 // drafting marks (guide lines, leader lines ending in blank label boxes, measurement marks,
 // circular insets) and loose brushwork. Pure drawing helpers; nothing here knows the game.
 
-export const PAPER = "#ebe5d6";
-export const PAPER_HI = "#f4efe3";
-export const PAPER_LO = "#d9d2c1";
-export const INK = "#1e2023";      // soot black
+// Two sheets: dark drafting film (the default) and warm paper. The canvases read these live
+// bindings as they draw, so setSheetTheme() swaps every map at its next frame.
+const THEMES = {
+  dark: {
+    PAPER: "#161a1f", PAPER_HI: "#20252b", PAPER_LO: "#0f1216", INK: "#dfe4e2",
+    GRID: "92,158,178", SKETCH: "#2c3237", HALO: "18,21,25",
+    WASH: ["rgba(70,110,130,.06)", "rgba(0,0,0,.18)"], FIBRE: ["rgba(0,0,0,", "rgba(150,190,205,"], VIGNETTE: "0,0,0", VIGNETTE_A: 0.35,
+  },
+  light: {
+    PAPER: "#ebe5d6", PAPER_HI: "#f4efe3", PAPER_LO: "#d9d2c1", INK: "#1e2023",
+    GRID: "70,112,128", SKETCH: "#d6cfbd", HALO: "240,235,222",
+    WASH: ["rgba(196,176,140,.05)", "rgba(255,252,244,.14)"], FIBRE: ["rgba(120,104,80,", "rgba(255,255,250,"], VIGNETTE: "90,74,50", VIGNETTE_A: 0.11,
+  },
+};
+export let DARK = true;
+export let PAPER, PAPER_HI, PAPER_LO, INK, GRID, SKETCH;
+let T = THEMES.dark, INK_RGB = "223,228,226";
 export const GUN = "#565c63";      // gunmetal
 export const GUN_LT = "#8b9197";
 export const GUN_DK = "#33373c";
 export const CYAN = "#a6dbe4";     // pale cyan accent
 export const CYAN_DK = "#3f8fa1";
-export const GRID = "70,112,128";  // the blueprint grid's ink, as r,g,b
+
+// Ink at an opacity, and the sheet's own tone at an opacity (for haloes behind labels).
+export const ink = (a) => `rgba(${INK_RGB},${a})`;
+export const halo = (a) => `rgba(${T.HALO},${a})`;
+
+const themeListeners = new Set();
+export function onSheetTheme(fn) { themeListeners.add(fn); return () => themeListeners.delete(fn); }
+export function setSheetTheme(dark) {
+  DARK = !!dark;
+  T = THEMES[DARK ? "dark" : "light"];
+  ({ PAPER, PAPER_HI, PAPER_LO, INK, GRID, SKETCH } = T);
+  INK_RGB = hexRgb(INK).join(",");
+  paperCache.clear();
+  for (const fn of themeListeners) fn(DARK);
+}
 
 export const FONT_LABEL = "'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif";
 export const FONT_MONO = "'IBM Plex Mono', ui-monospace, monospace";
@@ -33,14 +60,15 @@ export function hexRgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-// A colour made legible as ink on the paper: pale config colours (factions, planets, strains)
-// are pulled towards soot until they read, keeping their hue.
+// A colour made legible as ink on the sheet, keeping its hue: on paper, pale config colours
+// (factions, planets, strains) are pulled towards soot; on dark film, dark ones are lifted.
 export function inkHex(hex) {
   if (!hex || hex[0] !== "#" || hex.length < 7) return hex;
   const [r, g, b] = hexRgb(hex.slice(0, 7));
   const l = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
-  const k = Math.max(0, Math.min(0.7, (l - 0.36) * 1.4));
-  const out = [r, g, b].map((v) => Math.round(v + (30 - v) * k));
+  const k = DARK ? Math.max(0, Math.min(0.7, (0.6 - l) * 1.4)) : Math.max(0, Math.min(0.7, (l - 0.36) * 1.4));
+  const to = DARK ? 228 : 30;
+  const out = [r, g, b].map((v) => Math.round(v + (to - v) * k));
   return "#" + out.map((v) => v.toString(16).padStart(2, "0")).join("");
 }
 
@@ -62,7 +90,7 @@ const paperCache = new Map();
 
 // The sheet itself, cached per size: paper tone, fibres, a few washes, and the grid.
 export function paperTexture(w, h, { grid = 24, major = 5, seed = 3, tone = PAPER, gridAlpha = 1, plain = false } = {}) {
-  const key = `${w}x${h}:${grid}:${major}:${seed}:${tone}:${gridAlpha}:${plain}`;
+  const key = `${DARK}:${w}x${h}:${grid}:${major}:${seed}:${tone}:${gridAlpha}:${plain}`;
   if (paperCache.has(key)) return paperCache.get(key);
   if (paperCache.size > 6) paperCache.clear();
   const c = makeCanvas(w, h);
@@ -75,7 +103,7 @@ export function paperTexture(w, h, { grid = 24, major = 5, seed = 3, tone = PAPE
     const x = r() * w, y = r() * h, rad = (0.2 + r() * 0.45) * Math.max(w, h);
     const wash = g.createRadialGradient(x, y, 0, x, y, rad);
     const warm = r() < 0.6;
-    wash.addColorStop(0, warm ? "rgba(196,176,140,.05)" : "rgba(255,252,244,.14)");
+    wash.addColorStop(0, warm ? T.WASH[0] : T.WASH[1]);
     wash.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = wash;
     g.fillRect(0, 0, w, h);
@@ -84,7 +112,7 @@ export function paperTexture(w, h, { grid = 24, major = 5, seed = 3, tone = PAPE
   const n = Math.min(9000, (w * h) / 220);
   for (let i = 0; i < n; i++) {
     const x = r() * w, y = r() * h, l = 2 + r() * 7, a = r() * Math.PI;
-    g.strokeStyle = r() < 0.5 ? `rgba(120,104,80,${0.03 + r() * 0.05})` : `rgba(255,255,250,${0.05 + r() * 0.08})`;
+    g.strokeStyle = r() < 0.5 ? `${T.FIBRE[0]}${0.03 + r() * 0.05})` : `${T.FIBRE[1]}${0.05 + r() * 0.08})`;
     g.lineWidth = 0.6;
     g.beginPath();
     g.moveTo(x, y);
@@ -105,8 +133,8 @@ export function paperTexture(w, h, { grid = 24, major = 5, seed = 3, tone = PAPE
   // a soft darkening towards the edges of the sheet
   if (plain) { paperCache.set(key, c); return c; }
   const v = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) * 0.62);
-  v.addColorStop(0, "rgba(90,74,50,0)");
-  v.addColorStop(1, "rgba(90,74,50,.11)");
+  v.addColorStop(0, `rgba(${T.VIGNETTE},0)`);
+  v.addColorStop(1, `rgba(${T.VIGNETTE},${T.VIGNETTE_A})`);
   g.fillStyle = v;
   g.fillRect(0, 0, w, h);
   paperCache.set(key, c);
@@ -122,13 +150,13 @@ export function sheetFrame(ctx, w, h, { margin = 14, alpha = 1, zones = true, sc
   ctx.save();
   ctx.globalAlpha = alpha;
   const m = margin;
-  ctx.strokeStyle = "rgba(30,32,35,.5)";
+  ctx.strokeStyle = ink(.5);
   ctx.lineWidth = 1 * scale;
   ctx.strokeRect(m + 0.5, m + 0.5, w - 2 * m - 1, h - 2 * m - 1);
-  ctx.strokeStyle = "rgba(30,32,35,.22)";
+  ctx.strokeStyle = ink(.22);
   ctx.strokeRect(m + 6 * scale + 0.5, m + 6 * scale + 0.5, w - 2 * m - 12 * scale - 1, h - 2 * m - 12 * scale - 1);
   if (zones) {
-    ctx.fillStyle = "rgba(30,32,35,.45)";
+    ctx.fillStyle = ink(.45);
     ctx.font = `600 ${9 * scale}px ${FONT_MONO}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -166,7 +194,7 @@ function tick(ctx, ax, ay, bx, by) {
 }
 
 // A registration cross with a circle, as in a sheet's corners.
-export function regMark(ctx, x, y, r = 7, colour = "rgba(30,32,35,.45)") {
+export function regMark(ctx, x, y, r = 7, colour = ink(.45)) {
   ctx.save();
   ctx.strokeStyle = colour;
   ctx.lineWidth = 0.8;
@@ -181,7 +209,7 @@ export function regMark(ctx, x, y, r = 7, colour = "rgba(30,32,35,.45)") {
 // ---- drafting marks ---------------------------------------------------------------------------
 
 // A dashed guide line, showing where a part fits.
-export function guide(ctx, ax, ay, bx, by, { colour = "rgba(30,32,35,.55)", width = 0.9, dash = [5, 4] } = {}) {
+export function guide(ctx, ax, ay, bx, by, { colour = ink(.55), width = 0.9, dash = [5, 4] } = {}) {
   ctx.save();
   ctx.strokeStyle = colour;
   ctx.lineWidth = width;
@@ -196,7 +224,7 @@ export function guide(ctx, ax, ay, bx, by, { colour = "rgba(30,32,35,.55)", widt
 // A callout: a dot on the part, a thin leader (with one elbow) and a small label box at the end.
 // With no text the box is left blank, as on a sheet still waiting for its notes.
 export function leader(ctx, ax, ay, bx, by, {
-  text = "", colour = INK, alpha = 0.8, box = [34, 11], elbow = true, font = `600 9px ${FONT_MONO}`, scale = 1, fill = "rgba(244,239,227,.85)",
+  text = "", colour = INK, alpha = 0.8, box = [34, 11], elbow = true, font = `600 9px ${FONT_MONO}`, scale = 1, fill = halo(.85),
 } = {}) {
   ctx.save();
   ctx.globalAlpha *= alpha;
@@ -230,7 +258,7 @@ export function leader(ctx, ax, ay, bx, by, {
 }
 
 // A dimension: extension lines from a and b, a measured line offset from them, and end ticks.
-export function dimension(ctx, ax, ay, bx, by, off = 12, { text = "", colour = "rgba(30,32,35,.55)", scale = 1 } = {}) {
+export function dimension(ctx, ax, ay, bx, by, off = 12, { text = "", colour = ink(.55), scale = 1 } = {}) {
   const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
   const nx = -dy / L, ny = dx / L;
   const pa = [ax + nx * off, ay + ny * off], pb = [bx + nx * off, by + ny * off];
@@ -266,7 +294,7 @@ export function dimension(ctx, ax, ay, bx, by, off = 12, { text = "", colour = "
 }
 
 // A ruler of small measurement marks along a line, every `step` pixels, longer every fifth.
-export function ruler(ctx, ax, ay, bx, by, step = 6, { colour = "rgba(30,32,35,.35)", len = 4, scale = 1 } = {}) {
+export function ruler(ctx, ax, ay, bx, by, step = 6, { colour = ink(.35), len = 4, scale = 1 } = {}) {
   const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
   const nx = -dy / L, ny = dx / L;
   ctx.save();
@@ -300,7 +328,7 @@ export function inset(ctx, cx, cy, r, paint, { letter = "", scale = 1, tone = PA
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.stroke();
   ctx.lineWidth = 0.6 * scale;
-  ctx.strokeStyle = "rgba(30,32,35,.55)";
+  ctx.strokeStyle = ink(.55);
   ctx.beginPath();
   ctx.arc(cx, cy, r + 4 * scale, 0, Math.PI * 2);
   ctx.stroke();
@@ -404,3 +432,6 @@ export function tagBox(ctx, x, y, text, { ink = INK, bg = PAPER_HI, rule = INK, 
   ctx.fillText(text, x0 + w / 2, y + 0.5);
   return w;
 }
+
+// Start on the theme the page chose before any script ran (index.html sets it).
+setSheetTheme(typeof document === "undefined" || document.documentElement.dataset.theme !== "light");

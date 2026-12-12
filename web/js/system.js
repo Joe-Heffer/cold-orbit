@@ -2,8 +2,10 @@
 // (src/cold_orbit/campaign) through the worker; this module draws the system, plots
 // courses, animates flights and shows the station, encounter and mission screens.
 
-import { drawPaper, sheetFrame, dimension, inkHex } from "./sheet.js";
+import { drawPaper, sheetFrame, dimension, inkHex, ink, halo, INK } from "./sheet.js";
 import { ask } from "./ask.js";
+import { openShipyard } from "./shipyard.js";
+import { hullColour, trimColour } from "./ship_look.js";
 import { initColony } from "./colony.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
 import { ROLE_NAME } from "./plan.js";
@@ -892,7 +894,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     const px = clamp(au * pxPerAu, 36, 150);
     const bx = x1 - px - 18, by = y1 - 18;
-    dimension(g, bx, by, bx + px, by, -4, { text: `~${au} AU (log scale)`, colour: "rgba(30,32,35,.75)" });
+    dimension(g, bx, by, bx + px, by, -4, { text: `~${au} AU (log scale)`, colour: ink(.75) });
   }
 
   function draw(now) {
@@ -928,20 +930,20 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         g.strokeStyle = hexA(inkHex(b.colour), 0.72);
         g.lineWidth = 1.6;
       } else if (b.kind === "hulk") {
-        g.strokeStyle = "rgba(30,32,35,.3)";
+        g.strokeStyle = ink(.3);
         g.lineWidth = 1;
       } else if (b.kind === "comet") {
         g.strokeStyle = "rgba(63,143,161,.38)";
         g.lineWidth = 1;
       } else if (b.kind === "dwarf") {
-        g.strokeStyle = "rgba(30,32,35,.22)";
+        g.strokeStyle = ink(.22);
         g.lineWidth = 0.9;
       } else if (b.parent) {
         const a = clamp((C.zoom - 0.6) * 0.28, 0.08, 0.24);
-        g.strokeStyle = `rgba(30,32,35,${(hasStation ? Math.max(0.16, a) : a) * 1.5})`;
+        g.strokeStyle = ink((hasStation ? Math.max(0.16, a) : a) * 1.5);
         g.lineWidth = 0.85;
       } else {
-        g.strokeStyle = "rgba(30,32,35,.36)";
+        g.strokeStyle = ink(.36);
         g.lineWidth = 1;
       }
       g.setLineDash(b.kind === "hulk" ? [3, 5] : b.kind === "comet" ? [2, 4] : []);
@@ -978,7 +980,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     corona.addColorStop(1, "rgba(214,160,80,0)");
     g.fillStyle = corona; g.beginPath(); g.arc(cx, cy, sunR * 2.1, 0, Math.PI * 2); g.fill();
     g.fillStyle = "#f6e6bf"; g.beginPath(); g.arc(cx, cy, sunR * 0.5, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = "rgba(30,32,35,.8)"; g.lineWidth = 1.2; g.stroke();
+    g.strokeStyle = ink(.8); g.lineWidth = 1.2; g.stroke();
     g.lineWidth = 0.8; g.beginPath();
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2, r0 = sunR * 0.62, r1 = sunR * (i % 2 ? 0.85 : 1.1);
@@ -986,7 +988,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     g.stroke();
     g.beginPath(); g.moveTo(cx - sunR * 1.5, cy); g.lineTo(cx + sunR * 1.5, cy); g.moveTo(cx, cy - sunR * 1.5); g.lineTo(cx, cy + sunR * 1.5);
-    g.strokeStyle = "rgba(30,32,35,.35)"; g.stroke();
+    g.strokeStyle = ink(.35); g.stroke();
 
     drawFreeOrbit(day, now);
     drawCourse(day, now);
@@ -1036,7 +1038,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         g.fillStyle = "rgba(24,26,29,.62)";
         g.beginPath(); g.arc(p[0] - lx * 1.25, p[1] - ly * 1.25, r * 1.02, 0, Math.PI * 2); g.fill();
         g.restore();
-        g.strokeStyle = "rgba(30,32,35,.75)"; g.lineWidth = 0.9;
+        g.strokeStyle = ink(.75); g.lineWidth = 0.9;
         g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.stroke();
         // Subtle atmospheric bands on Jupiter and Saturn.
         if (b.id === "jupiter" || b.id === "saturn") {
@@ -1060,7 +1062,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
           b.name,
           p[0] - pad - 8,
           p[1] + 4,
-          hotBody ? "#1e2023" : "rgba(30,32,35,.88)",
+          hotBody ? INK : ink(.88),
           `${hotBody ? 700 : 600} 12px 'Barlow Condensed', system-ui, sans-serif`,
           "right",
         );
@@ -1075,7 +1077,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         );
         if (showUnstationed) {
           const font = `${hotBody ? 600 : 500} ${b.kind === "moon" ? 10 : 11}px 'Barlow Condensed', system-ui, sans-serif`;
-          const fill = hotBody ? "#1e2023" : "rgba(58,62,67,.8)";
+          const fill = hotBody ? INK : ink(.72);
           if (b.parent) {
             const pp = bodyScreen(b.parent, day);
             const dx = p[0] - pp[0], dy = p[1] - pp[1], n = Math.hypot(dx, dy) || 1;
@@ -1103,7 +1105,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const showLabel = hot || C.zoom > 1.35 || !b.parent || sid === arcTarget || jobSites.has(sid) || sid === v.station || (b.id === "luna" && C.zoom >= 0.9);
       if (showLabel) {
         const stFont = `${hot ? 600 : 500} 11px 'Barlow Condensed', system-ui, sans-serif`;
-        const stFill = hot ? "#1e2023" : col;
+        const stFill = hot ? INK : col;
         const jobs = jobsAt(sid);
         const jobLine = jobs.length ? jobTag(jobs) : "";
         const jobFont = "700 10.5px 'Barlow Condensed', system-ui, sans-serif";
@@ -1118,7 +1120,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
           const needsBody = !stationNamesBody(b, s);
           if (needsBody) {
             const topY = uy < -0.35 ? ly - 12 : ly;
-            drawLabel(b.name, lx, topY, hot ? "#1e2023" : "rgba(30,32,35,.88)", `${hot ? 700 : 600} 11px 'Barlow Condensed', system-ui, sans-serif`, align);
+            drawLabel(b.name, lx, topY, hot ? INK : ink(.88), `${hot ? 700 : 600} 11px 'Barlow Condensed', system-ui, sans-serif`, align);
             drawLabel(s.name, lx, topY + 12, stFill, `${hot ? 600 : 500} 10.5px 'Barlow Condensed', system-ui, sans-serif`, align);
             if (jobLine) drawLabel(jobLine, lx, topY + 24, JOB_COLOUR, jobFont, align);
           } else {
@@ -1180,17 +1182,17 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         g.fill();
       }
       // Sector spokes
-      g.strokeStyle = "rgba(30,32,35,.25)";
+      g.strokeStyle = ink(.25);
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(p[0] + Math.cos(a0) * baseR, p[1] + Math.sin(a0) * baseR);
       g.lineTo(p[0] + Math.cos(a0) * highR, p[1] + Math.sin(a0) * highR);
       g.stroke();
       const mid = (a0 + a1) / 2;
-      drawLabel(String(i), p[0] + Math.cos(mid) * (highR + 10), p[1] + Math.sin(mid) * (highR + 10) + 3, "rgba(30,32,35,.7)", "600 10px 'Barlow Condensed', system-ui, sans-serif");
+      drawLabel(String(i), p[0] + Math.cos(mid) * (highR + 10), p[1] + Math.sin(mid) * (highR + 10) + 3, ink(.7), "600 10px 'Barlow Condensed', system-ui, sans-serif");
     }
     // Concentric High / Low orbit rings
-    g.strokeStyle = "rgba(30,32,35,.45)"; g.lineWidth = 1.2;
+    g.strokeStyle = ink(.45); g.lineWidth = 1.2;
     g.beginPath(); g.arc(p[0], p[1], lowR, 0, Math.PI * 2); g.stroke();
     g.setLineDash([4, 4]);
     g.beginPath(); g.arc(p[0], p[1], highR, 0, Math.PI * 2); g.stroke();
@@ -1262,7 +1264,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     g.textAlign = align;
     g.lineWidth = 3;
     g.lineJoin = "round";
-    g.strokeStyle = "rgba(240,235,222,.9)";
+    g.strokeStyle = halo(.9);
     g.strokeText(text, x, y);
     g.fillStyle = fill;
     g.fillText(text, x, y);
@@ -1399,7 +1401,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     g.setLineDash([]);
     // where the target will be when you arrive
     const ghost = stationScreen(r.dest, r.arrive);
-    g.strokeStyle = "rgba(30,32,35,.7)"; g.lineWidth = 1;
+    g.strokeStyle = ink(.7); g.lineWidth = 1;
     g.beginPath(); g.arc(ghost[0], ghost[1], 9, 0, Math.PI * 2); g.stroke();
     if (!preview) {
       // a lock-on ring that tightens round the arrival point
@@ -1407,7 +1409,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       g.strokeStyle = `rgba(63,143,161,${0.8 * (1 - k)})`; g.lineWidth = 1.5;
       g.beginPath(); g.arc(ghost[0], ghost[1], 26 - 15 * k, 0, Math.PI * 2); g.stroke();
     }
-    g.font = "600 11px 'Barlow Condensed', system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = "#1e2023";
+    g.font = "600 11px 'Barlow Condensed', system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = INK;
     g.fillText(`day ${r.arrive}`, ghost[0] + 12, ghost[1] - 8);
     g.restore();
   }
@@ -1484,7 +1486,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     glow.addColorStop(0, ff && !C.autopilot ? "rgba(168,110,30,.55)" : "rgba(63,143,161,.55)");
     glow.addColorStop(1, "rgba(63,143,161,0)");
     g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "#f4efe3"; g.strokeStyle = ff && !C.autopilot ? "#9a6516" : "#3f8fa1"; g.lineWidth = 1.2;
+    // the marker wears the ship's own paint, edged in her trim (or amber under manual helm)
+    const look = (C.view && C.view.ship && C.view.ship.look) || {};
+    g.fillStyle = hullColour(look); g.strokeStyle = ff && !C.autopilot ? "#9a6516" : inkHex(trimColour(look)); g.lineWidth = 1.4;
     g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, -5); g.lineTo(-3, 0); g.lineTo(-6, 5); g.closePath(); g.fill(); g.stroke();
     if (thrustDir > 0) {
       const flame = (C.anim || ff) ? (burning ? 16 : 10) + 4 * Math.sin(now / 35) : 2.2;
@@ -2047,6 +2051,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   function bindPanel(el) {
     paintAll(el);
     el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(JSON.parse(b.dataset.act))));
+    el.querySelectorAll("[data-shipyard]").forEach((b) => (b.onclick = openShip));
     el.querySelectorAll("[data-launch]").forEach((b) => (b.onclick = () => {
       const ids = [...el.querySelectorAll(`[data-pick="${b.dataset.launch}"]:checked`)].map((x) => x.value);
       act({ type: "Launch", contract: b.dataset.launch, crew: ids });
@@ -2301,7 +2306,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
 
   function shipTab() {
     const v = C.view, d = v.dock, sh = v.ship;
-    let h = `<div><b>${esc(sh.name)}</b> · hull ${sh.hull}/${sh.hull_max} · fuel ${sh.fuel}/${sh.fuel_max} · cargo ${sh.cargo_max} · cruise ${sh.speed.cruise.toFixed(2)} AU a day</div>`;
+    let h = `<div class="row"><span class="small muted">Her name and paint are yours to choose.</span><button data-shipyard title="Open the ship screen to rename or repaint her">Name &amp; paint</button></div>`;
+    h += `<div><b>${esc(sh.name)}</b> · hull ${sh.hull}/${sh.hull_max} · fuel ${sh.fuel}/${sh.fuel_max} · cargo ${sh.cargo_max} · cruise ${sh.speed.cruise.toFixed(2)} AU a day</div>`;
     if (sh.upgrades.length) h += `<div class="small muted">Fitted: ${sh.upgrades.map((u) => esc(C.info.upgrades[u].name)).join(", ")}</div>`;
     const cover = sh.strain_cover || {};
     const strainNames = (pred) => Object.entries(cover).filter(([, m]) => pred(m)).map(([id]) => esc(C.info.strains[id].name)).join(", ");
@@ -2637,13 +2643,23 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   $("sp-skirmish").onclick = exit;
   $("sp-new").onclick = async () => { if (await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" })) newRun(); };
   $("sp-help").onclick = () => $("space-help").showModal();
+  // The ship screen: rename or repaint the ship (presentation only) whenever nothing is waiting.
+  async function openShip() {
+    const v = C.view;
+    if (!v || C.busy || C.anim) return;
+    if (v.outcome || v.encounter || v.battle || v.mission) { flash("Not now: deal with what is in front of you first.", true); return; }
+    const chosen = await openShipyard({ name: v.ship.name, look: v.ship.look, mode: "refit", fallback: v.ship.name });
+    if (!chosen) return;
+    const same = chosen.name === v.ship.name && JSON.stringify(chosen.look) === JSON.stringify(v.ship.look || {});
+    if (!same) await act({ type: "Repaint", name: chosen.name, look: chosen.look });
+  }
   document.addEventListener("click", (ev) => { if (ev.target.closest("[data-close]")) selectDest(null); });
 
   return {
     start, open, close, afterMission, isOpen: () => C.open, state: C, hasSave: () => !!storage.get(SAVE_KEY),
     screenOf: (sid) => stationScreen(sid, currentDay()), // for automated checks
     bodyScreenOf: (bid) => bodyScreen(bid, currentDay()),
-    focusBody, setPreset, setSpeed, toggleAutopilot, dockAt,
+    focusBody, setPreset, setSpeed, toggleAutopilot, dockAt, openShip,
     colony, enterBase, leaveBase,
   };
 }
