@@ -27,9 +27,32 @@ from .bots import CampaignBot
 from .config import CampaignConfig, load_campaign
 from .events import CK
 from .missions import play_mission
-from .view import make_view, routes, static_info
+from .view import bodies_at, make_view, routes, static_info
 
 MAX_STEPS = 3000
+
+# R7: the three regions the upgrade ladder is meant to open in order, and the strain each
+# one is met with (`traits` on an upgrade). Measurement only, not a rule.
+ZONES = ("belt", "jupiter", "saturn")
+ZONE_TRAIT = {"belt": "debris", "jupiter": "radiation", "saturn": "cold"}
+
+
+def station_zones(cc: CampaignConfig) -> dict[str, str]:
+    """Which region each station is in: moons of Jupiter and Saturn by parent, the belt by distance."""
+    pos = {b["id"]: b["pos"] for b in bodies_at(cc, 0)}
+    out = {}
+    for k, st in cc.stations.items():
+        parent = cc.bodies[st.body].parent
+        if parent in ("jupiter", "saturn"):
+            out[k] = parent
+        elif st.body in pos and cc.rules.belt_inner <= (pos[st.body][0] ** 2 + pos[st.body][1] ** 2) ** 0.5 <= cc.rules.belt_outer:
+            out[k] = "belt"
+    return out
+
+
+def zone_covered(cc: CampaignConfig, s, zone: str) -> bool:
+    """True when a fitted upgrade eases the strain this region is met with."""
+    return any(ZONE_TRAIT[zone] in cc.rules.upgrades[u].traits for u in s.ship.upgrades)
 
 
 def run_campaign(
@@ -40,6 +63,8 @@ def run_campaign(
     s, _ = new_campaign(cc, seed)
     bot = CampaignBot(seed + 101, static_info(cc), style)
     missions, encounters = [], []
+    zones = station_zones(cc)
+    first_dock: dict[str, tuple[int, bool]] = {}
     steps = 0
     stuck = False
     while not s.outcome:
@@ -96,6 +121,9 @@ def run_campaign(
                 }
             )
         s = s2
+        z = zones.get(s.station) if s.station else None
+        if z and z not in first_dock:
+            first_dock[z] = (s.day, zone_covered(cc, s, z))
     st = s.stats
     row = {
         "seed": seed,
@@ -123,6 +151,8 @@ def run_campaign(
         "strain_hull": st.get("strain_hull", 0),
         "strain_fuel": st.get("strain_fuel", 0),
         "reach_au": st.get("reach_au_x10", 0) / 10,
+        **{f"dock_{z}": first_dock[z][0] if z in first_dock else "" for z in ZONES},
+        **{f"covered_{z}": int(first_dock[z][1]) if z in first_dock else "" for z in ZONES},
         "augments_cash": st.get("spent:augment", 0),
         "augments_financed": st.get("financed:augment", 0),
         "loan_paid": st.get("spent:loan", 0),
@@ -210,6 +240,26 @@ def _csv(path: Path, rows: list[dict[str, Any]]) -> None:
         w.writerows(rows)
 
 
+def _zones(rows) -> dict[str, Any]:
+    """R7: per region, how many campaigns docked there, when first, with the strain covered,
+    and how many docked in the order belt, Jupiter, Saturn."""
+    n = len(rows) or 1
+    out: dict[str, Any] = {}
+    for z in ZONES:
+        days = [r[f"dock_{z}"] for r in rows if r.get(f"dock_{z}", "") != ""]
+        cov = [r[f"covered_{z}"] for r in rows if r.get(f"covered_{z}", "") != ""]
+        out[z] = {
+            "reached": round(len(days) / n, 3),
+            "day_median": median(days) if days else None,
+            "covered": round(sum(cov) / len(cov), 3) if cov else None,
+        }
+    docked = [[r[f"dock_{z}"] for z in ZONES if r.get(f"dock_{z}", "") != ""] for r in rows]
+    docked = [d for d in docked if len(d) >= 2]
+    ordered = [d for d in docked if d == sorted(d)]
+    out["in_order"] = round(len(ordered) / len(docked), 3) if docked else None
+    return out
+
+
 def summarise(rows, mrows, erows) -> dict[str, Any]:
     n = len(rows) or 1
     outcomes = Counter(r["outcome"] for r in rows)
@@ -249,6 +299,7 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
             "strain_hull_mean": round(mean(r["strain_hull"] for r in rows), 1) if rows else 0,
             "strain_fuel_mean": round(mean(r["strain_fuel"] for r in rows), 1) if rows else 0,
         },
+        "zones": _zones(rows),
         "chrome": {
             k: round(mean(r.get(k, 0) for r in rows), 2) if rows else 0
             for k in ("augments_cash", "augments_financed", "loan_paid", "loan_missed", "repossessed", "debt_end")
@@ -308,6 +359,13 @@ def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
         f"{s['battles']['rounds_mean']} rounds, {s['battles']['hull_lost_mean']} hull lost on average; ends "
         + ", ".join(f"{k} {v:.0%}" for k, v in s["battles"]["ends"].items())
         + " |",
+        "| First dock (R7), reached / median day / strain covered | "
+        + "; ".join(
+            f"{z} {s['zones'][z]['reached']:.0%} / {s['zones'][z]['day_median']} / "
+            + ("n/a" if s["zones"][z]["covered"] is None else f"{s['zones'][z]['covered']:.0%}")
+            for z in ZONES
+        )
+        + f"; in order {s['zones']['in_order']} |",
         f"| Median final credits | {s['final_credits_median']} |",
         f"| Wages per campaign | {s['wages_mean']} |",
         f"| Income share | {', '.join(f'{k} {v:.0%}' for k, v in s['income_share'].items())} |",

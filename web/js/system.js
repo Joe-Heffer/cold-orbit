@@ -7,6 +7,7 @@ import { initColony } from "./colony.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
 import { ROLE_NAME } from "./plan.js";
 import { $, esc, storage } from "./util.js";
+import { touchGestures } from "./touch.js";
 
 export const SAVE_KEY = "cold-orbit.campaign.v1";
 const WALK_KEY = "cold-orbit.walk-on-docking"; // walk the base automatically on docking (off by default)
@@ -1614,6 +1615,22 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     ev.preventDefault();
     zoomBy(ev.deltaY < 0 ? 1.18 : 1 / 1.18, ev.clientX, ev.clientY);
   }, { passive: false });
+  touchGestures(canvas, {
+    enabled: () => C.open && !!C.view,
+    pan(dx, dy) {
+      C.follow = null;
+      C.tpanX += dx;
+      C.tpanY += dy;
+      tip(null);
+    },
+    zoom: (f, x, y) => zoomBy(f, x, y),
+    longPress(x, y) {
+      // stands in for hovering: show what is under the finger
+      const sid = stationUnder(x, y);
+      const bid = sid ? C.info.stations[sid].body : bodyUnder(x, y);
+      tip(sid, bid, x, y);
+    },
+  });
   window.addEventListener("keydown", (ev) => {
     if (!C.open || anyDialogOpen() || ev.target.closest("input, select, textarea")) return;
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "Shift", "=", "-"].includes(heldKey(ev))) {
@@ -2057,7 +2074,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     } else {
       h += `<p class="muted">${esc(d.text)}</p>`;
       h += `<h3>Places</h3><div class="places">${Object.entries(b.points).map(([id, p]) => `<button data-walk="${id}" style="border-color:${p.colour}"><span class="dot" style="background:${p.colour}"></span>${esc(p.label)}</button>`).join("")}</div>`;
-      h += `<p class="small muted">Click the floor to walk, a place to use it, or someone to talk to them. Q/E rotate, mouse wheel zooms, right-drag pans.</p>`;
+      h += `<p class="small muted">Click the floor to walk, a place to use it, or someone to talk to them. Q/E rotate, mouse wheel zooms, right-drag pans; on a touch screen, drag with one finger and pinch to zoom.</p>`;
     }
     h += `<div class="row foot"><button id="sp-leave-base" title="Back to the Solar System map and the station menus (Esc)">Systems map</button><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button></div>`;
     h += `<div class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</div>`;

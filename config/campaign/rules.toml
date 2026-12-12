@@ -4,9 +4,9 @@
 start_day = 0
 start_station = "tycho"
 start_credits = 1200     # M1
-start_fuel = 80
+start_fuel = 60
 ship_name = "Kittiwake"
-fuel_max = 120           # T4
+fuel_max = 60            # T4
 hull_max = 100           # E6
 cargo_max = 30           # M4
 min_leg_days = 1         # T3
@@ -140,7 +140,7 @@ text = "Hull +40."
 
 [upgrades.tanks]
 name = "Drop tanks"
-cost = 700
+cost = 600
 fuel_max = 60
 text = "Fuel tank +60."
 
@@ -177,7 +177,7 @@ text = "High-orbit passive arc +1 sector; sharpens signatures on arrival."
 
 [upgrades.shielding]
 name = "Rad shielding Mk I"
-cost = 850
+cost = 600
 hazard_mult = 0.5
 traits = { radiation = 0.5 }   # R3
 text = "Halves environmental hull damage during low-orbit skims, and radiation damage in flight."
@@ -206,7 +206,7 @@ text = "Both throttles a further 20% faster for the same fuel per AU."
 
 [upgrades.whipple]
 name = "Whipple shield"
-cost = 500
+cost = 400
 traits = { debris = 0.0 }
 text = "Layered bumper plates. No hull lost to belt debris in flight."
 
@@ -225,7 +225,7 @@ text = "Water-jacketed hull. No hull lost to radiation in flight."
 
 [upgrades.reactor]
 name = "Fission reactor Mk I"
-cost = 1300
+cost = 1000
 traits = { cold = 0.0 }
 text = "Keeps the ship warm past the belt without burning fuel."
 

@@ -2,8 +2,16 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cold Orbit</title>
+<meta name="theme-color" content="#070b18">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cold Orbit">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -29,6 +37,7 @@
     <button id="fit-view" class="icon" title="Fit station to view (0)">⊡</button>
     <button id="labels" class="icon" title="Show door names">ID</button>
     <button id="withdraw" title="End this campaign mission now: crew in the dock get away, anyone outside is left behind" hidden>Withdraw</button>
+    <button id="fullscreen" class="icon" data-fullscreen title="Full screen" aria-pressed="false" hidden>⛶</button>
     <button id="log-btn" aria-expanded="false" aria-controls="log-drawer" title="Show combat log">Log<span id="log-badge" hidden></span></button>
   </div>
 </header>
@@ -58,6 +67,7 @@
   <div class="drawer-section">
     <div class="drawer-row">
       <button id="fb-btn" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>
+      <button id="install-btn" data-install title="Install Cold Orbit on this device, to play it full screen from the home screen" hidden>Install game</button>
     </div>
   </div>
 </div>
@@ -151,6 +161,8 @@
       <button id="t-skirmish" title="A single mission, outside the campaign">Skirmish</button>
       <button id="t-intro" title="The story so far (it also plays before a new campaign)">Prologue</button>
       <button id="t-help">How it works</button>
+      <button id="t-install" data-install title="Install Cold Orbit on this device, to play it full screen from the home screen" hidden>Install game</button>
+      <button id="t-fullscreen" data-fullscreen title="Full screen" hidden>Full screen</button>
     </div>
     <p id="t-error" class="small" role="alert" hidden></p>
     <p id="t-saved" class="small muted" hidden>Your campaign is saved in this browser.</p>
@@ -191,7 +203,7 @@
     <li>Wounds heal with time, or at once in a medbay. A dead crew member can be replaced at a port that is hiring. Buy kit at an outfitter.</li>
     <li>If anyone comes back from a mission, a fallen crew member may be carried out alive. Withdrawing leaves behind anyone outside the dock.</li>
   </ul>
-  <p class="small muted">Drag to pan, mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms, <kbd>WASD</kbd>/arrows pan, double-click a world to focus, <kbd>F</kbd> centres on your ship, <kbd>1</kbd>–<kbd>4</kbd> jump regions and <kbd>0</kbd> resets to the full system. <kbd>Space</kbd> pauses or resumes time and <kbd>[</kbd>/<kbd>]</kbd> changes the speed so you can watch the Solar System move. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser.</p>
+  <p class="small muted">Drag to pan, mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms, <kbd>WASD</kbd>/arrows pan, double-click a world to focus, <kbd>F</kbd> centres on your ship, <kbd>1</kbd>–<kbd>4</kbd> jump regions and <kbd>0</kbd> resets to the full system. <kbd>Space</kbd> pauses or resumes time and <kbd>[</kbd>/<kbd>]</kbd> changes the speed so you can watch the Solar System move. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser. On a touch screen, drag with one finger to pan, pinch to zoom and press and hold a world to see its details.</p>
   <form method="dialog"><button class="primary">Got it</button></form>
 </dialog>
 <dialog id="help">
@@ -213,6 +225,7 @@
     <li>With no action chosen: click a lit square to <b>move</b> there, click a guard to <b>shoot</b> it, <kbd>Shift</kbd>-click to set <b>overwatch</b>.</li>
     <li>Or pick an action on the right (hotkeys shown) and click a target. Hover to see exactly what a shot would hit.</li>
     <li><kbd>Esc</kbd> or right-click cancels. <kbd>Q</kbd>/<kbd>E</kbd> rotate the view, arrow keys or right-drag pan, <kbd>Space</kbd> (or double-clicking a crew card) centres on the selected crew member, <kbd>0</kbd> fits the station, and mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms. <kbd>Shift</kbd>+<kbd>A</kbd> switches between modelled art and plain shapes. <kbd>Enter</kbd> ends the turn. <kbd>P</kbd> turns the music on or off, <kbd>Shift</kbd>+<kbd>M</kbd> the sound effects and <kbd>V</kbd> the voices.</li>
+    <li><b>Touch screens:</b> tap where you would click, drag with one finger to pan, pinch to zoom and press and hold to cancel. Overwatch has its own action button. ⛶ in the top bar goes full screen, and <b>Install game</b> in the menu adds Cold Orbit to the home screen.</li>
   </ul>
   <h3>Hitting guards</h3>
   <p>A shot is aimed at a <b>square</b>. A guard that walks away on the same beat <b>dodges</b>. So:</p>
@@ -277,6 +290,7 @@
     </span>
     <span class="nav-sep"></span>
     <button id="sp-autopilot" class="on" title="Toggle autopilot on or off for manual orbital flight (G)" aria-pressed="true">Autopilot: ON</button>
+    <button id="sp-fullscreen" class="icon" data-fullscreen title="Full screen" aria-pressed="false" hidden>⛶</button>
   </div>
   <aside id="space-side"></aside>
   <div id="space-story"></div>

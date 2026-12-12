@@ -597,3 +597,90 @@ canvas.portrait { border-radius: 8px; flex: none; display: block; }
 #space-dialog .bt-row button .pct { float: none; display: block; margin: 2px 0 0; font-size: 11px; }
 #space-dialog .bt-plan { color: #dfe9f7; }
 #space-dialog .bad { color: var(--guard); }
+
+/* ---- touch, phones and short screens ------------------------------------------------- */
+/* The maps take every gesture themselves (web/js/touch.js); panels and dialogs scroll. */
+canvas#stage, #space-canvas, #colony-canvas { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+canvas#stage, #space-canvas { width: 100%; height: 100%; }
+html, body { overscroll-behavior: none; }
+button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+#space-side, #log, .drawer, #muster, dialog, #dock { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.drawer { max-height: calc(100dvh - 70px); overflow-y: auto; }
+#title .title-menu button[data-fullscreen].on { display: none; }
+
+/* no hover and no keyboard: drop the key hints */
+@media (hover: none) {
+  #actions button .k, #space-course .keys, #space-side .helm-keys { display: none; }
+  .card:not(.dead):hover { transform: none; }
+}
+/* fingers need larger targets than a mouse */
+@media (pointer: coarse) {
+  #top-left button, #top-right button { min-height: 34px; min-width: 34px; }
+  #actions button { padding: 7px 10px; }
+  #gaits button { padding: 5px 10px; }
+  #space-nav button { padding: 6px 9px; }
+  #plan-tools button { padding: 7px 5px; }
+  .pb-beats button, #playback button { min-height: 32px; }
+}
+
+/* phones held upright */
+@media (max-width: 600px) {
+  #top { top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; gap: 6px; }
+  #top-left .brand { display: none; }
+  #top-right { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .hud-pill { gap: 4px; padding: 4px 5px; }
+  #top-left button, #top-right button { padding: 4px 7px; }
+  #mission-hud .chip { font-size: 11.5px; padding: 4px 9px; }
+  #hint { top: auto; bottom: calc(50dvh + 12px); font-size: 12px; }
+  #dock { left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); max-height: 50dvh; overflow-y: auto; pointer-events: auto; border-radius: 12px; }
+  #crew { gap: 4px; }
+  .card { padding: 4px 6px; }
+  .card .meta { display: none; }
+  .card .badge { grid-row: auto; }
+  #plan-tools { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #plan-tools #replay-last { grid-column: auto; }
+  #plan-tools button { font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+  #playback { bottom: calc(50dvh + 14px); left: 8px; right: 8px; transform: none; flex-wrap: wrap; justify-content: center; }
+  #coach { max-width: calc(100vw - 16px); left: 8px !important; }
+  #banner { width: calc(100vw - 24px); padding: 18px 16px; }
+  #menu-drawer, #log-drawer { left: 8px; right: 8px; width: auto; }
+  #space-top { height: 44px; padding: 0 8px; gap: 6px; }
+  #space-top .brand { display: none; }
+  #space-nav { left: 8px; right: 8px; top: 52px; }
+  #space-side { left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); }
+  #space-course { max-width: calc(100vw - 16px); }
+  #space-flash { left: 8px; right: 8px; transform: none; max-width: none; }
+}
+
+/* phones held sideways, and other short screens */
+@media (max-height: 560px) and (orientation: landscape) {
+  #title { overflow-y: auto; padding-top: 16px; padding-bottom: 16px; }
+  .title-mark { font-size: clamp(32px, 12vh, 64px) !important; }
+  .title-menu { gap: 6px; grid-template-columns: 1fr 1fr; width: min(480px, 52vw); }
+  .title-menu button { padding: 6px 10px; font-size: 14px; }
+  .title-tag { font-size: 13px; }
+  #top { top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); }
+  #top { grid-template-columns: auto minmax(0, 1fr) auto; }
+  #top-left .brand, #status { display: none; }
+  #mission-hud { justify-self: stretch; min-width: 0; }
+  #mission-hud .chip { font-size: 11px; padding: 3px 8px; }
+  #objective .side { display: none; }
+  #objective.two { padding: 1px 8px; }
+  #dock { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: 6px; gap: 6px; grid-template-columns: 150px minmax(0, 1fr) 176px; }
+  #crew { grid-template-columns: 1fr; gap: 3px; }
+  .card { padding: 3px 6px; }
+  .card .meta { display: none; }
+  .card .badge { grid-row: auto; width: 22px; height: 22px; font-size: 11px; }
+  #timeline { display: none; }
+  #command-deck { max-height: calc(100dvh - 120px); overflow-y: auto; }
+  #actions button { padding: 4px 7px; }
+  #turn-controls { padding: 6px; gap: 4px; }
+  #turn-controls #end { padding: 7px 6px; font-size: 13px; gap: 5px; white-space: nowrap; }
+  #ap-badge { font-size: 10px; padding: 1px 5px; }
+  #playback { bottom: auto; top: 54px; }
+  #hint { top: 54px; }
+  #space-side { top: 52px; bottom: 8px; left: auto; width: 320px; height: auto; }
+  #space-nav { right: 340px; top: 52px; }
+  #space-nav button { padding: 4px 7px; }
+  #space-story { display: none; }
+}

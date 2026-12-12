@@ -15,6 +15,81 @@ Template:
 * Decision:
 ```
 
+## 2026-12-12: upgrade prices for the belt, Jupiter and Saturn (follow-up 3 to R1 to R6)
+
+* Change: `config/campaign/rules.toml`: Whipple shield 500 → 400, Rad shielding Mk I 850 → 600, Fission reactor Mk I 1,300 → 1,000, Drop tanks Mk I 700 → 600. Strain rates unchanged. `campaign-sim` now records the first dock in each region (measurement only, previous commit).
+* Why: follow-up 3. The target is that the bots work outward in order, first docking in the belt, then at Jupiter, then at Saturn, each time with the upgrade that region asks for fitted. Regions: belt Ceres Hollow, Vesta Drift Market and Long Patience; Jupiter Ganymede Relay and Callisto Ice Works; Saturn Titan Port and Drill 9. “Covered” means an upgrade that eases that region's strain (debris, radiation, cold) was fitted at the first dock.
+* Baseline (`campaign-sim --campaigns 60 --seed 1 --crew greedy`, the 60-fuel tank from the previous entry): order is already right, 94 to 100% of campaigns that docked in two regions did so belt, then Jupiter, then Saturn, because the arc sends the ship to Ceres by day 33. What is missing is cover: at the first Jupiter dock 0 to 48% of campaigns had radiation shielding, at the first Saturn dock 0 to 27% a reactor.
+* Runs compared (first dock reached / median day / covered at first dock, in 60 campaigns; strandings, bankruptcies and whole-crew wipes in the same 60):
+
+  | Variant | Bot | Jupiter | Saturn | Upgrades fitted | Stranded / bankrupt / dead |
+  | --- | --- | --- | --- | --- | --- |
+  | Baseline | mercenary | 75% / 110 / 22% | 25% / 193 / 27% | 0.73 | 18 / 7 / 34 |
+  | Prices (kept) | mercenary | 73% / 109 / 30% | 27% / 189 / 38% | 0.92 | 18 / 8 / 32 |
+  | Baseline | trader | 67% / 108 / 13% | 27% / 199 / 13% | 0.55 | 18 / 3 / 35 |
+  | Prices (kept) | trader | 67% / 108 / 28% | 27% / 234 / 25% | 0.77 | 18 / 3 / 36 |
+  | Baseline | prospector | 55% / 107 / 49% | 30% / 108 / 0% | 1.07 | 13 / 3 / 40 |
+  | Prices (kept) | prospector | 53% / 109 / 47% | 35% / 114 / 5% | 1.18 | 13 / 4 / 39 |
+  | Baseline | cautious | 98% / 123 / 0% | 42% / 243 / 0% | 0.02 | 35 / 19 / 6 |
+  | Prices (kept) | cautious | 98% / 123 / 0% | 42% / 242 / 0% | 0.23 | 37 / 17 / 6 |
+
+  Order stays at 94 to 100% (prospector 86% either way). The cautious bot never buys cover (`reserve` 600 and it only fits what it needs for a goal), so it goes everywhere bare and the prices do not reach it.
+* Damage rates tried and not kept (mercenary and prospector only, strain rates changed on top of the 60 tank):
+
+  | Variant | Mercenary Jupiter covered | Mercenary Saturn reached / covered | Stranded / bankrupt (mercenary) |
+  | --- | --- | --- | --- |
+  | Baseline | 22% | 25% / 27% | 18 / 7 |
+  | Radiation 4 → 8 a day | 24% | 18% / 9% | 14 / 8 |
+  | Plus outer cold from 6 AU instead of 4, with 1 hull a day | 27% | 18% / 9% | 9 / 10 |
+  | Radiation 16, outer cold from 6 AU with 2 hull a day | 32% | 15% / 0% | 13 / 13 |
+  | The same plus the four price cuts | 42% | 18% / 9% | 12 / 15 |
+  | The same with outer cold at 3 or 4 hull a day | 40% | 2% / 100% | 5 / 15 |
+
+  * Damage rates alone barely move coverage: a bot flies any leg whose strain leaves 20 hull (`_safe`), repairs afterwards, and so does not fit cover before it must.
+  * At 3 hull a day or more, outer cold fails `_safe` for every uncovered leg, so Saturn is gated: 2% of mercenaries get there, all covered, and prospectors none. Strandings fall (18 → 5), but a bot with no leg it will fly waits and pays wages, and bankruptcies double (7 → 15), the same loop as the first entry today.
+  * At 2 hull a day (and under) it does not gate at all.
+  * So the rates cannot make the bots plan the order; a bot that buys the cover for its next region before it leaves (round 1's arrival check, plus a tank and reactor plan) would. Kept values for strains unchanged.
+* Decision: keep the four price cuts, numbers provisional. The gains in cover (mercenary +8 and +11 points, trader +15 and +12) are within the noise of 60 campaigns (about ±11 points) taken singly, but the direction is the same for every bot that buys upgrades and nothing got worse. The target of cover at the first dock in each region is not met (best 38% against the hoped 50% or more), so the round is not closed. Next, one change at a time: a bot that fits the cover for the region it is heading to before it departs; a cheaper reactor or an earlier shipyard that sells one (Vesta already does); then revisit the strain rates, with the bots able to plan for them.
+
+## 2026-12-12: the starting tank is 60, so range limits reach (follow-up 2 to R1 to R6)
+
+* Change: `config/campaign/rules.toml`: `fuel_max` 120 → 60 (T4) and `start_fuel` 80 → 60 (it was capped by the tank, so the ship starts full as it would have at 80 with a 60 tank). Tests that refuelled at the start now drain the tank first (`tests/test_campaign.py`, `tests/test_battle.py`). `docs/campaign-rules.md`, “Reach”, says what the tank means.
+* Why: follow-up 2 of the R1 to R6 entry. The strains made damage the limit on how far a ship can go, but a full tank of 120 reached every station at the start, so fuel did not limit reach.
+* Runs compared: `campaign-sim --campaigns 60 --seed 1 --crew greedy --jobs 4`, main before (`runs/r1-base`, `runs/r2-base-cautious`, `runs/r2-base-prospector`) against this change (`runs/r2-after-*`), bots `mercenary`, `cautious` and `prospector`.
+* Result (60 campaigns each; reach is the furthest distance from the Sun in AU, counts are campaigns reaching it):
+
+  | Bot | Stranded | Bankrupt | Whole crew dead | Median reach | Reached 5 AU | Reached 9 AU | Arc stage mean | Median days |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Mercenary | 8 → 18 | 4 → 7 | 44 → 34 | 5.3 → 5.3 | 51 → 50 | 22 → 15 | 1.62 → 1.45 | 218 → 219 |
+  | Cautious | 32 → 35 | 19 → 19 | 7 → 6 | 9.0 → 5.3 | 60 → 59 | 34 → 21 | 1.87 → 1.88 | 252 → 258 |
+  | Prospector | 4 → 13 | 5 → 3 | 47 → 40 | 5.2 → 5.3 | 41 → 43 | 19 → 20 | 1.20 → 1.23 | 180 → 174 |
+
+  * Range now limits reach: reaching 9 AU falls by about a third for the mercenary (22 → 15) and the cautious bot (34 → 21), and the cautious bot's median reach drops from 9.0 to 5.3 AU. The prospector is unchanged, because its orbit visits are near the belt anyway.
+  * Strandings rise for every bot except the cautious one, which was already stranded in over half of its campaigns (Titan Port 26 → 18, more spread out now). The mercenary doubles (8 → 18, Long Patience 1 → 7) and the prospector more than triples (4 → 13). The bots do not plan fuel stops beyond hopping to the nearest station that sells it, so this is partly the bot, and partly that legs now fit the tank with little to spare. The mercenary's wipes fall 44 → 34 because it dies earlier of a different cause.
+  * Arc stage and campaign length are within the noise of 60 campaigns (about ±11 points on a rate).
+* Decision: keep, numbers provisional. It does what the round was for, and the strandings are the cost the next round (strain rates and upgrade prices) and a bot that buys tanks have to bring down. Round 3 should measure the bots again with this tank; the mercenary and prospector do not buy Drop tanks at all (`_cover` fits only strain upgrades), which is the next bot change to try.
+
+## 2026-12-12: why the mercenary bot is stranded (follow-up 1 to R1 to R6)
+
+* Change: observation, then a bot-only patch that was reverted. No rule changed. The patch made `_safe` in `campaign/bots.py` also require that a leg leaves the bot able to move on: credits of at least 150 after the wages due on the way, or at least 30 fuel after the leg and its strain, and 30 fuel at a station that sells none. It needed a `wage_days` field in the static info.
+* Why: the R1 to R6 entry showed mercenary strandings rising from 1 to 12, mostly at Drill 9 and the Long Patience, which sell no repairs. The suspicion was that the bot overspends on repairs and upgrades.
+* Runs compared: `campaign-sim --campaigns 60 --seed 1 --bot mercenary --crew greedy --jobs 4` on the same seeds, current main (`runs/r1-base`) against three variants.
+* What the traces show (seeds 2, 12, 16, 38, 42, 45, 52, 59, the stranded ones in `runs/r1-base`):
+  * Seven of the eight strandings are at Drill 9, which sells fuel only. The bot leaves Ganymede, Callisto or Tycho with a full tank and 0 to 1,300 cr, and the leg to Saturn takes 40 to 120 days. Wages are 25 cr per crew member every 10 days (100 cr for four), so a 100-day leg costs about 1,000 cr, and the outer cold (1 fuel a day beyond 4 AU) takes 20 to 60 of the 120 fuel on top of the leg's own cost. The bot arrives with 0 fuel and credits between −75 and −535, and cannot buy fuel.
+  * The eighth (seed 12) arrived at Long Patience, which sells no fuel at all, with 8 fuel and 1,265 cr.
+  * Repairs and upgrades are a minor part of it: seven of the eight bought one upgrade or none, and the repairs are full refits just before leaving a station that can do them, which is sensible for a stop that cannot. Seeds 16 and 59 did leave Tycho with 44 and 0 cr after a repair and a refill. The bot's departure test (`affordable`) counts the leg's own fuel only, not wages or strain.
+* Result (60 campaigns, seed 1):
+
+  | Variant | Stranded | Bankrupt | Whole crew dead | Out of time | Wins | Mean arc stage |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Main | 8 (7 Drill 9) | 4 | 44 | 2 | 2 | 1.62 |
+  | Reserve 300 → 1,200 cr for every purchase | 6 (2 Drill 9) | 1 | 51 | 1 | 0 | 1.50 |
+  | Arrival check only | 0 | 9 | 49 | 2 | 0 | 1.52 |
+  | Arrival check, flying the best leg when none passes | 6 (2 Drill 9) | 3 | 49 | 2 | 0 | 1.53 |
+
+  Every variant moves Drill 9 strandings from 7 to 0 to 2, but the bot ends up stranded or bankrupt somewhere else instead (Gateway Ring, Caloris, Phobos, Ceres Hollow, or waiting in debt at a station while wages ran). The strict arrival check turned 8 strandings into 5 more bankruptcies, because a bot with no leg it will fly waits and pays wages. Wins and wipes move by amounts inside the noise of 60 campaigns (about ±11 points).
+* Decision: revert the bot patch, keep the finding. The mercenary is not overspending; it is broke because a leg to Saturn costs about 1,000 cr in wages and half the tank in cold, which is a property of the rules and the distances. A bot that spends less does not reach Saturn; one that never goes is not playing the game. Rounds 2 (starting fuel) and 3 (strain rates and upgrade prices) change the cost of that leg, and the mercenary should be measured against them again. Open question for round 3: whether wages of 25 cr every 10 days should pause or halve in flight (a rule, not tried).
+
 ## 2026-12-11: Reach, strains and the upgrade ladder (campaign R1 to R6)
 
 * Change: new rules R1 to R6 (`[strains.*]` in `config/campaign/rules.toml`; upgrades gain `traits` and `requires`; new upgrades `tanks2`, `tanks3`, `drive2`, `whipple`, `sunshade`, `shielding2`, `reactor`, `reactor2`; `shielding` also halves radiation; Callisto and Titan get shipyards). Starting strains: solar heat inside 0.45 AU (3 hull a day), belt debris 2.1 to 3.3 AU (1 hull), Jovian radiation within 0.6 AU of Jupiter (4 hull), outer cold beyond 4 AU (1 fuel), deep cold and cosmic rays beyond 15 AU (2 fuel, 2 hull). Campaign bots avoid legs the strain would not let them survive and fit upgrades that cover strains on the way to their next goal; the prospector skips leads in uncovered hull strain and leaves such an orbit when the hull is low. `campaign-sim` records `strain_hull`, `strain_fuel`, `spent_upgrade` and `reach_au` (furthest distance from the Sun) per campaign.
