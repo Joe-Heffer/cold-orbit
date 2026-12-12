@@ -2,13 +2,26 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import lru_cache
 
 from ..config import Rules
 from .events import EK
-from .grid import Pos, line
+from .grid import Pos, line, square_block
 from .stance import unit_sees_unit
-from .state import DOOR, OPTIC_LINK, PIPE, SIDES, WALL, WINDOW, Entity, GameState, StaticMap, other
+from .state import (
+    DOOR,
+    OPTIC_LINK,
+    PIPE,
+    SIDES,
+    WALL,
+    WINDOW,
+    Entity,
+    GameState,
+    NoiseMarker,
+    StaticMap,
+    other,
+)
 
 
 def sight_range(state: GameState, a: Pos, b: Pos, rules: Rules) -> int:
@@ -154,15 +167,53 @@ def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
     return frozenset(out)
 
 
-def seen_by(state: GameState, side: str, pos: Pos, rules: Rules) -> bool:
-    for u in observers(state, side):
+def first_seer(state: GameState, side: str, pos: Pos, rules: Rules) -> Entity | None:
+    """The first unit of `side` (in id order) that can see `pos`, peeking included (Y3)."""
+    for u in sorted(observers(state, side), key=lambda e: e.id):
         if unit_can_see(state, u, pos, rules):
-            return True
+            return u
         if rules.lean and max(abs(u.pos[0] - pos[0]), abs(u.pos[1] - pos[1])) <= sight_range(state, u.pos, pos, rules):
             for lp in state.lean_squares(u.pos):
                 if not state.opaque(lp) and unit_can_see(state, u, pos, rules, origin=lp):
-                    return True
-    return False
+                    return u
+    return None
+
+
+def seen_by(state: GameState, side: str, pos: Pos, rules: Rules) -> bool:
+    return first_seer(state, side, pos, rules) is not None
+
+
+def notice_caches(state: GameState, rules: Rules, beat: int, emit: Callable[..., int]) -> None:
+    """I9: a side that sees a salvage cache emptied by a unit of the other side grows
+    suspicious, as if it had heard a noise there. Read from the loot state and sight
+    only, so it works the same for either side. `emit(actor, target, pos, side, cause)`."""
+    if not rules.cache_alert or not state.loot:
+        return
+    for side in SIDES:
+        k = state.knowledge[side]
+        for cid in sorted(state.loot):
+            if cid in k.suspicions:
+                continue
+            taker = state.entities.get(state.loot[cid])
+            if taker is not None and taker.side == side:
+                continue  # a side knows what it emptied itself
+            pos = state.map.consoles[cid].pos
+            seer = first_seer(state, side, pos, rules)
+            if seer is None:
+                continue
+            marker = NoiseMarker(square_block(pos, rules.cache_alert_cell), "cache_empty", state.turn, beat)
+            k.markers.append(marker)
+            k.suspicions[cid] = (marker, state.turn + rules.cache_alert_turns - 1)
+            emit(seer.id, cid, pos, side, state.causes.get(f"cache:{cid}"))
+
+
+def relay_suspicions(state: GameState) -> None:
+    """I9: at the start of a turn, lay again each suspicion that still lasts."""
+    for k in state.knowledge.values():
+        for cid in sorted(k.suspicions):
+            marker, until = k.suspicions[cid]
+            if until >= state.turn:
+                k.markers.append(marker)
 
 
 def compute_visible_enemies(state: GameState, side: str, rules: Rules) -> set[str]:

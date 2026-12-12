@@ -186,6 +186,7 @@ Storming, for example: on beat 1 the engineer opens the door (phase 1) and the l
 * I6. Tag marks a visible enemy; its exact square is shown to the tagging side for `tag_turns` turns.
 * I7. When an enemy leaves sight, its last known position is the last square seen, stamped with the turn and beat.
 * I8. Telegraphed intent (switch `telegraph`): before planning, each enemy unit currently in direct sight reveals its key commitments for the coming turn on the viewer’s `SideView`: Overwatch lanes (beat and covered squares), aimed shots (`Aim` followed by `Shoot` or `Bank`, firing beat and target), aggressive rushes (a `run` move of at least `run_threshold` squares, or any `run` by a breacher), and primed grenade throws (`Throw`, landing square and blast area). Hidden enemies, tagged enemies out of sight, quiet patrols, plain snap shots, stances and interactions are never telegraphed.
+* I9. **Emptied cache.** In phase 8, a side that can see the square of a salvage cache (O3) emptied by a unit of the other side notices it once: it gets a suspicion marker covering the aligned `cache_alert_cell` block (default 3 × 3) containing the cache, as if it had heard a noise there (I3), and a `cache_noticed` event links to the `loot_taken` event. The marker is laid again at the start of each turn until it has been in `cache_alert_turns` plannings (default 2; 1 is exactly like a heard noise). It is read from the loot state and sight only, so it works the same whichever side took the cache and whichever side sees it: a side never notices a cache its own unit emptied. Stunned units see nothing (F5). Switch: `cache_alert`.
 
 ## Augments
 
@@ -216,12 +217,12 @@ Added for the campaign’s chrome (campaign rules U5 to U9): a crew member can c
 
 ### Side jobs
 
-Optional work inside a mission. Neither is needed to win, and neither changes O2. They exist to make the crew choose between getting out now and pushing one more room for the payday. Config: the `cache` noise radius and `transmitter_job`.
+Optional work inside a mission. Neither is needed to win, and neither changes O2. They exist to make the crew choose between getting out now and pushing one more room for the payday. Config: the `cache` noise radius, `transmitter_job` and the emptied-cache suspicion (I9: `cache_alert`, `cache_alert_cell`, `cache_alert_turns`).
 
 * O3. **Salvage cache** (`$` on a map, ids `cache1`, `cache2`, … in reading order). A crew unit next to it (diagonals count) spends 1 AP on Interact `take` in phase 1. The cache is empty from then on and that unit carries the salvage. Breaking it open makes `cache` noise. Guards cannot take salvage. A cache is a console: it blocks movement like any other.
 * O4. **Transmitter job.** The crew member named by `transmitter_job` (default the scout) offers the job at the start of the mission (`job_offered`), if the map has a transmitter point (`T`) and that crew member is on the mission. Only they can plant it: 1 AP on Interact `plant` from next to the point, quietly, once a mission.
 * O5. A side job counts only if the crew member responsible gets out alive (ok or wounded at the debrief), whether the mission is won or lost. Salvage is lost with its carrier: a dead or ejected carrier, or one left outside the dock on a withdrawal (campaign rule C8), carries nothing out. Nobody else can pick it up. What a side job pays is campaign rule J7.
-* O6. Side jobs are not shown to the guards as objectives and change no guard behaviour; the noise of a cache (O3) is what draws them.
+* O6. Side jobs are not shown to the guards as objectives and change no guard behaviour of their own. What draws guards is the noise of breaking a cache open (O3) and, once they see it, the emptied cache itself (I9).
 
 * O7. **Turn limit.** The limit is set per mission when it starts: the walk from the nearest crew member to a square next to the drill console, then on to the dock, divided by `turn_pace` (squares a turn) and rounded up, plus `turn_slack` turns for fighting and detours. It never exceeds `max_turns` or falls below `min_turns`. A map with no drill, or a route that cannot be walked, gets `max_turns`. The mission environment can set its own figure with `turn_limit` (still capped by `max_turns`). The player sees the limit on the turn counter, the number of crew in the dock beside it, and from 6 turns left a warning that names the missing half of O2. The route is measured once, with every door open, so doors that later close or holes that open do not move the limit.
 

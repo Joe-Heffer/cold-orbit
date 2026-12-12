@@ -16,6 +16,21 @@ from typing import Any
 STYLES = ("mercenary", "trader", "cautious", "prospector")
 
 
+# Bot policy for ship engagements (issue 93). These are tuning weights for what a bot
+# does, not rules. Appetite is a flat taste for a fight; the rest weigh how the enemy
+# profile on the choice compares with the bot's own ship.
+ENGAGE_APPETITE = {"mercenary": 0.55, "trader": 0.2, "cautious": -0.15, "prospector": 0.3}
+ENGAGE_HULL_WEIGHT = 0.35  # per unit of (own hull share / enemy hull) above or below parity
+ENGAGE_HELM_WEIGHT = 0.12  # per helm point ahead of the enemy
+ENGAGE_GUNS_WEIGHT = 0.12  # per guns point ahead of the enemy
+ENGAGE_KITE_PENALTY = 0.2  # enemy wants Medium or Long range and our helm does not beat theirs
+ENGAGE_FUEL_MIN = 4  # below this fuel a bot cannot afford the burns of a fight
+ENGAGE_FUEL_PENALTY = 0.5
+ENGAGE_HULL_FLOOR = 0.4  # below this share of hull a bot will not start a fight
+ENGAGE_HULL_FLOOR_PENALTY = 0.6
+ENGAGE_NOISE = 0.05
+
+
 class CampaignBot:
     def __init__(self, seed: int, info: dict[str, Any], style: str = "mercenary") -> None:
         if style not in STYLES:
@@ -224,6 +239,22 @@ class CampaignBot:
         r = [x for x in routes if x["dest"] == o["site"] and x["affordable"] and not x["refused"] and self._safe(x, v)]
         return any(x["arrive"] <= o["deadline"] for x in r) or (o["site"] == v["station"])
 
+    def _engage_score(self, v, en) -> float:
+        """Score a choice that starts a ship engagement from the visible enemy profile and our ship."""
+        ship = v["ship"]
+        mine = ship.get("ratings") or {}
+        hull_share = ship["hull"] / max(1, ship["hull_max"])
+        edge = ENGAGE_HULL_WEIGHT * max(-1.0, min(1.0, ship["hull"] / max(1, en["hull"]) - 1.0))
+        edge += ENGAGE_HELM_WEIGHT * (mine.get("helm", 0) - en["helm"])
+        edge += ENGAGE_GUNS_WEIGHT * (mine.get("guns", 0) - en["guns"])
+        if en["preferred"][0] >= 2 and mine.get("helm", 0) <= en["helm"]:
+            edge -= ENGAGE_KITE_PENALTY
+        if ship["fuel"] < ENGAGE_FUEL_MIN:
+            edge -= ENGAGE_FUEL_PENALTY
+        if hull_share < ENGAGE_HULL_FLOOR:
+            edge -= ENGAGE_HULL_FLOOR_PENALTY
+        return ENGAGE_APPETITE[self.style] + edge
+
     def choose(self, v) -> int:
         e = v["encounter"]
         fit = sum(1 for m in v["crew"] if m["status"] == "ok")
@@ -231,13 +262,15 @@ class CampaignBot:
         for i, c in enumerate(e["choices"]):
             if c["blocked"]:
                 continue
-            if c["boards"]:
+            if c.get("engagement"):
+                score = self._engage_score(v, c["engagement"])
+            elif c["boards"]:
                 score = {"mercenary": 0.7, "trader": 0.2, "cautious": -1.0, "prospector": 0.4}[self.style] if fit >= 3 else -2.0
             elif c["chance"] is not None:
                 score = c["chance"] - (0.3 if self.style == "cautious" else 0.0)
             else:
                 score = 0.5 if self.style != "mercenary" else 0.4
-            score += self.rng.random() * 0.05
+            score += self.rng.random() * ENGAGE_NOISE
             if score > best_score:
                 best, best_score = i, score
         return best

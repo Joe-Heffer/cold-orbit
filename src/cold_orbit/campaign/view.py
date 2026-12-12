@@ -9,7 +9,7 @@ from typing import Any
 
 from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
-from .battle import battle_view
+from .battle import battle_view, player_ratings
 from .chrome import augment_price, finance_amount, finance_blocked
 from .config import KITS, CampaignConfig
 from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
@@ -163,6 +163,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "speed": {t: eco.speed(s, cc, t) for t in r.throttles},
             "strain_cover": eco.covered(s, cc),  # R5: 1 bare, 0 cancelled
             "strains_here": [] if s.station is not None else strains_at(cc, ship_position(s, cc), s.day),
+            "ratings": player_ratings(s, cc) if r.battle else None,
         },
         "crew": [
             {
@@ -266,7 +267,13 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "faction": e.faction,
             "delve": e.delve,
             "choices": [
-                {"label": c.label, "blocked": choice_blocked(s, c, cc), "chance": choice_chance(s, c, cc), "boards": bool(c.success.board)}
+                {
+                    "label": c.label,
+                    "blocked": choice_blocked(s, c, cc),
+                    "chance": choice_chance(s, c, cc),
+                    "boards": bool(c.success.board),
+                    "engagement": _engagement(c, cc),
+                }
                 for c in card.choices
             ],
         }
@@ -284,6 +291,22 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     if s.station is not None:
         v["dock"] = dock_view(s, cc)
     return v
+
+
+def _engagement(c, cc: CampaignConfig) -> dict[str, Any] | None:
+    """B12: the enemy profile a choice that starts an engagement shows (what a scanner would read)."""
+    sp = cc.ships.get(c.success.battle) if c.success.battle else None
+    if sp is None:
+        return None
+    return {
+        "ship": c.success.battle,
+        "name": sp.name,
+        "hull": sp.hull,
+        "helm": sp.helm,
+        "guns": sp.guns,
+        "start_range": sp.start_range,
+        "preferred": list(sp.preferred),
+    }
 
 
 def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:

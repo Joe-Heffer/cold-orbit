@@ -35,6 +35,8 @@ Like the tactical engine, the campaign is a pure function: `apply(state, action,
 A fight with another ship is a short battle of a few rounds, planned like a tactical turn: both ships choose in secret, then both plans resolve at once. The skill is reading what the enemy wants (to grapple you, or to shoot you from range) and timing your burns and shots around your reactor heat. Numbers are in `[battle]` in `rules.toml`; enemy ships are in `battle.toml` (`ShipProfile`). The code is `src/cold_orbit/campaign/battle.py`.
 
 * **B1** An outcome with `battle` (a ship id) starts an engagement. While it is on, the only actions are `BattleOrder` and `Yield`.
+Campaign bots decide whether to start an engagement from the campaign view only: each encounter choice that starts one exposes the enemy's hull, helm, guns, starting range and preferred bands, and the ship view exposes the player's station ratings (B5). A bot scores the fight from its hull share, fuel and rating edge plus a taste for fighting that depends on its style, so mercenaries and prospectors often fight, traders sometimes do, and cautious bots mostly run or pay.
+
 * **B2** Range has four bands: 0 Grapple, 1 Close, 2 Medium, 3 Long. The ship's profile sets the starting band. Both ships start cold (heat 0).
 * **B3** Each round both sides choose one manoeuvre (Close, Hold, Break) and one order (Fire, Jam, Brace, Vent), in secret. Manoeuvres resolve first, then orders, and both ships' orders take effect at the same moment.
 * **B4** Range change: Close and Close −2; Close and Hold −1; Hold and Hold 0; Break and Hold +1; Break and Break +2. Close against Break is a helm contest: the higher helm rating moves the range one band its way, and a tie leaves it where it is. Range never goes below Grapple.

@@ -156,6 +156,7 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
         "invalid_plans": sum(1 for t in turns if t.meta.get("invalid")),
         "caches_taken": len(loot),
         "caches_out": sum(1 for e in loot if e.actor not in lost),
+        "caches_noticed": sum(1 for e in events if e.kind == EK.CACHE_NOTICED),  # I9
         "transmitter": len(planted),
         "transmitter_out": sum(1 for e in planted if e.actor not in lost),
         **doorway_shots(events),

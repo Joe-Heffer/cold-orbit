@@ -23,6 +23,75 @@ Template:
 * Result: mercenary: arc stage mean `1.77 → 1.50`, median days `293 → 227`, final credits median `1330 → 460`, strain `123` hull and `29` fuel a campaign, `0.65` upgrades fitted (was `0`), stranded losses `1 → 12`, one hull worn out by belt debris, median furthest reach `5.4 → 5.3` AU. Prospector: arc stage mean `1.05 → 1.27`, median furthest reach `9.1 → 5.2` AU, strain `93` hull and `47` fuel, no campaign lost to strain (before the bot fix, 12 of 60 were, 10 of them beyond 15 AU). Crew deaths still end most campaigns either way. Before the zone was cut from 0.6 to 0.45 AU, the day-0 course from Luna to the first story job at Ceres cost 37 hull to solar heat; at 0.45 AU it costs 28 (solar heat and debris).
 * Decision: keep as the starting point. Follow-up rounds, one change each: (1) the mercenary’s extra strandings, mostly at Drill 9 and the Long Patience, which sell no repairs: probably the bot spending on repairs and upgrades it cannot afford, so check the bot before the rule; (2) cut the base `fuel_max` (120 → 60) so that range limits the reach as well as strain; (3) strain rates and upgrade prices against the target that first docks in the belt, at Jupiter and at Saturn come in that order.
 
+## 2026-12-11: campaign bots choose ship engagements (issue 93)
+
+* Change: bot policy and view only, no rule changed. `CampaignBot.choose()` scores a choice that starts an engagement from the visible enemy profile and its own ship (`ENGAGE_*` constants in `campaign/bots.py`). The encounter view gained `engagement` (enemy hull, helm, guns, start range, preferred bands) on such choices, and the ship view gained `ratings` (B5 station ratings). The web UI ignores both. Test in `tests/test_battle.py`.
+* Why: `mercenary` always took the boarding choice, so it fought almost no ship engagements and the B5 veteran station bonus was barely exercised (previous entry, C9).
+* Runs compared: `runs/before-<bot>` (origin/main code) vs `runs/after-<bot>`, `campaign-sim --campaigns 60 --seed 1 --crew greedy --jobs 2`, all four bots.
+* Result (win rate, campaigns lost with the whole crew dead, median final credits, engagements per campaign, engagement endings win/escape/board/standoff):
+
+| Bot | Wins before → after | Wipes before → after | Credits before → after | Engagements before → after | Endings after (w/e/b/s) |
+| --- | --- | --- | --- | --- | --- |
+| mercenary | 0% → 5% | 49 → 45 | 1500 → 1160 | 0.02 → 1.92 | 2/4/90/5% |
+| trader | 5% → 1.7% | 43 → 46 | 608 → 720 | 1.15 → 1.63 | 28/2/27/44% |
+| cautious | 28% → 27% | 13 → 12 | 108 → -24 | 1.13 → 0.93 | 9/14/25/50% |
+| prospector | 1.7% → 1.7% | 50 → 46 | 371 → 313 | 0.73 → 0.97 | 14/2/43/41% |
+
+  Every bot now fights and sees all four endings. Differences in wins are within the noise of 60 campaigns (3 wins is 5%). Mercenaries close to board (`fight()` unchanged), so 90% of their engagements end in boarding and few in a win or standoff.
+* Feedback: issue 93.
+* Decision: keep. Next: the mercenary ending spread is thin (`fight()` always closes); a less eager close could give it more standoffs and wins if B5 veteran bonuses need more exercise.
+
+## 2026-12-11: heavy engagement hits wound crew at the station they strike (B13 trial, issue #89)
+
+* Change: `[battle]` gained `wound_damage = 11` and `wound_chance = 0.5` (`config/campaign/rules.toml`, `Battle` in `src/cold_orbit/campaign/config.py`). In `battle.py`, an enemy hit of at least 11 hull (close or medium range, unbraced) rolled a seeded chance, then a seeded station, and wounded the fit crew member manning it (event `crew_wounded` with `station`, caused by the shot). Reverted, see Decision.
+* Why: engagements wounded nobody, and a wound at a station would make the B5 veteran station bonus matter.
+* Runs compared: `campaign-sim --campaigns 60 --seed 1 --jobs 2`, main (`runs/B`, `runs/F`) vs the change (`runs/G`), bots `cautious` and `mercenary`.
+* Result:
+  * Cautious: wins 17 → 18, whole-crew wipes 13 → 15, wounds 1.65 → 2.00 and deaths 1.70 → 1.90 a campaign, median credits 108 → 197. The win change is inside the noise of 60 campaigns (about ±11 points).
+  * Mercenary: 0 wins either way, wounds 3.00 → 2.93, deaths 6.42 → 6.38; it fights 0.02 engagements a campaign, so it cannot exercise the rule.
+  * Only the cautious bot fights, so the rule is measured on 68 engagements.
+* Decision: revert. No gain in wins, slightly more deaths and wipes, and no batch bot that fights enough to show the veteran station bonus mattering. The code commit is reverted and this entry kept. Revisit once `CampaignBot.choose()` picks engagements deliberately (issue #93), so the rule can be measured on more fights.
+
+## 2026-12-11: what lifted the cautious bot after ship engagements (issue #89)
+
+* Change: observation only, no rule changed. Temporary local patches (not committed): `CampaignBot.choose()` scored the raiders' “Open fire” and the gunship's “Fight” either by their old check chance (0.5 / 0.3, plus 0.2 / 0.15 with a fit gunner) or as unchecked choices, and `config/campaign/encounters.toml` either kept the battles or had the two old checks put back.
+* Why: the ship engagements entry (2026-12-07) credited the cautious bot's 7 → 20 wins to two tangled causes: the bot now picks the fight, and engagements wound no crew. `git show efc190e` shows `choose()` itself was not edited; the scoring changed because the choices lost their `check`. With no chance, `choose()` gives an unchecked choice 0.5, where the old check scored `chance - 0.3` (0.2 and 0.0 for the cautious bot, against 0.5 for the other choices), so the old bot almost never fought.
+* Runs compared: `campaign-sim --campaigns 60 --seed 1 --bot cautious --jobs 2`, a 2 x 2 on current main (`runs/B`, `C`, `D`, `E`), plus fb684c0 itself as a control. “Old checks” puts the two old checks back in place of the battles; “new scoring” treats those choices as unchecked.
+
+| Cell | Wins | Whole-crew wipes | Bankrupt | Stranded | Wounds / campaign | Deaths / campaign | Median credits |
+|---|---|---|---|---|---|---|---|
+| fb684c0 (control) | 7 | 3 | 18 | 32 | 1.63 | 1.00 | -581 |
+| old scoring, old checks (main code) | 8 | 14 | 9 | 29 | 1.48 | 1.57 | -121 |
+| old scoring, battles | 10 | 14 | 11 | 25 | 1.45 | 1.72 | -101 |
+| new scoring, old checks | 19 | 14 | 7 | 20 | 1.87 | 1.70 | 126 |
+| new scoring, battles (main) | 17 | 13 | 9 | 21 | 1.65 | 1.70 | 108 |
+
+* Result:
+  * The control reproduces the 7 wins. Main now gives 17, not the 20 logged on 2026-12-07, because later commits (veterans, C9, and others) moved the baseline: the same checks on main code give 8.
+  * Choice scoring: +11 wins with the old checks (8 → 19) and +7 with battles (10 → 17), about +9 on average. It is nearly the whole gain.
+  * Battle rules instead of checks (and so no crew wounds): +2 wins with the old scoring (8 → 10) and -2 with the new (19 → 17), about 0 on average. Engagements are not an easier fight than the old checks. Wounds per campaign did not drop (1.65 against 1.87 with the checks and the same scoring, 1.45 against 1.48 with the old scoring), so “engagements wound nobody” is not what lifts the bot: it fought 1.13 engagements per campaign, and the wound counts are dominated by tactical missions.
+  * The two causes interact weakly: the scoring gain is the same size with or without battles to within the noise of 60 campaigns (the interval on a 60-campaign win rate is about ±11 points, so the ±2 differences are not distinguishable from zero).
+  * Whole-crew wipes rose from 3 to 13 or 14 in every cell on main code, with or without battles, so that change comes from commits between fb684c0 and main, not from this feature. Not investigated here.
+* Decision: the gain is a scoring artefact of the bot, not a battle-rule effect, so no rule changes. `choose()` is left alone (issue #93 owns it). Next: station wounds from heavy hits (next entry), and look at what moved the wipes between fb684c0 and main.
+
+## 2026-12-11: guards notice an emptied cache (I9)
+
+* Change: new rule I9 in `docs/resolution-rules.md` (O6 reworded). A side that sees a salvage cache emptied by a unit of the other side gets a suspicion marker on the cache's aligned `cache_alert_cell` block, as for a heard noise, laid again until it has been in `cache_alert_turns` plannings, and a `cache_noticed` event with `caused_by` the `loot_taken` event. New `Rules` / `config/default.toml` keys: `cache_alert = true`, `cache_alert_cell = 3`, `cache_alert_turns = 2`. Read from the loot state and sight only (side-swap test in `tests/test_properties.py`); scenario tests in `tests/test_side_jobs.py`. `cache_noticed` is private to the noticing side in playback, like `heard`, and is not in `COMBO_KINDS`: it is a guard-side consequence, not something the crew chooses, and `loot_taken` (also outside `COMBO_KINDS`) is what starts it. Batch metrics gain `caches_noticed`.
+* Why: issue #91, from the side-jobs entry (“make guards react to an empty cache”): guards never reacted to a cache being gone.
+* Runs compared, all `--quick 0.5` where it applies, `--jobs 2`, baseline from `origin/main` (ce7d631) and after from this branch, same seeds:
+  * `playtest --quick 0.5 --no-heldout --no-replays`: `runs/pt-before` vs `runs/pt-after --compare runs/pt-before` (28 cells, 20 to 30 games each, first seed 1000).
+  * `simulate --crew greedy:looter --games 60 --seed 1000 --no-replays --no-measure` on Repossession, Cold Storage and Relay, before and after.
+  * `campaign-sim --campaigns 20 --bot mercenary --crew greedy:looter --seed 0`, before and after.
+  * Probe, not kept: Cold Storage looter run again with `cache_alert_turns = 4`.
+* Result:
+  * Panel: every cell identical, game by game (mean win rate 0.745 → 0.745, turns 11.90 → 11.90, 97 findings at total rank 20.41 in both). No panel player takes a cache, so I9 cannot fire there. `verdict.md`: INCONCLUSIVE (no target, nothing moved, no regression).
+  * Looter crew, win rate before → after: Repossession 68.3% → 68.3%, Cold Storage 51.7% → 51.7%, Relay 58.3% → 58.3%. Caches taken / carried out per game unchanged (0.67 / 0.55, 0.50 / 0.35, 0.30 / 0.23). Not one of the 180 games changed its outcome or length.
+  * Caches noticed per game: Cold Storage 0.27, Repossession and Relay 0. On Cold Storage, all 16 notices came in the same beat as the take, by the store-room guard (15 by `g5`), who also heard the take's `cache` noise (O3, radius 6). The suspicion marker lands in the same block as the heard-noise marker, so it adds no new clue. With `cache_alert_turns = 4` the 60 games were still identical.
+  * Campaign (20 campaigns, 116 missions): side-job income 1,042.5 → 1,042.5 credits a campaign, final credits 1,340 → 1,340, mission win rate 54.3% in both, 0.34 caches a mission in both.
+* Feedback: issue #91.
+* Decision: keep, as a rule with no measured effect at default strength. It changes nothing on the panel maps, and it only matters when the take goes unheard: behind a closed door (as in the scenario test), through vacuum, or a guard who comes by later. It also puts the guards' reaction into the event log for chains and replays. The premise “taking a cache is silent” was wrong for guards in earshot: O3's `cache` noise already draws them, and on Cold Storage the guard who sees the take also hears it. To make greed costlier, change the noise or where the guards stand, not I9's strength: a 4-turn suspicion still changed nothing.
+* Watch: a map whose caches can be reached out of earshot but in sight of a patrol (for example behind a door that the patrol opens) would test I9. Human players may take caches out of earshot more often than `greedy:looter` does.
+
 ## 2026-12-11: crew bots flash a room before storming it (#87)
 
 * Change: `ai/options.py` adds `flash_options` (using `aimed_throw` / `throw_origin`, Y5, and `flash_area`, aiming at a known or recently seen enemy or an adjacent square when a direct throw stops on a corner, and skipping throws that would stun an ally or the thrower's own lean square). `ai/crew_greedy.py` adds `storm_candidates` (flash on beat 1, then move in or continue the unit's plan on later beats). `ai/evaluate.py` scores `STUNNED` events (`guard_stunned = 2.0`, `crew_stunned = -3.0`) so beat-1 stuns are valued even when they expire before turn end. `analysis/metrics.py` and `analysis/report.py` record `room_entries`, `room_entries_flashed` and `room_entry_flash_rate`.

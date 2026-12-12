@@ -14,7 +14,7 @@ def visible_to(ev: Event, side: str | None, state: GameState, tiles: frozenset) 
         return ev.kind not in HIDDEN
     if ev.kind in HIDDEN:
         return False
-    if ev.kind in (EK.HEARD, EK.SPOTTED, EK.LOST_SIGHT):
+    if ev.kind in (EK.HEARD, EK.SPOTTED, EK.LOST_SIGHT, EK.CACHE_NOTICED):
         return ev.data.get("side") == side
     if ev.kind in GLOBAL:
         return True
