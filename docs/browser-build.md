@@ -31,7 +31,7 @@ python3 -m http.server -d web 8000        # then open http://localhost:8000
 
 ### Campaign screen
 
-* The page opens on a title screen over a view of Saturn, its moons and the Kittiwake passing (drawn in the browser by `web/js/vista.js`; still under reduced motion).
+* The page opens on a title screen over the Kittiwake’s concept sheet (`web/art/title-sheet.jpg`, placed by `web/js/vista.js` clear of the menu, drifting slowly and still under reduced motion). If the painting fails to load, `vista.js` draws a procedural exploded-view sheet in its place.
 * **Continue campaign** (when a save exists) or **New campaign** enters the campaign layer (`Campaign ✦` in a skirmish's top bar switches back). A new campaign first plays the skippable narrated prologue ([`intro-narration.md`](intro-narration.md)) and opens the crew manifest.
 * **Map scale:** the system map uses a log scale of distance from the Sun. `MAP_SCALE` in `web/js/system.js` sets how far apart it draws the planets, moons and stations at every zoom level (2.5 times the original spacing); drawn sizes, label thresholds and the view presets are unchanged. At this scale the inner system is wider than the screen, so the map opens centred on the ship.
 * Click a station to plot an intercept course: the line runs to where the station will be on arrival and is coloured by region (open space, the belt, a faction's space), and the panel shows days, fuel and risk at cruise or hard burn.
@@ -39,6 +39,15 @@ python3 -m http.server -d web 8000        # then open http://localhost:8000
 * **Colony bases:** docking at a station shows the dock menus, and **Walk the base** opens its base, an isometric map the crew walk round (`web/js/colony.js`, layouts in `config/campaign/bases.toml`). Click the floor to walk, a lit place (berth, market, job board, medbay, outfitter, chrome clinic, shipyard, bar) to use it, or someone to talk to them; `Q`/`E` rotate, the wheel zooms, right-drag pans and `Esc` or **Systems map** returns to the map. Each place opens the matching dock panel, so walking is presentation only. Places for services a station lacks are hidden, and a faction that refuses you leaves only the berth and the bar open. A tick box on the dock panel walks the base automatically on docking; it is off by default.
 * **Strains (R1 to R6):** the system map draws each strain’s region as a dashed ring in its colour (round the Sun, or round Jupiter), faint once the ship is protected. The course card and the station tooltip show the strains on the way and their hull and fuel cost, in red when the hull would not survive. The ship tab lists what the ship is protected from, and the shipyard shows a later-tier upgrade as “Needs …” until the earlier one is fitted.
 * Docked, the station panel has jobs, a market, the ship and the crew. **Withdraw** in the top bar ends a mission early (crew in the dock get away, anyone outside is left behind). The campaign saves itself in the browser.
+
+## Visual style
+
+Every screen is drawn as a painted technical concept sheet: warm paper over a faint blueprint grid, soot-black ink, gunmetal paint under hard sunlight, and pale cyan accents.
+
+* **Drafting kit:** `web/js/sheet.js` holds the palette and the canvas helpers every screen shares: the paper and grid, the ruled border with zone marks, dashed guide lines, leader lines ending in label boxes, dimensions, rulers, circular insets and brush strokes. `inkHex` darkens a pale config colour (faction, planet, strain) until it reads as ink on paper.
+* **Tactical map and colony bases:** what the crew can see is painted, with gunmetal floors, brushwork and walls lit hard from the left; what they cannot see is left as a faded pencil underdrawing. The station casts a shadow on the paper. `web/js/sprites.js` mutes the Forma atlas into the same palette when it loads and makes the faded copy for squares out of sight.
+* **Solar System map:** the chart is inked on the same paper: graphite orbits, planets with a hard terminator and an inked edge, and the scale bar drawn as a dimension.
+* **Interface:** `web/style.css` sets the tokens (`--paper`, `--ink`, `--gun`, `--cyan` and the semantic `--good`, `--warn`, `--bad`) and draws panels as paper cards with square corners, hairline rules and a flat offset shadow. Labels use Barlow Condensed, body text Barlow and figures IBM Plex Mono, all served from `web/fonts/` under the SIL Open Font License.
 
 ## Phones, full screen and installing
 
