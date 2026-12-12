@@ -1,740 +1,435 @@
-// The title screen's backdrop: Saturn seen from high above the ring plane, drawn in the
-// browser. Presentation only; nothing here touches the engine.
+// The title screen's backdrop: a painted technical concept sheet for the Kittiwake, the
+// player's freighter. Presentation only; nothing here touches the engine.
 //
-// The planet, rings and moons are ray-cast once per size into an offscreen canvas (in slices,
-// so the page stays responsive), then composited every frame over a starfield with slow drift,
-// pointer parallax, twinkling and the odd pass of the Kittiwake below the menu. Under reduced motion the
-// picture is still.
+// The main view is the ship in three-quarter view, painted with hard sunlight and loose
+// brushwork, with its reactor, drive, fuel tanks, radiators, crew module and cargo pulled
+// apart along their assembly axes and dashed guide lines back to where each fits. Round it
+// sit orthographic side and top views, circular close-ups of mechanical details, callouts
+// ending in blank label boxes, measurement marks and a title block, on warm paper over a
+// blueprint grid.
 //
-// Geometry: orthographic camera looking down -z, x right, y up. Saturn's pole leans towards
-// the viewer by TILT, so we see the sunlit north face of the rings. Units of length are the
-// equatorial radius R.
+// The ship is a handful of boxes, cylinders and spheres in ship space (x forward, y to port,
+// z up), projected orthographically. Each part is painted once per size into its own
+// offscreen canvas; a frame only moves those canvases, so the parts can drift slowly in and
+// out along their axes. Under reduced motion the sheet is still.
+//
+// web/art/title-sheet.jpg, a painted sheet made outside the game, is shown in place of the
+// procedural painting when it loads; the procedural sheet is the fallback.
 
 import { reducedMotion } from "./feel.js";
-import { drawPrologueShip } from "./prologue_ship.js";
+import {
+  INK, GUN, GUN_DK, CYAN, FONT_LABEL, FONT_MONO,
+  rng, drawPaper, sheetFrame, regMark, guide, leader, dimension, ruler, inset, strokes, dryBrush, paintPatch, mixHex,
+} from "./sheet.js";
 
-const TILT = 0.36; // ring opening angle (radians, about 21°)
-const ROLL = -0.33; // the whole system turned on screen (radians)
-const FLAT = 0.902; // polar radius / equatorial radius
-const SUN = norm([-0.86, 0.36, 0.3]); // towards the Sun, camera space
-const MAX_PIXELS = 3.2e6; // cap on the offscreen render
-
-// OffscreenCanvas where there is one (older Safari has none).
-const canvasOf = (w, h) => { if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w, h); const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
-function norm(v) { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }
+const MAX_PIXELS = 4.2e6;
+const ART_URL = "art/title-sheet.jpg";
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-const mix = (a, b, t) => a + (b - a) * t;
 
-// A small seeded PRNG so the sky is the same on every visit.
-function rng(seed) {
-  let s = seed >>> 0;
-  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+// ---- materials ---------------------------------------------------------------------------------
+// Hard sunlight: each material has a lit, a turning and a shadow tone, and little in between.
+const MAT = {
+  hull: { lit: "#e4ddcd", mid: "#8d9296", dark: "#2a2d31" },
+  plate: { lit: "#c9c6bd", mid: "#6d7278", dark: "#24272b" },
+  dark: { lit: "#9ca1a6", mid: "#4f545a", dark: "#1a1c1f" },
+  cyan: { lit: "#cdebf0", mid: "#79aeb9", dark: "#2b4a53" },
+  cargo: { lit: "#d7d0bd", mid: "#7f8387", dark: "#272a2e" },
+};
+
+// ---- the Kittiwake ------------------------------------------------------------------------------
+// Ship units: about 115 long. explode is the direction and distance each part is pulled out.
+const box = (c, s, mat = "hull", extra = {}) => ({ t: "box", c, s, mat, ...extra });
+const cyl = (x0, x1, r0, r1, y = 0, z = 0, mat = "hull", n = 22, extra = {}) => ({ t: "cyl", x0, x1, r0, r1, y, z, mat, n, ...extra });
+const sph = (c, r, mat = "hull") => ({ t: "sph", c, r, mat });
+
+const PARTS = [
+  {
+    id: "spine", explode: [0, 0, 0],
+    prims: [
+      box([-6, 0, 0], [76, 4.4, 4.4], "plate", { truss: true }),
+      cyl(-4.5, -3.5, 9.5, 9.5, 0, 0, "dark", 26),   // cargo clamp rings
+      cyl(20.5, 21.5, 9.5, 9.5, 0, 0, "dark", 26),
+      cyl(-27, -25, 5, 5, 0, 0, "plate", 16),         // radiator mount collar
+    ],
+  },
+  {
+    id: "crew", explode: [16, 0, 0], anchors: [[31, 0, 0], [31, 0, 6.5]],
+    prims: [
+      cyl(30, 47, 7.2, 7.2, 0, 0, "hull", 26, { windows: true }),
+      cyl(47, 55, 7.2, 3.6, 0, 0, "hull", 26),
+      cyl(55, 57, 3.6, 2.2, 0, 0, "dark", 18),
+      box([38, 0, 8.2], [6, 3, 2.2], "plate"),
+    ],
+  },
+  {
+    id: "cargo_top", explode: [0, 0, 15], anchors: [[-2, 0, 4], [18, 0, 4]],
+    prims: [box([8, 0, 7.4], [28, 8.6, 6.4], "cargo", { ribs: true })],
+  },
+  {
+    id: "cargo_low", explode: [0, 0, -15], anchors: [[-2, 0, -4], [18, 0, -4]],
+    prims: [box([8, 0, -7.4], [28, 8.6, 6.4], "cargo", { ribs: true })],
+  },
+  {
+    id: "tank_port", explode: [0, 14, 0], anchors: [[-15, 2.2, 0]],
+    prims: [sph([-15, 9, 0], 6.2, "hull"), cyl(-15.6, -14.4, 1, 1, 3.2, 0, "dark", 10)],
+  },
+  {
+    id: "tank_star", explode: [0, -14, 0], anchors: [[-15, -2.2, 0]],
+    prims: [sph([-15, -9, 0], 6.2, "hull")],
+  },
+  {
+    id: "rad_top", explode: [0, 0, 13], anchors: [[-26, 0, 5]],
+    prims: [box([-26, 0, 6.5], [3, 2, 3], "dark"), box([-26, 0, 19], [16, 0.8, 22], "cyan", { fins: true })],
+  },
+  {
+    id: "rad_low", explode: [0, 0, -13], anchors: [[-26, 0, -5]],
+    prims: [box([-26, 0, -6.5], [3, 2, 3], "dark"), box([-26, 0, -19], [16, 0.8, 22], "cyan", { fins: true })],
+  },
+  {
+    id: "reactor", explode: [-13, 0, 0], anchors: [[-44, 0, 0], [-44, 0, 4]],
+    prims: [cyl(-53, -45, 6, 6, 0, 0, "plate", 22, { bands: true }), cyl(-45, -43.5, 8.2, 8.2, 0, 0, "dark", 24)],
+  },
+  {
+    id: "drive", explode: [-26, 0, 0], anchors: [[-53, 0, 0]],
+    prims: [cyl(-56, -53, 2.6, 3.2, 0, 0, "dark", 18), cyl(-64, -56, 6.8, 3, 0, 0, "dark", 24, { bell: true })],
+  },
+];
+
+// ---- projection ---------------------------------------------------------------------------------
+const YAW = -0.5, PITCH = 0.36;
+const CY_ = Math.cos(YAW), SY_ = Math.sin(YAW), CP = Math.cos(PITCH), SP = Math.sin(PITCH);
+// camera space: [right, up, towards the viewer]
+function cam([x, y, z]) {
+  const x1 = x * CY_ - y * SY_, y1 = x * SY_ + y * CY_;
+  return [x1, z * CP + y1 * SP, -y1 * CP + z * SP];
+}
+const LIGHT = (() => { const v = [-0.52, 0.68, 0.52]; const l = Math.hypot(...v); return v.map((a) => a / l); })();
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+function toneFor(mat, nl) {
+  const m = MAT[mat];
+  if (nl > 0.42) return mixHex(m.lit, "#fbf7ee", clamp((nl - 0.75) * 1.2));
+  if (nl > 0.12) return mixHex(m.mid, m.lit, smooth(0.12, 0.42, nl));
+  if (nl > -0.15) return mixHex(m.dark, m.mid, smooth(-0.15, 0.12, nl));
+  return m.dark;
 }
 
-// Value noise and fBm for cloud turbulence and the Milky Way.
-const PERM = (() => { const r = rng(9), p = new Uint8Array(512), a = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } for (let i = 0; i < 512; i++) p[i] = a[i & 255]; return p; })();
-function vnoise(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-  const h = (i, j) => PERM[(PERM[(xi + i) & 255] + yi + j) & 255] / 255;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  return mix(mix(h(0, 0), h(1, 0), u), mix(h(0, 1), h(1, 1), u), v);
-}
-function fbm(x, y, oct = 4) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { s += a * vnoise(x * f, y * f); f *= 2.03; a *= 0.5; } return s; }
-
-// ---- rings ---------------------------------------------------------------------------------
-// Normal optical depth and colour by radius (in R), after the main features: D, C, B, the
-// Cassini Division, A with the Encke and Keeler gaps, and the narrow F ring.
-const RING_IN = 1.11, RING_OUT = 2.34, RING_N = 4096;
-function ringProfile(r) {
-  const w = (a, b, e = 0.004) => smooth(a - e, a + e, r) * (1 - smooth(b - e, b + e, r));
-  const fine = (k) => 0.5 + 0.5 * Math.sin(r * k + Math.sin(r * k * 0.37) * 2);
-  let tau = 0, c = [0, 0, 0];
-  const add = (t, col) => { tau += t; c = col; };
-  if (r < 1.236) add(0.012 * w(1.11, 1.236, 0.01), [0.5, 0.46, 0.42]);
-  else if (r < 1.527) add(w(1.239, 1.527) * (0.07 + 0.06 * fine(310) + 0.05 * smooth(1.45, 1.5, r)), [0.56, 0.5, 0.44]);
-  else if (r < 1.951) {
-    const inner = smooth(1.527, 1.68, r);
-    add(w(1.527, 1.951) * (0.7 + 1.6 * inner + 0.5 * fine(240) + 0.35 * fine(530)), mix3([0.62, 0.52, 0.42], [0.88, 0.76, 0.6], inner));
-  } else if (r < 2.027) add(w(1.951, 2.027, 0.003) * (0.04 + 0.05 * fine(900) * smooth(1.99, 2.02, r)), [0.5, 0.47, 0.44]);
-  else if (r < 2.272) {
-    const gap = (g, hw) => 1 - (1 - smooth(hw * 0.6, hw, Math.abs(r - g)));
-    add(w(2.027, 2.269, 0.003) * (0.45 + 0.18 * fine(420) + 0.12 * smooth(2.03, 2.07, r) - 0.15 * smooth(2.2, 2.26, r)) * gap(2.214, 0.0045) * gap(2.2655, 0.0016), [0.74, 0.68, 0.6]);
-  } else add(0.5 * (1 - smooth(0.0008, 0.0024, Math.abs(r - 2.326))), [0.9, 0.86, 0.8]);
-  // Ringlets: brightness varies on many scales across the whole system.
-  const alb = 0.62 + 0.3 * fbm(r * 90, 0.5, 4) + 0.12 * Math.sin(r * 700) * fbm(r * 40, 3.1, 2) + 0.08 * Math.sin(r * 1900);
-  return [tau, c.map((v) => v * alb)];
-}
-function mix3(a, b, t) { return [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]; }
-
-// Table of [opacity seen from the camera, r, g, b], box-filtered to roughly a pixel.
-function ringTable(rPx, mu) {
-  const raw = new Float32Array(RING_N * 4);
-  for (let i = 0; i < RING_N; i++) {
-    const r = RING_IN + (RING_OUT - RING_IN) * (i + 0.5) / RING_N;
-    const [tau, c] = ringProfile(r);
-    raw[i * 4] = 1 - Math.exp(-tau / mu);
-    // Lit face brightness rises with optical depth; dusty C ring stays dim.
-    const lum = 0.5 + 0.55 * (1 - Math.exp(-tau * 1.4));
-    raw[i * 4 + 1] = c[0] * lum; raw[i * 4 + 2] = c[1] * lum; raw[i * 4 + 3] = c[2] * lum;
+// Paints one face: flat tone, brush strokes along its long edge, a soot edge.
+function paintFace(g, pts, n, mat, r, s) {
+  const nc = cam(n);
+  if (nc[2] <= 0.01) return;
+  const nl = dot3(nc, LIGHT);
+  const tone = toneFor(mat, nl);
+  g.save();
+  g.beginPath();
+  g.moveTo(pts[0][0], pts[0][1]);
+  for (const p of pts.slice(1)) g.lineTo(p[0], p[1]);
+  g.closePath();
+  g.fillStyle = tone;
+  g.fill();
+  g.clip();
+  let xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), bw = Math.max(...xs) - x0, bh = Math.max(...ys) - y0;
+  let best = 0, ang = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L > best) { best = L; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); }
   }
-  const span = Math.max(1, Math.round((RING_N / (RING_OUT - RING_IN)) * (0.6 / rPx)));
-  const out = new Float32Array(RING_N * 4);
-  for (let i = 0; i < RING_N; i++) {
-    for (let k = 0; k < 4; k++) {
-      let s = 0, n = 0;
-      for (let j = -span; j <= span; j++) { const q = i + j; if (q >= 0 && q < RING_N) { s += raw[q * 4 + k]; n++; } }
-      out[i * 4 + k] = s / n;
-    }
+  const m = MAT[mat];
+  const lit = nl > 0.3;
+  strokes(g, r, x0, y0, bw, bh, {
+    n: 3 + Math.min(14, (bw * bh) / (220 * s * s)), angle: ang, spread: 0.18, w: 3.2 * s, len: 0.7,
+    colours: lit ? ["#fbf7ee", m.lit, m.mid] : [m.dark, m.mid, "#101113"], alpha: lit ? [0.12, 0.42] : [0.12, 0.38],
+  });
+  g.restore();
+  g.strokeStyle = "rgba(20,21,23,.55)";
+  g.lineWidth = 0.7 * s;
+  g.stroke();
+}
+
+function boxFaces(p) {
+  const [cx, cy, cz] = p.c, [sx, sy, sz] = p.s.map((v) => v / 2);
+  const v = (a, b, c) => [cx + a * sx, cy + b * sy, cz + c * sz];
+  return [
+    { n: [1, 0, 0], q: [v(1, -1, -1), v(1, 1, -1), v(1, 1, 1), v(1, -1, 1)] },
+    { n: [-1, 0, 0], q: [v(-1, -1, -1), v(-1, -1, 1), v(-1, 1, 1), v(-1, 1, -1)] },
+    { n: [0, 1, 0], q: [v(-1, 1, -1), v(-1, 1, 1), v(1, 1, 1), v(1, 1, -1)] },
+    { n: [0, -1, 0], q: [v(-1, -1, -1), v(1, -1, -1), v(1, -1, 1), v(-1, -1, 1)] },
+    { n: [0, 0, 1], q: [v(-1, -1, 1), v(1, -1, 1), v(1, 1, 1), v(-1, 1, 1)] },
+    { n: [0, 0, -1], q: [v(-1, -1, -1), v(-1, 1, -1), v(1, 1, -1), v(1, -1, -1)] },
+  ];
+}
+
+function primPoints(p) {
+  if (p.t === "box") return boxFaces(p).flatMap((f) => f.q);
+  if (p.t === "sph") return [-1, 1].flatMap((a) => [[p.c[0] + a * p.r, p.c[1], p.c[2]], [p.c[0], p.c[1] + a * p.r, p.c[2]], [p.c[0], p.c[1], p.c[2] + a * p.r]]);
+  const out = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    out.push([p.x0, p.y + p.r0 * Math.cos(a), p.z + p.r0 * Math.sin(a)], [p.x1, p.y + p.r1 * Math.cos(a), p.z + p.r1 * Math.sin(a)]);
   }
   return out;
 }
 
-// ---- the planet's banded clouds ------------------------------------------------------------
-// Colour by planetographic latitude (degrees), north to south; the north pole shows the
-// blue-grey hexagon.
-const BANDS = [
-  [90, [0.42, 0.52, 0.62]], [74, [0.5, 0.58, 0.64]], [66, [0.66, 0.66, 0.6]], [58, [0.78, 0.7, 0.54]],
-  [50, [0.7, 0.58, 0.42]], [42, [0.86, 0.77, 0.58]], [34, [0.74, 0.6, 0.41]], [26, [0.9, 0.8, 0.6]],
-  [18, [0.8, 0.66, 0.46]], [10, [0.96, 0.88, 0.7]], [0, [0.98, 0.9, 0.72]], [-10, [0.93, 0.83, 0.64]],
-  [-18, [0.8, 0.66, 0.46]], [-30, [0.88, 0.78, 0.59]], [-42, [0.76, 0.64, 0.47]], [-60, [0.82, 0.74, 0.6]], [-90, [0.7, 0.66, 0.6]],
-];
-function bandColour(lat) {
-  for (let i = 1; i < BANDS.length; i++) {
-    if (lat >= BANDS[i][0]) { const [la, a] = BANDS[i - 1], [lb, b] = BANDS[i]; const t = smooth(0, 1, (lat - lb) / (la - lb)); return mix3(b, a, t); }
-  }
-  return BANDS[BANDS.length - 1][1];
+function primCentre(p) {
+  if (p.t === "box" || p.t === "sph") return p.c;
+  return [(p.x0 + p.x1) / 2, p.y, p.z];
 }
 
-// ---- scene ---------------------------------------------------------------------------------
-function layout(w, h) {
-  const wide = w / h > 1.15;
-  const R = wide ? Math.min(h * 0.24, w * 0.135) : Math.min(w * 0.19, h * 0.15);
-  return { cx: wide ? w * 0.74 : w * 0.52, cy: wide ? h * 0.52 : h * 0.74, R };
-}
-
-// Camera-to-planet axes: the pole P, Q in the equatorial plane facing us, X across.
-const P = [0, Math.cos(TILT), Math.sin(TILT)];
-const Q = [0, -Math.sin(TILT), Math.cos(TILT)];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
-// Ray (origin o, direction -z) against the oblate planet, in camera space. Returns the
-// near hit's depth, or null, plus the closest-approach ratio for an anti-aliased limb.
-function hitPlanet(x, y) {
-  // To planet frame and squash the pole so the planet is a unit sphere.
-  const oy = (y * P[1]) / FLAT, oz = y * Q[1];
-  const dy = (-P[2]) / FLAT, dz = -Q[2];
-  // o = (x, oy, oz) + t * (0, dy, dz) far in front: start at camera z = 4.
-  const o = [x, oy + 4 * P[2] / FLAT, oz + 4 * Q[2]];
-  const a = dy * dy + dz * dz, b = 2 * (o[1] * dy + o[2] * dz), c = dot(o, o) - 1;
-  const disc = b * b - 4 * a * c;
-  const rho2 = dot(o, o) - (b * b) / (4 * a); // squared miss distance
-  if (disc < 0) return { t: null, rho: Math.sqrt(Math.max(0, rho2)) };
-  const t = (-b - Math.sqrt(disc)) / (2 * a);
-  return { t, z: 4 - t, rho: Math.sqrt(Math.max(0, rho2)) };
-}
-// Does a ray from point s (camera space) towards dir hit the planet?
-function blocked(s, dir) {
-  const toP = (v) => [v[0], dot(v, P) / FLAT, dot(v, Q)];
-  const o = toP(s), d = toP(dir);
-  const a = dot(d, d), b = 2 * dot(o, d), c = dot(o, o) - 1;
-  const disc = b * b - 4 * a * c;
-  if (disc < 0) return 0;
-  const t = (-b + Math.sqrt(disc)) / (2 * a);
-  if (t <= 0) return 0;
-  // Soft edge from how deep the ray passes.
-  return smooth(0, 0.02, disc / (a * 4));
-}
-function ringIdx(r) { return Math.min(RING_N - 1, Math.floor(((r - RING_IN) / (RING_OUT - RING_IN)) * RING_N)) * 4; }
-
-// The colonised moons of Saturn: Titan in its orange haze, icy Enceladus with cryo-plumes,
-// and industrialised Rhea, Dione and Mimas — placed so all five sit clearly in the sky.
-const MOONS = [
-  { name: "Titan", x: -1.97, y: 1.12, r: 0.095, col: [0.86, 0.62, 0.36], haze: 0.65, seed: 11, lights: 1.4, port: true },
-  { name: "Enceladus", x: 0.45, y: 1.55, r: 0.044, col: [0.92, 0.96, 1.0], haze: 0.16, seed: 23, lights: 1.35, plumes: true },
-  { name: "Rhea", x: -2.62, y: 0.48, r: 0.036, col: [0.8, 0.78, 0.76], haze: 0, seed: 37, lights: 1.25, driver: true },
-  { name: "Dione", x: -3.45, y: -0.55, r: 0.03, col: [0.85, 0.88, 0.92], haze: 0, seed: 53, lights: 1.15 },
-  { name: "Mimas", x: -1.75, y: -0.95, r: 0.025, col: [0.76, 0.75, 0.74], haze: 0, seed: 71, lights: 1.1 },
-];
-
-// Renders rows [y0, y1) of the body layer into img (RGBA, premultiplied later by canvas).
-function renderRows(img, w, h, s, table, y0, y1) {
-  const { cx, cy, R } = s;
-  const cr = Math.cos(ROLL), sr = Math.sin(ROLL);
-  const px = 1 / R; // one pixel in R
-  const d = img.data;
-  const ringMax = RING_OUT + 0.02;
-  for (let j = y0; j < y1; j++) {
-    for (let i = 0; i < w; i++) {
-      // Screen to camera plane, undoing the roll.
-      const sx = (i + 0.5 - cx) / R, sy = -(j + 0.5 - cy) / R;
-      const x = sx * cr + sy * sr, y = -sx * sr + sy * cr;
-      let r = 0, g = 0, b = 0, a = 0;
-      // Quick reject outside the ring ellipse and the planet.
-      const inBox = Math.abs(x) < ringMax && Math.abs(y) < ringMax;
-      if (inBox) {
-        // Rings: where the ray crosses the equatorial plane.
-        const ty = y * P[1]; // P·o with o = (x, y, 0); plane at depth z: P·(x,y,z) = 0
-        const zr = -ty / P[2];
-        const rp = [x, y, zr];
-        const rad = Math.sqrt(x * x + dot(rp, Q) ** 2);
-        const hp = hitPlanet(x, y);
-        // Planet colour and coverage.
-        let pc = null, pa = 0, pz = -1e9;
-        if (hp.rho < 1 + px) {
-          pa = clamp((1 - hp.rho) / px + 0.5);
-          const zHit = hp.t === null ? 0 : hp.z;
-          pz = zHit;
-          const pos = [x, y, zHit];
-          pc = shadePlanet(pos, table);
+// Draws one primitive with project(p3) -> [sx, sy] at scale s (pixels per ship unit).
+function paintPrim(g, p, project, s, r) {
+  if (p.t === "box") {
+    const faces = boxFaces(p).filter((f) => cam(f.n)[2] > 0.01);
+    for (const f of faces) {
+      const pts = f.q.map(project);
+      paintFace(g, pts, f.n, p.mat, r, s);
+      const nl = dot3(cam(f.n), LIGHT);
+      if (p.truss && Math.abs(f.n[2]) < 0.5) {
+        // diagonal bracing on the spine's sides
+        g.save();
+        g.strokeStyle = nl > 0.2 ? "rgba(30,32,35,.55)" : "rgba(200,196,186,.28)";
+        g.lineWidth = 0.8 * s;
+        const [a, b, c, d] = f.q;
+        const steps = 14;
+        g.beginPath();
+        for (let i = 0; i < steps; i++) {
+          const k0 = i / steps, k1 = (i + 1) / steps;
+          const lerp = (P, Q, k) => [P[0] + (Q[0] - P[0]) * k, P[1] + (Q[1] - P[1]) * k, P[2] + (Q[2] - P[2]) * k];
+          const lo0 = project(lerp(a, b, k0)), hi1 = project(lerp(d, c, k1));
+          const top = f.n[0] !== 0 ? null : (i % 2 ? [lo0, hi1] : [project(lerp(d, c, k0)), project(lerp(a, b, k1))]);
+          if (top) { g.moveTo(top[0][0], top[0][1]); g.lineTo(top[1][0], top[1][1]); }
         }
-        // Ring colour and opacity at this pixel.
-        let rc = null, ra = 0;
-        if (rad >= RING_IN && rad < RING_OUT) {
-          const k = ringIdx(rad);
-          ra = table[k];
-          if (ra > 0.002) {
-            const lit = 1 - blocked(rp, SUN) * 0.97;
-            // Forward-scattered planet light on the near rings is tiny; keep a whisper of ambience.
-            const amb = 0.035;
-            rc = [table[k + 1] * (lit + amb), table[k + 2] * (lit + amb), table[k + 3] * (lit * 0.98 + amb)];
-          }
-        }
-        // Composite: background is transparent, then whichever is further, then nearer.
-        const over = (c, al) => { if (!c || al <= 0) return; r = c[0] * al + r * (1 - al); g = c[1] * al + g * (1 - al); b = c[2] * al + b * (1 - al); a = al + a * (1 - al); };
-        if (pc && zr > pz) { over(pc, pa); over(rc, ra); }
-        else { over(rc, ra); over(pc, pa); }
+        g.stroke();
+        g.restore();
       }
-      // Moons, Titan's haze, and night-side colony settlements.
-      for (const m of MOONS) {
-        const dx = (x - m.x) / m.r, dy = (y - m.y) / m.r;
-        const q = dx * dx + dy * dy;
-        const halo = m.haze ? 1.28 : 1;
-        if (q > halo * halo) continue;
-        const e = Math.sqrt(q);
-        const cov = clamp((1 - e) * m.r / px + 0.5);
-        const nz = Math.sqrt(Math.max(0, 1 - q));
-        const ndl = dx * SUN[0] + dy * SUN[1] + nz * SUN[2];
-        const surf = 0.84 + 0.32 * fbm(dx * 3.4 + m.seed, dy * 3.4 + m.seed * 0.7, 3);
-        const lum = smooth(-0.15, 0.6, ndl) * (0.6 + 0.4 * nz) * surf;
-        let mc = [m.col[0] * lum, m.col[1] * lum, m.col[2] * lum];
-        // Night-side settlements & industrial complexes glowing on the dark hemisphere.
-        if (e < 0.98 && m.lights) {
-          const dark = (1 - smooth(-0.08, 0.18, ndl)) * smooth(0.08, 0.4, nz);
-          if (dark > 0.01) {
-            const c1 = fbm(dx * 8.5 + m.seed * 1.3, dy * 8.5 - m.seed, 3);
-            const c2 = fbm(dx * 22 + m.seed * 2.1, dy * 22 + m.seed * 0.4, 2);
-            const hub = smooth(0.5, 0.72, c1) * smooth(0.38, 0.68, c2) * dark * m.lights;
-            const spark = smooth(0.64, 0.82, c2) * smooth(0.4, 0.66, c1) * dark * m.lights;
-            const city = hub * 1.15 + spark * 1.35;
-            const cool = m.plumes ? 0.45 : 0.14;
-            mc[0] += city * (1.2 - cool * 0.4);
-            mc[1] += city * (0.85 + cool * 0.25);
-            mc[2] += city * (0.38 + cool * 0.88);
-          }
+      if (p.ribs && Math.abs(f.n[0]) < 0.5) {
+        g.save();
+        g.strokeStyle = nl > 0.2 ? "rgba(30,32,35,.35)" : "rgba(210,205,192,.22)";
+        g.lineWidth = 0.7 * s;
+        const [a, b, c, d] = f.q;
+        const along = f.n[2] !== 0 ? [a, b, d, c] : [a, b, d, c];
+        g.beginPath();
+        for (let i = 1; i < 7; i++) {
+          const k = i / 7;
+          const P = project([along[0][0] + (along[1][0] - along[0][0]) * k, along[0][1] + (along[1][1] - along[0][1]) * k, along[0][2] + (along[1][2] - along[0][2]) * k]);
+          const Q = project([along[2][0] + (along[3][0] - along[2][0]) * k, along[2][1] + (along[3][1] - along[2][1]) * k, along[2][2] + (along[3][2] - along[2][2]) * k]);
+          g.moveTo(P[0], P[1]); g.lineTo(Q[0], Q[1]);
         }
-        let ma = cov;
-        if (m.haze) {
-          const rim = smooth(0.75, 1, e) * (1 - smooth(1, 1.28, e));
-          const hz = rim * smooth(-0.6, 0.4, dx * SUN[0] + dy * SUN[1]) * m.haze;
-          const hzCol = m.plumes ? [0.6, 0.86, 1.0] : [0.9, 0.55, 0.25];
-          mc = [mc[0] + hz * hzCol[0], mc[1] + hz * hzCol[1], mc[2] + hz * hzCol[2]];
-          ma = Math.max(ma, hz * 0.7);
-        }
-        r = mc[0] * ma + r * (1 - ma); g = mc[1] * ma + g * (1 - ma); b = mc[2] * ma + b * (1 - ma); a = ma + a * (1 - ma);
+        g.stroke();
+        g.restore();
       }
-      const o = (j * w + i) * 4;
-      // Store unpremultiplied with a gentle filmic shoulder.
-      if (a > 0) {
-        const inv = 1 / a;
-        d[o] = 255 * tone(r * inv); d[o + 1] = 255 * tone(g * inv); d[o + 2] = 255 * tone(b * inv); d[o + 3] = 255 * a;
+      if (p.fins && Math.abs(f.n[1]) > 0.5) {
+        // radiator fins: fine lines across the panel, and a pale cyan gleam where it is lit
+        g.save();
+        g.strokeStyle = nl > 0.2 ? "rgba(43,74,83,.45)" : "rgba(205,235,240,.22)";
+        g.lineWidth = 0.6 * s;
+        const [a, b, c, d] = f.q;
+        g.beginPath();
+        for (let i = 1; i < 16; i++) {
+          const k = i / 16;
+          const P = project([a[0] + (d[0] - a[0]) * k, a[1] + (d[1] - a[1]) * k, a[2] + (d[2] - a[2]) * k]);
+          const Q = project([b[0] + (c[0] - b[0]) * k, b[1] + (c[1] - b[1]) * k, b[2] + (c[2] - b[2]) * k]);
+          g.moveTo(P[0], P[1]); g.lineTo(Q[0], Q[1]);
+        }
+        g.stroke();
+        g.restore();
       }
     }
-  }
-}
-const tone = (v) => (v < 0.82 ? Math.max(0, v) : 0.82 + 0.18 * (1 - Math.exp(-(v - 0.82) / 0.18)));
-
-function shadePlanet(pos, table) {
-  // Planet-frame coordinates and the ellipsoid normal.
-  const X = pos[0], Y = dot(pos, P), Z = dot(pos, Q);
-  let nx = X, ny = Y / (FLAT * FLAT), nz = Z;
-  const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
-  const n = [nx + ny * P[0] + nz * Q[0], ny * P[1] + nz * Q[1], ny * P[2] + nz * Q[2]];
-  // Planetographic latitude, with turbulent wobble along the bands.
-  const lon = Math.atan2(X, Z);
-  let lat = Math.asin(clamp(ny, -1, 1)) * 57.2958;
-  lat += (fbm(lon * 3.1 + 7, lat * 0.22, 4) - 0.5) * 3.2 + Math.sin(lon * 5 + lat * 0.4) * 0.35;
-  let col = bandColour(lat);
-  // Fine streaks within each band.
-  const streak = 1 + 0.045 * Math.sin(lat * 2.3) + 0.03 * Math.sin(lat * 6.1 + fbm(lon * 9, lat * 0.6, 3) * 4) + (fbm(lon * 22, lat * 1.6, 3) - 0.5) * 0.06;
-  const grey = (col[0] + col[1] + col[2]) / 3;
-  col = col.map((c) => (grey + (c - grey) * 1.3) * streak);
-  // The north polar hexagon and its vortex.
-  const colat = 90 - lat;
-  if (colat < 16) {
-    const ang = Math.atan2(X, Z) + 0.3;
-    const seg = ((ang % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3) - Math.PI / 6;
-    const edge = 12.5 / Math.cos(seg) * 0.94;
-    const inside = 1 - smooth(edge - 0.8, edge + 0.4, colat);
-    col = mix3(col, [0.46, 0.54, 0.6], inside * 0.5);
-    col = col.map((c) => c * (1 - 0.12 * (1 - smooth(0.3, 1.4, Math.abs(colat - edge)))));
-    col = mix3(col, [0.3, 0.36, 0.42], (1 - smooth(0, 2.5, colat)) * 0.7);
-  }
-  // Light: soft terminator, limb darkening, a warm twilight fringe.
-  const mu = Math.max(0, n[2]);
-  const ndl = dot(n, SUN);
-  let lit = smooth(-0.06, 0.32, ndl) * (0.25 + 0.75 * Math.max(0, ndl)) ** 0.9 * (0.5 + 0.5 * mu ** 0.55);
-  const twi = smooth(-0.07, 0.02, ndl) * (1 - smooth(0.02, 0.22, ndl));
-  // Shadow of the rings on the clouds.
-  const pP = dot(pos, P), sP = dot(SUN, P);
-  if (sP > 1e-3 && pP < 0) {
-    const t = -pP / sP;
-    const q = [pos[0] + SUN[0] * t, pos[1] + SUN[1] * t, pos[2] + SUN[2] * t];
-    const rad = Math.hypot(q[0], dot(q, Q));
-    if (rad >= RING_IN && rad < RING_OUT) lit *= 1 - table[ringIdx(rad)] * 0.88;
-  }
-  // Ringshine warms the night side a little; a cool haze lifts the limb.
-  const night = (1 - smooth(-0.2, 0.1, ndl)) * 0.035;
-  const limb = (1 - mu) ** 3 * smooth(-0.1, 0.4, ndl) * 0.35;
-  // Cloud-skimmer aerostat settlements & helium-3 harvester flares glowing softly through the
-  // night-side upper atmosphere along the equatorial and temperate bands.
-  let aeroR = 0, aeroG = 0, aeroB = 0;
-  if (ndl < 0.16 && Math.abs(lat) < 56) {
-    const dark = (1 - smooth(-0.08, 0.16, ndl)) * smooth(0.06, 0.34, mu);
-    const belt = 1 - smooth(36, 56, Math.abs(lat));
-    const cl = fbm(lon * 10 + 2.3, lat * 0.5 + 4.1, 3);
-    const fine = fbm(lon * 34 + 9.1, lat * 1.7 - 1.7, 2);
-    const glow = smooth(0.5, 0.72, cl) * smooth(0.52, 0.78, fine) * dark * belt * 1.85;
-    if (glow > 0.002) {
-      const cyan = smooth(0.66, 0.82, fbm(lon * 23 - 5, lat * 1.2, 2));
-      aeroR = glow * (1.05 - cyan * 0.45);
-      aeroG = glow * (0.76 + cyan * 0.25);
-      aeroB = glow * (0.3 + cyan * 0.82);
+  } else if (p.t === "cyl") {
+    const ring = (x, rad, a) => [x, p.y + rad * Math.cos(a), p.z + rad * Math.sin(a)];
+    const slope = (p.r0 - p.r1) / Math.max(0.001, p.x1 - p.x0);
+    for (let i = 0; i < p.n; i++) {
+      const a0 = (i / p.n) * Math.PI * 2, a1 = ((i + 1) / p.n) * Math.PI * 2, am = (a0 + a1) / 2;
+      const nrm = [slope, Math.cos(am), Math.sin(am)];
+      const l = Math.hypot(...nrm);
+      const n = nrm.map((v) => v / l);
+      if (cam(n)[2] <= 0) continue;
+      const q = [ring(p.x0, p.r0, a0), ring(p.x1, p.r1, a0), ring(p.x1, p.r1, a1), ring(p.x0, p.r0, a1)].map(project);
+      paintFace(g, q, n, p.mat, r, s);
     }
-  }
-  return [
-    col[0] * lit + twi * 0.18 + night * 0.9 + limb * 0.55 + aeroR,
-    col[1] * lit + twi * 0.08 + night * 0.75 + limb * 0.7 + aeroG,
-    col[2] * lit + twi * 0.03 + night * 0.6 + limb * 0.9 + aeroB,
-  ];
-}
-
-// ---- background: deep space, the Milky Way, a far Sun's glare ------------------------------
-function renderSky(ctx, w, h) {
-  const g = ctx.createLinearGradient(0, 0, w, h);
-  g.addColorStop(0, "#070a16"); g.addColorStop(0.55, "#03050c"); g.addColorStop(1, "#02030a");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-  // Milky Way: a faint diagonal band of noise, rendered small and scaled up.
-  const sw = Math.ceil(w / 6), sh = Math.ceil(h / 6);
-  const off = canvasOf(sw, sh), oc = off.getContext("2d"), im = oc.createImageData(sw, sh);
-  for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
-    const u = i / sw, v = j / sh;
-    const dist = Math.abs((v - 0.95) + (u * 0.75)) ; // distance from the band's axis
-    const band = Math.exp(-((dist - 0.42) ** 2) / 0.02);
-    const n = fbm(u * 6, v * 6, 5), dust = fbm(u * 14 + 3, v * 14, 4);
-    const k = band * smooth(0.35, 0.8, n) * (1 - 0.7 * smooth(0.5, 0.75, dust));
-    const o = (j * sw + i) * 4;
-    im.data[o] = 120 * k; im.data[o + 1] = 130 * k; im.data[o + 2] = 170 * k; im.data[o + 3] = 255 * Math.min(1, k * 0.55);
-  }
-  oc.putImageData(im, 0, 0);
-  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingQuality = "high"; ctx.drawImage(off, 0, 0, w, h); ctx.restore();
-}
-
-function makeStars(n) {
-  const r = rng(42), stars = [];
-  for (let i = 0; i < n; i++) {
-    const m = r() ** 3; // mostly faint
-    const t = r();
-    const col = t < 0.12 ? [255, 210, 170] : t < 0.22 ? [180, 205, 255] : [235, 240, 255];
-    stars.push({ x: r(), y: r(), m, col, ph: r() * 6.28, sp: 0.4 + r() * 1.6, depth: 0.3 + r() * 0.7 });
-  }
-  return stars;
-}
-
-// ---- colonised Saturn & moons: stations, ring-mining rigs, cryo-plumes, shipping lanes -----
-const CR = Math.cos(ROLL), SR = Math.sin(ROLL);
-const SIN_TILT = Math.sin(TILT), COS_TILT = Math.cos(TILT);
-const TAU = Math.PI * 2;
-
-function toScreen(x, y, s, bx, by) {
-  const sx = x * CR - y * SR;
-  const sy = x * SR + y * CR;
-  return [bx + s.cx + sx * s.R, by + s.cy - sy * s.R];
-}
-function eqPoint(rad, theta) {
-  const x = rad * Math.cos(theta);
-  const zEq = rad * Math.sin(theta);
-  return { x, y: -zEq * SIN_TILT, z: zEq * COS_TILT };
-}
-function behindSaturn(pt) {
-  return pt.z < 0 && hitPlanet(pt.x, pt.y).rho < 0.995;
-}
-
-function makeSystemActivity() {
-  const r = rng(107);
-  // 1. Low-Saturnian equatorial relay / skyhook necklace.
-  const relays = [];
-  for (let i = 0; i < 24; i++) {
-    relays.push({
-      rad: 1.075 + (i % 2) * 0.018,
-      th0: (i / 24) * TAU + r() * 0.08,
-      omega: 0.022,
-      ph: r() * TAU,
-      cyan: i % 3 === 0,
-    });
-  }
-  // 2. Ring Miners' Union platforms & ice-harvester rigs along the B, Cassini, A and F rings.
-  const ringZones = [
-    [1.58, 1.92], [1.96, 2.02], [2.05, 2.25], [2.31, 2.34],
-  ];
-  const rigs = [];
-  for (let i = 0; i < 32; i++) {
-    const [a, b] = ringZones[i % ringZones.length];
-    const rad = mix(a, b, r());
-    rigs.push({
-      rad,
-      th0: r() * TAU,
-      omega: 0.014 / Math.pow(rad, 1.5),
-      ph: r() * TAU,
-      size: 0.75 + r() * 0.85,
-      cutter: r() < 0.34,
-      cyan: r() < 0.3,
-    });
-  }
-  // 3. Working orbital vessels: ice-tugs, ore-haulers and couriers circling the rings.
-  const orbiters = [];
-  for (let i = 0; i < 26; i++) {
-    const rad = 1.26 + r() * 1.48;
-    const dir = r() < 0.85 ? 1 : -1;
-    orbiters.push({
-      rad,
-      th0: r() * TAU,
-      omega: dir * (0.042 + r() * 0.036) / Math.pow(rad, 1.15),
-      ph: r() * TAU,
-      cyan: r() < 0.62,
-      len: 0.04 + r() * 0.045,
-      bright: 0.55 + r() * 0.45,
-    });
-  }
-  // 4. Inter-moon shipping lanes connecting the rings and colonised moons.
-  const anchors = [
-    [MOONS[0].x, MOONS[0].y], // Titan
-    [MOONS[1].x, MOONS[1].y], // Enceladus
-    [MOONS[2].x, MOONS[2].y], // Rhea
-    [MOONS[3].x, MOONS[3].y], // Dione
-    [MOONS[4].x, MOONS[4].y], // Mimas
-    [1.85, -0.58],            // outer A-ring depot
-    [-1.78, -0.44],           // F-ring depot
-  ];
-  const pairs = [
-    [0, 6], [6, 0], [0, 2], [2, 0], [1, 5], [5, 1], [3, 5], [5, 3],
-    [4, 6], [4, 1], [0, 4], [2, 6], [3, 1], [5, 6],
-  ];
-  const lanes = pairs.map(([ia, ib], idx) => {
-    const a = anchors[ia], b = anchors[ib];
-    const mx = (a[0] + b[0]) * 0.5, my = (a[1] + b[1]) * 0.5;
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    const bend = (idx % 2 === 0 ? 1 : -1) * (0.14 + r() * 0.16);
-    return {
-      a, b,
-      c: [mx - dy * bend, my + dx * bend],
-      dur: 28 + r() * 26,
-      ph: r(),
-      cyan: r() < 0.68,
-      bright: 0.55 + r() * 0.45,
-    };
-  });
-  return { relays, rigs, orbiters, lanes };
-}
-
-function drawMiniStation(ctx, x, y, dpr, t, kind, ph) {
-  ctx.save();
-  ctx.translate(x, y);
-  const s = dpr;
-  if (kind === "wheel") {
-    // Rotating habitat wheel + central docking spire (Titan Highport).
-    ctx.rotate(-0.35);
-    ctx.strokeStyle = "rgba(185, 215, 240, 0.72)";
-    ctx.lineWidth = 1.2 * s;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 6.2 * s, 2.6 * s, 0, 0, TAU);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(215, 232, 248, 0.55)";
-    ctx.lineWidth = 0.8 * s;
-    ctx.beginPath();
-    ctx.moveTo(0, -5.2 * s); ctx.lineTo(0, 5.2 * s);
-    ctx.stroke();
-    // Warm lit ring windows.
-    ctx.fillStyle = "rgba(255, 212, 138, 0.9)";
-    for (let i = 0; i < 6; i++) {
-      const a = t * 0.65 + (i * TAU) / 6;
-      ctx.fillRect(Math.cos(a) * 6.0 * s - 0.6 * s, Math.sin(a) * 2.5 * s - 0.6 * s, 1.2 * s, 1.2 * s);
+    for (const [x, rad, sgn] of [[p.x1, p.r1, 1], [p.x0, p.r0, -1]]) {
+      const n = [sgn, 0, 0];
+      if (cam(n)[2] <= 0.01) continue;
+      const pts = [];
+      for (let i = 0; i < p.n; i++) pts.push(project(ring(x, rad, (i / p.n) * Math.PI * 2)));
+      paintFace(g, pts, n, p.mat, r, s);
+      if (p.bell && sgn < 0) {
+        // the drive bell's dark throat with a pale cyan glow at its heart
+        const c = project([x, p.y, p.z]);
+        const inner = [];
+        for (let i = 0; i < p.n; i++) inner.push(project(ring(x, rad * 0.8, (i / p.n) * Math.PI * 2)));
+        g.beginPath(); inner.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath();
+        g.fillStyle = "#121315"; g.fill();
+        const glow = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], rad * 0.6 * s);
+        glow.addColorStop(0, "rgba(214,244,248,.95)"); glow.addColorStop(0.45, "rgba(166,219,228,.55)"); glow.addColorStop(1, "rgba(166,219,228,0)");
+        g.fillStyle = glow; g.fill();
+      }
     }
-    if ((t * 1.2 + ph) % 1 < 0.18) {
-      ctx.fillStyle = "#7fe3ff";
-      ctx.fillRect(-0.8 * s, -6.0 * s, 1.6 * s, 1.6 * s);
+    if (p.windows) {
+      // a row of lit ports along the crew drum's sunward side
+      g.save();
+      for (let i = 0; i < 6; i++) {
+        const x = p.x0 + 2.4 + i * 2.6;
+        const q = project(ring(x, p.r0 + 0.05, 1.7));
+        g.fillStyle = "#17191b";
+        g.fillRect(q[0] - 0.9 * s, q[1] - 0.7 * s, 1.8 * s, 1.4 * s);
+        g.fillStyle = "rgba(166,219,228,.9)";
+        g.fillRect(q[0] - 0.55 * s, q[1] - 0.4 * s, 1.1 * s, 0.8 * s);
+      }
+      g.restore();
     }
-  } else {
-    // Industrial truss & refinery hub (Ring Miners' Union).
-    ctx.rotate(0.28);
-    ctx.strokeStyle = "rgba(180, 205, 230, 0.62)";
-    ctx.lineWidth = 1.0 * s;
-    ctx.beginPath();
-    ctx.moveTo(-7 * s, 0); ctx.lineTo(7 * s, 0);
-    ctx.moveTo(-3 * s, -3 * s); ctx.lineTo(-3 * s, 3 * s);
-    ctx.moveTo(3 * s, -2.5 * s); ctx.lineTo(3 * s, 2.5 * s);
-    ctx.stroke();
-    // Glowing amber docking & refinery bays with a soft work-light halo.
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    const hg = ctx.createRadialGradient(0, 0, 0, 0, 0, 11 * s);
-    hg.addColorStop(0, "rgba(255, 204, 120, 0.42)");
-    hg.addColorStop(1, "rgba(255, 180, 90, 0)");
-    ctx.fillStyle = hg;
-    ctx.beginPath();
-    ctx.arc(0, 0, 11 * s, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = "rgba(255, 210, 128, 0.96)";
-    ctx.fillRect(-4.2 * s, -1.3 * s, 2.4 * s, 2.6 * s);
-    ctx.fillRect(1.8 * s, -1.1 * s, 2.2 * s, 2.2 * s);
-    if ((t * 1.4 + ph) % 1 < 0.16) {
-      ctx.fillStyle = "#ff6b6b";
-      ctx.fillRect(6.4 * s, -0.9 * s, 1.6 * s, 1.6 * s);
+    if (p.bands) {
+      g.save();
+      g.strokeStyle = "rgba(20,21,23,.6)";
+      g.lineWidth = 0.9 * s;
+      for (const x of [p.x0 + 2, p.x0 + 4, p.x0 + 6]) {
+        g.beginPath();
+        let first = true;
+        for (let i = 0; i <= 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          if (cam([0, Math.cos(a), Math.sin(a)])[2] < 0) { first = true; continue; }
+          const q = project(ring(x, p.r0 + 0.1, a));
+          first ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1]);
+          first = false;
+        }
+        g.stroke();
+      }
+      g.restore();
     }
+  } else if (p.t === "sph") {
+    const c = project(p.c), R = p.r * s;
+    const m = MAT[p.mat];
+    g.save();
+    g.beginPath(); g.arc(c[0], c[1], R, 0, Math.PI * 2);
+    g.fillStyle = m.dark; g.fill();
+    g.clip();
+    const hx = c[0] + LIGHT[0] * R * 0.55, hy = c[1] - LIGHT[1] * R * 0.55;
+    const gr = g.createRadialGradient(hx, hy, 0, hx, hy, R * 1.5);
+    gr.addColorStop(0, "#fbf7ee"); gr.addColorStop(0.28, m.lit); gr.addColorStop(0.52, m.lit); gr.addColorStop(0.6, m.mid); gr.addColorStop(0.7, m.dark); gr.addColorStop(1, m.dark);
+    g.fillStyle = gr; g.fillRect(c[0] - R, c[1] - R, 2 * R, 2 * R);
+    // curved strokes following the form
+    g.lineCap = "round";
+    for (let i = 0; i < 16; i++) {
+      const a0 = r() * Math.PI * 2, span = 0.6 + r() * 1.2, rr = R * (0.3 + r() * 0.65);
+      g.strokeStyle = r() < 0.5 ? m.lit : m.dark;
+      g.globalAlpha = 0.18 + r() * 0.3;
+      g.lineWidth = (2 + r() * 3) * s;
+      g.beginPath(); g.arc(c[0], c[1], rr, a0, a0 + span); g.stroke();
+    }
+    g.globalAlpha = 1;
+    // a weld seam round the middle
+    g.strokeStyle = "rgba(20,21,23,.45)"; g.lineWidth = 0.7 * s;
+    g.beginPath(); g.ellipse(c[0], c[1], R, R * SP, 0, 0, Math.PI); g.stroke();
+    g.restore();
+    g.strokeStyle = "rgba(20,21,23,.6)"; g.lineWidth = 0.8 * s;
+    g.beginPath(); g.arc(c[0], c[1], R, 0, Math.PI * 2); g.stroke();
   }
-  ctx.restore();
 }
 
-function drawSystemActivity(ctx, act, s, bx, by, dpr, t, fade) {
-  ctx.save();
-  ctx.globalAlpha = fade;
+// ---- close-up insets ---------------------------------------------------------------------------
 
-  // 1. Low-Saturnian equatorial orbital relay buoys.
-  for (const b of act.relays) {
-    const pt = eqPoint(b.rad, b.th0 + b.omega * t);
-    if (behindSaturn(pt)) continue;
-    const [sx, sy] = toScreen(pt.x, pt.y, s, bx, by);
-    const pulse = 0.55 + 0.45 * Math.sin(t * 1.8 + b.ph);
-    ctx.fillStyle = b.cyan
-      ? `rgba(128, 228, 255, ${0.52 * pulse})`
-      : `rgba(255, 206, 132, ${0.58 * pulse})`;
-    const sz = 1.15 * dpr;
-    ctx.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
+function paintNozzle(g, cx, cy, R, r) {
+  paintPatch(g, r, cx - R, cy - R, 2 * R, 2 * R, { colours: ["#3a3e43", "#2a2d31", "#5c6167"], n: 16, w: R * 0.5, alpha: 0.55 });
+  const rings = [[0.86, "#9ca1a6"], [0.74, "#5a5f65"], [0.62, "#2a2d31"], [0.5, "#16171a"]];
+  for (const [k, c] of rings) { g.fillStyle = c; g.beginPath(); g.arc(cx, cy, R * k, 0, Math.PI * 2); g.fill(); }
+  // sunlit rim
+  g.strokeStyle = "#e9e3d4"; g.lineWidth = R * 0.07; g.lineCap = "round";
+  g.beginPath(); g.arc(cx, cy, R * 0.8, Math.PI * 0.85, Math.PI * 1.55); g.stroke();
+  const glow = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.5);
+  glow.addColorStop(0, "rgba(230,250,252,1)"); glow.addColorStop(0.4, "rgba(166,219,228,.75)"); glow.addColorStop(1, "rgba(166,219,228,0)");
+  g.fillStyle = glow; g.beginPath(); g.arc(cx, cy, R * 0.5, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, x = cx + Math.cos(a) * R * 0.8, y = cy + Math.sin(a) * R * 0.8;
+    g.fillStyle = Math.cos(a - 3.8) > 0 ? "#e9e3d4" : "#16171a";
+    g.beginPath(); g.arc(x, y, R * 0.035, 0, Math.PI * 2); g.fill();
   }
-
-  // 2. Ring Miners' Union rigs & ice-harvester platforms.
-  for (const rig of act.rigs) {
-    const pt = eqPoint(rig.rad, rig.th0 + rig.omega * t);
-    if (behindSaturn(pt)) continue;
-    const [sx, sy] = toScreen(pt.x, pt.y, s, bx, by);
-    const rSz = rig.size * dpr;
-    // Soft sodium-amber work halo.
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 5.5 * rSz);
-    g.addColorStop(0, rig.cyan ? "rgba(130, 228, 255, 0.55)" : "rgba(255, 205, 128, 0.58)");
-    g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 5.5 * rSz, 0, TAU);
-    ctx.fill();
-    // Occasional brief ice-cutter laser glint.
-    if (rig.cutter && (t * 0.45 + rig.ph) % 1 < 0.08) {
-      ctx.strokeStyle = "rgba(170, 242, 255, 0.75)";
-      ctx.lineWidth = 0.8 * dpr;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + Math.cos(rig.ph) * 6 * dpr, sy + Math.sin(rig.ph) * 4 * dpr);
-      ctx.stroke();
-    }
-    ctx.restore();
-    // Crisp rig core + blinking nav strobe.
-    ctx.fillStyle = rig.cyan ? "rgba(195, 244, 255, 0.9)" : "rgba(255, 228, 175, 0.92)";
-    ctx.fillRect(sx - 0.8 * rSz, sy - 0.8 * rSz, 1.6 * rSz, 1.6 * rSz);
-    if ((t * 1.1 + rig.ph) % 1 < 0.12) {
-      ctx.fillStyle = "rgba(255, 95, 95, 0.92)";
-      ctx.fillRect(sx + 1.1 * rSz, sy - 1.1 * rSz, 1.1 * dpr, 1.1 * dpr);
-    }
-  }
-
-  // 3. Major orbital stations (Cassini Ring Refinery, F-Ring Depot, Titan Highport).
-  const cassini = eqPoint(2.01, 0.72 + t * 0.005);
-  if (!behindSaturn(cassini)) {
-    const [cx, cy] = toScreen(cassini.x, cassini.y, s, bx, by);
-    drawMiniStation(ctx, cx, cy, dpr, t, "refinery", 0.2);
-  }
-  const fDepot = eqPoint(2.34, 2.38 + t * 0.004);
-  if (!behindSaturn(fDepot)) {
-    const [fx, fy] = toScreen(fDepot.x, fDepot.y, s, bx, by);
-    drawMiniStation(ctx, fx, fy, dpr, t, "refinery", 0.7);
-  }
-
-  // Titan Highport + tiny orbiting shuttles around Titan.
-  {
-    const titan = MOONS[0];
-    const [tx, ty] = toScreen(titan.x, titan.y, s, bx, by);
-    const orbitR = titan.r * s.R * 1.62;
-    const pa = 0.55 + t * 0.08;
-    const px = tx + Math.cos(pa) * orbitR;
-    const py = ty + Math.sin(pa) * orbitR * 0.45;
-    drawMiniStation(ctx, px, py, dpr, t, "wheel", 0.4);
-    for (let i = 0; i < 4; i++) {
-      const a = t * (0.28 + i * 0.07) + i * 1.7;
-      const sx = tx + Math.cos(a) * orbitR * (0.88 + i * 0.1);
-      const sy = ty + Math.sin(a) * orbitR * 0.42;
-      ctx.fillStyle = i % 2 === 0 ? "rgba(145, 232, 255, 0.75)" : "rgba(255, 215, 145, 0.78)";
-      ctx.fillRect(sx, sy, 1.3 * dpr, 1.3 * dpr);
-    }
-  }
-
-  // Enceladus cryo-plumes & plume-harvester station.
-  {
-    const enc = MOONS[1];
-    const [ex, ey] = toScreen(enc.x, enc.y, s, bx, by);
-    const er = enc.r * s.R;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    for (let i = 0; i < 3; i++) {
-      const ang = 1.75 + (i - 1) * 0.24;
-      const len = er * (1.8 + 0.35 * Math.sin(t * 1.2 + i * 2.1));
-      const x1 = ex + Math.cos(ang) * er * 0.85;
-      const y1 = ey + Math.sin(ang) * er * 0.85;
-      const x2 = ex + Math.cos(ang) * (er + len);
-      const y2 = ey + Math.sin(ang) * (er + len);
-      const pg = ctx.createLinearGradient(x1, y1, x2, y2);
-      pg.addColorStop(0, "rgba(185, 232, 255, 0.45)");
-      pg.addColorStop(1, "rgba(140, 210, 255, 0)");
-      ctx.strokeStyle = pg;
-      ctx.lineWidth = (2.2 - i * 0.25) * dpr;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-    }
-    ctx.restore();
-    // Plume harvester platform hovering at the plume tips.
-    drawMiniStation(ctx, ex - er * 0.42, ey + er * 1.95, dpr * 0.78, t, "refinery", 0.55);
-  }
-
-  // Rhea mass-driver launch pulse (periodic tangential cyan rail-launch spark).
-  {
-    const rhea = MOONS[2];
-    const u = (t * 0.16) % 1;
-    if (u < 0.22) {
-      const k = u / 0.22;
-      const [rx, ry] = toScreen(rhea.x, rhea.y, s, bx, by);
-      const dist = (rhea.r + k * 0.38) * s.R;
-      const ang = -0.32;
-      const lx = rx + Math.cos(ang) * dist;
-      const ly = ry + Math.sin(ang) * dist;
-      const lx0 = rx + Math.cos(ang) * Math.max(rhea.r * s.R, dist - 14 * dpr);
-      const ly0 = ry + Math.sin(ang) * Math.max(rhea.r * s.R, dist - 14 * dpr);
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = `rgba(145, 235, 255, ${(1 - k) * 0.78})`;
-      ctx.lineWidth = 1.2 * dpr;
-      ctx.beginPath();
-      ctx.moveTo(lx0, ly0);
-      ctx.lineTo(lx, ly);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  // 4. Orbital ring traffic (ice-tugs & couriers with delicate fading wakes).
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  for (const v of act.orbiters) {
-    const th = v.th0 + v.omega * t;
-    const pt = eqPoint(v.rad, th);
-    if (behindSaturn(pt)) continue;
-    const back = eqPoint(v.rad, th - Math.sign(v.omega) * v.len);
-    const [x1, y1] = toScreen(pt.x, pt.y, s, bx, by);
-    const [x0, y0] = toScreen(back.x, back.y, s, bx, by);
-    const col = v.cyan ? "115, 220, 255" : "255, 200, 125";
-    const wg = ctx.createLinearGradient(x1, y1, x0, y0);
-    wg.addColorStop(0, `rgba(${col}, ${0.78 * v.bright})`);
-    wg.addColorStop(1, `rgba(${col}, 0)`);
-    ctx.strokeStyle = wg;
-    ctx.lineWidth = 1.15 * dpr;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x0, y0);
-    ctx.stroke();
-    ctx.fillStyle = `rgba(240, 250, 255, ${0.88 * v.bright})`;
-    ctx.fillRect(x1 - 0.7 * dpr, y1 - 0.7 * dpr, 1.4 * dpr, 1.4 * dpr);
-  }
-
-  // 5. Inter-moon shipping lane traffic.
-  for (const ln of act.lanes) {
-    const u = (t / ln.dur + ln.ph) % 1;
-    const u0 = Math.max(0, u - 0.025);
-    const ptAt = (q) => {
-      const iq = 1 - q;
-      return [
-        iq * iq * ln.a[0] + 2 * iq * q * ln.c[0] + q * q * ln.b[0],
-        iq * iq * ln.a[1] + 2 * iq * q * ln.c[1] + q * q * ln.b[1],
-      ];
-    };
-    const [p1x, p1y] = ptAt(u);
-    const [p0x, p0y] = ptAt(u0);
-    // Fade smoothly near departure/arrival at moon/depot ports.
-    const edge = smooth(0, 0.08, u) * (1 - smooth(0.92, 1, u));
-    if (edge <= 0.01) continue;
-    const [x1, y1] = toScreen(p1x, p1y, s, bx, by);
-    const [x0, y0] = toScreen(p0x, p0y, s, bx, by);
-    const col = ln.cyan ? "125, 224, 255" : "255, 206, 136";
-    const wg = ctx.createLinearGradient(x1, y1, x0, y0);
-    wg.addColorStop(0, `rgba(${col}, ${0.72 * ln.bright * edge})`);
-    wg.addColorStop(1, `rgba(${col}, 0)`);
-    ctx.strokeStyle = wg;
-    ctx.lineWidth = 1.05 * dpr;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x0, y0);
-    ctx.stroke();
-    ctx.fillStyle = `rgba(245, 252, 255, ${0.82 * ln.bright * edge})`;
-    ctx.fillRect(x1 - 0.65 * dpr, y1 - 0.65 * dpr, 1.3 * dpr, 1.3 * dpr);
-  }
-  ctx.restore();
-  ctx.restore();
+  strokes(g, r, cx - R, cy - R, 2 * R, 2 * R, { n: 10, angle: -0.6, w: R * 0.05, colours: ["#e9e3d4", "#1a1c1f"], alpha: [0.08, 0.22] });
 }
 
-// The Kittiwake: a small freighter with a blue drive plume and a blinking beacon.
-function drawShip(ctx, x, y, s, t, angle) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.scale(s, s);
-  const plume = ctx.createLinearGradient(-6, 0, -46, 0);
-  plume.addColorStop(0, "rgba(150,220,255,.9)"); plume.addColorStop(0.3, "rgba(79,195,247,.35)"); plume.addColorStop(1, "rgba(79,195,247,0)");
-  ctx.fillStyle = plume; ctx.beginPath(); ctx.moveTo(-6, -1.6); ctx.lineTo(-46 - Math.sin(t * 13) * 2, 0); ctx.lineTo(-6, 1.6); ctx.fill();
-  ctx.fillStyle = "#0b0e16"; ctx.strokeStyle = "rgba(255,214,150,.55)"; ctx.lineWidth = 0.5;
-  ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(7, -2); ctx.lineTo(-2, -2.4); ctx.lineTo(-4, -4.2); ctx.lineTo(-7, -4.2); ctx.lineTo(-7, 4.2); ctx.lineTo(-4, 4.2); ctx.lineTo(-2, 2.4); ctx.lineTo(7, 2); ctx.closePath();
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = "rgba(255,220,160,.8)"; ctx.fillRect(2, -0.6, 3, 1.2);
-  if ((t * 1.3) % 1 < 0.12) { ctx.fillStyle = "#ff5a5a"; ctx.shadowColor = "#ff5a5a"; ctx.shadowBlur = 6; ctx.fillRect(-6.5, -4.6, 1.3, 1.3); }
-  ctx.restore();
+function shadedBlock(g, x, y, w, h, d, r, mat = "plate") {
+  const m = MAT[mat];
+  g.fillStyle = m.lit;
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x + d, y - d * 0.6); g.lineTo(x + w + d, y - d * 0.6); g.lineTo(x + w, y); g.closePath(); g.fill();
+  g.fillStyle = m.mid; g.fillRect(x, y, w, h);
+  g.fillStyle = m.dark;
+  g.beginPath(); g.moveTo(x + w, y); g.lineTo(x + w + d, y - d * 0.6); g.lineTo(x + w + d, y + h - d * 0.6); g.lineTo(x + w, y + h); g.closePath(); g.fill();
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+  strokes(g, r, x, y, w, h, { n: 6, angle: 0, w: h * 0.12, colours: [m.lit, m.dark], alpha: [0.1, 0.3] });
+  g.restore();
+  g.strokeStyle = "rgba(20,21,23,.6)"; g.lineWidth = 1;
+  g.strokeRect(x, y, w, h);
 }
 
-// ---- driver --------------------------------------------------------------------------------
+function paintClamp(g, cx, cy, R, r) {
+  paintPatch(g, r, cx - R, cy - R, 2 * R, 2 * R, { colours: ["#c9c3b3", "#b3ad9e", "#d8d2c3"], n: 14, w: R * 0.6, alpha: 0.5 });
+  // the container corner the jaw grips
+  shadedBlock(g, cx - R * 0.95, cy + R * 0.05, R * 1.1, R * 0.9, R * 0.4, r, "cargo");
+  // the jaw: two arms on a hinge pin
+  shadedBlock(g, cx - R * 0.2, cy - R * 0.38, R * 0.9, R * 0.3, R * 0.25, r, "dark");
+  shadedBlock(g, cx + R * 0.1, cy - R * 0.08, R * 0.24, R * 0.7, R * 0.2, r, "dark");
+  g.fillStyle = "#e4ddcd"; g.beginPath(); g.arc(cx + R * 0.55, cy - R * 0.25, R * 0.12, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = INK; g.lineWidth = 1.2; g.stroke();
+  g.fillStyle = "#1a1c1f"; g.beginPath(); g.arc(cx + R * 0.55, cy - R * 0.25, R * 0.04, 0, Math.PI * 2); g.fill();
+  // hydraulic ram
+  g.strokeStyle = "#5a5f65"; g.lineWidth = R * 0.1; g.lineCap = "round";
+  g.beginPath(); g.moveTo(cx + R * 0.6, cy - R * 0.2); g.lineTo(cx + R * 0.85, cy + R * 0.55); g.stroke();
+  g.strokeStyle = "#cdebf0"; g.lineWidth = R * 0.04;
+  g.beginPath(); g.moveTo(cx + R * 0.62, cy - R * 0.12); g.lineTo(cx + R * 0.75, cy + R * 0.25); g.stroke();
+  guide(g, cx - R * 0.2, cy - R * 0.62, cx + R * 0.9, cy - R * 0.62, { dash: [3, 3] });
+}
+
+function paintHinge(g, cx, cy, R, r) {
+  paintPatch(g, r, cx - R, cy - R, 2 * R, 2 * R, { colours: ["#2f3337", "#44494e", "#25282b"], n: 14, w: R * 0.6, alpha: 0.6 });
+  // radiator panel rising from the hinge
+  g.fillStyle = MAT.cyan.lit;
+  g.beginPath(); g.moveTo(cx - R * 0.55, cy - R * 0.05); g.lineTo(cx - R * 0.25, cy - R * 0.95); g.lineTo(cx + R * 0.65, cy - R * 0.95); g.lineTo(cx + R * 0.35, cy - R * 0.05); g.closePath(); g.fill();
+  g.save(); g.clip();
+  g.strokeStyle = "rgba(43,74,83,.5)"; g.lineWidth = 1;
+  for (let i = 1; i < 10; i++) { const k = i / 10; g.beginPath(); g.moveTo(cx - R * 0.55 + R * 0.3 * k, cy - R * 0.05 - R * 0.9 * k); g.lineTo(cx + R * 0.35 + R * 0.3 * k, cy - R * 0.05 - R * 0.9 * k); g.stroke(); }
+  strokes(g, r, cx - R, cy - R, 2 * R, R, { n: 8, angle: -1.25, w: R * 0.06, colours: ["#f4fbfc", "#79aeb9"], alpha: [0.15, 0.4] });
+  g.restore();
+  // knuckles on the pin
+  for (let i = 0; i < 4; i++) {
+    const x = cx - R * 0.6 + i * R * 0.3;
+    const gr = g.createLinearGradient(0, cy - R * 0.12, 0, cy + R * 0.12);
+    gr.addColorStop(0, "#e9e3d4"); gr.addColorStop(0.45, "#8d9296"); gr.addColorStop(1, "#1a1c1f");
+    g.fillStyle = gr;
+    g.fillRect(x, cy - R * 0.12, R * 0.26, R * 0.26);
+    g.strokeStyle = "rgba(20,21,23,.7)"; g.lineWidth = 1; g.strokeRect(x, cy - R * 0.12, R * 0.26, R * 0.26);
+  }
+  // mount plate below
+  shadedBlock(g, cx - R * 0.7, cy + R * 0.18, R * 1.3, R * 0.32, R * 0.22, r, "plate");
+  guide(g, cx - R * 0.95, cy + 0.5, cx + R * 0.95, cy + 0.5, { colour: "rgba(166,219,228,.8)", dash: [6, 2, 1, 2] });
+}
+
+// ---- driver ----------------------------------------------------------------------------------------
 export function initVista(canvas) {
   const ctx = canvas.getContext("2d");
-  const stars = makeStars(900);
-  const activity = makeSystemActivity();
-  let W = 0, H = 0, dpr = 1, sky = null, body = null, glow = null, scene = null, job = 0, running = false, raf = 0;
-  let mx = 0, my = 0, px = 0, py = 0, shipT = 6; // pointer and parallax; seconds to the next pass
-  let ship = null, last = 0, built = 0, buildMs = 0;
-  let prologue = false, hero = null;
+  let W = 0, H = 0, dpr = 1, running = false, raf = 0, last = 0, clock = 0;
+  let base = null, parts = [], L = null, built = 0, buildMs = 0;
+  let prologue = false, mx = 0, my = 0, px = 0, py = 0;
+  let art = null;
 
-  function makeHeroPass(passIdx = 0) {
-    // Wide cinematic sweep across the upper-middle sky, well clear of the prologue captions.
-    const y0 = passIdx % 2 === 0 ? 0.36 : 0.25;
-    const dy = passIdx % 2 === 0 ? -0.11 : 0.08;
+  const img = new Image();
+  img.onload = () => { art = img; size(); };
+  img.onerror = () => {};
+  img.src = ART_URL;
+
+  function layout(w, h) {
+    const wide = w / h > 1.15;
+    const u = Math.min(w, h * 1.7);
+    // pixels per ship unit for the main view
+    const s = wide ? Math.min(w * 0.0048, h * 0.0078) : Math.min(w * 0.0062, h * 0.0046);
     return {
-      t: passIdx === 0 ? 5.5 : 0, // already gliding into view when the prologue opens
-      dur: 46,
-      y0, dy,
-      scaleMul: passIdx % 2 === 0 ? 1.08 : 0.88,
-      pass: passIdx,
+      wide, u, s,
+      main: wide ? [w * 0.66, h * 0.43] : [w * 0.5, h * 0.62],
+      ortho: wide ? [w * 0.47, h * 0.8, w * 0.24] : [w * 0.08, h * 0.86, w * 0.36],
+      insets: wide
+        ? [[w * 0.9, h * 0.17, h * 0.085], [w * 0.92, h * 0.43, h * 0.07], [w * 0.885, h * 0.67, h * 0.075]]
+        : [[w * 0.84, h * 0.4, w * 0.075], [w * 0.16, h * 0.42, w * 0.065], [w * 0.86, h * 0.78, w * 0.065]],
+      block: wide ? [w - 18 * dpr - 250 * dpr, h - 18 * dpr - 64 * dpr, 250 * dpr, 64 * dpr] : null,
     };
   }
 
@@ -744,109 +439,322 @@ export function initVista(canvas) {
     W = Math.round(w * dpr); H = Math.round(h * dpr);
     canvas.width = W; canvas.height = H;
     build();
+    if (!running) paint(performance.now());
   }
 
-  // Builds sky and body layers a slice at a time so the page keeps answering.
+  function project(L, off = [0, 0]) {
+    const [ox, oy] = L.main, s = L.s;
+    return (p) => { const c = cam(p); return [ox + c[0] * s - off[0], oy - c[1] * s - off[1]]; };
+  }
+
   function build() {
-    const id = ++job;
-    const margin = 1.04; // drawn a little larger so the drift never shows an edge
-    const bw = Math.round(W * margin), bh = Math.round(H * margin);
-    const skyC = canvasOf(bw, bh); renderSky(skyC.getContext("2d"), bw, bh);
-    const s = layout(bw, bh);
-    scene = s;
-    const table = ringTable(s.R, Math.sin(TILT));
-    const bodyC = canvasOf(bw, bh), bctx = bodyC.getContext("2d");
-    const img = bctx.createImageData(bw, bh);
-    let row = 0;
-    sky = skyC;
     const began = performance.now();
-    const step = () => {
-      if (id !== job) return;
-      const t0 = performance.now();
-      while (row < bh && performance.now() - t0 < 12) { const n = Math.min(bh, row + 8); renderRows(img, bw, bh, s, table, row, n); row = n; }
-      if (row < bh) { setTimeout(step, 0); return; }
-      bctx.putImageData(img, 0, 0);
-      // A soft bloom: the body shrunk and blown back up, added on top.
-      const gw = Math.max(1, Math.round(bw / 24)), gh = Math.max(1, Math.round(bh / 24));
-      const small = canvasOf(gw, gh), sc = small.getContext("2d");
-      sc.imageSmoothingQuality = "high"; sc.drawImage(bodyC, 0, 0, gw, gh);
-      glow = small;
-      body = bodyC; built = performance.now(); buildMs = built - began;
-      if (!running) paint(performance.now());
-    };
-    step();
+    L = layout(W, H);
+    const r = rng(11);
+    // the sheet: paper, grid, frame
+    base = document.createElement("canvas");
+    base.width = W; base.height = H;
+    const g = base.getContext("2d");
+    if (art) {
+      // paper matching the painting's own, with its grid at the same pitch
+      const k = artBox()[4];
+      drawPaper(g, W, H, { grid: 22.4 * k, seed: 5, tone: artTone.cached || (artTone.cached = artTone()), gridAlpha: 0.8, plain: true });
+      parts = [];
+    } else {
+      drawPaper(g, W, H, { grid: Math.round(22 * dpr), seed: 5 });
+      sheetFrame(g, W, H, { margin: 12 * dpr, scale: dpr });
+      for (const [x, y] of [[30, 30], [W / dpr - 30, 30], [30, H / dpr - 30], [W / dpr - 30, H / dpr - 30]]) regMark(g, x * dpr, y * dpr, 7 * dpr);
+      buildSheet(g, r);
+      buildParts(r);
+    }
+    built = performance.now();
+    buildMs = built - began;
+  }
+
+  function buildSheet(g, r) {
+    const s = L.s, [mx0, my0] = L.main;
+    // faint construction lines across the sheet: the ship's axis and the horizon
+    const P = project(L);
+    const a = P([-90, 0, 0]), b = P([80, 0, 0]);
+    guide(g, a[0], a[1], b[0], b[1], { colour: "rgba(63,143,161,.45)", dash: [18 * dpr, 4 * dpr, 2 * dpr, 4 * dpr], width: 0.8 * dpr });
+    guide(g, 0, my0 + 30 * s, W, my0 + 30 * s, { colour: "rgba(30,32,35,.14)", dash: [], width: 0.7 * dpr });
+    for (const ang of [0.32, -0.32, 0.9]) {
+      g.save(); g.strokeStyle = "rgba(30,32,35,.09)"; g.lineWidth = 0.7 * dpr;
+      g.beginPath(); g.moveTo(mx0 - Math.cos(ang) * W, my0 - Math.sin(ang) * W); g.lineTo(mx0 + Math.cos(ang) * W, my0 + Math.sin(ang) * W); g.stroke(); g.restore();
+    }
+    // the concept painting's backdrop: loose dark paint behind the ship, ragged at the edges
+    const bw = 150 * s, bh = 78 * s;
+    g.save();
+    paintPatch(g, r, mx0 - bw * 0.52, my0 - bh * 0.5, bw, bh, { colours: [GUN_DK, "#2a2d31", GUN, "#41474d"], n: 26, w: 22 * s, alpha: 0.4, angle: -0.12 });
+    paintPatch(g, r, mx0 - bw * 0.35, my0 - bh * 0.32, bw * 0.7, bh * 0.62, { colours: ["#1e2023", "#2a2d31"], n: 12, w: 20 * s, alpha: 0.35, angle: -0.1 });
+    // a pale cyan wash of reflected light, and a hard sunlit slash from the upper left
+    paintPatch(g, r, mx0 + bw * 0.05, my0 + bh * 0.02, bw * 0.42, bh * 0.38, { colours: [CYAN, "#8fc9d4"], n: 10, w: 22 * s, alpha: 0.32, angle: -0.15 });
+    for (let i = 0; i < 5; i++) dryBrush(g, r, mx0 - bw * 0.48 + i * 8 * s, my0 - bh * 0.42 + i * 3 * s, mx0 - bw * 0.05 + i * 10 * s, my0 - bh * 0.5 + i * 4 * s, { w: 6 * s, colour: "#f4efe3", alpha: 0.35 });
+    // a few far stars scratched into the paint
+    for (let i = 0; i < 30; i++) {
+      const x = mx0 - bw * 0.45 + r() * bw * 0.9, y = my0 - bh * 0.42 + r() * bh * 0.84;
+      g.fillStyle = `rgba(244,239,227,${0.25 + r() * 0.5})`;
+      g.fillRect(x, y, (0.8 + r() * 1.2) * dpr, (0.8 + r() * 1.2) * dpr);
+    }
+    g.restore();
+
+    // ghosted outlines of where each pulled part belongs, in pencil
+    for (const part of PARTS) {
+      if (!part.explode.some((v) => v)) continue;
+      for (const p of part.prims) {
+        const pts = primPoints(p).map(P);
+        const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+        g.save(); g.strokeStyle = "rgba(166,219,228,.4)"; g.lineWidth = 0.7 * dpr; g.setLineDash([3 * dpr, 3 * dpr]);
+        g.strokeRect(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+        g.restore();
+      }
+    }
+
+    // orthographic side and top views
+    drawOrtho(g, r);
+    // close-ups
+    const paints = [paintNozzle, paintClamp, paintHinge];
+    L.insets.forEach(([x, y, R], i) => inset(g, x, y, R, (c) => paints[i](c, x, y, R, rng(40 + i)), { letter: "ABC"[i], scale: dpr }));
+    // the title block
+    if (L.block) titleBlock(g, ...L.block);
+    // measurement marks along the top and right of the painting
+    ruler(g, mx0 - bw * 0.5, my0 - bh * 0.56, mx0 + bw * 0.5, my0 - bh * 0.56, 6 * dpr, { scale: dpr });
+    ruler(g, mx0 + bw * 0.56, my0 - bh * 0.5, mx0 + bw * 0.56, my0 + bh * 0.5, 6 * dpr, { scale: dpr });
+  }
+
+  function drawOrtho(g, r) {
+    const [x0, y0, span] = L.ortho;
+    const k = span / 122; // pixels per ship unit
+    const ink = "rgba(30,32,35,.8)";
+    const views = [
+      { y: y0 - 18 * k, f: (p) => [p[0], -p[2]], name: "SIDE" },
+      { y: y0 + 22 * k, f: (p) => [p[0], -p[1]], name: "TOP" },
+    ];
+    const cx = x0 + span / 2 + 4 * k;
+    for (const v of views) {
+      const T = ([a, b]) => [cx + a * k, v.y + b * k];
+      g.save();
+      g.lineWidth = 0.9 * dpr;
+      g.strokeStyle = ink;
+      for (const part of PARTS) for (const p of part.prims) {
+        g.fillStyle = p.mat === "cyan" ? "rgba(166,219,228,.55)" : p.mat === "dark" ? "rgba(86,92,99,.45)" : "rgba(139,145,151,.22)";
+        if (p.t === "box") {
+          const pts = boxFaces(p).flatMap((f) => f.q).map((q) => T(v.f(q)));
+          const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+          const rx = Math.min(...xs), ry = Math.min(...ys), rw = Math.max(...xs) - rx, rh = Math.max(...ys) - ry;
+          g.fillRect(rx, ry, rw, rh); g.strokeRect(rx, ry, rw, rh);
+        } else if (p.t === "sph") {
+          const c = T(v.f(p.c));
+          g.beginPath(); g.arc(c[0], c[1], p.r * k, 0, Math.PI * 2); g.fill(); g.stroke();
+        } else {
+          const lat = v.name === "SIDE" ? p.z : p.y;
+          const A = T([p.x0, -lat - p.r0]), B = T([p.x1, -lat - p.r1]), C = T([p.x1, -lat + p.r1]), D = T([p.x0, -lat + p.r0]);
+          g.beginPath(); g.moveTo(...A); g.lineTo(...B); g.lineTo(...C); g.lineTo(...D); g.closePath(); g.fill(); g.stroke();
+        }
+      }
+      // centre line, dash-dot
+      guide(g, cx - 68 * k, v.y, cx + 62 * k, v.y, { colour: "rgba(63,143,161,.8)", dash: [10 * dpr, 3 * dpr, 2 * dpr, 3 * dpr], width: 0.7 * dpr });
+      g.restore();
+      // a little brushed shadow under each view, as if the draughtsman tinted it
+      g.save(); g.globalAlpha = 0.35;
+      dryBrush(g, r, cx - 60 * k, v.y + 11 * k, cx + 50 * k, v.y + 11 * k, { w: 3 * k, colour: GUN, alpha: 0.5 });
+      g.restore();
+      g.font = `600 ${10 * dpr}px ${FONT_LABEL}`;
+      g.fillStyle = INK; g.textAlign = "left"; g.textBaseline = "middle";
+      g.fillText(v.name, cx - 70 * k - 28 * dpr, v.y);
+    }
+    const top = views[0].y, bot = views[1].y;
+    dimension(g, cx - 64 * k, top - 10 * k, cx + 57 * k, top - 10 * k, -8 * dpr, { text: "121.0", scale: dpr });
+    dimension(g, cx + 63 * k, top - 11 * k, cx + 63 * k, top + 11 * k, -8 * dpr, { text: "", scale: dpr });
+    dimension(g, cx - 64 * k, bot + 16 * k, cx - 15 * k, bot + 16 * k, 8 * dpr, { text: "", scale: dpr });
+    leader(g, cx - 15 * k, bot - 9 * k, cx + 20 * k, bot - 22 * k + 0, { scale: dpr, alpha: 0.6 });
+  }
+
+  function titleBlock(g, x, y, w, h) {
+    g.save();
+    g.fillStyle = "rgba(244,239,227,.9)";
+    g.fillRect(x, y, w, h);
+    g.strokeStyle = INK; g.lineWidth = 1.2 * dpr; g.strokeRect(x, y, w, h);
+    g.lineWidth = 0.6 * dpr;
+    const rows = [0.42, 0.72];
+    for (const k of rows) { g.beginPath(); g.moveTo(x, y + h * k); g.lineTo(x + w, y + h * k); g.stroke(); }
+    for (const k of [0.4, 0.7]) { g.beginPath(); g.moveTo(x + w * k, y + h * rows[0]); g.lineTo(x + w * k, y + h); g.stroke(); }
+    g.fillStyle = INK; g.textBaseline = "middle"; g.textAlign = "left";
+    g.font = `700 ${14 * dpr}px ${FONT_LABEL}`;
+    g.fillText("KITTIWAKE · LIGHT FREIGHTER", x + 8 * dpr, y + h * 0.21);
+    g.font = `500 ${8 * dpr}px ${FONT_MONO}`;
+    g.fillStyle = "rgba(30,32,35,.75)";
+    const cell = (t, kx, ky) => g.fillText(t, x + w * kx + 6 * dpr, y + h * ky);
+    cell("GENERAL ARRANGEMENT", 0, 0.57); cell("SCALE 1:200", 0.4, 0.57); cell("SHEET 1/4", 0.7, 0.57);
+    cell("DRAWN", 0, 0.86); cell("CHECKED", 0.4, 0.86); cell("REV C", 0.7, 0.86);
+    g.restore();
+  }
+
+  function buildParts(r) {
+    const P = project(L);
+    parts = PARTS.map((part, i) => {
+      const pts = part.prims.flatMap(primPoints).map(P);
+      const pad = 10 * dpr;
+      const x0 = Math.floor(Math.min(...pts.map((q) => q[0])) - pad), y0 = Math.floor(Math.min(...pts.map((q) => q[1])) - pad);
+      const x1 = Math.ceil(Math.max(...pts.map((q) => q[0])) + pad), y1 = Math.ceil(Math.max(...pts.map((q) => q[1])) + pad);
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, x1 - x0); c.height = Math.max(1, y1 - y0);
+      const g = c.getContext("2d");
+      const proj = project(L, [x0, y0]);
+      const rr = rng(100 + i);
+      const prims = [...part.prims].sort((a, b) => cam(primCentre(a))[2] - cam(primCentre(b))[2]);
+      for (const p of prims) paintPrim(g, p, proj, L.s, rr);
+      const ec = cam(part.explode);
+      const depth = cam(part.prims.map(primCentre).reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]).map((v) => v / part.prims.length))[2] + ec[2] * 0.5;
+      return { part, canvas: c, x0, y0, depth, shift: [ec[0] * L.s, -ec[1] * L.s], phase: i * 0.7 };
+    }).sort((a, b) => a.depth - b.depth);
+    void r;
+  }
+
+  // How far apart the parts are now: they breathe slowly in and out along their axes.
+  function explodeK(t, ph) {
+    if (reducedMotion()) return 1;
+    return 0.82 + 0.18 * (0.5 + 0.5 * Math.sin(t * 0.32 + ph));
   }
 
   function paint(now) {
     const t = now / 1000;
     const dt = last ? Math.min(0.1, t - last) : 0; last = t;
-    const still = reducedMotion();
-    ctx.clearRect(0, 0, W, H);
-    if (!sky) return;
+    if (running && !reducedMotion()) clock += dt;
+    if (!base) return;
     px += (mx - px) * Math.min(1, dt * 2); py += (my - py) * Math.min(1, dt * 2);
-    const drift = still ? 0 : Math.sin(t * 0.05);
-    const bw = sky.width, bh = sky.height, ox = (W - bw) / 2, oy = (H - bh) / 2;
-    const par = still ? 0 : 1;
-    ctx.drawImage(sky, ox - px * 4 * par + drift * 6 * dpr, oy - py * 3 * par);
-    // Stars, hidden behind the planet by drawing the body over them.
-    for (const st of stars) {
-      const tw = still ? 1 : 0.75 + 0.25 * Math.sin(t * st.sp + st.ph);
-      const a = (0.2 + 0.8 * st.m) * tw;
-      const x = ((st.x * bw + ox - px * 8 * st.depth * par + drift * 10 * dpr * st.depth) % W + W) % W;
-      const y = st.y * bh + oy - py * 6 * st.depth * par;
-      const sz = (st.m > 0.6 ? 1.6 : st.m > 0.25 ? 1.1 : 0.8) * dpr;
-      ctx.fillStyle = `rgba(${st.col[0]},${st.col[1]},${st.col[2]},${a})`;
-      ctx.fillRect(x, y, sz, sz);
-      if (st.m > 0.82) { ctx.fillStyle = `rgba(${st.col[0]},${st.col[1]},${st.col[2]},${a * 0.25})`; ctx.fillRect(x - 2 * dpr, y + sz / 2 - 0.5 * dpr, 4 * dpr + sz, dpr); ctx.fillRect(x + sz / 2 - 0.5 * dpr, y - 2 * dpr, dpr, 4 * dpr + sz); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    if (prologue && L && !art) {
+      // the prologue moves slowly over the sheet, as a camera over a drawing board
+      const k = reducedMotion() ? 0.5 : (Math.sin(clock * 0.05) + 1) / 2;
+      const z = 1.18 + 0.06 * Math.sin(clock * 0.07);
+      const fx = L.main[0] + (k - 0.5) * W * 0.12, fy = L.main[1] - H * 0.04;
+      ctx.translate(W / 2, H * 0.42);
+      ctx.scale(z, z);
+      ctx.translate(-fx, -fy);
     }
-    if (body) {
-      const fade = clamp((now - built) / 1600);
-      ctx.save(); ctx.globalAlpha = fade;
-      const bx = ox - px * 14 * par + drift * 14 * dpr, by = oy - py * 10 * par + Math.cos(t * 0.04) * 4 * dpr * par;
-      ctx.drawImage(body, bx, by);
-      ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = fade * 0.22; ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(glow, bx, by, bw, bh);
-      ctx.restore();
-      if (scene) drawSystemActivity(ctx, activity, scene, bx, by, dpr, still ? 0 : t, fade);
+    ctx.drawImage(base, 0, 0);
+    if (art) drawArt();
+    const P = L && project(L);
+    const lift = reducedMotion() ? 0 : 1;
+    for (const p of parts) {
+      const k = explodeK(clock, p.phase);
+      const par = [px * 6 * dpr * lift * (p.depth > 0 ? 1 : 0.6), py * 4 * dpr * lift];
+      const dx = p.shift[0] * k + par[0], dy = p.shift[1] * k + par[1];
+      // dashed guide lines from where the part fits to where it is now
+      for (const a of p.part.anchors || []) {
+        const q = P(a);
+        guide(ctx, q[0] + par[0] * 0.3, q[1] + par[1] * 0.3, q[0] + dx, q[1] + dy, { colour: "rgba(30,32,35,.6)", width: 0.9 * dpr, dash: [5 * dpr, 4 * dpr] });
+        ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(q[0] + par[0] * 0.3, q[1] + par[1] * 0.3, 1.6 * dpr, 0, Math.PI * 2); ctx.fill();
+      }
+      // a soft cast shadow on the paint below, then the part
+      ctx.drawImage(p.canvas, p.x0 + dx, p.y0 + dy);
     }
-    // On the prologue screen, a large futuristic vessel glides majestically across the sky.
+    if (parts.length) callouts(P);
+    ctx.restore();
+  }
+
+  // Where the painted sheet goes: on wide screens it fits the height and sits right, leaving
+  // the menu its empty left third; on tall ones it sits at the bottom, below the menu. Any gap
+  // is paper of the same tone and grid, blended into the painting's edge.
+  function artBox() {
+    const ar = art.width / art.height;
+    let k, ax, ay;
+    if (W / H > 1.15) {
+      // cover the screen, but no wider than keeps the ship (from a third of the way across the
+      // painting) clear of the menu
+      k = Math.min(Math.max(W / art.width, H / art.height) * 1.02, (0.87 * W) / art.width);
+      ax = W - art.width * k; ay = (H - art.height * k) / 2;
+    } else {
+      k = W / 0.78 / art.width;
+      ax = W - art.width * k; ay = H - art.height * k;
+    }
+    return [ax, ay, art.width * k, art.height * k, k];
+  }
+
+  // The sheet's paper tone, sampled from its empty left margin.
+  function artTone() {
+    const c = document.createElement("canvas");
+    c.width = 8; c.height = 8;
+    const g = c.getContext("2d");
+    g.drawImage(art, art.width * 0.02, art.height * 0.3, art.width * 0.03, art.height * 0.4, 0, 0, 8, 8);
+    const d = g.getImageData(0, 0, 8, 8).data;
+    let r = 0, gg = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4, hex = (v) => Math.round(v / n).toString(16).padStart(2, "0");
+    return `#${hex(r)}${hex(gg)}${hex(b)}`;
+  }
+
+  function drawArt() {
+    const still = reducedMotion();
+    const [ax, ay, dw, dh] = artBox();
+    const dx = still ? 0 : Math.sin(clock * 0.045) * dw * 0.006 - px * 6 * dpr;
+    const dy = still ? 0 : Math.cos(clock * 0.037) * dh * 0.004 - py * 4 * dpr;
+    ctx.save();
     if (prologue) {
-      if (!hero) hero = makeHeroPass(0);
-      const u = still ? 0.42 : hero.t / hero.dur;
-      if (!still && running) hero.t += dt;
-      if (u <= 1.05) {
-        const hx = mix(-0.14, 1.16, u) * W - px * 34 * par;
-        const bob = still ? 0 : Math.sin(t * 0.45) * 4 * dpr;
-        const hy = (hero.y0 + hero.dy * u) * H + bob - py * 24 * par;
-        const ang = Math.atan2(hero.dy * H, 1.3 * W) + (still ? 0 : Math.cos(t * 0.45) * 0.012);
-        const edgeFade = smooth(-0.02, 0.06, u) * (1 - smooth(0.94, 1.04, u));
-        const baseScale = Math.max(0.75, Math.min(1.42, (W / dpr) / 1140));
-        drawPrologueShip(ctx, hx, hy, baseScale * hero.scaleMul * dpr, still ? 2.4 : t, ang, { alpha: edgeFade });
-      } else if (!still && running && hero.t > hero.dur + 3.5) {
-        hero = makeHeroPass(hero.pass + 1);
-      }
+      // the prologue pushes in on the main view of the ship
+      const fx = ax + dw * 0.62, fy = ay + dh * 0.42;
+      ctx.translate(W * 0.5, H * 0.4);
+      ctx.scale(1.12, 1.12);
+      ctx.translate(-fx, -fy);
     }
-    // The Kittiwake crosses now and then, low and close (outside the prologue hero pass).
-    if (!still && running && !prologue) {
-      shipT -= dt;
-      if (!ship && shipT <= 0) ship = { t: 0, y: 0.84 + Math.random() * 0.06, dur: 34 + Math.random() * 10, s: (1.1 + Math.random() * 0.5) * dpr };
-      if (ship) {
-        ship.t += dt;
-        const u = ship.t / ship.dur;
-        const x = mix(-0.08, 1.08, u) * W - px * 26, y = (ship.y - u * 0.12) * H - py * 18;
-        drawShip(ctx, x, y, ship.s, t, -Math.atan2(0.12 * H, 1.16 * W));
-        if (u >= 1) { ship = null; shipT = 40 + Math.random() * 30; }
-      }
+    const x = ax + dx, y = ay + dy;
+    ctx.drawImage(art, x, y, dw, dh);
+    // blend the seams into the paper round it
+    const tone = artTone.cached || (artTone.cached = artTone());
+    const fade = 48 * dpr;
+    const seam = (x0, y0, x1, y1) => {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, tone); g.addColorStop(1, tone + "00");
+      ctx.fillStyle = g;
+      ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) || W, Math.abs(y1 - y0) || H);
+    };
+    if (x > 0) seam(x, 0, x + fade, 0);
+    if (y > 0) seam(0, y, 0, y + fade);
+    if (y + dh < H) seam(0, y + dh, 0, y + dh - fade);
+    ctx.restore();
+  }
+
+  // Callouts from the parts to blank label boxes at the edge of the painting.
+  function callouts(P) {
+    const s = L.s, [mx0, my0] = L.main;
+    const at = (id, p3) => {
+      const pp = parts.find((q) => q.part.id === id);
+      const k = explodeK(clock, pp.phase);
+      const q = P(p3);
+      return [q[0] + pp.shift[0] * k, q[1] + pp.shift[1] * k];
+    };
+    const notes = [
+      ["crew", [50, 0, 6], [mx0 + 70 * s, my0 - 40 * s]],
+      ["rad_top", [-26, 0, 26], [mx0 - 48 * s, my0 - 50 * s]],
+      ["tank_star", [-15, -9, 5], [mx0 + 18 * s, my0 + 44 * s]],
+      ["drive", [-62, 0, 5], [mx0 - 86 * s, my0 - 18 * s]],
+      ["cargo_low", [14, -4.3, -9], [mx0 + 52 * s, my0 + 30 * s]],
+      ["reactor", [-50, -5, 3], [mx0 - 70 * s, my0 + 34 * s]],
+    ];
+    for (const [id, p3, box] of notes) {
+      const a = at(id, p3);
+      leader(ctx, a[0], a[1], box[0], box[1], { scale: dpr, alpha: 0.85, box: [30, 10] });
     }
-    // The far Sun's glare from beyond the top left.
-    const g = ctx.createRadialGradient(-W * 0.05, -H * 0.1, 0, -W * 0.05, -H * 0.1, Math.max(W, H) * 0.7);
-    g.addColorStop(0, "rgba(255,240,215,.16)"); g.addColorStop(0.25, "rgba(255,214,160,.05)"); g.addColorStop(1, "rgba(255,214,160,0)");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // dashed leaders from the close-ups to what they show
+    const links = [["drive", [-64, 0, 0], 0], ["cargo_top", [20, 4.3, 10.6], 1], ["rad_low", [-26, 0, -8], 2]];
+    for (const [id, p3, i] of links) {
+      const [x, y, R] = L.insets[i];
+      const a = at(id, p3);
+      const ang = Math.atan2(a[1] - y, a[0] - x);
+      guide(ctx, x + Math.cos(ang) * (R + 4 * dpr), y + Math.sin(ang) * (R + 4 * dpr), a[0], a[1], { colour: "rgba(63,143,161,.75)", width: 0.8 * dpr, dash: [2 * dpr, 3 * dpr] });
+      ctx.strokeStyle = "rgba(63,143,161,.9)"; ctx.lineWidth = 0.9 * dpr;
+      ctx.beginPath(); ctx.arc(a[0], a[1], 5 * dpr, 0, Math.PI * 2); ctx.stroke();
+    }
   }
 
   const loop = (now) => { if (!running) return; paint(now); raf = requestAnimationFrame(loop); };
   addEventListener("resize", () => { clearTimeout(size.t); size.t = setTimeout(size, 150); });
   addEventListener("pointermove", (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; });
+  // the label font must be ready before the sheet is painted into its cache
+  (document.fonts ? document.fonts.load(`600 10px ${FONT_LABEL}`).then(() => document.fonts.load(`500 8px ${FONT_MONO}`)).catch(() => {}) : Promise.resolve()).then(size);
   size();
 
   return {
@@ -854,11 +762,11 @@ export function initVista(canvas) {
     stop() { running = false; cancelAnimationFrame(raf); },
     setPrologue(active) {
       prologue = !!active;
-      hero = prologue ? makeHeroPass(0) : null;
-      if (!running && sky) paint(performance.now());
+      if (!running && base) paint(performance.now());
     },
     get prologue() { return prologue; },
-    get scene() { return scene; },
+    get scene() { return L; },
     get buildMs() { return buildMs; },
+    get art() { return !!art; },
   };
 }
