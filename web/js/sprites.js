@@ -12,7 +12,7 @@ export const sprites = {
   enabled: storage.get(STORE_KEY) !== "shapes",
   meta: null,
   img: null,
-  dark: null,     // the atlas at 45% brightness, for squares out of sight (shade(c, -0.55))
+  dark: null,     // the atlas faded to the pencil underdrawing, for squares out of sight
 };
 
 export function spritesOn() {
@@ -32,19 +32,42 @@ export async function loadSprites(base = "sprites/") {
     const img = new Image();
     img.src = base + "atlas.png";
     await img.decode();
-    const dark = document.createElement("canvas");
-    dark.width = img.width;
-    dark.height = img.height;
-    const g = dark.getContext("2d");
-    g.drawImage(img, 0, 0);
-    g.globalCompositeOperation = "source-atop";
-    g.fillStyle = "rgba(0,0,0,.55)";
-    g.fillRect(0, 0, dark.width, dark.height);
-    Object.assign(sprites, { meta, img, dark, loaded: true });
+    const { painted, dark } = paintAtlas(img);
+    Object.assign(sprites, { meta, img: painted, dark, loaded: true });
   } catch (e) {
     sprites.failed = true;
     console.warn("Sprites not loaded; drawing shapes instead.", e);
   }
+}
+
+// The models are rendered in bright toy colours; the concept sheet wants muted paint. Each
+// pixel keeps most of its light and shade but only a little of its colour, with a harder
+// contrast for the low sun and a warm cast. The out-of-sight copy fades towards the paper
+// like a pencil underdrawing.
+function paintAtlas(img) {
+  const mk = () => { const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; return c; };
+  const painted = mk(), dark = mk();
+  const g = painted.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const data = g.getImageData(0, 0, img.width, img.height);
+  const fade = new ImageData(new Uint8ClampedArray(data.data), img.width, img.height);
+  const d = data.data, f = fade.data;
+  const SAT = 0.38, PAPER = [214, 207, 189];
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const r = d[i], gg = d[i + 1], b = d[i + 2];
+    const l = 0.3 * r + 0.59 * gg + 0.11 * b;
+    const lc = Math.max(14, Math.min(250, (l - 112) * 1.55 + 128));  // harder light
+    const tint = [lc * 1.02, lc * 1.0, lc * 0.96];                    // warm grey
+    for (let k = 0; k < 3; k++) {
+      const v = tint[k] + ([r, gg, b][k] - l) * SAT;
+      d[i + k] = v;
+      f[i + k] = PAPER[k] + (l * 0.55 + 40 - PAPER[k]) * 0.42;
+    }
+  }
+  g.putImageData(data, 0, 0);
+  dark.getContext("2d").putImageData(fade, 0, 0);
+  return { painted, dark };
 }
 
 // Draw sprite `name` with its floor-centre anchor on square (x, y) at height z (screen pixels at

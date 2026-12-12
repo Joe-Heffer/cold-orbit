@@ -2,6 +2,7 @@
 // (src/cold_orbit/campaign) through the worker; this module draws the system, plots
 // courses, animates flights and shows the station, encounter and mission screens.
 
+import { drawPaper, sheetFrame, dimension, inkHex } from "./sheet.js";
 import { ask } from "./ask.js";
 import { initColony } from "./colony.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
@@ -16,7 +17,7 @@ const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
 const SERVICE_NAME = { fuel: "Fuel", repair: "Repairs", market: "Market", outfitter: "Outfitter", medbay: "Medbay", hire: "Hiring", shipyard: "Shipyard", contracts: "Contracts" };
 const KIT_NAME = { grenades: "grenade", slow_grenades: "slow grenade", decoys: "decoy", charges: "breach charge", flashbangs: "flashbang" };
 const ITEMS = ["breach_seal", "tether", "smoke", "medical_foam"];
-const REGION_COLOUR = { open: "rgba(120,170,255,.75)", belt: "rgba(255,190,90,.9)" };
+const REGION_COLOUR = { open: "rgba(63,143,161,.9)", belt: "rgba(154,101,22,.9)" };
 
 export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = () => {}, audio = {} }) {
   const newRun = () => (onNew ? onNew() : start(true));
@@ -83,15 +84,6 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const SHIFTED = { "+": "=", "_": "-" };
   const heldKey = (ev) => SHIFTED[ev.key] || (ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
   const reduced = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-  // Three-layer parallax starfield with subtle spectral colours.
-  const STAR_COLS = ["210,225,255", "240,244,255", "255,240,210", "255,215,180"];
-  const stars = [...Array(380)].map((_, i) => {
-    const h1 = Math.abs((Math.sin(i * 12.9898 + 1.3) * 43758.5453) % 1);
-    const h2 = Math.abs((Math.sin(i * 78.233 + 2.7) * 12543.123) % 1);
-    const b = ((i * 37) % 10) / 10;
-    const depth = i < 200 ? 0.03 : i < 320 ? 0.08 : 0.15;
-    return [h1, h2, b, depth, STAR_COLS[i % STAR_COLS.length]];
-  });
   // Deterministic procedural asteroid belt, Jupiter Trojans and Kuiper belt particles.
   const BELT_ROCKS = [...Array(680)].map((_, i) => ({
     u: (i * 0.6180339887) % 1,
@@ -787,13 +779,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const [bi, bo] = C.info.belt;
     g.save();
     g.beginPath(); g.arc(cx, cy, R(bo), 0, Math.PI * 2); g.arc(cx, cy, R(bi), 0, Math.PI * 2, true);
-    g.fillStyle = "rgba(255,190,90,.045)"; g.fill();
+    g.fillStyle = "rgba(160,120,60,.07)"; g.fill();
     for (const rk of BELT_ROCKS) {
       const a = bi + (bo - bi) * rk.u;
       const th = rk.a0 + day * rk.rate;
       const r = a * (1 - rk.ecc * rk.ecc) / (1 + rk.ecc * Math.cos(th - rk.w));
       const rr = R(r);
-      g.fillStyle = `rgba(220,192,145,${rk.alpha})`;
+      g.fillStyle = `rgba(90,80,62,${rk.alpha})`;
       g.fillRect(cx + rr * Math.cos(th), cy + rr * Math.sin(th), rk.sz, rk.sz);
     }
     // Jupiter Trojans (L4 and L5 Lagrange clouds, 60 deg ahead and behind Jupiter)
@@ -805,20 +797,20 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       for (const tr of TROJANS) {
         const th = ja + tr.side * (Math.PI / 3) + tr.da;
         const rr = R(jr + tr.dr);
-        g.fillStyle = `rgba(205,180,145,${tr.alpha})`;
+        g.fillStyle = `rgba(90,80,62,${tr.alpha})`;
         g.fillRect(cx + rr * Math.cos(th), cy + rr * Math.sin(th), tr.sz, tr.sz);
       }
     }
     // Kuiper belt (30 to 50 AU)
     const [ki, ko] = C.info.kuiper || [30, 50];
     g.beginPath(); g.arc(cx, cy, R(ko), 0, Math.PI * 2); g.arc(cx, cy, R(ki), 0, Math.PI * 2, true);
-    g.fillStyle = "rgba(130,175,235,.04)"; g.fill();
+    g.fillStyle = "rgba(63,143,161,.05)"; g.fill();
     for (const rk of KUIPER_ROCKS) {
       const a = ki + (ko - ki) * rk.u;
       const th = rk.a0 + day * rk.rate;
       const r = a * (1 - rk.ecc * rk.ecc) / (1 + rk.ecc * Math.cos(th - rk.w));
       const rr = R(r);
-      g.fillStyle = `rgba(165,205,245,${rk.alpha})`;
+      g.fillStyle = `rgba(63,100,120,${rk.alpha})`;
       g.fillRect(cx + rr * Math.cos(th), cy + rr * Math.sin(th), rk.sz, rk.sz);
     }
     g.restore();
@@ -831,12 +823,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     g.save();
     g.setLineDash([4, 6]);
     g.lineWidth = 1;
-    g.font = "11px Workbench, monospace";
+    g.font = "10px 'IBM Plex Mono', monospace";
     const used = {}; // strains sharing a ring stack their labels
     for (const [id, st] of Object.entries(strains)) {
       const m = cover[id] === undefined ? 1 : cover[id];
       g.globalAlpha = m === 0 ? 0.12 : m < 1 ? 0.3 : 0.5;
-      g.strokeStyle = g.fillStyle = st.colour;
+      g.strokeStyle = g.fillStyle = inkHex(st.colour);
       let lx, ly;
       if (st.near_body) {
         const [bx, by] = bodyScreen(st.near_body, day);
@@ -883,7 +875,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const k0 = i / segs, k1 = (i + 1) / segs;
       const p0 = toScreen(ellipseLocal(b, E0 - dir * span * k0));
       const p1 = toScreen(ellipseLocal(b, E0 - dir * span * k1));
-      g.strokeStyle = hexA(b.colour, 0.34 * (1 - k0));
+      g.strokeStyle = hexA(inkHex(b.colour), 0.34 * (1 - k0));
       g.lineWidth = 1.6 * (1 - k0 * 0.5);
       g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke();
     }
@@ -900,14 +892,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     const px = clamp(au * pxPerAu, 36, 150);
     const bx = x1 - px - 18, by = y1 - 18;
-    g.save();
-    g.strokeStyle = "rgba(180,205,240,.55)"; g.lineWidth = 1.2;
-    g.beginPath();
-    g.moveTo(bx, by - 4); g.lineTo(bx, by); g.lineTo(bx + px, by); g.lineTo(bx + px, by - 4);
-    g.stroke();
-    g.font = "500 10.5px system-ui, sans-serif"; g.textAlign = "center"; g.fillStyle = "rgba(195,215,245,.75)";
-    g.fillText(`~${au} AU (log scale)`, bx + px / 2, by - 6);
-    g.restore();
+    dimension(g, bx, by, bx + px, by, -4, { text: `~${au} AU (log scale)`, colour: "rgba(30,32,35,.75)" });
   }
 
   function draw(now) {
@@ -921,16 +906,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const w = W(), h = H();
     g.clearRect(0, 0, w, h);
     const [cx, cy] = centre();
-    const bg = g.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 1.2);
-    bg.addColorStop(0, "#0f1730"); bg.addColorStop(0.55, "#070c1a"); bg.addColorStop(1, "#02040a");
-    g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    for (const [sx, sy, b, depth, col] of stars) {
-      const px = ((sx * w + C.panX * depth) % w + w) % w;
-      const py = ((sy * h + C.panY * depth) % h + h) % h;
-      g.fillStyle = `rgba(${col},${0.16 + b * 0.52})`;
-      const sz = b > 0.85 ? 2 : 1.1;
-      g.fillRect(px, py, sz, sz);
-    }
+    // the chart is drafted on paper over a blueprint grid
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    drawPaper(g, canvas.width, canvas.height, { grid: Math.round(26 * (canvas.width / w)), seed: 9 });
+    sheetFrame(g, canvas.width, canvas.height, { margin: 6 * (canvas.width / w), scale: canvas.width / w, alpha: 0.7 });
+    g.restore();
 
     drawBelts(cx, cy, day);
     drawStrains(cx, cy, day);
@@ -944,23 +925,23 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const hot = activeBody === b.id;
       traceEllipticalOrbit(b, day);
       if (hot) {
-        g.strokeStyle = hexA(b.colour, 0.72);
+        g.strokeStyle = hexA(inkHex(b.colour), 0.72);
         g.lineWidth = 1.6;
       } else if (b.kind === "hulk") {
-        g.strokeStyle = "rgba(160,170,190,.16)";
+        g.strokeStyle = "rgba(30,32,35,.3)";
         g.lineWidth = 1;
       } else if (b.kind === "comet") {
-        g.strokeStyle = "rgba(140,215,255,.16)";
+        g.strokeStyle = "rgba(63,143,161,.38)";
         g.lineWidth = 1;
       } else if (b.kind === "dwarf") {
-        g.strokeStyle = "rgba(155,175,210,.13)";
+        g.strokeStyle = "rgba(30,32,35,.22)";
         g.lineWidth = 0.9;
       } else if (b.parent) {
         const a = clamp((C.zoom - 0.6) * 0.28, 0.08, 0.24);
-        g.strokeStyle = `rgba(150,180,225,${hasStation ? Math.max(0.16, a) : a})`;
+        g.strokeStyle = `rgba(30,32,35,${(hasStation ? Math.max(0.16, a) : a) * 1.5})`;
         g.lineWidth = 0.85;
       } else {
-        g.strokeStyle = "rgba(145,178,230,.2)";
+        g.strokeStyle = "rgba(30,32,35,.36)";
         g.lineWidth = 1;
       }
       g.setLineDash(b.kind === "hulk" ? [3, 5] : b.kind === "comet" ? [2, 4] : []);
@@ -970,9 +951,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         // Mark perihelion (P) and aphelion (A) on highlighted eccentric orbits.
         for (const [E, tag] of [[0, "P"], [Math.PI, "A"]]) {
           const pt = toScreen(ellipseLocal(b, E));
-          g.fillStyle = hexA(b.colour, 0.9);
+          g.fillStyle = hexA(inkHex(b.colour), 0.9);
           g.beginPath(); g.arc(pt[0], pt[1], 2.5, 0, Math.PI * 2); g.fill();
-          g.font = "600 9.5px system-ui, sans-serif"; g.textAlign = "left";
+          g.font = "600 9.5px 'Barlow Condensed', system-ui, sans-serif"; g.textAlign = "left";
           g.fillText(tag, pt[0] + 5, pt[1] + 3);
         }
       }
@@ -992,12 +973,20 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     // the Sun
     const sunR = 28 * Math.pow(C.zoom, 0.45);
     const corona = g.createRadialGradient(cx, cy, 0, cx, cy, sunR * 2.1);
-    corona.addColorStop(0, "rgba(255,246,208,.95)");
-    corona.addColorStop(0.22, "rgba(255,211,107,.85)");
-    corona.addColorStop(0.45, "rgba(255,165,60,.24)");
-    corona.addColorStop(1, "rgba(255,140,40,0)");
+    corona.addColorStop(0, "rgba(232,190,110,.55)");
+    corona.addColorStop(0.3, "rgba(214,160,80,.22)");
+    corona.addColorStop(1, "rgba(214,160,80,0)");
     g.fillStyle = corona; g.beginPath(); g.arc(cx, cy, sunR * 2.1, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "#fff8dc"; g.beginPath(); g.arc(cx, cy, sunR * 0.42, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#f6e6bf"; g.beginPath(); g.arc(cx, cy, sunR * 0.5, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(30,32,35,.8)"; g.lineWidth = 1.2; g.stroke();
+    g.lineWidth = 0.8; g.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2, r0 = sunR * 0.62, r1 = sunR * (i % 2 ? 0.85 : 1.1);
+      g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    }
+    g.stroke();
+    g.beginPath(); g.moveTo(cx - sunR * 1.5, cy); g.lineTo(cx + sunR * 1.5, cy); g.moveTo(cx, cy - sunR * 1.5); g.lineTo(cx, cy + sunR * 1.5);
+    g.strokeStyle = "rgba(30,32,35,.35)"; g.stroke();
 
     drawFreeOrbit(day, now);
     drawCourse(day, now);
@@ -1042,6 +1031,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         sp.addColorStop(0.65, b.colour);
         sp.addColorStop(1, darken(b.colour, 0.55));
         g.fillStyle = sp; g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.fill();
+        // hard sunlight: the night side in soot, with a crisp terminator, and an inked edge
+        g.save(); g.clip();
+        g.fillStyle = "rgba(24,26,29,.62)";
+        g.beginPath(); g.arc(p[0] - lx * 1.25, p[1] - ly * 1.25, r * 1.02, 0, Math.PI * 2); g.fill();
+        g.restore();
+        g.strokeStyle = "rgba(30,32,35,.75)"; g.lineWidth = 0.9;
+        g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.stroke();
         // Subtle atmospheric bands on Jupiter and Saturn.
         if (b.id === "jupiter" || b.id === "saturn") {
           g.save();
@@ -1064,8 +1060,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
           b.name,
           p[0] - pad - 8,
           p[1] + 4,
-          hotBody ? "#fff" : "rgba(232,240,255,.94)",
-          `${hotBody ? 700 : 600} 12px system-ui, sans-serif`,
+          hotBody ? "#1e2023" : "rgba(30,32,35,.88)",
+          `${hotBody ? 700 : 600} 12px 'Barlow Condensed', system-ui, sans-serif`,
           "right",
         );
       }
@@ -1078,8 +1074,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
           || (b.kind === "moon" && C.zoom >= 2.3)
         );
         if (showUnstationed) {
-          const font = `${hotBody ? 600 : 500} ${b.kind === "moon" ? 10 : 11}px system-ui, sans-serif`;
-          const fill = hotBody ? "#fff" : "rgba(175,195,222,.78)";
+          const font = `${hotBody ? 600 : 500} ${b.kind === "moon" ? 10 : 11}px 'Barlow Condensed', system-ui, sans-serif`;
+          const fill = hotBody ? "#1e2023" : "rgba(58,62,67,.8)";
           if (b.parent) {
             const pp = bodyScreen(b.parent, day);
             const dx = p[0] - pp[0], dy = p[1] - pp[1], n = Math.hypot(dx, dy) || 1;
@@ -1093,7 +1089,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         continue;
       }
       const [sid, s] = st;
-      const col = s.faction ? C.info.factions[s.faction].colour : "#9aa3b2";
+      const col = s.faction ? inkHex(C.info.factions[s.faction].colour) : "#6a6e72";
       const hot = C.hover === sid || C.sel === sid;
       g.strokeStyle = col; g.lineWidth = hot ? 2 : 1.2;
       const d = r + 5;
@@ -1101,16 +1097,16 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       if (jobSites.has(sid)) drawJobMarker(p, d, jobsAt(sid), jobPulse);
       if (sid === arcTarget) {
         const pulse = 0.5 + 0.5 * Math.sin(now / 300);
-        g.strokeStyle = `rgba(255,215,90,${0.4 + 0.5 * pulse})`; g.lineWidth = 2;
+        g.strokeStyle = `rgba(160,120,30,${0.4 + 0.5 * pulse})`; g.lineWidth = 2;
         g.beginPath(); g.arc(p[0], p[1], d + 6 + pulse * 3, 0, Math.PI * 2); g.stroke();
       }
       const showLabel = hot || C.zoom > 1.35 || !b.parent || sid === arcTarget || jobSites.has(sid) || sid === v.station || (b.id === "luna" && C.zoom >= 0.9);
       if (showLabel) {
-        const stFont = `${hot ? 600 : 500} 11px system-ui, sans-serif`;
-        const stFill = hot ? "#fff" : col;
+        const stFont = `${hot ? 600 : 500} 11px 'Barlow Condensed', system-ui, sans-serif`;
+        const stFill = hot ? "#1e2023" : col;
         const jobs = jobsAt(sid);
         const jobLine = jobs.length ? jobTag(jobs) : "";
-        const jobFont = "700 10.5px system-ui, sans-serif";
+        const jobFont = "700 10.5px 'Barlow Condensed', system-ui, sans-serif";
         if (b.parent) {
           // a moon's label sits outward from its planet, so planet and moons do not collide
           const pp = bodyScreen(b.parent, day);
@@ -1122,8 +1118,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
           const needsBody = !stationNamesBody(b, s);
           if (needsBody) {
             const topY = uy < -0.35 ? ly - 12 : ly;
-            drawLabel(b.name, lx, topY, hot ? "#fff" : "rgba(232,240,255,.92)", `${hot ? 700 : 600} 11px system-ui, sans-serif`, align);
-            drawLabel(s.name, lx, topY + 12, stFill, `${hot ? 600 : 500} 10.5px system-ui, sans-serif`, align);
+            drawLabel(b.name, lx, topY, hot ? "#1e2023" : "rgba(30,32,35,.88)", `${hot ? 700 : 600} 11px 'Barlow Condensed', system-ui, sans-serif`, align);
+            drawLabel(s.name, lx, topY + 12, stFill, `${hot ? 600 : 500} 10.5px 'Barlow Condensed', system-ui, sans-serif`, align);
             if (jobLine) drawLabel(jobLine, lx, topY + 24, JOB_COLOUR, jobFont, align);
           } else {
             drawLabel(s.name, lx, ly, stFill, stFont, align);
@@ -1152,7 +1148,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         const p = bodyScreen(ld.body, day);
         const r = bodyRadius(body(ld.body)) + 9 + pulse * 3;
         g.save();
-        g.strokeStyle = `rgba(79,225,247,${0.45 + 0.45 * pulse})`;
+        g.strokeStyle = `rgba(63,143,161,${0.45 + 0.45 * pulse})`;
         g.lineWidth = 1.6;
         g.setLineDash([4, 4]);
         g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.stroke();
@@ -1169,8 +1165,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const step = (Math.PI * 2) / n;
     const haz = new Set(orb.hazard_sectors || []);
     const hazCol = orb.hazard === "radiation" || orb.hazard === "solar"
-      ? "rgba(255,160,64,.30)"
-      : "rgba(96,210,255,.26)";
+      ? "rgba(200,120,40,.25)"
+      : "rgba(63,143,161,.22)";
     g.save();
     for (let i = 0; i < n; i++) {
       const a0 = i * step - Math.PI / 2;
@@ -1184,28 +1180,28 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         g.fill();
       }
       // Sector spokes
-      g.strokeStyle = "rgba(180,205,235,.25)";
+      g.strokeStyle = "rgba(30,32,35,.25)";
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(p[0] + Math.cos(a0) * baseR, p[1] + Math.sin(a0) * baseR);
       g.lineTo(p[0] + Math.cos(a0) * highR, p[1] + Math.sin(a0) * highR);
       g.stroke();
       const mid = (a0 + a1) / 2;
-      drawLabel(String(i), p[0] + Math.cos(mid) * (highR + 10), p[1] + Math.sin(mid) * (highR + 10) + 3, "rgba(190,210,235,.78)", "600 10px system-ui, sans-serif");
+      drawLabel(String(i), p[0] + Math.cos(mid) * (highR + 10), p[1] + Math.sin(mid) * (highR + 10) + 3, "rgba(30,32,35,.7)", "600 10px 'Barlow Condensed', system-ui, sans-serif");
     }
     // Concentric High / Low orbit rings
-    g.strokeStyle = "rgba(120,175,245,.45)"; g.lineWidth = 1.2;
+    g.strokeStyle = "rgba(30,32,35,.45)"; g.lineWidth = 1.2;
     g.beginPath(); g.arc(p[0], p[1], lowR, 0, Math.PI * 2); g.stroke();
     g.setLineDash([4, 4]);
     g.beginPath(); g.arc(p[0], p[1], highR, 0, Math.PI * 2); g.stroke();
     g.setLineDash([]);
     // Ship marker in High Orbit over current sector
     const shipAng = (orb.sector + 0.5) * step - Math.PI / 2;
-    g.fillStyle = "#ffe082";
+    g.fillStyle = "#a8861a";
     g.beginPath(); g.arc(p[0] + Math.cos(shipAng) * highR, p[1] + Math.sin(shipAng) * highR, 4, 0, Math.PI * 2); g.fill();
     // Telemetry arcs for hidden / narrowed signatures
     for (const t of orb.telemetry || []) {
-      g.strokeStyle = t.narrowed ? "#4fe1f7" : "rgba(79,225,247,.55)";
+      g.strokeStyle = t.narrowed ? "#3f8fa1" : "rgba(63,143,161,.55)";
       g.lineWidth = t.narrowed ? 3 : 2;
       for (const sec of t.sectors) {
         const a0 = sec * step - Math.PI / 2 + 0.08;
@@ -1218,7 +1214,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const ang = (st.sector + 0.5) * step - Math.PI / 2;
       const sx = p[0] + Math.cos(ang) * (baseR + 6);
       const sy = p[1] + Math.sin(ang) * (baseR + 6);
-      g.fillStyle = st.state === "cleared" ? "#6c7a89" : st.mode === "tactical" ? "#ff7043" : "#66d98f";
+      g.fillStyle = st.state === "cleared" ? "#8b9197" : st.mode === "tactical" ? "#b2552f" : "#3d7a4f";
       g.beginPath();
       g.moveTo(sx, sy - 4.5); g.lineTo(sx + 4.5, sy); g.lineTo(sx, sy + 4.5); g.lineTo(sx - 4.5, sy); g.closePath();
       g.fill();
@@ -1227,7 +1223,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
 
   // ---- held jobs: a station where a job waits gets a pulsing ring, a numbered flag and a label
-  const JOB_COLOUR = "#66d98f";
+  const JOB_COLOUR = "#3d7a4f";
   const jobsAt = (sid) => (C.view ? C.view.jobs.filter((j) => j.site === sid) : []);
   function jobTag(jobs) {
     const pay = jobs.reduce((n, j) => n + j.pay, 0);
@@ -1240,7 +1236,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   function drawJobMarker(p, d, jobs, pulse) {
     g.save();
-    g.strokeStyle = `rgba(102,217,143,${0.35 + 0.5 * pulse})`;
+    g.strokeStyle = `rgba(61,122,79,${0.35 + 0.5 * pulse})`;
     g.lineWidth = 2;
     g.setLineDash([3, 3]);
     g.beginPath(); g.arc(p[0], p[1], d + 4 + pulse * 2, 0, Math.PI * 2); g.stroke();
@@ -1251,7 +1247,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     g.beginPath(); g.moveTo(p[0], p[1] - d); g.lineTo(fx, fy + fr); g.stroke();
     g.fillStyle = JOB_COLOUR;
     g.beginPath(); g.moveTo(fx, fy - fr); g.lineTo(fx + fr, fy); g.lineTo(fx, fy + fr); g.lineTo(fx - fr, fy); g.closePath(); g.fill();
-    g.fillStyle = "#06120b"; g.font = "800 9px system-ui, sans-serif"; g.textAlign = "center";
+    g.fillStyle = "#f4efe3"; g.font = "800 9px 'Barlow Condensed', system-ui, sans-serif"; g.textAlign = "center";
     g.fillText(String(jobs.length), fx, fy + 3);
     g.restore();
   }
@@ -1266,7 +1262,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     g.textAlign = align;
     g.lineWidth = 3;
     g.lineJoin = "round";
-    g.strokeStyle = "rgba(4,8,18,.82)";
+    g.strokeStyle = "rgba(240,235,222,.9)";
     g.strokeText(text, x, y);
     g.fillStyle = fill;
     g.fillText(text, x, y);
@@ -1279,12 +1275,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const a0 = backHalf ? Math.PI : 0;
     const a1 = backHalf ? Math.PI * 2 : Math.PI;
     if (isUranus) {
-      g.strokeStyle = "rgba(170,225,240,.34)"; g.lineWidth = Math.max(1, r * 0.12);
+      g.strokeStyle = "rgba(63,143,161,.42)"; g.lineWidth = Math.max(1, r * 0.12);
       g.beginPath(); g.ellipse(0, 0, r * 1.75, r * 0.42, 0, a0, a1); g.stroke();
     } else {
-      g.strokeStyle = "rgba(232,214,165,.52)"; g.lineWidth = Math.max(1.5, r * 0.24);
+      g.strokeStyle = "rgba(150,130,90,.6)"; g.lineWidth = Math.max(1.5, r * 0.24);
       g.beginPath(); g.ellipse(0, 0, r * 2.25, r * 0.72, 0, a0, a1); g.stroke();
-      g.strokeStyle = "rgba(210,190,145,.34)"; g.lineWidth = Math.max(1, r * 0.16);
+      g.strokeStyle = "rgba(120,105,75,.42)"; g.lineWidth = Math.max(1, r * 0.16);
       g.beginPath(); g.ellipse(0, 0, r * 1.72, r * 0.55, 0, a0, a1); g.stroke();
     }
     g.restore();
@@ -1313,7 +1309,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         else g.lineTo(pt[0], pt[1]);
       }
       g.closePath();
-      g.strokeStyle = "rgba(79,225,247,.58)";
+      g.strokeStyle = "rgba(63,143,161,.58)";
       g.lineWidth = 1.6;
       g.setLineDash([5, 4]);
       g.stroke();
@@ -1323,11 +1319,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const pePt = toScreen([el.perihelion * cw, el.perihelion * sw]);
       const apPt = toScreen([-el.aphelion * cw, -el.aphelion * sw]);
       const peHot = el.perihelion <= orb.sun_danger_au;
-      g.fillStyle = peHot ? "#ff6b6b" : "#4fe1f7";
+      g.fillStyle = peHot ? "#a3372c" : "#3f8fa1";
       g.beginPath(); g.arc(pePt[0], pePt[1], 3.2, 0, Math.PI * 2); g.fill();
-      g.font = "600 10px system-ui, sans-serif"; g.textAlign = "left";
+      g.font = "600 10px 'Barlow Condensed', system-ui, sans-serif"; g.textAlign = "left";
       g.fillText(`Pe ${el.perihelion.toFixed(2)} AU`, pePt[0] + 6, pePt[1] + 3);
-      g.fillStyle = "#8eeeff";
+      g.fillStyle = "#3f8fa1";
       g.beginPath(); g.arc(apPt[0], apPt[1], 3.2, 0, Math.PI * 2); g.fill();
       g.fillText(`Ap ${el.aphelion.toFixed(2)} AU`, apPt[0] + 6, apPt[1] + 3);
     } else if (el.escaped && el.h !== 0) {
@@ -1348,7 +1344,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         if (!started) { g.moveTo(pt[0], pt[1]); started = true; }
         else g.lineTo(pt[0], pt[1]);
       }
-      g.strokeStyle = "rgba(255,195,95,.65)";
+      g.strokeStyle = "rgba(168,110,30,.65)";
       g.lineWidth = 1.6;
       g.setLineDash([6, 4]);
       g.stroke();
@@ -1361,7 +1357,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     for (const ap of apps) {
       if (!ap.in_range || ap.refused) continue;
       const sp = stationScreen(ap.id, day);
-      g.strokeStyle = ap.can_dock ? `rgba(102,217,143,${0.45 + 0.45 * pulse})` : `rgba(255,183,77,${0.45 + 0.35 * pulse})`;
+      g.strokeStyle = ap.can_dock ? `rgba(61,122,79,${0.45 + 0.45 * pulse})` : `rgba(154,101,22,${0.45 + 0.35 * pulse})`;
       g.lineWidth = 2;
       g.beginPath(); g.arc(sp[0], sp[1], 14 + pulse * 5, 0, Math.PI * 2); g.stroke();
     }
@@ -1374,7 +1370,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (t) {
       const pts = [];
       for (let i = 0; i <= 40; i++) pts.push(courseScreen(t.from, t.to, i / 40, t.depart_day, 0, t.origin, t.dest, t.depart_day + t.days));
-      g.strokeStyle = "rgba(79,195,247,.75)"; g.lineWidth = 1.6; g.setLineDash([]);
+      g.strokeStyle = "rgba(63,143,161,.75)"; g.lineWidth = 1.6; g.setLineDash([]);
       g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.stroke();
     }
     if ((!v.station && !v.free_flight) || !C.autopilot || C.anim) return;
@@ -1403,15 +1399,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     g.setLineDash([]);
     // where the target will be when you arrive
     const ghost = stationScreen(r.dest, r.arrive);
-    g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 1;
+    g.strokeStyle = "rgba(30,32,35,.7)"; g.lineWidth = 1;
     g.beginPath(); g.arc(ghost[0], ghost[1], 9, 0, Math.PI * 2); g.stroke();
     if (!preview) {
       // a lock-on ring that tightens round the arrival point
       const k = (now / 900) % 1;
-      g.strokeStyle = `rgba(79,195,247,${0.8 * (1 - k)})`; g.lineWidth = 1.5;
+      g.strokeStyle = `rgba(63,143,161,${0.8 * (1 - k)})`; g.lineWidth = 1.5;
       g.beginPath(); g.arc(ghost[0], ghost[1], 26 - 15 * k, 0, Math.PI * 2); g.stroke();
     }
-    g.font = "600 11px system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = "#fff";
+    g.font = "600 11px 'Barlow Condensed', system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = "#1e2023";
     g.fillText(`day ${r.arrive}`, ghost[0] + 12, ghost[1] - 8);
     g.restore();
   }
@@ -1454,9 +1450,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         const retAng = proAng + Math.PI;
         const rad = 22;
         g.save();
-        g.strokeStyle = "rgba(102,217,143,.75)"; g.lineWidth = 1.3;
+        g.strokeStyle = "rgba(61,122,79,.75)"; g.lineWidth = 1.3;
         g.beginPath(); g.arc(p[0] + Math.cos(proAng) * rad, p[1] + Math.sin(proAng) * rad, 3.2, 0, Math.PI * 2); g.stroke();
-        g.strokeStyle = "rgba(255,183,77,.7)";
+        g.strokeStyle = "rgba(154,101,22,.7)";
         const rx = p[0] + Math.cos(retAng) * rad, ry = p[1] + Math.sin(retAng) * rad;
         g.beginPath(); g.moveTo(rx - 3, ry - 3); g.lineTo(rx + 3, ry + 3); g.moveTo(rx + 3, ry - 3); g.lineTo(rx - 3, ry + 3); g.stroke();
         g.restore();
@@ -1485,10 +1481,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     });
     g.save(); g.translate(p[0], p[1]); g.rotate(ang);
     const glow = g.createRadialGradient(0, 0, 0, 0, 0, 14);
-    glow.addColorStop(0, ff && !C.autopilot ? "rgba(255,195,95,.55)" : "rgba(79,195,247,.55)");
-    glow.addColorStop(1, "rgba(79,195,247,0)");
+    glow.addColorStop(0, ff && !C.autopilot ? "rgba(168,110,30,.55)" : "rgba(63,143,161,.55)");
+    glow.addColorStop(1, "rgba(63,143,161,0)");
     g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "#e8f6ff"; g.strokeStyle = ff && !C.autopilot ? "#ffb74d" : "#4fc3f7"; g.lineWidth = 1.2;
+    g.fillStyle = "#f4efe3"; g.strokeStyle = ff && !C.autopilot ? "#9a6516" : "#3f8fa1"; g.lineWidth = 1.2;
     g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, -5); g.lineTo(-3, 0); g.lineTo(-6, 5); g.closePath(); g.fill(); g.stroke();
     if (thrustDir > 0) {
       const flame = (C.anim || ff) ? (burning ? 16 : 10) + 4 * Math.sin(now / 35) : 2.2;
@@ -1497,7 +1493,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         fl.addColorStop(0, "rgba(255,240,185,.98)"); fl.addColorStop(1, "rgba(255,95,30,0)");
       } else {
         fl.addColorStop(0, t ? "rgba(255,235,180,.95)" : "rgba(180,240,255,.95)");
-        fl.addColorStop(1, t ? "rgba(255,120,40,0)" : "rgba(79,195,247,0)");
+        fl.addColorStop(1, t ? "rgba(255,120,40,0)" : "rgba(63,143,161,0)");
       }
       g.fillStyle = fl; g.beginPath(); g.moveTo(-4, -2.5); g.lineTo(-5 - flame, 0); g.lineTo(-4, 2.5); g.closePath(); g.fill();
     } else if (thrustDir < 0) {
@@ -1691,7 +1687,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       const f = s.faction ? C.info.factions[s.faction] : null;
       const rc = C.routes.find((r) => r.dest === sid && r.throttle === "cruise");
       const rb = C.routes.find((r) => r.dest === sid && r.throttle === "burn");
-      h = `<b>${esc(s.name)}</b> <span style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span><br><span class="muted">${esc(b.name)}${b.parent ? ` (${esc(body(b.parent).name)})` : ""} · ${Math.hypot(...auPos(b.id, C.view.day)).toFixed(2)} AU</span>`;
+      h = `<b>${esc(s.name)}</b> <span style="color:${f ? inkHex(f.colour) : "#6a6e72"}">${esc(f ? f.name : "unclaimed")}</span><br><span class="muted">${esc(b.name)}${b.parent ? ` (${esc(body(b.parent).name)})` : ""} · ${Math.hypot(...auPos(b.id, C.view.day)).toFixed(2)} AU</span>`;
       h += `<br>${s.services.length ? s.services.map((x) => SERVICE_NAME[x]).join(" · ") : "No services"}`;
       h += jobsHereHtml(sid);
       if (sid === C.view.station) h += "<br><i>You are docked here.</i>";
@@ -1750,7 +1746,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const names = (r.strains || []).map((id) => C.info.strains[id].name.toLowerCase());
     const cost = [r.strain_hull ? `${r.strain_hull} hull` : "", r.strain_fuel ? `${r.strain_fuel} fuel` : ""].filter(Boolean).join(" and ");
     const warn = r.strain_fatal ? " The hull will not survive it." : r.strain_dry ? " The tank will run dry." : "";
-    const col = r.strain_fatal ? "#ff8a80" : r.strain_dry ? "#ffcf6b" : "#c9a27a";
+    const col = r.strain_fatal ? "#a3372c" : r.strain_dry ? "#9a6516" : "#8a6a3c";
     return `<span style="color:${col}">Strain: ${esc(names.join(", "))} costs ${cost}.${warn}</span>`;
   }
 
@@ -1783,7 +1779,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const problem = courseProblem(r);
     const fuelPct = Math.round(100 * clamp(r.fuel / v.ship.fuel_max, 0, 1));
     const leftPct = Math.round(100 * clamp((v.ship.fuel - r.fuel) / v.ship.fuel_max, 0, 1));
-    el.innerHTML = `<div class="head"><span><span class="k">Course to</span> <b>${esc(s.name)}</b> <span class="small" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.short : "unclaimed")}</span></span><button class="x" data-close title="Cancel (Esc)">✕</button></div>
+    el.innerHTML = `<div class="head"><span><span class="k">Course to</span> <b>${esc(s.name)}</b> <span class="small" style="color:${f ? inkHex(f.colour) : "#6a6e72"}">${esc(f ? f.short : "unclaimed")}</span></span><button class="x" data-close title="Cancel (Esc)">✕</button></div>
       <div class="seg">${["cruise", "burn"].map((t) => `<button data-throttle="${t}" class="${C.throttle === t ? "on" : ""}">${t === "cruise" ? "Cruise" : "🔥 Hard burn"}</button>`).join("")}</div>
       <div class="stats"><span><b>${r.days}</b> days</span><span>arrive day <b>${r.arrive}</b></span><span><b>${r.fuel}</b> fuel</span></div>
       <div class="fuel" title="Fuel after the trip"><span class="left" style="width:${leftPct}%"></span><span class="use ${problem && !r.refused ? "bad" : ""}" style="width:${fuelPct}%"></span></div>
@@ -1813,7 +1809,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`;
     // a leader line from the arrival point to the card
     const ex = clamp(a[0], x, x + w), ey = clamp(a[1], y, y + h);
-    g.strokeStyle = "rgba(79,195,247,.5)"; g.lineWidth = 1;
+    g.strokeStyle = "rgba(63,143,161,.5)"; g.lineWidth = 1;
     g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(ex, ey); g.stroke();
   }
 
@@ -1960,12 +1956,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const v = C.view, sh = v.ship;
     const reps = Object.entries(v.rep).map(([f, r]) => {
       const fc = C.info.factions[f];
-      return `<span class="chip rep" title="${esc(fc.name)}: ${esc(fc.text)}" style="border-color:${fc.colour}55"><span style="color:${fc.colour}">${esc(fc.short)}</span> <b>${r > 0 ? "+" : ""}${r}</b></span>`;
+      return `<span class="chip rep" title="${esc(fc.name)}: ${esc(fc.text)}" style="border-color:${inkHex(fc.colour)}88"><span style="color:${inkHex(fc.colour)}">${esc(fc.short)}</span> <b>${r > 0 ? "+" : ""}${r}</b></span>`;
     }).join("");
     $("sp-stats").innerHTML =
       `<span class="chip">Day <b>${v.day}</b></span>`
       + `<span class="chip ${v.credits < 0 ? "bad" : ""}"><b>${v.credits}</b> cr</span>`
-      + bar("Fuel", sh.fuel, sh.fuel_max, "#4fc3f7") + bar("Hull", sh.hull, sh.hull_max, sh.hull < sh.hull_max * 0.4 ? "#ff6b6b" : "#66d98f")
+      + bar("Fuel", sh.fuel, sh.fuel_max, "#3f8fa1") + bar("Hull", sh.hull, sh.hull_max, sh.hull < sh.hull_max * 0.4 ? "#a3372c" : "#3d7a4f")
       + `<span class="chip">Cargo <b>${sh.cargo_used}</b>/${sh.cargo_max}</span>` + reps;
     const a = v.arc;
     $("space-story").innerHTML = a
@@ -2000,7 +1996,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     const d = v.dock;
     const f = d.faction ? C.info.factions[d.faction] : null;
-    let h = `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
+    let h = `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? inkHex(f.colour) : "#6a6e72"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
     h += `<p class="muted">${esc(d.text)}</p>`;
     if (d.refused) h += `<p class="warn">The ${esc(f.name)} will not deal with you here. Raise your standing elsewhere.</p>`;
     h += courseBox();
@@ -2065,11 +2061,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const el = $("space-side");
     const v = C.view, d = v.dock, b = C.baseInfo;
     const f = d.faction ? C.info.factions[d.faction] : null;
-    let h = `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
+    let h = `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? inkHex(f.colour) : "#6a6e72"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
     if (d.refused) h += `<p class="warn">The ${esc(f.name)} will not deal with you here. Only the berth and the bar are open to you.</p>`;
     const pt = C.point && b.points[C.point];
     if (pt) {
-      h += `<div class="place" style="border-color:${pt.colour}"><h3 style="color:${pt.colour}">${esc(pt.label)}</h3><p class="small muted">${esc(pt.text)}</p></div>`;
+      h += `<div class="place" style="border-color:${pt.colour}"><h3 style="color:${inkHex(pt.colour)}">${esc(pt.label)}</h3><p class="small muted">${esc(pt.text)}</p></div>`;
       h += `<div class="tab-body">${placePanel(pt.panel)}</div>`;
     } else {
       h += `<p class="muted">${esc(d.text)}</p>`;
@@ -2369,7 +2365,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       for (const [fid, ln] of owed) {
         const f = C.info.factions[fid];
         const miss = ln.missed ? ` · <span class="warn">${ln.missed} missed (collectors after ${L.repossess})</span>` : "";
-        h += `<div class="row"><span><b style="color:${f.colour}">${esc(f.short)}</b> ${ln.balance} cr · ${ln.instalment} cr due day ${ln.due_day}${miss}</span>`
+        h += `<div class="row"><span><b style="color:${inkHex(f.colour)}">${esc(f.short)}</b> ${ln.balance} cr · ${ln.instalment} cr due day ${ln.due_day}${miss}</span>`
           + `<button ${v.credits <= 0 || d.refused ? "disabled" : ""} data-act='${JSON.stringify({ type: "Repay", faction: fid, amount: null })}'>Repay ${Math.min(ln.balance, Math.max(0, v.credits))} cr</button></div>`;
       }
       h += `<p class="small muted">Instalments are taken every ${L.days} days wherever you are. A missed one adds ${Math.round(L.missed_fee * 100)}% and costs ${L.missed_rep} reputation; ${L.repossess} in a row and they cut the chrome back out.</p>`;

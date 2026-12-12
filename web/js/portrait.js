@@ -91,30 +91,28 @@ function ell(g, x, y, rx, ry, fill) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 
 // Draw a portrait into a 100 × 100 box at (0, 0); the caller scales. `dim` greys out the dead.
 export function drawPortrait(g, look, role, { dim = false } = {}) {
   const L = { ...lookFromSeed(0), ...look };
-  const accent = ROLE_COLOUR[role] || "#4fc3f7";
+  const accent = ROLE_COLOUR[role] || "#3f8fa1";
   const skin = SKIN[L.skin % SKIN.length], hairC = HAIR[L.hairc % HAIR.length];
   const faceW = [19, 21, 18, 22][L.face % 4], faceH = [24, 23, 26, 22][L.face % 4];
   const hx = 50, hy = 46;
 
   g.save();
-  g.beginPath(); g.roundRect(0, 0, 100, 100, 14); g.clip();
-  // backdrop: deep space with the role colour glowing behind the shoulders
-  const bg = g.createRadialGradient(50, 92, 6, 50, 70, 80);
-  bg.addColorStop(0, alpha(accent, 0.42)); bg.addColorStop(0.55, "#101a30"); bg.addColorStop(1, "#060a16");
+  g.beginPath(); g.roundRect(0, 0, 100, 100, 2); g.clip();
+  // backdrop: a photo clipped to the sheet: paper, a fine grid, the role colour washed in behind the shoulders
+  g.fillStyle = "#e9e3d4"; g.fillRect(0, 0, 100, 100);
+  g.fillStyle = "rgba(70,112,128,.14)";
+  for (let k = 5; k < 100; k += 10) { g.fillRect(k, 0, 1, 100); g.fillRect(0, k, 100, 1); }
+  const bg = g.createRadialGradient(50, 92, 6, 50, 76, 70);
+  bg.addColorStop(0, alpha(accent, 0.55)); bg.addColorStop(1, alpha(accent, 0));
   g.fillStyle = bg; g.fillRect(0, 0, 100, 100);
-  g.fillStyle = "rgba(255,255,255,.035)";
-  for (let y = 2; y < 100; y += 4) g.fillRect(0, y, 100, 1);
-  const stars = mulberry(L.n * 7 + 3);
-  g.fillStyle = "rgba(255,255,255,.55)";
-  for (let i = 0; i < 6; i++) g.fillRect(stars() * 100, stars() * 40, 1, 1);
 
   // long hair and hoods sit behind the head
   if (L.hair === 3) { g.beginPath(); g.roundRect(hx - faceW - 4, hy - 16, faceW * 2 + 8, faceH + 30, 12); g.fillStyle = shade(hairC, -0.15); g.fill(); }
-  if (L.hair === 7) { g.beginPath(); g.ellipse(hx, hy + 2, faceW + 9, faceH + 10, 0, 0, Math.PI * 2); g.fillStyle = "#26324a"; g.fill(); }
+  if (L.hair === 7) { g.beginPath(); g.ellipse(hx, hy + 2, faceW + 9, faceH + 10, 0, 0, Math.PI * 2); g.fillStyle = "#3a3e43"; g.fill(); }
 
   // suit, collar ring and shoulder flash
   g.beginPath(); g.moveTo(4, 100); g.bezierCurveTo(8, 80, 24, 74, 38, 72); g.lineTo(62, 72); g.bezierCurveTo(76, 74, 92, 80, 96, 100); g.closePath();
-  const suit = g.createLinearGradient(0, 72, 0, 100); suit.addColorStop(0, "#3a4a68"); suit.addColorStop(1, "#1b2438");
+  const suit = g.createLinearGradient(0, 72, 0, 100); suit.addColorStop(0, "#6d7278"); suit.addColorStop(1, "#2a2d31");
   g.fillStyle = suit; g.fill();
   g.fillStyle = skin; g.fillRect(hx - 7, hy + faceH - 8, 14, 16);
   g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(hx - 7, hy + faceH - 8, 14, 6);
@@ -148,7 +146,7 @@ export function drawPortrait(g, look, role, { dim = false } = {}) {
     case 4: cap(10); ell(g, hx + 4, hy - faceH - 6, 7, 6, hairC); break; // bun
     case 5: g.globalAlpha = 0.3; cap(9); g.globalAlpha = 1; g.beginPath(); g.roundRect(hx - 4, hy - faceH - 7, 8, 18, 4); g.fill(); break; // crest
     case 6: for (let i = -3; i <= 3; i++) ell(g, hx + i * faceW / 3.4, hy - faceH + 4 + Math.abs(i) * 1.6, 6, 6, hairC); break; // curls
-    case 7: g.beginPath(); g.ellipse(hx, hy - 4, faceW + 5, faceH + 4, 0, Math.PI * 1.02, Math.PI * 1.98); g.lineWidth = 8; g.strokeStyle = "#26324a"; g.stroke(); break; // hood
+    case 7: g.beginPath(); g.ellipse(hx, hy - 4, faceW + 5, faceH + 4, 0, Math.PI * 1.02, Math.PI * 1.98); g.lineWidth = 8; g.strokeStyle = "#3a3e43"; g.stroke(); break; // hood
     case 8: break; // bald
     default: cap(8); g.fillStyle = shade(hairC, -0.2); g.fillRect(hx - faceW, hy - faceH + 12, 4, 8); g.fillRect(hx + faceW - 4, hy - faceH + 12, 4, 8); // undercut
   }
@@ -184,20 +182,20 @@ export function drawPortrait(g, look, role, { dim = false } = {}) {
 
   // gear
   if (L.gear === 1) { // headset
-    g.beginPath(); g.ellipse(hx, hy - 2, faceW + 3, faceH + 1, 0, Math.PI * 1.08, Math.PI * 1.92); g.lineWidth = 2.4; g.strokeStyle = "#2b3650"; g.stroke();
-    ell(g, hx - faceW - 1, hy + 1, 3.5, 5, "#2b3650");
+    g.beginPath(); g.ellipse(hx, hy - 2, faceW + 3, faceH + 1, 0, Math.PI * 1.08, Math.PI * 1.92); g.lineWidth = 2.4; g.strokeStyle = "#33373c"; g.stroke();
+    ell(g, hx - faceW - 1, hy + 1, 3.5, 5, "#33373c");
     g.beginPath(); g.moveTo(hx - faceW, hy + 5); g.quadraticCurveTo(hx - faceW + 2, my + 2, hx - 7, my); g.lineWidth = 1.6; g.stroke();
     ell(g, hx - 7, my, 1.8, 1.8, accent);
   }
   if (L.gear === 2) { // eyepiece
-    g.beginPath(); g.moveTo(hx + ex + 4, ey); g.lineTo(hx + faceW + 1, ey - 2); g.lineWidth = 2; g.strokeStyle = "#2b3650"; g.stroke();
+    g.beginPath(); g.moveTo(hx + ex + 4, ey); g.lineTo(hx + faceW + 1, ey - 2); g.lineWidth = 2; g.strokeStyle = "#33373c"; g.stroke();
     ell(g, hx + ex, ey, 4.6, 4.6, alpha(accent, 0.5));
     g.beginPath(); g.arc(hx + ex, ey, 4.6, 0, Math.PI * 2); g.lineWidth = 1.4; g.strokeStyle = accent; g.stroke();
   }
 
   // a cool rim light from space, then the frame
   const rim = g.createLinearGradient(100, 0, 40, 0);
-  rim.addColorStop(0, "rgba(120,190,255,.16)"); rim.addColorStop(1, "rgba(120,190,255,0)");
+  rim.addColorStop(0, "rgba(166,219,228,.22)"); rim.addColorStop(1, "rgba(166,219,228,0)");
   g.fillStyle = rim; g.fillRect(0, 0, 100, 100);
   if (dim) { g.fillStyle = "rgba(10,12,20,.55)"; g.fillRect(0, 0, 100, 100); g.globalCompositeOperation = "saturation"; g.fillStyle = "#888"; g.fillRect(0, 0, 100, 100); }
   g.restore();

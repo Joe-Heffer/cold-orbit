@@ -4,19 +4,22 @@
 import { TW, TH, WALL_H, LOW_WALL_H, diamond } from "./iso.js";
 import { drawSprite } from "./sprites.js";
 import { backOut } from "./feel.js";
+import { PAPER_LO, INK, FONT_LABEL, drawPaper, sheetFrame, rng, hexRgb } from "./sheet.js";
 
-export const ROLE_COLOUR = { engineer: "#f2a541", gunner: "#b18cff", scout: "#5fe0a0", leader: "#ffd84d" };
+export const ROLE_COLOUR = { engineer: "#c07a24", gunner: "#7d62b8", scout: "#3f8a5f", leader: "#a8861a" };
 export const ROLE_LETTER = { engineer: "E", gunner: "G", scout: "S", leader: "L" };
-export const GUARD_ROLE_COLOUR = { patroller: "#ffb3b3", guard: "#ffb3b3", suppressor: "#ffd28a", breacher: "#ff8fb8" };
+export const GUARD_ROLE_COLOUR = { patroller: "#a8402f", guard: "#a8402f", suppressor: "#a8601c", breacher: "#9a3358" };
 export const GUARD_ROLE_LETTER = { patroller: "P", guard: "", suppressor: "S", breacher: "B" };
-const GUARD_ROLE_BODY = { patroller: "#e5484d", guard: "#e5484d", suppressor: "#d97724", breacher: "#c92a5e" };
-const CREW_BODY = "#3fb6d6";
-const GUARD_BODY = "#e5484d";
-const ROOM_TINTS = ["#4a5566", "#4d5a58", "#55505f", "#4f5866", "#5a5550", "#4b5a66", "#565a4c", "#5b4f58"];
+const GUARD_ROLE_BODY = { patroller: "#a8402f", guard: "#a8402f", suppressor: "#a8601c", breacher: "#9a3358" };
+const CREW_BODY = "#6fa9b5";
+const GUARD_BODY = "#a8402f";
+// Painted floors: gunmetal greys, each room a slightly different cast, lit hard from the left.
+const ROOM_TINTS = ["#6c7074", "#6b716d", "#706c71", "#687077", "#736f68", "#677179", "#6e7066", "#716a71"];
+const CORRIDOR = "#5f6366", DOCK_FLOOR = "#5f8088";
+// Out of sight is left as the pencil underdrawing: pale paper tones with a graphite edge.
+const SKETCH = "#d6cfbd";
 
 const TALL = new Set(["#", "+", "W", "X", "=", "~"]);
-
-let stars = null;
 
 function shade(hex, f) {
   f = Math.max(-0.95, Math.min(0.95, f));
@@ -27,6 +30,17 @@ function shade(hex, f) {
   return `rgb(${r | 0},${g | 0},${b | 0})`;
 }
 
+// A tone for something in or out of sight: dim <= -0.5 means out of sight, drawn as the faded
+// underdrawing; smaller shifts are ordinary light and shade.
+function fog(hex, dim) {
+  if (dim > -0.5) return shade(hex, dim);
+  const [r, g, b] = hexRgb(hex), [pr, pg, pb] = hexRgb(SKETCH);
+  const k = Math.min(0.9, 0.68 + (-0.5 - dim) * 0.5);
+  const l = (r + g + b) / 3;
+  const mix = (v, p) => (l * 0.6 + v * 0.4) + (p - (l * 0.6 + v * 0.4)) * k;
+  return `rgb(${mix(r, pr) | 0},${mix(g, pg) | 0},${mix(b, pb) | 0})`;
+}
+
 function poly(ctx, pts) {
   ctx.beginPath();
   ctx.moveTo(pts[0][0], pts[0][1]);
@@ -34,24 +48,33 @@ function poly(ctx, pts) {
   ctx.closePath();
 }
 
-function background(ctx, w, h, t) {
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, "#070b18");
-  g.addColorStop(1, "#111a30");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
-  if (!stars || stars.w !== w || stars.h !== h) {
-    stars = { w, h, list: [] };
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < (w * h) / 2600; i++) stars.list.push([rnd() * w, rnd() * h, rnd() * 1.4 + 0.2, rnd() * 6]);
+// The drafting sheet behind the station: paper, grid and a ruled border with zone marks.
+function background(ctx, w, h) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const W = ctx.canvas.width, H = ctx.canvas.height, k = W / Math.max(1, w);
+  drawPaper(ctx, W, H, { grid: Math.round(24 * k), seed: 7 });
+  sheetFrame(ctx, W, H, { margin: 6 * k, scale: k, alpha: 0.8 });
+  ctx.restore();
+}
+
+// The station's hard shadow on the paper, cast down and to the right by the low sun.
+function castShadow(ctx, cam, scene) {
+  const { info, view } = scene;
+  const s = cam.zoom, ox = 16 * s, oy = 12 * s;
+  ctx.save();
+  ctx.fillStyle = "rgba(30,32,35,.2)";
+  ctx.beginPath();
+  for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+    const g = view.grid[y][x];
+    if (g === " " || g === undefined) continue;
+    const d = diamond(cam, x, y, TALL.has(g) ? 0 : 0);
+    ctx.moveTo(d[0][0] + ox, d[0][1] + oy);
+    for (let i = 1; i < 4; i++) ctx.lineTo(d[i][0] + ox, d[i][1] + oy);
+    ctx.closePath();
   }
-  for (const [x, y, r, ph] of stars.list) {
-    ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + ph);
-    ctx.fillStyle = "#cfe3ff";
-    ctx.fillRect(x, y, r, r);
-  }
-  ctx.globalAlpha = 1;
+  ctx.fill();
+  ctx.restore();
 }
 
 // A raised block on square (x, y): top face at height hgt, the two faces towards the camera.
@@ -69,9 +92,14 @@ function block(ctx, cam, x, y, hgt, top, left, right, alpha = 1) {
   ctx.fillStyle = top;
   poly(ctx, t);
   ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,.35)";
+  ctx.strokeStyle = "rgba(30,32,35,.55)";
   ctx.lineWidth = Math.max(1, s);
   poly(ctx, t);
+  ctx.stroke();
+  // the vertical edges too, as an inked outline
+  ctx.beginPath();
+  ctx.moveTo(t[3][0], t[3][1]); ctx.lineTo(b[3][0], b[3][1]); ctx.lineTo(b[2][0], b[2][1]); ctx.lineTo(b[1][0], b[1][1]); ctx.lineTo(t[1][0], t[1][1]);
+  ctx.moveTo(t[2][0], t[2][1]); ctx.lineTo(b[2][0], b[2][1]);
   ctx.stroke();
   ctx.globalAlpha = 1;
   return t;
@@ -101,8 +129,8 @@ function runsAlong(scene, x, y) {
 
 function floorColour(scene, x, y) {
   const room = scene.info.room_grid[y][x];
-  if (!room) return "#3a4150";
-  if (room === scene.info.extraction_room) return "#2f5d63";
+  if (!room) return CORRIDOR;
+  if (room === scene.info.extraction_room) return DOCK_FLOOR;
   const i = scene.info.rooms.indexOf(room);
   return ROOM_TINTS[(i < 0 ? 0 : i) % ROOM_TINTS.length];
 }
@@ -114,14 +142,34 @@ function drawFloor(ctx, cam, scene, x, y) {
   const d = diamond(cam, x, y);
   const c = floorColour(scene, x, y);
   const chk = (x + y) % 2 ? 0.05 : 0;
-  ctx.fillStyle = seen ? shade(c, dark ? -0.45 : chk) : shade(c, -0.5 + chk / 2);
+  ctx.fillStyle = seen ? shade(c, dark ? -0.45 : chk) : fog(c, -0.55 - chk);
   poly(ctx, d);
   ctx.fill();
-  ctx.strokeStyle = seen ? "rgba(255,255,255,.07)" : "rgba(160,180,220,.07)";
+  if (seen) {
+    // loose brushwork: two or three strokes per square, the same every frame
+    ctx.save();
+    ctx.clip();
+    const r = rng(x * 7919 + y * 104729 + 1);
+    const s = cam.zoom;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 3; i++) {
+      const [px, py] = cam.toScreen(x + (r() - 0.5) * 0.9, y + (r() - 0.5) * 0.9, 0);
+      const L = (14 + r() * 26) * s, a = -0.46 + (r() - 0.5) * 0.3;
+      ctx.strokeStyle = r() < 0.55 ? (dark ? "rgba(20,21,23,.35)" : "rgba(232,226,212,.10)") : "rgba(20,21,23,.16)";
+      ctx.lineWidth = (3 + r() * 5) * s;
+      ctx.beginPath();
+      ctx.moveTo(px - Math.cos(a) * L / 2, py - Math.sin(a) * L / 2);
+      ctx.lineTo(px + Math.cos(a) * L / 2, py + Math.sin(a) * L / 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    poly(ctx, d);
+  }
+  ctx.strokeStyle = seen ? "rgba(20,21,23,.22)" : "rgba(30,32,35,.2)";
   ctx.lineWidth = 1;
   ctx.stroke();
   if (seen && dark) {
-    ctx.fillStyle = "rgba(20,30,90,.25)";
+    ctx.fillStyle = "rgba(20,22,28,.3)";
     poly(ctx, d);
     ctx.fill();
   }
@@ -131,7 +179,7 @@ function drawFloor(ctx, cam, scene, x, y) {
     ctx.save();
     poly(ctx, d);
     ctx.clip();
-    ctx.strokeStyle = seen ? "rgba(120,230,230,.22)" : "rgba(120,230,230,.08)";
+    ctx.strokeStyle = seen ? "rgba(166,219,228,.42)" : "rgba(63,143,161,.22)";
     ctx.lineWidth = 3 * cam.zoom;
     for (let k = -2; k <= 2; k++) {
       ctx.beginPath();
@@ -156,13 +204,13 @@ function drawFloor(ctx, cam, scene, x, y) {
       const h = Math.sin((x * 31 + y * 17 + i * 7.3) * 12.9898) * 43758.5453;
       const fx = h - Math.floor(h), fy = (h * 7.1) - Math.floor(h * 7.1);
       const [px, py] = cam.toScreen(x + (fx - 0.5) * 0.8, y + (fy - 0.5) * 0.8, 0);
-      ctx.fillStyle = shade("#8a93a6", seen ? -0.1 - fx * 0.3 : -0.6);
+      ctx.fillStyle = seen ? shade("#8b9197", -0.1 - fx * 0.3) : fog("#8b9197", -0.6);
       ctx.fillRect(px - 2 * cam.zoom, py - 1.5 * cam.zoom, (2 + 3 * fy) * cam.zoom, (2 + 2 * fx) * cam.zoom);
     }
   }
   if (!seen) return;
   if (g === ":") {               // ice
-    ctx.fillStyle = "rgba(190,240,255,.55)";
+    ctx.fillStyle = "rgba(205,235,240,.62)";
     poly(ctx, d);
     ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,.7)";
@@ -184,15 +232,19 @@ function puffs(ctx, cam, x, y, colour, t, n = 4) {
   }
 }
 
+// A label in a small drafted box: square corners and a soot hairline round the fill.
 function label(ctx, x, y, text, colour, size, bg) {
-  ctx.font = `600 ${size}px system-ui, sans-serif`;
+  ctx.font = `600 ${size * 1.08}px ${FONT_LABEL}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   if (bg) {
-    const w = ctx.measureText(text).width + size * 0.8;
+    const w = ctx.measureText(text).width + size * 0.9;
+    const h = size * 1.5;
     ctx.fillStyle = bg;
-    roundRect(ctx, x - w / 2, y - size * 0.72, w, size * 1.44, size * 0.4);
-    ctx.fill();
+    ctx.fillRect(x - w / 2, y - h / 2, w, h);
+    ctx.strokeStyle = "rgba(30,32,35,.75)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(x - w / 2) + 0.5, Math.round(y - h / 2) + 0.5, Math.round(w) - 1, Math.round(h) - 1);
   }
   ctx.fillStyle = colour;
   ctx.fillText(text, x, y + 0.5);
@@ -209,12 +261,12 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 const CONSOLE_INFO = {
-  C: { name: "DRILL", colour: "#46e08a", sprite: "console_drill" },
-  V: { name: "GRAVITY", colour: "#7ab8ff", sprite: "console_gravity" },
-  P: { name: "POWER", colour: "#ffcc4d", sprite: "console_power" },
-  K: { name: "DOORS", colour: "#ff9b54", sprite: "console_doors" },
-  $: { name: "SALVAGE", colour: "#ffd54f", sprite: "console_cache" }, // O3: optional, pays if carried out
-  T: { name: "TRANSMITTER", colour: "#e57bff", sprite: "console_transmitter" }, // O4: one crew member's side job
+  C: { name: "DRILL", colour: "#5fb07f", sprite: "console_drill" },
+  V: { name: "GRAVITY", colour: "#7fb4cc", sprite: "console_gravity" },
+  P: { name: "POWER", colour: "#d1a643", sprite: "console_power" },
+  K: { name: "DOORS", colour: "#cc8552", sprite: "console_doors" },
+  $: { name: "SALVAGE", colour: "#c9a447", sprite: "console_cache" }, // O3: optional, pays if carried out
+  T: { name: "TRANSMITTER", colour: "#a982c4", sprite: "console_transmitter" }, // O4: one crew member's side job
 };
 
 // O3, O4: a side-job console is done once its cache is taken or the transmitter planted.
@@ -234,7 +286,7 @@ function drawTile(ctx, cam, scene, x, y, t) {
   if (g === "#") {
     const h = wallHeight(scene, cam, x, y);
     if (drawSprite(ctx, cam, h === WALL_H ? "wall" : "wall_low", x, y, { dim: dark })) return;
-    block(ctx, cam, x, y, h, shade("#8a93a6", dim), shade("#5b6274", dim), shade("#454b5b", dim));
+    block(ctx, cam, x, y, h, fog("#d6d0c1", dim), fog("#80868c", dim), fog("#34383d", dim));
   } else if (g === "+" || g === "'") {
     const h = wallHeight(scene, cam, x, y);
     const id = scene.doorAt.get(`${x},${y}`);
@@ -247,17 +299,17 @@ function drawTile(ctx, cam, scene, x, y, t) {
     } else if (open) {
       // door slid open: posts on the threshold
       const d = diamond(cam, x, y);
-      ctx.strokeStyle = shade("#e0a64a", dim);
+      ctx.strokeStyle = fog("#c9a46a", dim);
       ctx.lineWidth = 3 * s;
       poly(ctx, d);
       ctx.stroke();
-      block(ctx, cam, x - 0.0, y - 0.0, 3, shade("#c48a3a", dim), shade("#8f6326", dim), shade("#7a5420", dim), 0.6);
+      block(ctx, cam, x - 0.0, y - 0.0, 3, fog("#c9a46a", dim), fog("#8a6a3c", dim), fog("#4a3a24", dim), 0.6);
     } else {
-      const top = block(ctx, cam, x, y, h, shade("#e0a64a", dim), shade("#a0702c", dim), shade("#7f5822", dim));
+      const top = block(ctx, cam, x, y, h, fog("#c9a46a", dim), fog("#8a6a3c", dim), fog("#4a3a24", dim));
       if (h === WALL_H) {
         // hazard stripe across the panel
         const b = diamond(cam, x, y, h * 0.45);
-        ctx.strokeStyle = shade("#2b2b2b", dim);
+        ctx.strokeStyle = fog("#1e2023", dim);
         ctx.lineWidth = 3 * s;
         ctx.beginPath();
         ctx.moveTo(b[3][0], b[3][1]);
@@ -269,21 +321,21 @@ function drawTile(ctx, cam, scene, x, y, t) {
     }
     if (id && (scene.hoverKey === `${x},${y}` || scene.showLabels)) {
       const [cx, cy] = cam.toScreen(x, y, (open ? 10 : h) + 12);
-      label(ctx, cx, cy, `${id}${known && known.open === null ? "?" : ""}`, "#ffe2b0", 10 * Math.max(1, s), "rgba(20,20,30,.75)");
+      label(ctx, cx, cy, `${id}${known && known.open === null ? "?" : ""}`, "#f4efe3", 10 * Math.max(1, s), "rgba(30,32,35,.85)");
     }
   } else if (g === "W" || g === "=") {
     const h = wallHeight(scene, cam, x, y);
     const name = (g === "=" ? "window_sealed" : "window") + (h === WALL_H ? "" : "_low");
     if (drawSprite(ctx, cam, name, x, y, { orient: runsAlong(scene, x, y), dim: dark })) return;
-    if (g === "=") block(ctx, cam, x, y, h, shade("#9aa7b4", dim), shade("#6c7884", dim), shade("#5a646e", dim));
-    else block(ctx, cam, x, y, h, shade("#9fe6ff", dim), shade("#3d9fc9", dim), shade("#2a7aa0", dim), 0.75);
+    if (g === "=") block(ctx, cam, x, y, h, fog("#c8ccc9", dim), fog("#7c868c", dim), fog("#3b4248", dim));
+    else block(ctx, cam, x, y, h, fog("#cdebf0", dim), fog("#79aeb9", dim), fog("#2b4a53", dim), 0.8);
   } else if (g === "^") {
     // X5: jagged stubs of the blown wall on either side of the gap
     const along = runsAlong(scene, x, y);
     const h = wallHeight(scene, cam, x, y) === WALL_H ? 26 : 12;
     for (const sgn of [-1, 1]) {
       const sx = x + (along === 0 ? sgn * 0.38 : 0), sy = y + (along === 1 ? sgn * 0.38 : 0);
-      blockAt(ctx, cam, sx, sy, 0.22, h * (sgn < 0 ? 1 : 0.7), shade("#8a93a6", dim), shade("#5b6274", dim), shade("#454b5b", dim));
+      blockAt(ctx, cam, sx, sy, 0.22, h * (sgn < 0 ? 1 : 0.7), fog("#d6d0c1", dim), fog("#80868c", dim), fog("#34383d", dim));
     }
   } else if (g === "X") {
     // broken window or blown hull: a hole to space, with a red rim and stars
@@ -302,7 +354,7 @@ function drawTile(ctx, cam, scene, x, y, t) {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.4;
         const [px, py] = cam.toScreen(x + 0.42 * Math.cos(a), y + 0.42 * Math.sin(a), 2);
-        ctx.fillStyle = shade("#8a93a6", dim - 0.15);
+        ctx.fillStyle = fog("#8b9197", dim - 0.15);
         ctx.beginPath();
         ctx.moveTo(px, py - 10 * s);
         ctx.lineTo(px + 5 * s, py);
@@ -320,11 +372,11 @@ function drawTile(ctx, cam, scene, x, y, t) {
       if (broken && seen) puffs(ctx, cam, x, y, "rgba(220,245,255,.35)", t, 3);
       return;
     }
-    block(ctx, cam, x, y, h, shade("#8a93a6", dim), shade("#5b6274", dim), shade("#454b5b", dim));
+    block(ctx, cam, x, y, h, fog("#d6d0c1", dim), fog("#80868c", dim), fog("#34383d", dim));
     const a = cam.toScreen(x - 0.5, y, h * 0.55);
     const b2 = cam.toScreen(x, y + 0.5, h * 0.55);
     const c = cam.toScreen(x + 0.5, y, h * 0.55);
-    ctx.strokeStyle = shade(broken ? "#5aa0b0" : "#5fd3e6", dim);
+    ctx.strokeStyle = fog(broken ? "#6f9aa3" : "#8fcbd6", dim);
     ctx.lineWidth = 5 * s;
     ctx.beginPath();
     ctx.moveTo(a[0], a[1]);
@@ -335,14 +387,14 @@ function drawTile(ctx, cam, scene, x, y, t) {
   } else if (g === "_") {
     // low wall: cover (K1) that shots and sight pass over
     if (drawSprite(ctx, cam, "low_wall", x, y, { orient: runsAlong(scene, x, y), dim: dark })) return;
-    block(ctx, cam, x, y, 12, shade("#7b8496", dim), shade("#596173", dim), shade("#464c5b", dim));
+    block(ctx, cam, x, y, 12, fog("#c9c3b4", dim), fog("#767c82", dim), fog("#30343a", dim));
   } else if (CONSOLE_INFO[g]) {
     const ci = CONSOLE_INFO[g];
     const done = (g === "C" && scene.view.env.objective_done) || sideJobDone(scene, g, x, y);
-    const col = done ? "#7d8a8f" : ci.colour;
+    const col = done ? "#8b9197" : ci.colour;
     const sprite = ci.sprite + (done ? "_done" : "");
     if (!drawSprite(ctx, cam, sprite, x, y, { dim: dark })) {
-      block(ctx, cam, x, y, 14, shade(col, dim - 0.1), shade(col, dim - 0.45), shade(col, dim - 0.6));
+      block(ctx, cam, x, y, 14, fog(col, dim - 0.1), fog(col, dim - 0.45), fog(col, dim - 0.6));
     }
     if (seen || g === "C") {
       const [cx, cy] = cam.toScreen(x, y, 14);
@@ -358,16 +410,16 @@ function drawTile(ctx, cam, scene, x, y, t) {
       // objective beacon
       const [cx, cy] = cam.toScreen(x, y, 14);
       const pulse = (t / 1400) % 1;
-      ctx.strokeStyle = `rgba(70,224,138,${1 - pulse})`;
+      ctx.strokeStyle = `rgba(95,176,127,${1 - pulse})`;
       ctx.lineWidth = 2 * s;
       ctx.beginPath();
       ctx.ellipse(cx, cy + 8 * s, (10 + 30 * pulse) * s, (5 + 15 * pulse) * s, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = "rgba(70,224,138,.18)";
+      ctx.fillStyle = "rgba(95,176,127,.22)";
       ctx.fillRect(cx - 3 * s, cy - 90 * s, 6 * s, 90 * s);
     }
     const [lx, ly] = cam.toScreen(x, y, 14 + (g === "C" && !done ? 100 : 22));
-    label(ctx, lx, ly, g === "C" && !done ? "OBJECTIVE: DRILL" : ci.name, "#101418", 9.5 * Math.max(1, s), col);
+    label(ctx, lx, ly, g === "C" && !done ? "OBJECTIVE: DRILL" : ci.name, INK, 9.5 * Math.max(1, s), col);
   }
 }
 
@@ -395,7 +447,7 @@ function drawObject(ctx, cam, scene, o, t) {
   } else if (o.kind === "kiosk") {
     // a colony base counter (web/js/colony.js) with a lit screen in its point's colour
     const col = o.colour || "#5fd3e6";
-    blockAt(ctx, cam, x, y, 0.4, 18, shade("#6b7588", dim), shade("#4a5263", dim), shade("#3b4150", dim));
+    blockAt(ctx, cam, x, y, 0.4, 18, fog("#b9b4a6", dim), fog("#6d7278", dim), fog("#2f3337", dim));
     const [cx, cy] = cam.toScreen(x, y, 26);
     const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, 20 * s);
     glow.addColorStop(0, col + "cc");
@@ -407,13 +459,13 @@ function drawObject(ctx, cam, scene, o, t) {
     ctx.fillStyle = col;
     ctx.fillRect(cx - 7 * s, cy - 5 * s, 14 * s, 8 * s);
   } else if (o.kind === "crate") {
-    blockAt(ctx, cam, x, y, 0.36, 16, shade("#c99a5b", dim), shade("#8c6634", dim), shade("#70512a", dim));
+    blockAt(ctx, cam, x, y, 0.36, 16, fog("#c4a77a", dim), fog("#7d6443", dim), fog("#3e3122", dim));
   } else if (o.kind === "canister") {
     const [cx, cy] = cam.toScreen(x, y, 0);
-    ctx.fillStyle = shade("#e9f4ff", dim);
+    ctx.fillStyle = fog("#e4ddcd", dim);
     roundRect(ctx, cx - 7 * s, cy - 22 * s, 14 * s, 22 * s, 6 * s);
     ctx.fill();
-    ctx.fillStyle = shade("#ffb020", dim);
+    ctx.fillStyle = fog("#c07a24", dim);
     ctx.fillRect(cx - 7 * s, cy - 14 * s, 14 * s, 4 * s);
   } else if (o.kind === "grenade") {
     const [cx, cy] = cam.toScreen(x, y, 5 + (o.lift || 0));
@@ -507,7 +559,7 @@ export function drawUnit(ctx, cam, scene, u, t) {
     ctx.beginPath();
     ctx.ellipse(cx, cy, 16 * s, 7 * s, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = guard ? "#7a3436" : "#2f6676";
+    ctx.fillStyle = guard ? "#6e3128" : "#3e6a73";
     ctx.beginPath();
     ctx.ellipse(cx + 2 * s, cy - 2 * s, 13 * s, 5 * s, -0.4, 0, Math.PI * 2);
     ctx.fill();
@@ -639,7 +691,7 @@ export function drawUnit(ctx, cam, scene, u, t) {
   const bc = u.badgeColour || (guard ? (GUARD_ROLE_COLOUR[u.role] || "#ffb3b3") : ROLE_COLOUR[u.role] || "#fff");
   const [lx, ly] = [cx, by - top * s];
   const br = (badge.length > 1 ? 10 : 8.5) * Math.max(1, s);
-  ctx.fillStyle = "rgba(10,14,24,.85)";
+  ctx.fillStyle = "rgba(244,239,227,.95)";
   ctx.beginPath();
   ctx.arc(lx, ly, br, 0, Math.PI * 2);
   ctx.fill();
@@ -652,7 +704,7 @@ export function drawUnit(ctx, cam, scene, u, t) {
     for (let i = 0; i < 3; i++) {
       const ang = t / 260 + (i * Math.PI * 2) / 3;
       const sx = lx + Math.cos(ang) * (br + 7 * s), sy = ly - 4 * s + Math.sin(ang) * (br + 7 * s) * 0.45;
-      label(ctx, sx, sy, "✺", "#e3f2fd", 9 * Math.max(1, s));
+      label(ctx, sx, sy, "✺", "#3f8fa1", 9 * Math.max(1, s));
     }
   }
   // health pips (none for colony base people)
@@ -662,7 +714,7 @@ export function drawUnit(ctx, cam, scene, u, t) {
   const gap = 2 * s;
   const x0 = lx - (maxHp * pipW + (maxHp - 1) * gap) / 2;
   for (let i = 0; i < (u.noPips ? 0 : maxHp); i++) {
-    ctx.fillStyle = i < hp ? (hp > 1 ? "#5fe08a" : "#ff5a5a") : "rgba(255,255,255,.18)";
+    ctx.fillStyle = i < hp ? (hp > 1 ? "#3d7a4f" : "#a3372c") : "rgba(30,32,35,.2)";
     ctx.fillRect(x0 + i * (pipW + gap), ly + 11 * Math.max(1, s), pipW, 3 * s);
   }
   ctx.globalAlpha = 1;
@@ -733,14 +785,14 @@ function drawLastKnown(ctx, cam, lk, turn) {
   const s = cam.zoom;
   const age = Math.max(0, turn - lk.turn);
   ctx.globalAlpha = Math.max(0.25, 0.7 - age * 0.15);
-  ctx.strokeStyle = "#ff7a7a";
+  ctx.strokeStyle = "#a8402f";
   ctx.lineWidth = 2 * s;
   ctx.setLineDash([4 * s, 3 * s]);
   roundRect(ctx, cx - 9 * s, cy - 44 * s, 18 * s, 44 * s, 7 * s);
   ctx.stroke();
   ctx.setLineDash([]);
-  label(ctx, cx, cy - 24 * s, "?", "#ff9a9a", 16 * Math.max(1, s));
-  label(ctx, cx, cy - 54 * s, `${lk.id.replace(/^g/, "")} · ${age ? age + "t ago" : "now"}`, "#ffd0d0", 9 * Math.max(1, s), "rgba(30,10,10,.7)");
+  label(ctx, cx, cy - 24 * s, "?", "#a8402f", 16 * Math.max(1, s));
+  label(ctx, cx, cy - 54 * s, `${lk.id.replace(/^g/, "")} · ${age ? age + "t ago" : "now"}`, "#f4efe3", 9 * Math.max(1, s), "rgba(120,46,34,.88)");
   ctx.globalAlpha = 1;
 }
 
@@ -784,7 +836,7 @@ function arrowHead(ctx, cam, from, to, colour, z = 2) {
 export function draw(ctx, cam, scene, w, h, t) {
   const { info, view } = scene;
   ctx.save();
-  background(ctx, w, h, t);
+  background(ctx, w, h);
   // camera feel: trauma shake (feel.js) and a brief settle after a rotation, about the centre
   const sx = cam.shakeX || 0, sy = cam.shakeY || 0, sr = cam.shakeRot || 0, sc = cam.settle || 1;
   if (sx || sy || sr || sc !== 1) {
@@ -799,6 +851,7 @@ export function draw(ctx, cam, scene, w, h, t) {
   for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) order.push([x, y, cam.depth(x, y)]);
   order.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
 
+  castShadow(ctx, cam, scene);
   // 1. floors
   for (const [x, y] of order) if (!TALL.has(view.grid[y][x]) || view.grid[y][x] === "X") drawFloor(ctx, cam, scene, x, y);
 
