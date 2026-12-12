@@ -15,6 +15,27 @@ Template:
 * Decision:
 ```
 
+## 2026-12-12: why the mercenary bot is stranded (follow-up 1 to R1 to R6)
+
+* Change: observation, then a bot-only patch that was reverted. No rule changed. The patch made `_safe` in `campaign/bots.py` also require that a leg leaves the bot able to move on: credits of at least 150 after the wages due on the way, or at least 30 fuel after the leg and its strain, and 30 fuel at a station that sells none. It needed a `wage_days` field in the static info.
+* Why: the R1 to R6 entry showed mercenary strandings rising from 1 to 12, mostly at Drill 9 and the Long Patience, which sell no repairs. The suspicion was that the bot overspends on repairs and upgrades.
+* Runs compared: `campaign-sim --campaigns 60 --seed 1 --bot mercenary --crew greedy --jobs 4` on the same seeds, current main (`runs/r1-base`) against three variants.
+* What the traces show (seeds 2, 12, 16, 38, 42, 45, 52, 59, the stranded ones in `runs/r1-base`):
+  * Seven of the eight strandings are at Drill 9, which sells fuel only. The bot leaves Ganymede, Callisto or Tycho with a full tank and 0 to 1,300 cr, and the leg to Saturn takes 40 to 120 days. Wages are 25 cr per crew member every 10 days (100 cr for four), so a 100-day leg costs about 1,000 cr, and the outer cold (1 fuel a day beyond 4 AU) takes 20 to 60 of the 120 fuel on top of the leg's own cost. The bot arrives with 0 fuel and credits between −75 and −535, and cannot buy fuel.
+  * The eighth (seed 12) arrived at Long Patience, which sells no fuel at all, with 8 fuel and 1,265 cr.
+  * Repairs and upgrades are a minor part of it: seven of the eight bought one upgrade or none, and the repairs are full refits just before leaving a station that can do them, which is sensible for a stop that cannot. Seeds 16 and 59 did leave Tycho with 44 and 0 cr after a repair and a refill. The bot's departure test (`affordable`) counts the leg's own fuel only, not wages or strain.
+* Result (60 campaigns, seed 1):
+
+  | Variant | Stranded | Bankrupt | Whole crew dead | Out of time | Wins | Mean arc stage |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Main | 8 (7 Drill 9) | 4 | 44 | 2 | 2 | 1.62 |
+  | Reserve 300 → 1,200 cr for every purchase | 6 (2 Drill 9) | 1 | 51 | 1 | 0 | 1.50 |
+  | Arrival check only | 0 | 9 | 49 | 2 | 0 | 1.52 |
+  | Arrival check, flying the best leg when none passes | 6 (2 Drill 9) | 3 | 49 | 2 | 0 | 1.53 |
+
+  Every variant moves Drill 9 strandings from 7 to 0 to 2, but the bot ends up stranded or bankrupt somewhere else instead (Gateway Ring, Caloris, Phobos, Ceres Hollow, or waiting in debt at a station while wages ran). The strict arrival check turned 8 strandings into 5 more bankruptcies, because a bot with no leg it will fly waits and pays wages. Wins and wipes move by amounts inside the noise of 60 campaigns (about ±11 points).
+* Decision: revert the bot patch, keep the finding. The mercenary is not overspending; it is broke because a leg to Saturn costs about 1,000 cr in wages and half the tank in cold, which is a property of the rules and the distances. A bot that spends less does not reach Saturn; one that never goes is not playing the game. Rounds 2 (starting fuel) and 3 (strain rates and upgrade prices) change the cost of that leg, and the mercenary should be measured against them again. Open question for round 3: whether wages of 25 cr every 10 days should pause or halve in flight (a rule, not tried).
+
 ## 2026-12-11: Reach, strains and the upgrade ladder (campaign R1 to R6)
 
 * Change: new rules R1 to R6 (`[strains.*]` in `config/campaign/rules.toml`; upgrades gain `traits` and `requires`; new upgrades `tanks2`, `tanks3`, `drive2`, `whipple`, `sunshade`, `shielding2`, `reactor`, `reactor2`; `shielding` also halves radiation; Callisto and Titan get shipyards). Starting strains: solar heat inside 0.45 AU (3 hull a day), belt debris 2.1 to 3.3 AU (1 hull), Jovian radiation within 0.6 AU of Jupiter (4 hull), outer cold beyond 4 AU (1 fuel), deep cold and cosmic rays beyond 15 AU (2 fuel, 2 hull). Campaign bots avoid legs the strain would not let them survive and fit upgrades that cover strains on the way to their next goal; the prospector skips leads in uncovered hull strain and leaves such an orbit when the hull is low. `campaign-sim` records `strain_hull`, `strain_fuel`, `spent_upgrade` and `reach_au` (furthest distance from the Sun) per campaign.
