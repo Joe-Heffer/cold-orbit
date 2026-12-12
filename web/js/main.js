@@ -828,13 +828,13 @@ function drawTop() {
   $("objective").innerHTML = `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>` + side;
   $("objective").classList.toggle("two", !!side);
   // O7: the limit differs by mission. `remaining` counts the turn being planned.
-  const limit = v.turn_limit ?? S.info.rules.max_turns;
-  const t = Math.min(v.turn, limit);
-  const remaining = limit - t + 1;
+  const limit = v.turn_limit ?? S.info.rules.max_turns;  // 0: no limit
+  const t = limit ? Math.min(v.turn, limit) : v.turn;
+  const remaining = limit ? limit - t + 1 : Infinity;
   const outside = live.length - inDock;
   const guards = v.enemy_roster.length;
-  $("turn").innerHTML = `Turn <b>${t}</b>/${limit} · Dock <b>${inDock}</b>/${live.length} · <b>${guards}</b> guard${guards === 1 ? "" : "s"}`;
-  $("turn").title = "Turn limit for this mission, crew in the dock, and guards left.";
+  $("turn").innerHTML = `Turn <b>${t}</b>${limit ? `/${limit}` : ""} · Dock <b>${inDock}</b>/${live.length} · <b>${guards}</b> guard${guards === 1 ? "" : "s"}`;
+  $("turn").title = "Turn, crew in the dock, and guards left.";
   const warn = clockWarning(remaining, done, outside);
   $("turn").className = "chip" + (warn ? (warn.tier >= 2 ? " late critical" : " late") : "");
   if (warn && warn.tier > (S.clockTier || 0) && !v.outcome) setStatus(warn.text);

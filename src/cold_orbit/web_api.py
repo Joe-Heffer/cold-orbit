@@ -258,7 +258,7 @@ class Session:
         return {
             "turn": state.turn,
             "turn_limit": limit,
-            "turns_left": max(limit - state.turn, 0),
+            "turns_left": max(limit - state.turn, 0) if limit else None,
             "outcome": state.outcome,
             "outcome_reason": state.outcome_reason,
             "grid": _rows(m, glyph),

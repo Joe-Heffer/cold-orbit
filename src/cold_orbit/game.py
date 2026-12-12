@@ -51,6 +51,8 @@ class GameRecord:
         return out
 
 
+BOT_STALL_TURNS = 200  # simulation safety stop only; not a rule
+
 def measure_turn(state: GameState, crew_view: SideView) -> dict[str, Any]:
     """Branching factor and predictability of hidden guards for this turn."""
     log_b = 0.0
@@ -144,6 +146,9 @@ def play_game(
     rec.crew_start = crew_start
     rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
     while not state.outcome:
+        if state.turn >= BOT_STALL_TURNS:  # missions have no turn limit, so stop bots that never finish
+            state.outcome, state.outcome_reason = "guard_win", "out of time: the bots stalled"
+            break
         gv = make_view(state, GUARD, cfg)
         t0 = time.perf_counter()
         gp = guard.plan(gv)
