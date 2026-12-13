@@ -99,7 +99,17 @@ def side_value(state: GameState, w: dict[str, float] = W, crew=None) -> float:
     return v
 
 
-def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, events=None, trick: str | None = None) -> float:
+def score(
+    before: GameState,
+    after: GameState,
+    rules,
+    w: dict[str, float] = W,
+    events=None,
+    trick: str | None = None,
+    with_progress: bool = True,
+) -> float:
+    """The crew's gain from `before` to `after`. Without `with_progress` the distance
+    terms are left out, for a caller that scores them once at the end of a rollout."""
     gd0, gw0 = _harm(before.units(GUARD, alive=False))
     cd0, cw0 = _harm(before.units(CREW, alive=False))
     guards_all = after.units(GUARD, alive=False)
@@ -120,7 +130,8 @@ def score(before: GameState, after: GameState, rules, w: dict[str, float] = W, e
         v += w["win"]
     elif after.outcome == "guard_win":
         v += w["loss"]
-    v += progress(after, w, crew)
+    if with_progress:
+        v += progress(after, w, crew)
     v += side_value(after, w, crew) - side_value(before, w)
     breached: set = set()
     if after.has_breaches():

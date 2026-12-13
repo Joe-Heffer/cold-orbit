@@ -45,7 +45,7 @@ Type `help` at the prompt. Each unit has two actions to place on three beats, fo
 
 Every player and bot sees only its side's `SideView`.
 
-* **Crew policies:** `random`, `advance` (walk to the goal), `novice` (greedy with few candidates), `greedy` (one-turn lookahead against sampled guard positions), `lookahead` (greedy that also plays one follow-up turn, to see delayed payoffs), `beam` (beam search over the crew's joint plan), `hunter:<event kind>` (greedy that tries to use one trick as often as it can).
+* **Crew policies:** `random`, `advance` (walk to the goal), `novice` (greedy with few candidates), `greedy` (one-turn lookahead against sampled guard positions), `lookahead` (greedy that also plays one follow-up turn, to see delayed payoffs), `planner` (greedy with two follow-up turns, errands that walk the engineer to a console or a shortcut wall over several turns, and distance to the goal scored once at the end of the rollout; `ai/errands.py`, about four times the cost of `greedy`), `beam` (beam search over the crew's joint plan), `hunter:<event kind>` (greedy that tries to use one trick as often as it can).
 * **Crew planner styles** (append after a colon, e.g. `greedy:cautious`): `balanced`, `cautious`, `aggressive`, `saboteur` (likes environment changes), `rusher` (ignores kills), `looter` (prioritises side jobs).
 * **Guard policies:** `ai` (scripted), `ai:alert` (longer memory, faster follow-up shot), `random`.
 

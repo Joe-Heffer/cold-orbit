@@ -25,7 +25,8 @@ from ..engine.resolve import resolve_turn
 from ..engine.state import GameState
 from ..engine.view import SideView, make_view
 from .belief import determinise
-from .evaluate import W, score, wants_side_jobs
+from .errands import Errand, apply_errands, errand_done, errand_slots, unit_errands
+from .evaluate import W, progress, score, wants_side_jobs
 from .guards import GuardAI
 from .options import enemy_targets, flash_options, reachable, unit_options
 from .paths import distance_field, goal_squares, path_to
@@ -74,7 +75,13 @@ class _Evaluator:
 
     With `lookahead`, each world plays one further turn (the crew advance, the guards
     re-plan) and that turn's score is added with weight `discount`, so payoffs that
-    land a turn later (gravity, power, slow grenades) become visible."""
+    land a turn later (gravity, power, slow grenades) become visible. Units given an
+    errand (`ai/errands.py`) keep walking to it in those turns instead of advancing.
+
+    With `final_progress`, distance to the goal is scored once, on the last state of
+    the rollout, instead of after every turn: a detour that ends nearer the goal two
+    turns later (walking to a wall to blow a shortcut) is then not charged for the
+    squares it gives up on the way."""
 
     def __init__(
         self,
@@ -86,8 +93,10 @@ class _Evaluator:
         trick: str | None = None,
         lookahead: int = 0,
         discount: float = 0.6,
+        final_progress: bool = False,
     ):
         self.cfg = cfg
+        self.final = final_progress
         self.w = weights or W
         self.trick = trick
         self.lookahead = lookahead
@@ -100,11 +109,11 @@ class _Evaluator:
             self.worlds.append((w, gp, gseed))
         self.calls = 0
 
-    def __call__(self, plan: Plan) -> float:
+    def __call__(self, plan: Plan, errands: dict[str, Errand] | None = None) -> float:
         total = 0.0
         for w, gp, gseed in self.worlds:
             after, events = resolve_turn(w, {"crew": plan, "guard": gp}, self.cfg)
-            v = score(w, after, self.cfg.rules, self.w, events, self.trick)
+            v = score(w, after, self.cfg.rules, self.w, events, self.trick, not self.final)
             self.calls += 1
             state = after
             factor = 1.0
@@ -112,12 +121,20 @@ class _Evaluator:
                 if state.outcome:
                     break
                 factor *= self.discount
-                cp = advance_plan(make_view(state, "crew", self.cfg))
+                cview = make_view(state, "crew", self.cfg)
+                cp = advance_plan(cview)
+                if errands:
+                    todo = {uid: er for uid, er in errands.items() if not errand_done(state, er)}
+                    trial = apply_errands(cview, cp, todo)
+                    if not validate_plan(state, "crew", trial, self.cfg):
+                        cp = trial
                 gp2 = GuardAI(gseed + state.turn, self.cfg).plan(make_view(state, "guard", self.cfg))
                 nxt, ev2 = resolve_turn(state, {"crew": cp, "guard": gp2}, self.cfg)
-                v += factor * score(state, nxt, self.cfg.rules, self.w, ev2, self.trick)
+                v += factor * score(state, nxt, self.cfg.rules, self.w, ev2, self.trick, not self.final)
                 self.calls += 1
                 state = nxt
+            if self.final:
+                v += progress(state, self.w)
             total += v
         return total / max(1, len(self.worlds))
 
@@ -248,6 +265,8 @@ class GreedyCrew:
         weights: dict | None = None,
         trick: str | None = None,
         lookahead: int = 0,
+        errands: int = 0,
+        final_progress: bool = False,
     ):
         self.rng = random.Random(seed)
         self.cfg = cfg
@@ -258,23 +277,53 @@ class GreedyCrew:
         self.weights = weights
         self.trick = trick
         self.lookahead = lookahead
+        self.errands = errands
+        self.final_progress = final_progress
         self.sims = 0
+        # The errand each unit chose last turn: offered again first, so a walk to a
+        # console is not dropped for want of a candidate.
+        self.memory: dict[str, Errand] = {}
+
+    def _errand_candidates(self, view: SideView, uid: str) -> list[tuple[tuple, Errand]]:
+        if self.errands <= 0:
+            return []
+        ers = unit_errands(view, uid, self.errands)
+        if uid in self.memory and self.memory[uid] not in ers and not errand_done(view.state, self.memory[uid]):
+            ers.insert(0, self.memory[uid])
+        out = []
+        for er in ers:
+            slots = errand_slots(view, uid, er)
+            if slots is not None:
+                out.append((slots, er))
+        return out
 
     def plan(self, view: SideView) -> Plan:
         plan = advance_plan(view)
         if self.k <= 0:
             return plan
-        ev = _Evaluator(view, self.rng, self.worlds, self.cfg, self.weights, self.trick, self.lookahead)
+        ev = _Evaluator(
+            view, self.rng, self.worlds, self.cfg, self.weights, self.trick, self.lookahead,
+            final_progress=self.final_progress,
+        )
+        assigned: dict[str, Errand] = {}
         best = ev(plan)
         units = sorted(u.id for u in view.state.units(view.side))
         for _ in range(self.passes):
             for uid in units:
-                for cand in unit_candidates(view, uid, self.rng, self.k, plan, wants_side_jobs(self.weights)):
+                cands: list[tuple[tuple, Errand | None]] = [
+                    (c, None) for c in unit_candidates(view, uid, self.rng, self.k, plan, wants_side_jobs(self.weights))
+                ]
+                cands += self._errand_candidates(view, uid)
+                for cand, er in cands:
                     trial = {**plan, uid: cand}
                     if validate_plan(view.state, view.side, trial, self.cfg):
                         continue
-                    v = ev(trial)
+                    errs = {k: v for k, v in assigned.items() if k != uid}
+                    if er is not None:
+                        errs[uid] = er
+                    v = ev(trial, errs)
                     if v > best:
-                        plan, best = trial, v
+                        plan, best, assigned = trial, v, errs
+        self.memory = assigned
         self.sims += ev.calls
         return plan
