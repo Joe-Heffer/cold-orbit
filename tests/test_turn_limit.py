@@ -106,11 +106,16 @@ def test_o2_without_extraction_the_objective_alone_wins_wherever_the_crew_stand(
 
 def test_the_browser_view_reports_the_limit_and_the_turns_left():
     sess = session()
+    sess.cfg = sess.cfg.model_copy(update={"rules": sess.cfg.rules.model_copy(update={"max_turns": 20})})
+    sess.state.turn_limit = 12
     v = sess.view_dict()
-    assert v["turn_limit"] == sess.state.turn_limit
-    assert 1 <= v["turn_limit"] <= sess.cfg.rules.max_turns
-    assert v["turns_left"] == v["turn_limit"] - v["turn"]
-    assert sess.info()["rules"]["max_turns"] == sess.cfg.rules.max_turns
+    assert v["turn_limit"] == 12
+    assert v["turns_left"] == 12 - v["turn"]
+    assert sess.info()["rules"]["max_turns"] == 20
+    sess.cfg = sess.cfg.model_copy(update={"rules": sess.cfg.rules.model_copy(update={"max_turns": 0})})
+    sess.state.turn_limit = 0
+    v = sess.view_dict()
+    assert v["turn_limit"] == 0 and v["turns_left"] is None
 
 
 def test_o7_short_first_job_gets_min_turns():
@@ -122,7 +127,15 @@ def test_o7_short_first_job_gets_min_turns():
     from cold_orbit.engine.maploader import parse_map
 
     cfg = default_config()
+    cfg = cfg.model_copy(update={"rules": cfg.rules.model_copy(update={"max_turns": 20})})
     smap = parse_map((Path(__file__).parent.parent / "maps" / "hollow-vault.toml").read_text())
     s, _ = new_game(smap, cfg, 0)
     assert cfg.rules.min_turns == 18
     assert s.turn_limit == 18
+
+
+def test_o7_max_turns_zero_means_no_limit():
+    s, cfg = scenario(SHORT, rules={"max_turns": 0})
+    assert s.turn_limit == 0
+    s.turn = 500
+    assert check_turn_end(s, cfg) is None

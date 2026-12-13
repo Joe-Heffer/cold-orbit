@@ -51,13 +51,15 @@ def route_length(state: GameState, extraction: bool = True) -> int | None:
 
 
 def turn_limit(state: GameState, cfg: Config, env: dict[str, Any] | None = None) -> int:
-    """O7: the turns a mission allows, never more than `max_turns` and (unless the
+    """O7: the turns a mission allows (0: no limit, when `max_turns` is 0), never more than `max_turns` and (unless the
     environment sets its own clock) never fewer than `min_turns`.
 
     The allowance is the walk to the drill (and on to the dock, with `extraction`) at `turn_pace` squares a turn, plus
     `turn_slack` turns for fighting, waiting and detours. `env["turn_limit"]` replaces that figure
     (still capped by `max_turns`), so a contract or a world can set its own clock."""
     r = cfg.rules
+    if r.max_turns == 0:
+        return 0  # no limit: missions end only by extraction or the loss of the crew
     wanted = (env or {}).get("turn_limit")
     if wanted is not None:
         return max(1, min(r.max_turns, int(wanted)))  # a set clock is only capped, not floored

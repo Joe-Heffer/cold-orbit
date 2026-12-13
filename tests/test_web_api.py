@@ -448,7 +448,7 @@ def test_hollow_vault_previews_lean_round_the_pipe_and_the_jamb():
     throw = s.preview_throw([4, 7], [6, 6])
     assert throw["lean"] == [4, 6] and throw["land"] == [6, 6] and not throw["blocked"]
     assert [4, 7] not in throw["flash"]
-    assert s.state.turn_limit == 18
+    assert s.state.turn_limit == 0  # no turn limit by default
 
 
 def test_all_locations_have_soundtracks_and_ambience():

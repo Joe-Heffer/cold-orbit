@@ -108,7 +108,7 @@ class Rules(Strict):
     extraction: bool = Field(
         False, description="O2: the crew must also get every survivor into the dock after the objective to win"
     )
-    max_turns: int = Field(20, ge=1, description="O2, O7: the most turns any mission allows")
+    max_turns: int = Field(0, ge=0, description="O2, O7: the most turns any mission allows (0: no limit)")
     min_turns: int = Field(18, ge=1, description="O7: the fewest turns a mission allows")
     turn_pace: float = Field(3.0, gt=0, description="O7: squares of route the crew cover in a turn")
     turn_slack: int = Field(10, ge=0, description="O7: turns on top of the walk, for fighting and detours")
