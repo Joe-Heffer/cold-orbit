@@ -527,8 +527,6 @@ class GameState:
         return all(self.power.values())
 
     def lit(self, p: Pos) -> bool:
-        if all(self.power.values()):
-            return True
         room = self.map.room_of.get(p)
         if room is None:
             return True
@@ -620,14 +618,11 @@ class GameState:
         (or a pipe or window in one) can lean into to peek, shoot, or watch round a corner or doorway."""
         if not any(self.char(add(pos, d)) in (WALL, PIPE, WINDOW) for d in DIRS4):
             return ()
-        out = []
-        for p in sorted(add(pos, d) for d in DIRS4):
-            if not self.map.in_bounds(p) or self.blocks_effect(p):
-                continue
-            if any(o.solid for o in self.entities_at(p)):
-                continue
-            out.append(p)
-        return tuple(out)
+        cands = [p for p in sorted(add(pos, d) for d in DIRS4) if self.map.in_bounds(p) and not self.blocks_effect(p)]
+        if not cands:
+            return ()
+        taken = {e.pos for e in self.entities.values() if e.solid and e.pos in cands}
+        return tuple(p for p in cands if p not in taken)
 
     def door_frame(self, p: Pos) -> bool:
         """Y4: a wall square orthogonally next to a door square (open or closed)."""

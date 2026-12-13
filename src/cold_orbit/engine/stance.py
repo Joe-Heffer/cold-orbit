@@ -33,10 +33,21 @@ def screened_between(state: GameState, a: Entity, b: Pos, rules: Rules) -> bool:
     return rules.stance and screen_square(state, a, b) is not None
 
 
-def _sees_from(state: GameState, viewer: Entity, origin: Pos, target: Entity, rules: Rules) -> bool:
+def _sees_from(
+    state: GameState,
+    viewer: Entity,
+    origin: Pos,
+    target: Entity,
+    rules: Rules,
+    keys=None,
+    clear: bool | None = None,
+) -> bool:
+    """`clear` is the line-of-sight result from `origin`, when the caller already has it."""
     from .vision import unit_can_see
 
-    if not unit_can_see(state, viewer, target.pos, rules, origin=origin):
+    if clear is None:
+        clear = unit_can_see(state, viewer, target.pos, rules, origin=origin, keys=keys)
+    if not clear:
         return False
     if not rules.stance:
         return True
@@ -45,21 +56,33 @@ def _sees_from(state: GameState, viewer: Entity, origin: Pos, target: Entity, ru
     return screen_square(state, target, origin) is None
 
 
-def unit_sees_unit(state: GameState, viewer: Entity, target: Entity, rules: Rules) -> bool:
-    """Line of sight between two units: I1 plus screening (B5), prone (B6), peeking round corners (Y3) and optic links (U3)."""
-    from .vision import sight_range, unit_can_see
+def unit_sees_unit(
+    state: GameState, viewer: Entity, target: Entity, rules: Rules, keys=None, leans: dict | None = None
+) -> bool:
+    """Line of sight between two units: I1 plus screening (B5), prone (B6), peeking round corners (Y3) and optic links (U3).
 
-    if _sees_from(state, viewer, viewer.pos, target, rules):
+    `keys` (from `vision.sight_keys`) and `leans` (a dict filled with `vision.lean_origins`
+    by square) save recomputing them when checking many pairs on one unchanged state."""
+    from .vision import lean_origins, sight_range, unit_can_see
+
+    direct = unit_can_see(state, viewer, target.pos, rules, keys=keys)
+    if _sees_from(state, viewer, viewer.pos, target, rules, keys, clear=direct):
         return True
-    if not rules.lean or unit_can_see(state, viewer, target.pos, rules):
+    if not rules.lean or direct:
         return False
     dist = cheb(viewer.pos, target.pos)
     if dist > sight_range(state, viewer.pos, target.pos, rules):
         return False
     if rules.stance and target.stance == PRONE and dist > rules.prone_sight_range:
         return False
-    for lp in state.lean_squares(viewer.pos):
-        if not state.opaque(lp) and _sees_from(state, viewer, lp, target, rules):
+    if leans is None:
+        origins = lean_origins(state, viewer.pos)
+    else:
+        origins = leans.get(viewer.pos)
+        if origins is None:
+            origins = leans[viewer.pos] = lean_origins(state, viewer.pos)
+    for lp in origins:
+        if _sees_from(state, viewer, lp, target, rules, keys):
             return True
     return False
 
