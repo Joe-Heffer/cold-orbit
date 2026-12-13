@@ -568,3 +568,10 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Verdict: REVERT for both (paired win-rate drops of 10 points or more on Repossession cells; E also fails the confusion gate).
 * Note on the gate: when every planner already wins 100% on a map, this finding can only be cleared by making the walker lose, and the `advance` cell’s own drop then fails `max_win_drop`. A map-side fix for a saturated skill gap cannot reach KEEP as the gates stand. Options for a later round: exclude `advance` (and other floor players) from the win-drop gate, as the checks already do for most findings; or accept a harder Repossession on purpose and retune guards so planners recover.
 * Decision: revert. Repossession is unchanged.
+
+## 2026-12-13: the walking floor is no longer gated on win-rate drops (verdict tooling)
+
+* Change: `analysis/panel.py` `decide`: a paired win-rate drop in an `advance` cell no longer fails the `max_win_drop` gate; it is listed as a passing line instead. Every other cell is gated as before. Test in `tests/test_checks.py`.
+* Why: the 2026-12-12 entry showed that a saturated skill gap (`skill-gap`, planners and walker both at 100%) can only be cleared by making the walker lose, which the gate always refused.
+* Rerun: the same two Repossession variants against `runs/r-base` (`runs/r2-A`, `runs/r2-E`, panel seeds, held-out map not inspected). The `advance` drop (−100%) now passes. Both still REVERT: variant A on planner drops (`novice` −40%, `greedy` −33%, `greedy:cautious` −60%, `lookahead` −50%, `greedy vs ai:alert` −50%); variant E on planner drops (`novice` −40%, `greedy` −27%, `greedy:cautious` −40%, `greedy vs ai:alert` −30%) and confusion 3.67 → 4.09 (limit 4.04).
+* Decision: keep the gate change; Repossession stays as it was. A quarters route needs a further change that helps planners through the quarters (cover, a thinner guard rota, a second entrance to the quarters) before it can pass.
