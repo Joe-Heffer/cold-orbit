@@ -61,7 +61,7 @@ from .engine.state import (
 )
 from .engine.view import SideView, make_view
 from .game import GameRecord, TurnRecord
-from .ui.eventlog import side_text, visible_to
+from .ui.eventlog import dodged_shot_ids, side_text, visible_to
 from .ui.render import tile_glyph, unit_glyph
 
 GUARD_SEED_OFFSET = 7919  # same offset as the hot-seat game, so seeds match the terminal
@@ -687,14 +687,22 @@ class Session:
         gp = self._guard_plan or {}
         turn = self.state.turn
         beats, events_all, last = [], [], self.state
+        seen_before = cv.visible
         for beat, s, evs in iter_turn(self.state, {CREW: cp, GUARD: gp}, self.cfg):
             snap = s.clone()
             view = make_view(snap, CREW, self.cfg)
+            # S2: a crew shot at a square a guard walked off this beat. Flagged only when
+            # the crew could see that square at the start of the beat, so nothing leaks.
+            dodged = {i for i, side in dodged_shot_ids(evs, self.rec.unit_sides).items() if side == CREW}
             shown = [
                 {**e.to_dict(), "text": side_text(e, CREW)}
                 for e in evs
                 if visible_to(e, CREW, snap, view.visible)
             ]
+            for d in shown:
+                if d["id"] in dodged and tuple(d["data"]["aim"]) in seen_before:
+                    d["data"]["dodged"] = True
+            seen_before = view.visible
             for d in shown:
                 # A guard walking into view: animate only the squares the crew could see.
                 if d["kind"] == "moved" and "data" in d and self.rec.unit_sides.get(d.get("actor", "")) != CREW:

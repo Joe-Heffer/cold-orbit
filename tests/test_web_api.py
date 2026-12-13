@@ -519,3 +519,33 @@ def test_page_is_installable():
     assert "data-install" in html and "data-fullscreen" in html
     assert (web / "sw.js").is_file()
     assert 'register("sw.js")' in (web / "js" / "device.js").read_text(encoding="utf-8")
+
+
+def test_resolve_flags_a_crew_shot_the_guard_dodged():
+    """S2 in the page: a crew shot at a square the guard walked off that beat carries
+    `dodged`, so playback can say why it missed. A guard standing still is not a dodge."""
+    from helpers import scenario
+
+    from cold_orbit.engine.actions import Move
+
+    room = """
+        #######
+        #.....#
+        #.G..1#
+        #.....#
+        #######
+    """
+
+    def shot_events(guard_plan):
+        s = session()
+        s.state, _ = scenario(room)
+        s.rec.unit_sides = {u.id: u.side for u in s.state.units(alive=False)}
+        s._guard_plan = guard_plan
+        out = s.resolve({"g": [{"type": "Shoot", "aim": [5, 2]}, None, None]})
+        json.dumps(out)
+        return [e for b in out["beats"] for e in b["events"] if e["kind"] == "shot"]
+
+    moved = shot_events({"g1": (Move(((5, 3),)), None, None)})
+    assert moved and moved[0]["data"].get("dodged") is True
+    still = shot_events({"g1": (None, None, None)})
+    assert still and "dodged" not in still[0]["data"]
