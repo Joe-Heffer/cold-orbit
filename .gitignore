@@ -13,6 +13,7 @@ web/data/
 web/manifest.json
 art/node_modules/
 art/build/
+art/scenes/out/
 playtests/inbox/
 .env
 .env.*
