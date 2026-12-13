@@ -265,6 +265,10 @@ def test_u11_skip_wipes_the_creditor_debt_and_its_goodwill(cc):
     assert s2.rep[r.debt_creditor] == r.skip_rep
     assert s2.credits == credits
     assert s2.member("eng").augments == ["mag_boots"], "the chrome stays"
+    s.credits = -900
+    s3, evs3 = apply(s, Skip(), cc)
+    assert s3.credits == 0, "cash debt is cleared too"
+    assert next(e for e in evs3 if e.kind.value == "debt_skipped").data["cash"] == 900
     assert kinds(evs)[:2] == ["debt_skipped", "rep_changed"]
     assert any("refuse" in e for e in validate(s2, Travel("tycho"), cc)), (
         "Compact stations close (F2)"
@@ -311,6 +315,6 @@ def test_u11_after_a_skip_going_broke_loses(cc):
 def test_u11_the_view_offers_the_skip_only_at_free_ports(cc):
     s = in_debt_at(cc)
     v = make_view(s, cc)
-    assert v["dock"]["skip"] == {"owed": 2000, "blocked": None}
+    assert v["dock"]["skip"] == {"owed": 2000, "cash": 0, "blocked": None}
     assert "skip" not in make_view(in_debt_at(cc, station="phobos"), cc)["dock"]
     assert action_from_dict(action_to_dict(Skip())) == Skip()

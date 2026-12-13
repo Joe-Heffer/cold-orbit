@@ -594,3 +594,11 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Runs compared: `campaign-sim --campaigns 60 --seed 0`, all four bots, greedy crew, against the fee-cap round.
 * Result: 21 campaigns skipped (mercenary 2, prospector 4, cautious 12, trader 3), and all 21 later went bankrupt with nobody to cover them, after the same legs and missions as before (two cautious runs flew two legs fewer). These were the stalled campaigns from the creditor round: before, they ran to `max_days` (20 of 21) or ended stranded (1); now they end on days 290 to 700. Wins, arc stage, median days, Saturn arrivals and reach are unchanged for every bot.
 * Decision: keep, as a designer request. The bots cannot judge it: they skip only when they are already stuck, and they play no differently after. Three debt rounds in a row now point to the same next step: fix the bot stall at stations (cautious and trader bots especially), or no bot measure can say whether these choices help. Open question for a human playtest: whether the skip should also clear existing cash debt, since a crew that skips at −900 cr has only 100 cr of wages before the second, final bankruptcy.
+
+## 2026-12-13: the skip clears cash debt too (campaign rule U11)
+
+* Change: `campaign/chrome.py` `apply_skip`: negative credits go to 0 as well as the Compact balance being wiped. The `debt_skipped` event and the browser's Skip out panel give the back pay cleared. No new rule values. Scenario test in `tests/test_campaign_chrome.py`.
+* Why: designer call on the open question from the skip round. A crew that skipped at −900 cr had 100 cr of wages left before the second, final bankruptcy, so the skip was not the fresh start it promised.
+* Runs compared: `campaign-sim --campaigns 60 --seed 0`, all four bots, greedy crew, against the skip round.
+* Result: identical in every measure and every campaign, including the 21 that skip. The bots skip on their first move after the Compact takes over their debt (U10), which has just set credits to 0, so they never skip with cash debt to clear. A human who waits before skipping is the only case the change touches.
+* Decision: keep, as a designer call; the bots do not reach the case it changes.

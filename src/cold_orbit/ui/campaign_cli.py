@@ -30,7 +30,7 @@ HELP = """Commands (docked unless noted):
   clinic                      augments on offer here, cash and financed prices
   chrome CREW AUGMENT [credit]  fit an augment (pay cash, or on the faction's credit)
   repay FACTION [N]           pay a faction loan early (all you can, or N)
-  skip                        at a Free Port, walk away from the Compact debt (once)
+  skip                        at a Free Port, walk away from the Compact debt and back pay (once)
   jobs                        offers here and contracts held
   take ID | launch ID [CREW,CREW,...]
   orbit BODY [burn]           enter local orbit around any surveyable world

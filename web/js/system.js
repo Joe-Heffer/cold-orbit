@@ -2394,7 +2394,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     // U11: skip out on the creditor at a Free Port.
     if (d.skip) {
       const cr = C.info.factions[L.creditor], sf = C.info.factions[L.skip_faction];
-      h += `<h3>Skip out</h3><p class="small">The ${esc(sf.short)} ask no questions. Walk away from the ${d.skip.owed} cr you owe the ${esc(cr.short)}, chrome and all. `
+      h += `<h3>Skip out</h3><p class="small">The ${esc(sf.short)} ask no questions. Walk away from the ${d.skip.owed} cr you owe the ${esc(cr.short)}${d.skip.cash ? ` and ${d.skip.cash} cr of back pay` : ""}, chrome and all. `
         + `The ${esc(cr.short)} will not forget: reputation falls to ${L.skip_rep}, their stations close to you and their patrols hunt you. Nobody covers your debts after this: go ${L.debt_limit} cr into the red again and the campaign is lost.</p>`
         + `<button class="warn" ${d.skip.blocked ? `disabled title="${esc(d.skip.blocked)}"` : ""} data-act='${JSON.stringify({ type: "Skip" })}'>Skip out on the ${esc(cr.short)}</button>`
         + (d.skip.blocked ? ` <span class="small muted">${esc(d.skip.blocked)}</span>` : "");

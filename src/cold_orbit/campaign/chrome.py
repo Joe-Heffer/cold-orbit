@@ -177,19 +177,24 @@ def check_skip(s: CampaignState, a: Skip, cc: CampaignConfig) -> list[str]:
 
 
 def apply_skip(ctx: Ctx, a: Skip) -> None:
-    """U11: the debt to the creditor is gone, chrome and all, and so is the creditor's
-    goodwill. It covers no more cash debt (U10), so going broke again loses (M8)."""
+    """U11: the debt to the creditor and any cash debt are gone, chrome and all, and so
+    is the creditor's goodwill. It covers no more cash debt (U10), so going broke again
+    loses (M8)."""
     s, cc = ctx.s, ctx.cc
     r = cc.rules
     fac = r.debt_creditor
     loan = s.loans.pop(fac)
+    cash = max(0, -s.credits)
+    s.credits += cash
     s.skipped = True
-    ctx.stat("skipped", loan.balance)
+    ctx.stat("skipped", loan.balance + cash)
+    also = f" The crew's back pay of {cash} cr goes on the same tab." if cash else ""
     ev = ctx.emit(
         CK.SKIPPED,
-        f"{cc.stations[s.station].name} takes you in. {loan.balance} cr owed to the {cc.factions[fac].short} is a matter for their lawyers now.",
+        f"{cc.stations[s.station].name} takes you in. {loan.balance} cr owed to the {cc.factions[fac].short} is a matter for their lawyers now.{also}",
         faction=fac,
         balance=loan.balance,
+        cash=cash,
         station=s.station,
     )
     rep(ctx, fac, r.skip_rep - s.rep.get(fac, 0), ev)

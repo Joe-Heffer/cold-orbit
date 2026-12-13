@@ -359,7 +359,7 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
         d["charts_value"] = sum(chart_pay(cc, bid) for bid in s.charts)
         d["charts_rep"] = r.chart_rep * len(s.charts)
     if r.skip_faction is not None and st.faction == r.skip_faction and r.debt_creditor in s.loans:
-        d["skip"] = {"owed": s.loans[r.debt_creditor].balance, "blocked": skip_blocked(s, cc)}
+        d["skip"] = {"owed": s.loans[r.debt_creditor].balance, "cash": max(0, -s.credits), "blocked": skip_blocked(s, cc)}
     if "clinic" in st.services:
         d["clinic"] = [
             {
