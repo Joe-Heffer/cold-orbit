@@ -792,3 +792,10 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Runs compared: scripted plans from a fresh start, default rules with the scenario-test baseline (shots always hit, 2-HP units), each against a control without the setup. The guard bot (`ai`) plans the guard side where its reaction matters.
 * Result: seven of eleven pairings pay off for 2 beats and 2 or 3 AP. Gravity off + venting pays off only in a narrow case (the air must run out mid-pull, with the guard near the edge of `vent_reach`). Coolant + shove does not combine: ice only slides runners (M8), so a shoved guard stops after one square. Power cut + torches and coolant + heat have no mechanic. Side finding: the guard bot never moves out of a venting room, even with an open side room to run to, so the trapping test scripts the guard’s escape.
 * Decision: no rule change. Candidates for later rounds, one at a time: let a shove slide on ice; teach the guard bot to flee vacuum; decide whether torches and heat stay in the brief.
+
+## 2026-12-13: crew names into missions and replays, and a quick start (issue #156, presentation only)
+
+* Change: `CrewStart` gains a `name` that the campaign fills from the roster, so a mission and its replay carry the crew’s names; `cold-orbit replay view` lists them. The campaign’s end-of-mission banner shows a named roll call with portraits. The crew manifest gains **Quick start**, which randomises the ship and all four cards and signs on in one click.
+* Why: issue #156 asks for names that carry through missions, debriefs and replays, and for a creation step that can be skipped in one click.
+* Runs compared: none. No rule number changed, and a test checks that the same mission played with and without names produces the same events and that a named replay still verifies.
+* Decision: kept. Traits with rule numbers remain a separate, later round.
