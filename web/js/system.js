@@ -2441,7 +2441,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
         ? (!m.veteran && m.status !== "dead" && vet ? ` · ${m.missions}/${vet.missions} missions` : ` · ${m.missions} mission${m.missions > 1 ? "s" : ""}`)
         : "";
       h += `<div class="crew-card ${m.status}"><div class="crew-id">${portraitHtml(m, 44)}<div class="grow"><div class="row"><b>${esc(m.name)}${vetBadge}</b><span class="small">${ROLE_NAME[m.role] || m.role}</span></div>
-        <div class="small bio">${esc(m.bio || bioFor(m.name))}</div></div></div>
+        <div class="small bio">${esc(m.bio || bioFor(m.name, m.role))}</div></div></div>
         <div class="small ${m.status === "ok" ? "muted" : "warn"}">${st}${missText}</div>
         <div class="small muted">${m.status === "dead" ? "" : `${kit || "no kit"} · ${m.item ? m.item.replace(/_/g, " ") : "no escape item"}`}</div>`;
       if (m.augments.length && m.status !== "dead") h += `<div class="small">Chrome: ${m.augments.map((a) => esc(C.info.augments[a].name)).join(", ")}</div>`;

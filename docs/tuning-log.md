@@ -444,6 +444,13 @@ Observations to investigate (not yet changed):
 * Runs compared: none. No rule number changed, and a test checks that a campaign with a manifest equals one without apart from names, portraits and bios.
 * Decision: keep. Open question for playtests: does naming the crew change how players weigh withdrawing (C8) against pushing on?
 
+## 2026-12-13: crew manifest editing (presentation only)
+
+* Change: the manifest gains a per-part appearance editor, written or role-matched background lines (the starting four show their canonical bios), locks that keep a card or the ship name through Randomise all, Undo for Randomise all, and a live warning for duplicate names.
+* Why: requested feature. Naming and appearance control are what build attachment to crew who can die; roles stay fixed and no trait has a rule effect, so the screen still opens no build choices and Enter still signs on at once.
+* Runs compared: none. No rule number changed; looks and bios already pass through `new_campaign` unchanged.
+* Decision: keep.
+
 ## Lean round corners (Y1 to Y3)
 
 Change: a unit with a wall beside it can shoot from an open orthogonal neighbour when its direct line hits a wall (`lean`, default on). Reason: player request, units next to a doorway could not shoot round the frame. Bots do not plan lean shots yet (`ai/options.py` still uses the direct line), so batch numbers are unchanged until they do. Not yet measured with `playtest --compare`; log numbers once a bot uses it.
