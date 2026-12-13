@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
-      - run: uv sync
+      - run: uv sync --locked
       - run: uv run pytest tests/test_web_api.py
       - run: uv run python scripts/build_web.py
       - uses: actions/configure-pages@v6

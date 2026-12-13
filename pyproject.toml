@@ -21,6 +21,8 @@ dev = [
     "hypothesis>=6.100",
     "ruff>=0.5",
     "pre-commit>=3.7",
+    "pytest-cov>=6",
+    "mypy>=1.14",
 ]
 art = [
     "pillow>=10",
@@ -44,3 +46,20 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+
+[tool.coverage.run]
+source = ["cold_orbit"]
+core = "sysmon"
+
+[tool.coverage.report]
+skip_covered = true
+show_missing = true
+precision = 1
