@@ -815,7 +815,7 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 
   * Errands, not the longer horizon alone, bring the use: without them the same rollout flips gravity 5 times and plants 8 charges in 300 games.
   * Charges go from almost never to 80 plants. Most are on Derelict (30) and Hollow Vault (27), where they shorten the walk rather than hurt guards, so few sit on a causal path to an outcome.
-  * Power is flipped in half to nine games in ten on Relay, Cold Storage and Derelict but never lies on a causal path to an outcome: the bot cuts the lights without the darkness deciding a fight. Gravity changes contribute in 15 of 57 uses.
+  * Power is flipped in between half and nine in ten games on Relay, Cold Storage and Derelict but never lies on a causal path to an outcome: the bot cuts the lights without the darkness deciding a fight. Gravity changes contribute in 15 of 57 uses.
   * Win rates do not move beyond noise. Missions get shorter on Repossession (8.7 → 6.7 turns) and Cold Storage (16.1 → 7.8).
   * Cost: about four times the sim time of `greedy` (2 minutes against 30 seconds for the 300 games on 4 workers).
 * Decision: keep as a separate policy. Balance numbers still come from `greedy`; use `planner` (or add it to the round panel in a later round) when a change concerns gravity, power or charges. Open questions: why power cuts never pay off (a gap in the scoring, or darkness that is too weak), and whether the panel should switch to `planner` once its cost is acceptable.
