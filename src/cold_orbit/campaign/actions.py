@@ -92,6 +92,11 @@ class Repay:
 
 
 @dataclass(frozen=True)
+class Skip:
+    """U11: at a Free Port, skip out on everything owed to the creditor, for good."""
+
+
+@dataclass(frozen=True)
 class Take:
     contract: str
 
@@ -207,6 +212,7 @@ ACTIONS = {
         Upgrade,
         Augment,
         Repay,
+        Skip,
         Take,
         Launch,
         Debrief,
@@ -238,6 +244,7 @@ Action = (
     | Upgrade
     | Augment
     | Repay
+    | Skip
     | Take
     | Launch
     | Debrief

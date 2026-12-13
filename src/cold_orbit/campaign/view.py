@@ -10,11 +10,12 @@ from typing import Any
 from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
 from .battle import battle_view, player_ratings
-from .chrome import augment_price, finance_amount, finance_blocked
+from .chrome import augment_price, finance_amount, finance_blocked, skip_blocked
 from .config import KITS, CampaignConfig
 from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
 from .orbits import orbital_elements, position, strains_at
 from .state import CampaignState, Contract
+from .traffic import class_info
 from .travel import dockable_stations, nearest_station_info
 
 
@@ -93,6 +94,7 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
         "bodies": bodies_at(cc, 0),
         "upgrades": {k: u.model_dump() for k, u in r.upgrades.items()},
         "strains": {k: x.model_dump() for k, x in r.strains.items()},  # R1, R5
+        "traffic": class_info(cc),  # W1: how the page draws other craft
         "augments": {k: a.model_dump() for k, a in r.augments.items()},
         "augment_slots": r.augment_slots,
         "loan": {
@@ -104,6 +106,11 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
             "missed_fee": r.loan_missed_fee,
             "missed_rep": r.loan_missed_rep,
             "repossess": r.loan_repossess,
+            "missed_cap": r.loan_missed_cap,
+            "creditor": r.debt_creditor,
+            "debt_limit": r.debt_limit,
+            "skip_faction": r.skip_faction,
+            "skip_rep": r.skip_rep,
         },
         "kits": {k: k_.model_dump() for k, k_ in r.kits.items()},
         "roles": {k: list(v) for k, v in cc.roles.items()},
@@ -194,6 +201,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             for f, ln in sorted(s.loans.items())
         },
         "debt": s.debt(),
+        "skipped": s.skipped,
         "rep": dict(s.rep),
         "station": s.station,
         "position": list(ship_position(s, cc)),
@@ -352,6 +360,8 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     if s.charts:
         d["charts_value"] = sum(chart_pay(cc, bid) for bid in s.charts)
         d["charts_rep"] = r.chart_rep * len(s.charts)
+    if r.skip_faction is not None and st.faction == r.skip_faction and r.debt_creditor in s.loans:
+        d["skip"] = {"owed": s.loans[r.debt_creditor].balance, "cash": max(0, -s.credits), "blocked": skip_blocked(s, cc)}
     if "clinic" in st.services:
         d["clinic"] = [
             {

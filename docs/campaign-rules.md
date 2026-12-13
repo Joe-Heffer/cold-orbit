@@ -2,7 +2,7 @@
 
 The campaign joins missions together: the crew fly their ship around the Solar System, take jobs, trade and deal with whatever they meet on the way, and the roster carries its wounds, deaths and kit from one mission to the next.
 
-Every number lives in `config/campaign/rules.toml` (pydantic model `CampaignRules` in `src/cold_orbit/campaign/config.py`). Bodies and stations are in `system.toml`, factions in `factions.toml`, goods in `goods.toml`, encounter cards in `encounters.toml`, enemy ships in `battle.toml` and the story jobs in `arc.toml`. Roles and the founding crew come from the tactical config (`config/default.toml`), so they are defined once.
+Every number lives in `config/campaign/rules.toml` (pydantic model `CampaignRules` in `src/cold_orbit/campaign/config.py`). Bodies and stations are in `system.toml`, factions in `factions.toml`, world traffic in `traffic.toml`, goods in `goods.toml`, encounter cards in `encounters.toml`, enemy ships in `battle.toml` and the story jobs in `arc.toml`. Roles and the founding crew come from the tactical config (`config/default.toml`), so they are defined once.
 
 Like the tactical engine, the campaign is a pure function: `apply(state, action, cc)` clones the state, never mutates its input, and reports every effect as a `CampaignEvent` with `caused_by` links. The only chance is a hash of the hidden campaign seed with named keys (`campaign/rng.py`), so the same choices from the same state always give the same result. The player and the bots see only `campaign/view.py`, which leaves out the seed.
 
@@ -66,7 +66,7 @@ Campaign bots decide whether to start an engagement from the campaign view only:
 * **M5** Repairs cost `repair_price` per hull point; fuel costs the station's `fuel_price` per unit, with drift (M3) and reputation (F4).
 * **M6** An outfitter sells grenades, slow grenades, decoys, breach charges and flashbangs (tactical F1; leader only) (`kits`: price, most a crew member can carry, the ability a role needs to carry it) and escape items (`item_price`, one per crew member).
 * **M7** Every `wage_days` days, each living crew member is paid `wage`, in flight or docked.
-* **M8** The campaign is lost if debt passes `debt_limit`, or if the ship is docked where it cannot afford fuel to reach any other station and has no job to do there.
+* **M8** If cash debt passes `debt_limit`, the creditor takes it over (U10); after a skip (U11) nobody does, and the campaign is lost. The campaign is lost if the ship is docked where it cannot afford fuel to reach any other station and has no job to do there.
 * **M9** A shipyard fits the upgrades it lists: more hull, fuel or cargo, a faster drive, an evade bonus for E4, or protection from a strain (R3). Some upgrades are a later tier of another and need it fitted first (R6).
 
 In the browser, docked services can also be reached by walking the station's colony base (`bases.toml`, a station's `base` in `system.toml`). This is presentation only: each place opens the same dock panel and changes none of the rules above.
@@ -119,20 +119,22 @@ The base tank holds `fuel_max` = 60 and the ship starts full (T4, M1), so the fi
 
 ## Chrome and debt (U)
 
-Augments are what the setting calls chrome: bionic and neural upgrades, almost always bought on credit. What each one does in a mission is tactical rule U1 to U4 ([`resolution-rules.md`](resolution-rules.md#augments)). Numbers are in `rules.toml` (`augments`, `augment_slots`, `loan_*`); which clinic fits what is each station's `augments` list in `system.toml`.
+Augments are what the setting calls chrome: bionic and neural upgrades, almost always bought on credit. Cash debt past the limit also ends up with a creditor (U10), which a crew can skip out on at a Free Port (U11). What each one does in a mission is tactical rule U1 to U4 ([`resolution-rules.md`](resolution-rules.md#augments)). Numbers are in `rules.toml` (`augments`, `augment_slots`, `loan_*`, `debt_*`, `skip_*`); which clinic fits what is each station's `augments` list in `system.toml`.
 
 * **U5** A station with a `clinic` fits the augments it lists, at the augment's `price` moved by reputation (F4). A crew member carries at most `augment_slots` augments, one of each, for good: they cannot be removed or sold. A dead crew member's augments are lost, and a new hire in the post (C6) has none.
 * **U6** Instead of paying, the player can finance an augment through the station's faction: nothing is paid now and the faction is owed the price plus `loan_fee`. The faction lends only at reputation `loan_rep` or above, and never beyond `loan_cap` owed in all. Each faction keeps one balance.
 * **U7** Every `loan_days` days from the first loan, the lender collects an instalment of `loan_instalment` (or what is left) from credits, wherever the ship is, docked or in flight. The player can also repay any amount early at any station that will deal with them. A paid-off loan is closed; the next loan starts a new schedule.
-* **U8** If credits are below the instalment, it is missed: the balance grows by `loan_missed_fee` of itself and reputation with the lender falls by `loan_missed_rep`. Enough misses take a faction below `hostile_rep` (F3: gunships) and then `dock_rep` (F2: no docking). Faction loans are separate from cash debt (M8), and owing a faction never ends the campaign by itself.
+* **U8** If credits are below the instalment, it is missed: the balance grows by `loan_missed_fee` of itself, but never above `loan_missed_cap` (a balance already above it gets no fee), and reputation with the lender falls by `loan_missed_rep`. Enough misses take a faction below `hostile_rep` (F3: gunships) and then `dock_rep` (F2: no docking). Faction loans are separate from cash debt (M8) until the creditor takes it over (U10), and owing a faction never ends the campaign by itself.
 * **U9** After `loan_repossess` misses in a row the lender's collectors take back the last augment it financed that a living crew member still carries, wherever the ship is. The wearer is wounded (C5), its price (without the fee) comes off the balance, and the count of misses starts again. With nothing left to take back, the debt just grows.
+* **U10** When wages take cash debt past `debt_limit`, the `debt_creditor` faction clears it: credits go to 0 and the debt plus `debt_fee` of it is added to what the crew owe that faction, starting a schedule (U7) if none is running. The creditor ignores `loan_cap` and needs no reputation. From then on it is a loan like any other (U7 to U9), with nothing financed to take back. Without a `debt_creditor`, cash debt past the limit loses the campaign.
+* **U11** Docked at a station of the `skip_faction` that will deal with them, a crew that owes the creditor anything can skip out on it, once a campaign. The creditor's balance is wiped, augments it financed stay where they are, and reputation with it is set to `skip_rep` (by default below `dock_rep`: its stations refuse the ship (F2) and its patrols are hostile (F3)). From then on the creditor covers no more cash debt (U10 no longer applies), so going past `debt_limit` again loses the campaign. Any cash debt (negative credits) is cleared as well, so credits start again at 0 or what the crew hold. The skip is refused while the next arc job (Q1) is offered at one of the creditor's stations and not yet taken, so a skip cannot cut the story off.
 
 ## The arc (Q)
 
 * **Q1** The story is a list of jobs (`arc.toml`), each offered at one station once the previous one is done. It stays on offer until taken and has no deadline.
 * **Q2** Winning the current arc job moves the story on.
 * **Q3** Losing an arc job puts it back on offer.
-* **Q4** Finishing the last arc job wins the campaign. It is lost if the whole crew is dead, the hull breaks, debt passes the limit, the ship is stranded (M8), or `max_days` pass.
+* **Q4** Finishing the last arc job wins the campaign. It is lost if the whole crew is dead, the hull breaks, the ship is stranded (M8), debt passes the limit after a skip (M8, U11), or `max_days` pass.
 
 ## Orbital survey and exploration (S)
 
@@ -146,3 +148,14 @@ Augments are what the setting calls chrome: bionic and neural upgrades, almost a
 * **S8** Exploration leads (`BuyLead` at stations, delve discoveries, or tactical mission intel) reveal the body and exact sector of a real undiscovered site seeded in the campaign.
 * **S9** Pinpointing or clearing every site on a body compiles an orbital survey chart (`charts`). `SellCharts` at any friendly station sells compiled charts for `chart_base_pay + AU × chart_au_pay` credits and `chart_rep` reputation per chart.
 * **S10** Contested sites beyond `outer_frame_au` (15 AU) are guarded by **Machine-Mind Security Frames** (`frame` / `frame_breacher` roles, tactical rule V6). Salvaged pre-Singularity **Sealed Vacuum Chassis** bionics grant the same `sealed` trait to a living crew member.
+
+## World traffic (W)
+
+The Solar System is busy: freighters, ore haulers, liners, couriers and patrol cutters fly between the stations, tugs and shuttles circle them, and crews pass through the colony bases. Traffic is **presentation only**. It is a pure function of the hidden campaign seed and the day, nothing of it is stored in the campaign state, no action changes it and no rule reads it: encounters are still rolled by E1 to E3 and prices still drift by M3. Numbers and word lists are in `config/campaign/traffic.toml` (`Traffic` in `src/cold_orbit/campaign/config.py`); the code is `src/cold_orbit/campaign/traffic.py`.
+
+* **W1** Lanes join every ordered pair of stations that sell fuel. A lane's weight is the two stations' `traffic` weights (`system.toml`, default 1), times the class's `same_faction` factor when both belong to one faction, divided by (gap + `distance_scale`) ^ `distance_power`, where gap is the difference between the two stations' heliocentric orbits in AU. A class with `needs` only uses stations offering one of those services, and a `same_faction_only` class (patrols) only lanes within one faction.
+* **W2** Each lane class has a `fleet` of named craft. A craft starts `warmup_days` before the campaign at a port picked by the weight of the lanes out of it, and its faction is that port's. It then flies voyage after voyage: it picks a lane out of the port it is in by weight, lays over `layover_min` to `layover_max` days, and flies a straight intercept course (as T2) at its class speed times 1 ± `speed_spread`/2. A freighter or hauler carries the good it may carry whose price multiplier rises most from origin to destination; other classes carry their fixed `cargo`.
+* **W3** Local classes put `per_station` craft round each port's body, circling it on the map.
+* **W4** Between voyages a craft's crew are in port, and up to `crowd_max` of them walk round the station's colony base. Each craft keeps the same crew member from voyage to voyage. Residents of a base walk round their room, the whole base or stand still (`wander` in `bases.toml`).
+* **W5** A station board lists arrivals and departures within `board_days` of today; the page is sent the flights up to `lookahead_days` ahead.
+* **W6** The news holds the last `news_days`: arrivals and departures of the classes with `news_arrive` or `news_depart`, the largest price move at each market when prices change (M3) if it is at least `market_news_min`, and, in flight, chatter from craft within `chatter_au` of the ship.

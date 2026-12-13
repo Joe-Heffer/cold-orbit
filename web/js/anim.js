@@ -61,6 +61,7 @@ function caption(ev, crewIds, info) {
     case "overwatch_fired": return { text: "Overwatch fires!", bg: "rgba(255,140,40,.9)", ink: "#1a0d00" };
     case "stunned": return { text: `${who(ev.target)} STUNNED`, bg: ours(ev.target) ? "#c62828" : "#1565c0" };
     case "aimed": return { text: "Aim", bg: "rgba(120,200,255,.85)", ink: "#001a26" };
+    case "shot": case "bank_shot": return d.dodged ? { text: "Dodged: the guard moved", bg: "rgba(200,200,200,.85)", ink: "#111" } : null;
     case "shot_missed": return { text: `Shot misses ${who(ev.target)}`, bg: "rgba(200,200,200,.85)", ink: "#111" };
     case "door_changed": return { text: `${ev.target} ${d.state === "open" ? "opens" : "closes"}`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
     case "door_jammed": return { text: `${ev.target} jams`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
@@ -286,6 +287,8 @@ export class BeatAnim {
             this.shakes.push({ t: a + 0.03, amount: SHAKE.shot, dir: [d.end[0] - last[0], d.end[1] - last[1]] });
             this.addSparks(ev, d.end, a + 0.02 + 0.1);
           }
+          // S2: the guard walked off the aimed square on this beat, so the shot found nobody
+          if (d.dodged && d.aim) say(d.aim, a + 0.06, caption(ev, crewIds, this.info));
           break;
         case "overwatch_fired":
           if (d.from && d.end) {

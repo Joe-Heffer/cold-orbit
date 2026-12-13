@@ -112,6 +112,7 @@
 
 <div id="playback" hidden>
   <span id="pb-label"></span>
+  <button type="button" class="guide-btn" data-guide="guide-playback" title="More about watching a turn" aria-label="More about watching a turn">?</button>
   <div id="pb-beats" class="pb-beats" aria-label="Beats"></div>
   <button id="pb-replay" title="Watch this turn again">↺</button>
   <button id="pb-prev" title="Previous beat (←)">◀</button>
@@ -184,7 +185,8 @@
 <dialog id="codex" aria-label="Codex"></dialog>
 <dialog id="space-help">
   <h2>The campaign</h2>
-  <p>You own a tired freighter and the debts that came with her. Fly between stations, take jobs, trade, and keep your crew alive long enough to finish the story job by job.</p>
+  <p id="guide-campaign">You own a tired freighter and the debts that came with her. Fly between stations, take jobs, trade, and keep your crew alive long enough to finish the story job by job.</p>
+  <section id="guide-flying">
   <h3>Flying</h3>
   <ul>
     <li><b>Click a station</b> to plot a course, then press <b>Engage</b> on the card beside it, click the station again or press <kbd>Enter</kbd>. <kbd>B</kbd> switches between cruise and hard burn. The ship flies straight to where the station <b>will be</b> when you arrive; planets keep moving while you fly.</li>
@@ -193,58 +195,130 @@
     <li>The course is coloured by region: blue open space, amber the asteroid belt, and a faction’s colour near its stations. The belt is the most dangerous; patrols watch faction space.</li>
     <li>Every few days in flight something may happen. Each choice shows its chance where luck is involved; crew roles and ship upgrades improve the odds.</li>
   </ul>
+  </section>
+  <section id="guide-jobs">
+  <h3>Jobs</h3>
+  <ul>
+    <li>The <b>story job</b> card says where the next job is offered and, once you hold it, where to launch it. Finishing the last story job wins the campaign.</li>
+    <li>Stations also offer contracts in the <b>Jobs</b> tab. Take one, fly to its site before the deadline and launch it from the Jobs tab there. A station where a held job waits has a pulsing green ring and flag on the map; <b>Plot course</b> beside a job plots a course to it.</li>
+    <li>Alert guards make a job harder and pay more. A won job raises your standing with the client and lowers it with the faction you hit; a lost or expired job costs standing with the client.</li>
+    <li>Missions play on the tactical screen; its own <b>How to play</b> explains them.</li>
+  </ul>
+  </section>
+  <section id="guide-money">
   <h3>Money and standing</h3>
   <ul>
     <li>Wages are due every 10 days, in flight or not. Fall too far into debt and the creditors take the ship.</li>
     <li>Prices differ by station and drift over time. Good standing with a faction makes its ports cheaper; very bad standing closes them and sends gunships after you.</li>
     <li>Jobs pay well but anger the faction you hit.</li>
   </ul>
+  </section>
+  <section id="guide-ship">
+  <h3>The ship</h3>
+  <ul>
+    <li>Repairs and fuel are bought at stations. The <b>Market</b> buys and sells goods; the hold has limited space.</li>
+    <li>A <b>shipyard</b> fits upgrades: more hull, fuel or cargo, a faster drive, better evasion, or protection from a strain. Strains are the dashed rings on the map: flying through one without protection costs hull and fuel, and the course card warns you first. The <b>Ship</b> tab lists what you are protected from.</li>
+    <li>A <b>chrome clinic</b> fits augments to a crew member for good (<b>Chrome</b> tab). You can pay, or borrow from the station’s faction and repay in instalments; missed instalments cost standing and, in the end, the augment.</li>
+  </ul>
+  </section>
+  <section id="guide-traffic">
+  <h3>Traffic and the news</h3>
+  <ul>
+    <li>Other craft fly between the stations. Hover one for its name, route, arrival day and cargo; click it to follow it (drag the map to let go).</li>
+    <li>The <b>Traffic</b> tab at a dock is the station board: arrivals and departures either side of today, and the latest news. A ticker under the map toolbar shows the news too.</li>
+  </ul>
+  </section>
+  <section id="guide-crew">
   <h3>The crew</h3>
   <ul>
     <li>Missions use the usual tactical screen. Wounds, deaths, grenades, charges and escape items <b>carry over</b>.</li>
     <li>Wounds heal with time, or at once in a medbay. A dead crew member can be replaced at a port that is hiring. Buy kit at an outfitter.</li>
     <li>If anyone comes back from a mission, a fallen crew member may be carried out alive. Withdrawing leaves behind anyone outside the dock.</li>
   </ul>
-  <p class="small muted">Drag to pan, mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms, <kbd>WASD</kbd>/arrows pan, double-click a world to focus, <kbd>F</kbd> centres on your ship, <kbd>1</kbd>–<kbd>4</kbd> jump regions and <kbd>0</kbd> resets to the full system. <kbd>Space</kbd> pauses or resumes time and <kbd>[</kbd>/<kbd>]</kbd> changes the speed so you can watch the Solar System move. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser. On a touch screen, drag with one finger to pan, pinch to zoom and press and hold a world to see its details.</p>
+  </section>
+  <p class="small muted" id="guide-map">Drag to pan, mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms, <kbd>WASD</kbd>/arrows pan, double-click a world to focus, <kbd>F</kbd> centres on your ship, <kbd>1</kbd>–<kbd>4</kbd> jump regions and <kbd>0</kbd> resets to the full system. <kbd>Space</kbd> pauses or resumes time and <kbd>[</kbd>/<kbd>]</kbd> changes the speed so you can watch the Solar System move. <kbd>P</kbd> turns the music on or off and <kbd>M</kbd> the sound effects and the ship's ambience. Each faction's stations have their own music. The campaign saves itself in this browser. On a touch screen, drag with one finger to pan, pinch to zoom and press and hold a world to see its details.</p>
   <form method="dialog"><button class="primary">Got it</button></form>
 </dialog>
-<dialog id="help">
-  <h2>How to play</h2>
-  <p><b>You command four crew</b> (blue, with a letter: <b>E</b>ngineer, <b>G</b>unner, <b>S</b>cout, <b>L</b>eader). Red figures are guards. You only see what your crew can see; amber squares are noises you heard, and dashed red outlines with a <b>?</b> are where you last saw a guard.</p>
-  <h3>Goal</h3>
-  <p>Reach the glowing green <b>DRILL</b> console and start it (stand next to it, <b>Interact</b>). Starting it ends the mission in your favour at the end of that turn, so do any side jobs first.</p>
-  <h3>A turn</h3>
-  <ol>
-    <li><b>Plan.</b> Each crew member has <b>2 actions</b> (1 if wounded) to place on <b>3 beats</b>. The timeline at the bottom shows who does what on which beat.</li>
-    <li><b>End turn.</b> The guards plan in secret too. Then each beat plays out with <b>everyone acting at the same time</b>.</li>
-    <li><b>Watch.</b> Moves, shots and blasts are animated, with captions. Planning resumes when it ends; press <b>Replay last turn</b> (<kbd>R</kbd>) if you missed something.</li>
-  </ol>
-  <h3>Controls</h3>
-  <ul>
-    <li>Click a crew member, press <kbd>F1</kbd>–<kbd>F4</kbd> (or <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd>) to pick one directly, or <kbd>Tab</kbd> to cycle. Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (or click a beat header) to pick a beat. Right-click a timeline cell to clear it; press <kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo.</li>
-    <li>Use the <b>Ghost</b> scrubber (<code>Now · B1 · B2 · B3 · ▶</code>, or <kbd>[</kbd> / <kbd>]</kbd>) to step through your crew’s projected positions, drifts, ice slides, detonations and newly opened sight lines beat by beat before ending the turn.</li>
-    <li>The Leader’s <b>Cue / Order</b> (<kbd>C</kbd>) calls 1-click paired heist cues (<b>Breach &amp; Clear</b>, <b>Pin &amp; Flank</b>, <b>Mark &amp; Bank</b>) for +20% accuracy and cover-piercing follow-up shots, or sets a conditional re-timing trigger.</li>
-    <li>With no action chosen: click a lit square to <b>move</b> there, click a guard to <b>shoot</b> it, <kbd>Shift</kbd>-click to set <b>overwatch</b>.</li>
-    <li>Or pick an action on the right (hotkeys shown) and click a target. Hover to see exactly what a shot would hit.</li>
-    <li><kbd>Esc</kbd> or right-click cancels. <kbd>Q</kbd>/<kbd>E</kbd> rotate the view, arrow keys or right-drag pan, <kbd>Space</kbd> (or double-clicking a crew card) centres on the selected crew member, <kbd>0</kbd> fits the station, and mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms. <kbd>Shift</kbd>+<kbd>A</kbd> switches between modelled art and plain shapes. <kbd>Enter</kbd> ends the turn. <kbd>P</kbd> turns the music on or off, <kbd>Shift</kbd>+<kbd>M</kbd> the sound effects and <kbd>V</kbd> the voices.</li>
-    <li><b>Touch screens:</b> tap where you would click, drag with one finger to pan, pinch to zoom and press and hold to cancel. Overwatch has its own action button. ⛶ in the top bar goes full screen, and <b>Install game</b> in the menu adds Cold Orbit to the home screen.</li>
-  </ul>
-  <h3>Hitting guards</h3>
-  <p>A shot is aimed at a <b>square</b>. A guard that walks away on the same beat <b>dodges</b>. So:</p>
-  <ul>
-    <li>Shoot guards that are standing still, or where they will stop. A unit standing beside a wall leans out to shoot round a corner automatically.</li>
-    <li>Use <b>Overwatch</b> to cover a line for one beat: the first guard that walks into it is shot mid-stride. Guards standing still do not trigger it.</li>
-    <li>Grenades hit everything around where they land. The first hit wounds; a second kills.</li>
-  </ul>
-  <h3>Keeping low</h3>
-  <ul>
-    <li>Pick a gait before you click a square: <b>Run</b> (3 squares, loud), <b>Sneak</b> (2, crouched, silent) or <b>Crawl</b> (1, prone, silent).</li>
-    <li><b>Stance</b> (<kbd>K</kbd>) stands, crouches or goes prone on the spot. Your stance lasts until you change it.</li>
-    <li>Crouched or prone behind a low wall, you are hidden from that side and shots at you hit the wall; you can still see and shoot over it.</li>
-    <li>A prone unit is only seen from 3 squares or closer, and a grenade that does not land on its square only pins it.</li>
-  </ul>
-  <h3>The station is a weapon</h3>
-  <p>Shoot a window to vent a room (things get pulled out). Burst a coolant pipe for fog and ice. Ice dust ignites. The engineer can switch gravity, power and doors at the consoles, and carries a breach charge (<kbd>N</kbd>): stick it on a wall straight next to you and it blows on the next beat, opening a gap into the next room, or a hull breach that vents the room.</p>
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">How to play</h2>
+  <section id="guide-basics">
+    <p><b>You command four crew</b> (blue, with a letter: <b>E</b>ngineer, <b>G</b>unner, <b>S</b>cout, <b>L</b>eader). Red figures are guards. You only see what your crew can see; amber squares are noises you heard, and dashed red outlines with a <b>?</b> are where you last saw a guard.</p>
+  </section>
+  <section id="guide-goal">
+    <h3>Goal</h3>
+    <p>Reach the glowing green <b>OBJECTIVE: DRILL</b> console and start it: stand next to it, pick <b>Use</b> (<kbd>I</kbd>) and click it. Starting it ends the mission in your favour at the end of that turn, or, on some jobs, once everyone is back in the dock. Do any side jobs first.</p>
+    <p><b>Side jobs</b> are optional. A gold <b>SALVAGE</b> cache any crew member can take with <b>Use</b>, and a purple <b>TRANSMITTER</b> point only the named crew member can plant. Both pay only if whoever did them gets out alive.</p>
+  </section>
+  <section id="guide-turn">
+    <h3>A turn</h3>
+    <ol>
+      <li><b>Plan.</b> Each crew member has <b>2 actions</b> (1 if wounded) to place on <b>3 beats</b>. The timeline at the bottom shows who does what on which beat; blue dots on a crew card are actions left.</li>
+      <li><b>End turn</b> (<kbd>Enter</kbd>). The guards plan in secret too. Then each beat plays out with <b>everyone acting at the same time</b>.</li>
+      <li><b>Watch.</b> Moves, shots and blasts are animated, with captions. Planning resumes when it ends; press <b>↺ Replay</b> (<kbd>R</kbd>) if you missed something.</li>
+    </ol>
+  </section>
+  <section id="guide-actions">
+    <h3>Planning actions</h3>
+    <ul>
+      <li>Click a crew member (or press <kbd>Tab</kbd>), then press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or click a beat header to choose the beat.</li>
+      <li>With no action chosen: click a lit square to <b>move</b> there, click a guard to <b>shoot</b> it, <kbd>Shift</kbd>-click to set <b>overwatch</b>.</li>
+      <li>Or pick an action button (hotkeys shown) and click a target. Hover first: the preview shows exactly what would happen.</li>
+      <li><kbd>Esc</kbd> or right-click cancels. Right-click a timeline cell to clear it; <kbd>Z</kbd> undoes. <b>Suggest</b> lets the bot fill in a plan you can edit.</li>
+      <li>An orange cell in the timeline is an action that will not work; hover it for why.</li>
+    </ul>
+  </section>
+  <section id="guide-shooting">
+    <h3>Hitting guards</h3>
+    <p>A shot is aimed at a <b>square</b>. A guard that walks away on the same beat <b>dodges</b>, and playback says so. So:</p>
+    <ul>
+      <li>Shoot guards that are standing still, or where they will stop. A unit standing beside a wall leans out to shoot round a corner automatically.</li>
+      <li>Use <b>Overwatch</b> (<kbd>O</kbd>) to cover a line for one beat: the first guard that walks into it is shot mid-stride. Guards standing still do not trigger it.</li>
+      <li>Grenades hit everything around where they land. The first hit wounds; a second kills.</li>
+      <li>Wounded units have 1 action a turn. A crew member carrying <b>med foam</b> can heal themselves or a wounded ally next to them.</li>
+    </ul>
+  </section>
+  <details id="guide-stance">
+    <summary>Keeping low and staying hidden</summary>
+    <ul>
+      <li>Pick a gait before you click a square: <b>Run</b> (3 squares, loud), <b>Sneak</b> (2, crouched, silent) or <b>Crawl</b> (1, prone, silent).</li>
+      <li><b>Stance</b> (<kbd>K</kbd>) stands, crouches or goes prone on the spot. Your stance lasts until you change it.</li>
+      <li>Crouched or prone behind a low wall, you are hidden from that side and shots at you hit the wall; you can still see and shoot over it.</li>
+      <li>A prone unit is only seen from 3 squares or closer, and a grenade that does not land on its square only pins it.</li>
+      <li>A red <b>Spotted</b> caption means a guard saw that crew member. Guards that lose sight of you search where they last saw you.</li>
+    </ul>
+  </details>
+  <details id="guide-station">
+    <summary>The station is a weapon</summary>
+    <p>Shoot a window to vent a room (things get pulled out, and crew run on suit air). Burst a coolant pipe for fog and ice. Ice dust ignites. The engineer can switch gravity, power and doors at the consoles, and carries a breach charge (<kbd>N</kbd>): stick it on a wall straight next to you and it blows on the next beat, opening a gap into the next room, or a hull breach that vents the room. Warnings at the top of the screen show what the station is doing.</p>
+  </details>
+  <details id="guide-roles">
+    <summary>Role abilities and kit</summary>
+    <ul>
+      <li><b>Gunner:</b> <b>Bank shot</b> (<kbd>B</kbd>) ricochets off a wall to hit round a corner; the <b>slow grenade</b> (<kbd>H</kbd>) goes off a beat later.</li>
+      <li><b>Scout:</b> <b>Listen</b> (<kbd>L</kbd>) hears further and more precisely for a beat, <b>Tag</b> (<kbd>T</kbd>) keeps a guard in view for 2 turns, and a <b>Decoy</b> (<kbd>D</kbd>) makes a noise that pulls guards away.</li>
+      <li><b>Engineer:</b> works the gravity, power and door consoles and carries the breach charge (see <i>The station is a weapon</i>).</li>
+      <li><b>Leader:</b> <b>Cue / Order</b> (<kbd>C</kbd>) calls a paired cue (<b>Breach &amp; Clear</b>, <b>Pin &amp; Flank</b>, <b>Mark &amp; Bank</b>) for +20% accuracy and cover-piercing follow-up shots, or sets a trigger that re-times an ally’s action. The <b>Flashbang</b> (<kbd>J</kbd>) stuns everyone in sight of where it lands, allies included; the preview counts them.</li>
+      <li><b>Anyone:</b> <b>Aim</b> (<kbd>A</kbd>) steadies the next shot, <b>Shove</b> (<kbd>X</kbd>) pushes a crate or unit, and <b>Item</b> (<kbd>U</kbd>) uses the carried item: med foam heals, smoke blocks sight, a breach seal patches a broken window.</li>
+    </ul>
+  </details>
+  <details id="guide-ghost">
+    <summary>Checking a plan before ending the turn</summary>
+    <p>Use the <b>Ghost</b> scrubber (<code>Now · B1 · B2 · B3 · ▶</code>, or <kbd>[</kbd> / <kbd>]</kbd>) to step through your crew’s projected positions, drifts, ice slides, detonations and newly opened sight lines beat by beat. The timeline flags shots that would hit an ally and moves that bump into one.</p>
+  </details>
+  <details id="guide-playback">
+    <summary>Watching a turn</summary>
+    <p>Each beat plays in turn with captions where things happen. Use ◀ and ▶ (<kbd>←</kbd> <kbd>→</kbd>) to step beats, <kbd>Space</kbd> to pause, the speed menu to slow it down and <b>Skip</b> (<kbd>Enter</kbd>) to go back to planning. <b>Log</b> in the top bar lists everything your crew saw and heard.</p>
+  </details>
+  <details id="guide-controls">
+    <summary>All controls</summary>
+    <ul>
+      <li><kbd>F1</kbd>–<kbd>F4</kbd> (or <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd>) pick a crew member directly; <kbd>Tab</kbd> cycles.</li>
+      <li><kbd>Q</kbd>/<kbd>E</kbd> rotate the view, arrow keys or right-drag pan, <kbd>Space</kbd> (or double-clicking a crew card) centres on the selected crew member, <kbd>0</kbd> fits the station, and mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> zooms.</li>
+      <li><kbd>Shift</kbd>+<kbd>A</kbd> switches between modelled art and plain shapes. <kbd>P</kbd> turns the music on or off, <kbd>Shift</kbd>+<kbd>M</kbd> the sound effects and <kbd>V</kbd> the voices. <kbd>?</kbd> opens this guide.</li>
+      <li><b>Touch screens:</b> tap where you would click, drag with one finger to pan, pinch to zoom and press and hold to cancel. Overwatch has its own action button. ⛶ in the top bar goes full screen, and <b>Install game</b> in the menu adds Cold Orbit to the home screen.</li>
+    </ul>
+  </details>
+  <p class="small muted">The small <b>?</b> buttons around the screen open this guide at the matching section.</p>
   <form method="dialog"><button class="primary">Got it</button> <button id="coach-again" type="button">Show tips again</button></form>
 </dialog>
 

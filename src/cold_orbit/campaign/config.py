@@ -15,8 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..config import AUGMENTS, ITEMS, Config, default_config
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
-FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases", "lore")
-OPTIONAL_FILES = ("bases", "lore")  # presentation only: a config without them still loads
+FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases", "lore", "traffic")
+OPTIONAL_FILES = ("bases", "lore", "traffic")  # presentation only: a config without them still loads
 LORE_SECTIONS = ("world", "factions", "stations", "encounters", "missions")
 SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
 REGIONS = ("open", "belt", "faction")
@@ -177,7 +177,7 @@ class CampaignRules(Strict):
     repair_price: int = Field(ge=0, description="M5: credits per hull point")
     wage_days: int = Field(gt=0, description="M7: days between wages")
     wage: int = Field(ge=0, description="M7: credits per living crew member per payday")
-    debt_limit: int = Field(ge=0, description="M8: debt beyond which the campaign is lost")
+    debt_limit: int = Field(ge=0, description="M8: cash debt beyond which the creditor takes it over (U10)")
     medbay_price: int = Field(ge=0, description="C5: credits to treat one wounded crew member")
     heal_days: int = Field(gt=0, description="C5: days a wound takes to heal on its own")
     hire_price: int = Field(ge=0, description="C6: credits to hire a replacement for a dead crew member")
@@ -198,8 +198,13 @@ class CampaignRules(Strict):
     loan_days: int = Field(20, gt=0, description="U7: days between instalments")
     loan_instalment: int = Field(150, gt=0, description="U7: credits collected each instalment")
     loan_missed_fee: float = Field(0.1, ge=0, description="U8: a missed instalment adds this share of the balance")
+    loan_missed_cap: int = Field(3000, ge=0, description="U8: a missed-instalment fee never takes a balance above this")
     loan_missed_rep: int = Field(8, ge=0, description="U8: reputation lost with the lender per missed instalment")
     loan_repossess: int = Field(3, ge=1, description="U9: missed instalments in a row before the lender takes chrome back")
+    debt_creditor: str | None = Field(None, description="U10: faction that takes over cash debt past debt_limit; None loses the campaign instead")
+    debt_fee: float = Field(0.25, ge=0, description="U10: the creditor adds this share of the cash debt it takes over")
+    skip_faction: str | None = Field(None, description="U11: faction whose stations shelter a crew skipping out on the creditor; None: no skip")
+    skip_rep: int = Field(-100, description="U11: reputation with the creditor after a skip")
     contracts_per_station: int = Field(ge=0, description="J1")
     contract_period: int = Field(gt=0, description="J1: days between new offers at a station")
     contract_days: int = Field(gt=0, description="J2: days to finish a contract, on top of the cruise time")
@@ -270,6 +275,7 @@ class Station(Strict):
     upgrades: tuple[str, ...] = ()
     augments: tuple[str, ...] = ()  # U5: what the clinic fits
     base: str | None = None  # the walkable colony base layout (presentation only)
+    traffic: float = Field(1.0, ge=0, description="W1: weight of this station's lanes (presentation only)")
 
     @model_validator(mode="after")
     def _services(self) -> Station:
@@ -298,6 +304,7 @@ class BaseNpc(Strict):
     name: str
     colour: str = "#c9b28a"
     lines: tuple[str, ...] = ()
+    wander: Literal["room", "base", "still"] = "room"  # how far they walk from where they stand
 
 
 class Base(Strict):
@@ -340,6 +347,72 @@ class LoreEntry(Strict):
         kind, _, arg = self.unlock.partition(":")
         if kind not in ("start", "visit", "encounter", "map") or (kind == "start") == bool(arg):
             raise ValueError(f"lore unlock {self.unlock!r}: use start, visit:<station>, encounter:<id> or map:<name>")
+        return self
+
+
+class TrafficClass(Strict):
+    """W1 to W3: a kind of craft in the world traffic (presentation only)."""
+
+    name: str
+    kind: Literal["lane", "local"] = "lane"  # W2 flies between stations, W3 circles one
+    prefix: str = ""
+    speed: float = Field(0.1, gt=0, description="W2: AU a day")
+    fleet: int = Field(0, ge=0, description="W2: named craft of this class flying voyage after voyage")
+    per_station: int = Field(0, ge=0, description="W3: craft circling each station's body")
+    period_s: tuple[float, float] = (12.0, 30.0)  # W3: seconds a lap on the page
+    goods: tuple[str, ...] = ()  # W2: what it may carry, chosen by price margin
+    cargo: str = ""  # W2: shown instead of goods
+    needs: tuple[str, ...] = ()  # W1: both ends offer at least one of these services
+    same_faction_only: bool = False
+    same_faction: float = Field(1.5, ge=0, description="W1: lane weight factor within one faction")
+    glyph: Literal["chevron", "dart", "box", "diamond"] = "chevron"
+    size: float = Field(1.0, gt=0)
+    colour: str | None = None  # None: the faction's colour
+    visits: bool = True  # W4: its crew show up in colony bases
+    news_arrive: str = ""  # W6
+    news_depart: str = ""
+
+
+class Traffic(Strict):
+    """W1 to W6: the world traffic (docs/campaign-rules.md). Presentation only."""
+
+    warmup_days: int = Field(90, ge=0)
+    layover_min: int = Field(1, ge=0)
+    layover_max: int = Field(4, ge=0)
+    lookahead_days: int = Field(40, ge=0)
+    board_days: int = Field(3, ge=0)
+    news_days: int = Field(6, ge=0)
+    news_max: int = Field(14, ge=0)
+    chatter_au: float = Field(0.3, ge=0)
+    market_news_min: float = Field(0.12, ge=0)
+    distance_scale: float = Field(0.3, gt=0)
+    distance_power: float = Field(1.5, ge=0)
+    speed_spread: float = Field(0.3, ge=0, lt=1)
+    crowd_max: int = Field(4, ge=0)
+    independent: str = "Independent"
+    independent_colour: str = "#9aa3b2"
+    hull_first: tuple[str, ...] = Field(min_length=1)
+    hull_second: tuple[str, ...] = Field(min_length=1)
+    crew_first: tuple[str, ...] = Field(min_length=1)
+    crew_last: tuple[str, ...] = Field(min_length=1)
+    crew_roles: tuple[str, ...] = Field(min_length=1)
+    arriving_lines: tuple[str, ...] = Field(min_length=1)
+    leaving_lines: tuple[str, ...] = Field(min_length=1)
+    chatter: tuple[str, ...] = ()
+    market_up: str = ""
+    market_down: str = ""
+    classes: dict[str, TrafficClass]
+
+    @model_validator(mode="after")
+    def _classes(self) -> Traffic:
+        if self.layover_min > self.layover_max:
+            raise ValueError("traffic: layover_min is above layover_max")
+        for cid, c in self.classes.items():
+            bad = set(c.needs) - set(SERVICES)
+            if bad:
+                raise ValueError(f"traffic class {cid}: unknown services {sorted(bad)}")
+            if not 0 < c.period_s[0] <= c.period_s[1]:
+                raise ValueError(f"traffic class {cid}: period_s must be [shortest, longest] seconds")
         return self
 
 
@@ -492,6 +565,7 @@ class CampaignConfig(Strict):
     site_names: dict[str, tuple[str, ...]] = {}
     bases: dict[str, Base] = {}
     lore: dict[str, LoreEntry] = {}
+    traffic: Traffic | None = None  # W1 to W6; presentation only
 
     @model_validator(mode="after")
     def _links(self) -> CampaignConfig:
@@ -518,6 +592,10 @@ class CampaignConfig(Strict):
         for bid, b in self.bodies.items():
             if b.parent is not None and b.parent not in self.bodies:
                 raise ValueError(f"body {bid}: unknown parent {b.parent}")
+        if r.debt_creditor is not None and r.debt_creditor not in self.factions:
+            raise ValueError(f"debt_creditor: unknown faction {r.debt_creditor}")
+        if r.skip_faction is not None and (r.skip_faction not in self.factions or r.debt_creditor in (None, r.skip_faction)):
+            raise ValueError(f"skip_faction: {r.skip_faction} must be a faction other than debt_creditor")
         for sid, s in self.stations.items():
             if s.body not in self.bodies:
                 raise ValueError(f"station {sid}: unknown body {s.body}")
@@ -585,6 +663,11 @@ class CampaignConfig(Strict):
             for f in (a.client, a.target):
                 if f is not None and f not in self.factions:
                     raise ValueError(f"arc stage {i}: unknown faction {f}")
+        if self.traffic is not None:
+            for cid, c in self.traffic.classes.items():
+                for g in c.goods:
+                    if g not in self.goods:
+                        raise ValueError(f"traffic class {cid}: unknown good {g}")
         for role in r.crew_names:
             if not r.crew_names[role]:
                 raise ValueError(f"no names for role {role}")

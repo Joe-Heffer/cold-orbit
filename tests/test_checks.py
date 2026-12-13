@@ -234,3 +234,12 @@ def test_verdict_reverts_a_paired_win_rate_drop():
     after = [_cell("greedy", [0] * 30)]
     decision, gates = decide(before, after, {"dead-time:x": _finding(0.5)}, {}, "dead-time:x", th)
     assert decision == "REVERT" and any(not ok for ok, _ in gates)
+
+
+def test_verdict_does_not_gate_the_walking_floor():
+    th = load_thresholds()
+    before = [_cell("advance", [1] * 30), _cell("greedy", [1, 0] * 15)]
+    after = [_cell("advance", [0] * 30), _cell("greedy", [1, 0] * 15)]
+    decision, gates = decide(before, after, {"skill-gap:m:ai": _finding(0.5)}, {}, "skill-gap:m:ai", th)
+    assert decision == "KEEP"
+    assert any(ok and "advance" in text for ok, text in gates)

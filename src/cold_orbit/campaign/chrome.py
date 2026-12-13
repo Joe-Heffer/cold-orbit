@@ -1,5 +1,7 @@
-"""Chrome and debt (rules U5 to U9): clinics fit augments, bought outright or on credit
+"""Chrome and debt (rules U5 to U11): clinics fit augments, bought outright or on credit
 from the station's faction, and the lender collects instalments wherever the ship is.
+Cash debt past `debt_limit` passes to the creditor faction as a loan (U10), and a crew
+can skip out on that creditor at a Free Port (U11).
 
 What an augment does in a mission is tactical rule U1 to U4 (`engine/`); here it is
 only a name on a crew member, a price and a loan.
@@ -10,7 +12,7 @@ from __future__ import annotations
 import math
 
 from . import economy as eco
-from .actions import Augment, Repay
+from .actions import Augment, Repay, Skip
 from .config import CampaignConfig
 from .context import Ctx, member, rep
 from .events import CK
@@ -124,6 +126,80 @@ def apply_repay(ctx: Ctx, a: Repay) -> None:
         del s.loans[a.faction]
 
 
+def take_over_debt(ctx: Ctx, cause: int | None) -> None:
+    """M8, U10: the creditor clears the cash debt and adds it, plus `debt_fee`, to what
+    the crew owe it. The loan follows U7 to U9 like any other, beyond `loan_cap`."""
+    s, cc = ctx.s, ctx.cc
+    r = cc.rules
+    fac = r.debt_creditor
+    cash = -s.credits
+    owed = math.ceil(cash * (1.0 + r.debt_fee) - 1e-9)
+    s.credits = 0
+    loan = s.loans.get(fac)
+    if loan is None or loan.balance <= 0:
+        loan = s.loans[fac] = Loan(0, s.day + r.loan_days)
+    loan.balance += owed
+    ctx.stat("debt_taken_over", owed)
+    ctx.emit(
+        CK.DEBT_TAKEN_OVER,
+        f"The {cc.factions[fac].short} cleared {cash} cr of debts and added {owed} cr to your credit line: {loan.balance} cr owed.",
+        caused_by=cause,
+        faction=fac,
+        cleared=cash,
+        amount=owed,
+        balance=loan.balance,
+    )
+
+
+def skip_blocked(s: CampaignState, cc: CampaignConfig) -> str | None:
+    """U11: why the crew cannot skip out on the creditor here, or None."""
+    r = cc.rules
+    fac = r.debt_creditor
+    if r.skip_faction is None or fac is None:
+        return "Nobody shelters debtors"
+    if s.skipped:
+        return "You have already skipped once"
+    if s.station is None or cc.stations[s.station].faction != r.skip_faction:
+        return f"Only the {cc.factions[r.skip_faction].short} shelter debtors"
+    if fac not in s.loans:
+        return f"You owe the {cc.factions[fac].short} nothing"
+    if s.arc_stage < len(cc.arc):
+        nxt = cc.arc[s.arc_stage]
+        held = any(c.arc_stage == s.arc_stage for c in s.jobs)
+        if not held and cc.stations[nxt.offer].faction == fac:
+            return f"The next story job waits at {cc.stations[nxt.offer].name}"
+    return None
+
+
+def check_skip(s: CampaignState, a: Skip, cc: CampaignConfig) -> list[str]:
+    why = skip_blocked(s, cc)
+    return [why] if why else []
+
+
+def apply_skip(ctx: Ctx, a: Skip) -> None:
+    """U11: the debt to the creditor and any cash debt are gone, chrome and all, and so
+    is the creditor's goodwill. It covers no more cash debt (U10), so going broke again
+    loses (M8)."""
+    s, cc = ctx.s, ctx.cc
+    r = cc.rules
+    fac = r.debt_creditor
+    loan = s.loans.pop(fac)
+    cash = max(0, -s.credits)
+    s.credits += cash
+    s.skipped = True
+    ctx.stat("skipped", loan.balance + cash)
+    also = f" The crew's back pay of {cash} cr goes on the same tab." if cash else ""
+    ev = ctx.emit(
+        CK.SKIPPED,
+        f"{cc.stations[s.station].name} takes you in. {loan.balance} cr owed to the {cc.factions[fac].short} is a matter for their lawyers now.{also}",
+        faction=fac,
+        balance=loan.balance,
+        cash=cash,
+        station=s.station,
+    )
+    rep(ctx, fac, r.skip_rep - s.rep.get(fac, 0), ev)
+
+
 def collect_loans(ctx: Ctx, cause: int | None) -> None:
     """U7 to U9: each lender takes an instalment every `loan_days`, wherever the ship is.
     A miss grows the debt and costs reputation; enough misses in a row and the lender
@@ -154,12 +230,12 @@ def collect_loans(ctx: Ctx, cause: int | None) -> None:
                 del s.loans[fac]
             continue
         loan.missed += 1
-        fee = math.ceil(loan.balance * r.loan_missed_fee - 1e-9)
+        fee = min(math.ceil(loan.balance * r.loan_missed_fee - 1e-9), max(0, r.loan_missed_cap - loan.balance))
         loan.balance += fee
         ctx.stat("loan_missed")
         ev = ctx.emit(
             CK.LOAN_MISSED,
-            f"Missed a {short} instalment: {fee} cr added, {loan.balance} cr owed.",
+            f"Missed a {short} instalment: {fee} cr added, {loan.balance} cr owed." if fee else f"Missed a {short} instalment: {loan.balance} cr owed.",
             caused_by=cause,
             faction=fac,
             fee=fee,

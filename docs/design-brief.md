@@ -92,7 +92,8 @@ A mining station in Saturn’s rings.
 * Rooms: dock, corridor, crew quarters, drill control, airlock
 * Objective: reach drill control, then leave via the dock
 * Four crew against six guards
-* One gravity switch, three windows, four sealable doors
+* Drill control opens only off the crew quarters, so the crew must cross a guarded room
+* One gravity switch, three windows, five sealable doors
 * Target length: 10 to 15 minutes of human play
 
 The map is defined in `maps/repossession.toml`.
@@ -110,12 +111,14 @@ Between missions the crew fly their ship, the Kittiwake, around the Solar System
 * **Reputation:** each faction remembers what you did. Good standing lowers prices; bad standing brings gunships and, eventually, closed ports.
 * **Contracts:** stations offer jobs at other factions’ stations, played as tactical missions on the existing maps. Pay grows with distance and with alert guards.
 * **Carry-over:** wounds, deaths, grenades, charges, decoys and escape items carry over between missions. The player chooses who goes, can withdraw, and can heal, hire and re-equip at ports.
+* **A living system:** named freighters, haulers, liners, couriers and patrols fly between the stations voyage after voyage, tugs circle the ports, station boards list who is due, crews from docked ships wander the colony bases and a news feed reports arrivals and price moves (rules W1 to W6). For now this is scenery: it is worked out from the seed and the day and no rule reads it.
 * **A short story:** four story jobs (“The Long Patience”) lead from a debt-collecting errand at Luna to a fight for a drill station in Saturn’s rings.
 
 Decision record:
 
 * Ship-to-ship fights stay out of the tactical engine. They began as a single check on the encounter card; they are now short engagements of a few rounds (B1 to B12) with simultaneous plans, range, heat and crew stations, so they keep the game's plan-then-commit identity without a grid mode. Grappling hands over to the tactical engine as a boarding action, on the derelict-ship map.
 * Each crew post is tied to a role, so the tactical game always sees at most one engineer, gunner, scout and leader. A dead crew member is replaced by a new hire in the same post.
+* World traffic is presentation only for now, so adding it moved no tuning result. Tying encounters to real nearby ships, or prices to deliveries, would be later rule changes, each made and measured on its own.
 * The campaign uses the same purity and determinism rules as the tactical engine: one seeded hash for all chance, every effect an event, a bot and a batch command (`cold-orbit campaign-sim`) to measure it.
 
 ## What the sketch has to prove
@@ -138,7 +141,7 @@ Decision record:
 ## Out of scope for now
 
 * Art, sound, animation and polish
-* Bases, fleets, ship-to-ship combat on a grid and a longer campaign than the four-job arc
+* Player-owned bases and fleets, ship-to-ship combat on a grid and a longer campaign than the four-job arc
 * Dialogue and the traitor mechanic. The transmitter job (O4) is a plain side job that one crew member offers; it has no hidden loyalty or betrayal yet. The story is limited to the arc’s short briefings
 * Bond abilities, multiple decks and destructible stations
 * Augments beyond the first four (U1 to U4), and any for guards; neural upgrades are still lore only
