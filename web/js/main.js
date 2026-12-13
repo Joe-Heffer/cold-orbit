@@ -23,6 +23,8 @@ import { initCoach } from "./coach.js";
 import { initLoading } from "./loading.js";
 import { touchGestures } from "./touch.js";
 import { initDevice } from "./device.js";
+import { loadScenes, mountScenes, sceneHtml, sceneState } from "./scene.js";
+import { openCodex } from "./codex.js";
 import {
   ROLE_NAME, ROLE_ABOUT, STANCE_NAME, ITEM_NAME, ACTION_INFO, TOOLS,
   alive, unitById as unitByIdOf, livingUnits as livingUnitsOf, guardsInSight as guardsInSightOf,
@@ -946,16 +948,17 @@ function drawHud() {
     const win = S.view.outcome === "crew_win";
     $("banner").className = S.view.outcome;
     if (S.campaign) {
-      $("banner").innerHTML = `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
+      $("banner").innerHTML = sceneHtml(win ? "outcome.win" : "outcome.fail") + `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
         + `<button class="primary" id="to-ship">Return to the ship ▶</button> <button id="fb-end">Give feedback</button> <button id="dl">Download replay</button>`;
       $("to-ship").onclick = returnToShip;
     } else {
-      $("banner").innerHTML = `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
+      $("banner").innerHTML = sceneHtml(win ? "outcome.win" : "outcome.fail") + `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
         + `<button class="primary" id="again">Play again</button> <button id="next-seed">New station layout seed</button> <button id="fb-end">Give feedback</button> <button id="dl">Download replay</button>`;
       $("again").onclick = () => newGame();
       $("next-seed").onclick = () => { $("seed").value = (+$("seed").value || 0) + 1; newGame(); };
     }
     $("dl").onclick = downloadReplay;
+    mountScenes($("banner"));
     $("fb-end").onclick = () => feedback.open();
   }
 }
@@ -2095,6 +2098,8 @@ $("t-intro").onclick = async () => {
 };
 $("t-skirmish").onclick = () => leaveTitle(() => { music.setScene("mission"); return newGame(); });
 $("t-help").onclick = () => $("space-help").showModal();
+$("t-codex").onclick = () => openCodex();
+loadScenes();
 initDevice();
 
 // ---- start --------------------------------------------------------------------------------
@@ -2112,4 +2117,4 @@ ready.then((maps) => {
 });
 
 // for automated checks
-window.__cold_orbit = { S, setScrub, vista, intro: playIntro, loading, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, setScrub, get scenes() { return sceneState(); }, codex: openCodex, vista, intro: playIntro, loading, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };

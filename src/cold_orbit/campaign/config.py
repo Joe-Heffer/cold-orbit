@@ -15,8 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..config import AUGMENTS, ITEMS, Config, default_config
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
-FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases")
-OPTIONAL_FILES = ("bases",)  # presentation only: a config without them still loads
+FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases", "lore")
+OPTIONAL_FILES = ("bases", "lore")  # presentation only: a config without them still loads
+LORE_SECTIONS = ("world", "factions", "stations", "encounters", "missions")
 SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
 REGIONS = ("open", "belt", "faction")
 KITS = ("grenades", "slow_grenades", "decoys", "charges", "flashbangs")
@@ -322,6 +323,26 @@ class Base(Strict):
         return self
 
 
+class LoreEntry(Strict):
+    """A Codex entry (docs/scenes-and-lore.md). Presentation only: no rule reads it."""
+
+    section: str
+    title: str
+    text: str
+    scene: str = ""
+    unlock: str = "start"
+    line: str = ""
+
+    @model_validator(mode="after")
+    def _shape(self) -> LoreEntry:
+        if self.section not in LORE_SECTIONS:
+            raise ValueError(f"lore section must be one of {LORE_SECTIONS}")
+        kind, _, arg = self.unlock.partition(":")
+        if kind not in ("start", "visit", "encounter", "map") or (kind == "start") == bool(arg):
+            raise ValueError(f"lore unlock {self.unlock!r}: use start, visit:<station>, encounter:<id> or map:<name>")
+        return self
+
+
 class Faction(Strict):
     name: str
     short: str
@@ -470,6 +491,7 @@ class CampaignConfig(Strict):
     ships: dict[str, ShipProfile] = {}  # B12
     site_names: dict[str, tuple[str, ...]] = {}
     bases: dict[str, Base] = {}
+    lore: dict[str, LoreEntry] = {}
 
     @model_validator(mode="after")
     def _links(self) -> CampaignConfig:
@@ -550,6 +572,12 @@ class CampaignConfig(Strict):
                 for o in (c.success, c.failure):
                     if o is not None and o.battle is not None and o.battle not in self.ships:
                         raise ValueError(f"encounter {eid}: unknown ship {o.battle}")
+        for lid, entry in self.lore.items():
+            kind, _, arg = entry.unlock.partition(":")
+            if kind == "visit" and arg not in self.stations:
+                raise ValueError(f"lore {lid}: unknown station {arg}")
+            if kind == "encounter" and arg not in self.encounters:
+                raise ValueError(f"lore {lid}: unknown encounter {arg}")
         for i, a in enumerate(self.arc):
             for s in (a.offer, a.site):
                 if s not in self.stations:

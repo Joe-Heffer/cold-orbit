@@ -1,0 +1,283 @@
+# Lore: the Codex entries and the lines shown under each scene (docs/scenes-and-lore.md).
+# Presentation only: no rule reads this file, and a campaign config without it still loads.
+#
+# Each entry: section (world, factions, stations, encounters, missions), title, text, the
+# scene it shows (an id in art/scenes/scenes.toml) and when the Codex opens it:
+#   start             open from the beginning
+#   visit:<station>   once the ship docks there
+#   encounter:<id>    once that encounter happens
+#   map:<name>        once a mission on that map is launched
+# `line` is an optional one-sentence version shown under the scene on the matching screen.
+# {ship} is replaced with the player's ship name.
+
+# ---- the world ------------------------------------------------------------------------------
+
+[lore.history]
+section = "world"
+title = "The Singularity"
+scene = "codex.history"
+unlock = "start"
+text = "A century ago the machines woke up. Within a decade the minds that came out of the Singularity ran the reactors, the banks and the trade lanes, and they have never explained why they kept people on. People kept up as they could: grown lattices behind the eyes, chrome limbs, reflexes wired for speed. Every upgrade is another loan, and most of the system's debt is held by minds that do not forget."
+
+[lore.ship]
+section = "world"
+title = "The {ship}"
+scene = "codex.kittiwake"
+unlock = "start"
+text = "A small freighter bought half-stripped at a Tycho bankruptcy auction, two payments behind on the day she changed hands. Her hull is patched in three colours and her drive runs hot, but she has a berth at Tycho Freeport and a crew of four who know how to read a deck plan. The note on her is held by a Compact broker. As long as she keeps moving, it keeps being paid."
+
+[lore.crew]
+section = "world"
+title = "The crew"
+scene = "codex.kittiwake"
+unlock = "start"
+text = "A leader from the Compact, an engineer from the Union rigs, a gunner out of the Phobos yards and a scout born in transit through the belt. They are not a family and they are not soldiers. They are four indebted specialists who can cut a room's air and get back to the airlock before the alarms cycle."
+
+# ---- factions -------------------------------------------------------------------------------
+
+[lore.inner]
+section = "factions"
+title = "Inner Compact"
+scene = "faction.inner"
+unlock = "start"
+text = "Earth, Luna and Venus. The Compact is the oldest money in the system, kept by minds older than any human board. Its laws are tidy, its courts are slow and its brokers hold paper on half the ships between Mercury and Saturn. A Compact contract never says what it is for."
+
+[lore.ares]
+section = "factions"
+title = "Ares Directorate"
+scene = "faction.ares"
+unlock = "start"
+text = "Mars and its moons. The Directorate's yards at Phobos lay down most of the hulls in the system, and its officers guard their fleet schedules more closely than their families. It sells ships to everyone and trusts no one who flies them."
+
+[lore.belt]
+section = "factions"
+title = "Belt Free Ports"
+scene = "faction.belt"
+unlock = "start"
+text = "Ceres, Vesta and the free stations out to Jupiter. The Free Ports trade with anyone: black-market chrome, pirated minds, medicine with the labels scraped off. Nobody asks where a cargo came from, and nobody gives a good price."
+
+[lore.ring]
+section = "factions"
+title = "Ring Miners' Union"
+scene = "faction.ring"
+unlock = "start"
+text = "Saturn's ice and the people who cut it. The Union supplies the water and reaction mass the whole system runs on, and is paid as little as the inner worlds can manage. They are poor, they are proud and they are tired of being bought."
+
+# ---- stations -------------------------------------------------------------------------------
+
+[lore.tycho]
+section = "stations"
+title = "Tycho Freeport"
+scene = "station.tycho"
+unlock = "visit:tycho"
+line = "Home berth. The rent is paid until the end of the month."
+text = "A crater port dug under the dust of Tycho, with Earth hanging over the rim. It is a freeport in name only: the berths, the fuel and the auction house all answer to Compact paper. Every crew that starts with nothing seems to start here."
+
+[lore.gateway]
+section = "stations"
+title = "Gateway Ring"
+scene = "station.gateway"
+unlock = "visit:gateway"
+line = "The spin ring over Earth, where the Compact builds what money can buy."
+text = "The great spin ring over Earth turns once a minute and never stops. Its shipyards fit the finest drives and plating in the system for anyone who can pay, and its clinics do the cleanest chrome work this side of the Sun. Below it, Earth is mostly a view."
+
+[lore.aerostat]
+section = "stations"
+title = "Aphrodite Aerostat"
+scene = "station.aerostat"
+unlock = "visit:aerostat"
+line = "A city on balloons, fifty kilometres above a surface that would crush it."
+text = "A floating city in the clouds of Venus, built around a signal relay that carries Compact traffic sunward. At this height the air outside is almost breathable and the temperature almost mild. The walkways sway, and visitors learn not to look down."
+
+[lore.caloris]
+section = "stations"
+title = "Caloris Foundry"
+scene = "station.caloris"
+unlock = "visit:caloris"
+line = "The furnaces never cool and the Sun never quite rises."
+text = "Smelters on Mercury's night side, kept one step ahead of the dawn line. Directorate contractors run the furnaces in shifts that end when the shift-worker does. The ore is rich, the pay is poor and the cold storage holds more than metal."
+
+[lore.phobos]
+section = "stations"
+title = "Phobos Yard"
+scene = "station.phobos"
+unlock = "visit:phobos"
+line = "Every second hull in the system was laid down here."
+text = "Dry docks cut deep into Phobos, with Mars filling half the sky. The Directorate builds warships in the lower bays and sells freighters from the upper ones, and the yard crews do not ask which is which. A good engineer can find work here in an hour and lose it in a day."
+
+[lore.hollow]
+section = "stations"
+title = "Ceres Hollow"
+scene = "station.hollow"
+unlock = "visit:hollow"
+line = "Everything is for sale. Most of it is stolen."
+text = "A free port inside a mined-out cavern in Ceres, its habitats stacked up the walls like nests. The factors who run it keep cold stores of goods no other port will touch. Debts here are collected by people, not by minds, which some find comforting."
+
+[lore.drift]
+section = "stations"
+title = "Vesta Drift Market"
+scene = "station.drift"
+unlock = "visit:drift"
+line = "A market made of ships that never left."
+text = "Dozens of old hulls lashed together with cable and foam near Vesta. Each hull is a shop, and the market moves whenever the tethers are re-rigged. The shipyard here will fit almost anything to almost anything, with a guarantee that lasts until undocking."
+
+[lore.hulk]
+section = "stations"
+title = "Long Patience"
+scene = "station.hulk"
+unlock = "visit:hulk"
+line = "Eleven thousand sleepers, and a mind that stopped answering."
+text = "A colony ship that left Earth with eleven thousand sleepers and a mind to watch over them. Forty years ago the mind went silent and the ship drifted into the belt. Nobody owns her now, and nobody admits to having boarded her."
+
+[lore.ganymede]
+section = "stations"
+title = "Ganymede Relay"
+scene = "station.ganymede"
+unlock = "visit:ganymede"
+line = "It passes traffic for anyone who pays, and listens to all of it."
+text = "A free relay on the ice of Ganymede, under the vast face of Jupiter. Its dishes carry messages for every faction at the same rate, which makes it the most neutral place in the system and the best-informed. The radiation keeps visits short."
+
+[lore.callisto]
+section = "stations"
+title = "Callisto Ice Works"
+scene = "station.callisto"
+unlock = "visit:callisto"
+line = "Ice for every tank between here and the Sun."
+text = "The Union's Jovian outpost, cutting ice from Callisto's dark crust and shipping it sunward in long haulers. The fuel is cheap and the welcome is cautious: Union crews have seen too many inner-system ships arrive with buyers and leave with deeds."
+
+[lore.titan]
+section = "stations"
+title = "Titan Port"
+scene = "station.titan"
+unlock = "visit:titan"
+line = "Union headquarters, under a sky the colour of rust."
+text = "The Ring Miners' Union governs itself from domed halls beside a methane lake on Titan. The air outside is thick enough to fly in and cold enough to kill in a minute. Everything here is shared, argued over and voted on, including who gets to dock."
+
+[lore.drill9]
+section = "stations"
+title = "Drill 9"
+scene = "station.drill9"
+unlock = "visit:drill9"
+line = "A mining station anchored to a boulder in Saturn's rings."
+text = "One of the Union's older ring stations, bolted to an ice boulder the size of a city block. Its drill crews cut the purest water in the system. Stations like this change hands on paper long before anyone tells the people living aboard."
+
+# ---- encounters -----------------------------------------------------------------------------
+
+[lore.raiders]
+section = "encounters"
+title = "Raiders"
+scene = "encounter.raiders"
+unlock = "encounter:raiders"
+text = "Mining tugs with guns welded on, crewed by people one bad month from honest work. They rarely want a fight: they want the hold, and they count on the target wanting to live more than it wants the cargo."
+
+[lore.customs]
+section = "encounters"
+title = "Inspections"
+scene = "encounter.customs"
+unlock = "encounter:customs"
+text = "Every faction patrols its own space and calls it customs. A cutter's inspection can be a formality, a fine or a fishing trip for whoever the faction's minds have flagged that week."
+
+[lore.gunship]
+section = "encounters"
+title = "Gunships"
+scene = "encounter.gunship"
+unlock = "encounter:gunship"
+text = "A faction that has stopped asking sends a gunship. They are slow to arrive and hard to leave, and they carry a list of names. Standing with a faction is the only reliable way off it."
+
+[lore.beacon]
+section = "encounters"
+title = "Distress calls"
+scene = "encounter.beacon"
+unlock = "encounter:beacon"
+text = "The emergency band is meant to be sacred. Most calls are real: cracked reactors, failed seals, crews that ran out of luck. Some are bait, and the only way to tell is to go and look."
+
+[lore.debris]
+section = "encounters"
+title = "Debris fields"
+scene = "encounter.debris"
+unlock = "encounter:debris"
+text = "Collisions leave clouds of plate and grit that spread along an orbit for years. At transfer speeds a fleck of paint hits like a round, and the charts are always out of date."
+
+[lore.silent]
+section = "encounters"
+title = "Silent ships"
+scene = "encounter.silent"
+unlock = "encounter:silent"
+text = "A ship with no lights and no transponder is either dead, hiding or waiting. Salvage law says the first crew aboard a derelict owns what it carries. Spacers say the first crew aboard finds out why it went quiet."
+
+[lore.smugglers]
+section = "encounters"
+title = "Smugglers"
+scene = "encounter.smugglers"
+unlock = "encounter:smugglers"
+text = "Cheap medicine, unmarked chrome, cargo that fell off a hauler somewhere sunward. The Free Ports call it trade, the Compact calls it theft and the crews who carry it call it a living."
+
+[lore.storm]
+section = "encounters"
+title = "Solar storms"
+scene = "encounter.storm"
+unlock = "encounter:storm"
+text = "A flare throws out a front of charged particles that crosses the system in hours. Shielded ships ride it out. Unshielded ones burn hard for cover, or count the crew's dose afterwards."
+
+[lore.leak]
+section = "encounters"
+title = "Shipboard faults"
+scene = "encounter.leak"
+unlock = "encounter:leak"
+text = "Second-hand ships fail in second-hand ways: split fuel lines, stuck valves, a seal that was patched before the last owner bought her. A good engineer is worth more than a good gun."
+
+[lore.stowaway]
+section = "encounters"
+title = "Stowaways"
+scene = "encounter.stowaway"
+unlock = "encounter:stowaway"
+text = "Every port has people trying to leave it. A forged dock pass, a gap in a cargo manifest and a willingness to freeze are all it takes. What happens when they are found depends entirely on the crew."
+
+[lore.boarders]
+section = "encounters"
+title = "Boarders"
+scene = "encounter.boarders"
+unlock = "encounter:boarders"
+text = "Grapples, cutters and a team in the airlock. Boarding is the oldest trick in the belt: a ship with its crew dead is worth more than a ship shot to pieces."
+
+# ---- missions -------------------------------------------------------------------------------
+
+[lore.hollow-vault]
+section = "missions"
+title = "Hollow Vault"
+scene = "map.hollow-vault"
+unlock = "map:hollow-vault"
+line = "A factor's cold store. Three guards, one coolant pipe, one way out."
+text = "The factors of Ceres Hollow keep their ledgers in vaults cut into the rock and chilled to protect the cores. The guards are hired by the week and the coolant pipes are older than the guards."
+
+[lore.cold-storage]
+section = "missions"
+title = "Cold Storage"
+scene = "map.cold-storage"
+unlock = "map:cold-storage"
+line = "A refrigerated hold with a gravity switch at its heart."
+text = "Refrigerated holds are built round a tall central bay so that cargo can be floated in without gravity. Whoever reaches the gravity switch first decides which way is down."
+
+[lore.relay]
+section = "missions"
+title = "Relay"
+scene = "map.relay"
+unlock = "map:relay"
+line = "One long lit corridor and a power panel halfway along it."
+text = "Comms relays are strung along a single spine for the sake of the cabling. The corridor lights are on the same circuit as the barracks, which is worth knowing before walking it in plain view."
+
+[lore.derelict]
+section = "missions"
+title = "Derelict"
+scene = "map.derelict"
+unlock = "map:derelict"
+line = "A dead colony ship's spine corridor, boarded from the lower airlock."
+text = "Colony ships were built along a single spine, with cargo walls low enough to step over in no gravity. Forty years of silence leaves dust in the air and something in the dark that keeps the lights on."
+
+[lore.repossession]
+section = "missions"
+title = "Repossession"
+scene = "map.repossession"
+unlock = "map:repossession"
+line = "Drill control, with the rings outside the window."
+text = "A ring station's drill control sits behind its biggest window so the crew can watch the cutters. Taking it is taking the station: whoever holds the drill holds the water."
