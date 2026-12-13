@@ -645,3 +645,23 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Change: `maps/repossession.toml` takes layout D11 from the entry above: the drill room door moves from (16, 5) to (13, 3), off the quarters; a second door from the corridor into the quarters at (11, 5); the low wall at (11, 3) removed; low walls at (7, 4), (11, 1) and (14, 2). Guards unchanged. Layout test in `tests/test_maps.py`; design brief updated (five doors).
 * Why: designer call. The `--quick 0.5` verdict was REVERT only on the new-findings gate; every win-rate and headline gate passed and the target finding went (see the entry above for the numbers). The three blocking findings are accepted for now: ally bumps for `advance` (the walking floor), and `dragging` and `flat` on two planner cells, both symptoms the old layout already showed in other cells.
 * Decision: keep (designer override of the gates). Next: watch ally bumps at the quarters doors and Repossession endings in human playtests; the next panel round becomes the new baseline.
+
+## 2026-12-13: Relay route variants (map only, reverted)
+
+* Target: `skill-gap:Relay:ai` (rank 0.30 on `runs/r6-base`, `--quick 0.5`, with Repossession D11). Walking straight to the goal (`advance`) wins 100%. The replays show the same pattern Repossession had: the dock door (6, 3), the barracks and the drill room door (13, 3) all sit on row 3, and the scout reaches the console on turn 4.
+* Screening (`simulate --no-measure`, crew win rate `advance` / `novice` / `greedy` / `lookahead`; 30 games unless marked, seeds from 0):
+  * base: 100 / 93 / 97 / 80 (60 games: 100 / 88 / 93 / 90).
+  * R1, wall up (13, 3) so the drill room opens only on the lit corridor: 0 / 47 / 77 / 40. Planners mostly lose on the clock after starting the drill (`lookahead`: 11 of 30 games out of time).
+  * R2, wall up (6, 3): 83 / 80 / 83 / 93. The walk moves to the corridor.
+  * R5, R1 plus a second corridor door into the drill room at (19, 5): 0 / 53 / 57 / 73 (60 games: 0 / 53 / 55 / 65).
+  * R6, R5 with the corridor low wall (10, 6) removed: 0 / 47 / 70 / 43.
+  * R7, R1 with corridor cover moved to (8, 6) and (18, 6): 0 / 37 / 73 / 43. (A low wall at (11, 6) closed the two-square corridor against the power panel (12, 7) and failed `check-map`.)
+  * G1, suppressor g3 moved from the drill room into the barracks (start (11, 1), patrol to (11, 4)): 67 / 87 / 77 / 90. G2, barracks door moved from (13, 3) to (13, 1): 100 / 97 / 93 / 93; G3, both: 100 / 93 / 93 / 97.
+  * H, R5 plus G1’s guard move (60 games): 0 / 57 / 77 / 40.
+  * R8, wall up (6, 3) and (15, 5), so the only route is dock → corridor → barracks → drill (60 games): 90 / 85 / 87 / 93.
+  * R8b, R8 plus a second corridor door into the barracks at (11, 5) (60 games): 13 / 85 / 85 / 83.
+* Runs compared: `playtest --quick 0.5 --no-replays`, `runs/r6-base` vs `runs/r6-R8b`, `--target skill-gap:Relay:ai` (held-out map not inspected).
+* Result: target gone (0.30 → 0.00); no paired win-rate drop below zero on a planner cell (`novice` 90% → 87%, `greedy` 90% → 83%, `lookahead` 95% → 95%); held-out map 67% → 67%. But the `advance` losses are a bot deadlock, not guard play: 76 confusing no-ops a game (ally bumps) and 87% of its games lost on the turn limit, against 9.0 and 0% before. Planner cells bump more too (confusion 2.2–4.0 → 4.3–7.2 a game) and take 2 to 4 more turns. Pooled confusion 3.56 → 6.68 (limit 3.92); new `dragging` findings for `greedy:cautious` and `greedy:rusher` (0.39) and `timeouts` for `greedy:saboteur` (0.31).
+* Verdict: REVERT. Even without the confusion gate, R8b clears the finding by jamming the walking bot in the doorways, not by making walking lose to the guards.
+* Reading: Relay’s corridor is the problem. Any layout that sends the crew through it costs planners 25 to 50 points, mostly on the clock, because no bot darkens the lit corridor with the power panel (0 helpful uses a game panel-wide) and the extra length leaves no time to get home. Two doors into one room from the same corridor, as in R8b, set the walking bot bouncing between them.
+* Decision: revert; Relay is unchanged. Next: either teach crew bots to use the power panel before judging corridor routes, or try a change that keeps the barracks route but makes the drill room itself harder to walk into.
