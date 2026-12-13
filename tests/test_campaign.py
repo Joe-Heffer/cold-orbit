@@ -328,7 +328,7 @@ def test_hire_replaces_the_dead_in_the_same_post(cc):
 def test_contract_mission_debrief_pays_and_moves_reputation(cc):
     s = start(cc)
     s, _ = apply(s, Take("arc-0"), cc)
-    s.station = "hollow"
+    s.station = "gateway"
     s2, _ = apply(s, Launch("arc-0", ("eng", "gun", "lea")), cc)
     assert [c.id for c in s2.mission.crew] == ["eng", "gun", "lea"]
     crew = [c.to_dict() for c in s2.mission.crew]
@@ -347,7 +347,7 @@ def test_contract_mission_debrief_pays_and_moves_reputation(cc):
 def test_failed_mission_with_everyone_dead_loses(cc):
     s = start(cc)
     s, _ = apply(s, Take("arc-0"), cc)
-    s.station = "hollow"
+    s.station = "gateway"
     s2, _ = apply(s, Launch("arc-0"), cc)
     crew = [{**c.to_dict(), "status": "dead"} for c in s2.mission.crew]
     s3, _ = apply(s2, Debrief({"outcome": "guard_win", "reason": "crew eliminated", "crew": crew}), cc)
@@ -472,13 +472,13 @@ def test_terminal_campaign_flies_and_plays_a_bot_mission(cc, tmp_path):
     from cold_orbit.config import default_config
     from cold_orbit.ui.campaign_cli import CampaignCLI
 
-    cmds = iter(["map", "jobs", "take arc-0", "fuel", "go hollow", *["choose 2"] * 6, "launch arc-0", "status", f"save {tmp_path / 's.json'}", "quit"])
+    cmds = iter(["map", "jobs", "take arc-0", "fuel", "go gateway", *["choose 2"] * 6, "launch arc-0", "status", f"save {tmp_path / 's.json'}", "quit"])
     out: list[str] = []
     cli = CampaignCLI(cc, default_config(), 2, crew="advance", input_fn=lambda _p: next(cmds), output_fn=out.append, colour=False)
     s = cli.run()
     text = "\n".join(out)
-    assert "Ceres Hollow" in text and "Cold Ledger" in text
-    assert s.station == "hollow" and s.stats.get("missions", 0) == 1 or s.outcome
+    assert "Gateway Ring" in text and "Cold Ledger" in text
+    assert s.station == "gateway" and s.stats.get("missions", 0) == 1 or s.outcome
     assert (tmp_path / "s.json").exists() or s.outcome
 
 
