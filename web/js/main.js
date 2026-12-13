@@ -20,6 +20,7 @@ import { portraitHtml, paintAll } from "./portrait.js";
 import { $, esc, key, same, cheb, storage } from "./util.js";
 import { initWorker } from "./worker_client.js";
 import { initCoach } from "./coach.js";
+import { initGuide, guideBtn, guideLink } from "./guide.js";
 import { initLoading } from "./loading.js";
 import { touchGestures } from "./touch.js";
 import { initDevice } from "./device.js";
@@ -495,7 +496,7 @@ function drawSide() {
   const planning = !S.pb && !S.view.outcome && alive(u);
   $("action-bar").hidden = !planning;
   $("sel-title").innerHTML = planning
-    ? `<span style="color:${ROLE_COLOUR[u.role]}">●</span> ${ROLE_NAME[u.role]} <span class="beat">Beat <b>${S.beat + 1}</b> · ${apLeft(u.id)} AP left${STANCE_NAME[stanceFor(u.id, S.beat)] ? ` · ${STANCE_NAME[stanceFor(u.id, S.beat)]}` : ""}</span>`
+    ? `<span style="color:${ROLE_COLOUR[u.role]}">●</span> ${ROLE_NAME[u.role]} <span class="beat">Beat <b>${S.beat + 1}</b> · ${apLeft(u.id)} AP left${STANCE_NAME[stanceFor(u.id, S.beat)] ? ` · ${STANCE_NAME[stanceFor(u.id, S.beat)]}` : ""}</span>${guideBtn(TOOL_GUIDE[S.tool] || "guide-actions", S.tool ? "this action" : "planning actions")}`
     : S.pb ? "Watching the turn" : S.view.outcome ? "Mission over" : "Select a crew member";
   const gaits = $("gaits");
   gaits.innerHTML = "";
@@ -514,6 +515,7 @@ function drawSide() {
       b.onclick = () => { S.gait = g; drawSide(); };
       gaits.appendChild(b);
     }
+    gaits.insertAdjacentHTML("beforeend", guideBtn("guide-stance", "gaits and stance"));
   }
   const box = $("actions");
   box.innerHTML = "";
@@ -558,6 +560,14 @@ function drawSide() {
   }
 }
 
+// Which section of How to play explains each action tool.
+const TOOL_GUIDE = {
+  move: "guide-stance", stance: "guide-stance", shoot: "guide-shooting", aim: "guide-roles", watch: "guide-shooting",
+  bank: "guide-roles", bank2: "guide-roles", throw: "guide-shooting", slow: "guide-roles", flash: "guide-roles",
+  interact: "guide-goal", shove: "guide-roles", listen: "guide-roles", tag: "guide-roles", decoy: "guide-roles",
+  charge: "guide-station", item: "guide-roles", command: "guide-roles",
+};
+
 function drawPrompt(u, planning) {
   const pr = $("prompt");
   pr.innerHTML = "";
@@ -589,9 +599,13 @@ function drawPrompt(u, planning) {
     charge: "Click a marked wall. Bright ✸ walls are next to you; dim ones are a short walk away, and the click plans the walk and the plant together. It blows on the next beat, so plan a move away.",
     item: u.item === "breach_seal" ? "Click a window next to you to seal it." : u.item === "smoke" ? "Click a square for smoke." : "Click yourself or an adjacent ally.",
   }[S.tool];
-  if (text) pr.textContent = text;
+  if (text) {
+    pr.textContent = text;
+    if (TOOL_GUIDE[S.tool]) pr.insertAdjacentHTML("beforeend", ` ${guideLink(TOOL_GUIDE[S.tool])}`);
+  }
   if (S.tool === "stance") {
-    pr.textContent = `${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}. Set a stance (1 action):`;
+    pr.textContent = `${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}. Set a stance (1 action): `;
+    pr.insertAdjacentHTML("beforeend", guideLink("guide-stance"));
     choice([["Stand", () => place({ type: "Stance", stance: "stand" })], ["Crouch", () => place({ type: "Stance", stance: "crouch" })], ["Prone", () => place({ type: "Stance", stance: "prone" })]]);
   }
   if (S.tool === "interact") {
@@ -773,7 +787,7 @@ function drawTimeline() {
         ? pb.summary.join(" · ")
         : `Beat ${scrub} projected positions`;
     h += `<div id="scrubber" class="scrubber" role="group" aria-label="Projected beat scrubber">`;
-    h += `<span class="scrub-label">Ghost</span>`;
+    h += `<span class="scrub-label">Ghost</span>${guideBtn("guide-ghost", "checking a plan")}`;
     h += `<button class="scrub-btn${scrub === 0 ? " on" : ""}" data-s="0" title="Live positions now">Now</button>`;
     for (let b = 1; b <= n; b++) {
       const bp = S.proj && S.proj.beats ? S.proj.beats[b - 1] : null;
@@ -814,7 +828,7 @@ function drawTimeline() {
     h += "</tr>";
   }
   h += "</table>";
-  h += `<div class="note">Everyone acts at once on each beat. ${S.pb ? "" : "Click a cell to plan · right-click to clear."}</div>`;
+  h += `<div class="note">Everyone acts at once on each beat. ${S.pb ? "" : "Click a cell to plan · right-click to clear."}${guideBtn("guide-turn", "how a turn works")}</div>`;
   el.innerHTML = h;
   el.querySelectorAll(".scrub-btn").forEach((btn) => {
     btn.onclick = () => { setScrub(+btn.dataset.s); sfx.ui("select"); };
@@ -902,7 +916,7 @@ function drawTop() {
   const steps = extraction
     ? `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>`
     : `<span class="step ${done ? "done" : "now"}">Start the drill</span>`;
-  $("objective").innerHTML = steps + side;
+  $("objective").innerHTML = steps + guideBtn("guide-goal", "the goal and side jobs") + side;
   $("objective").classList.toggle("two", !!side);
   // O7: the limit differs by mission. `remaining` counts the turn being planned.
   const limit = v.turn_limit ?? S.info.rules.max_turns;  // 0: no limit
@@ -926,7 +940,7 @@ function drawTop() {
   for (const [c, on] of Object.entries(v.env.power || {})) {
     if (!on) alerts.push(`<span class="env-pill" title="Circuit power is off">Dark: ${esc(c)}</span>`);
   }
-  $("env-alerts").innerHTML = alerts.join("");
+  $("env-alerts").innerHTML = alerts.join("") + (alerts.length ? guideBtn("guide-station", "station hazards") : "");
   $("labels").className = "icon" + (S.showLabels ? " on" : "");
   $("art").className = "icon" + (sprites.enabled ? " on" : "");
   $("art").hidden = sprites.failed;
@@ -943,6 +957,7 @@ function drawHud() {
   const over = !!S.view.outcome && !S.pb;
   $("banner").hidden = !over;
   if (over) {
+    storage.set(PLAYED_KEY, "1");
     const win = S.view.outcome === "crew_win";
     $("banner").className = S.view.outcome;
     if (S.campaign) {
@@ -1799,6 +1814,7 @@ function begin(out) {
   selectUnit(livingUnits()[0].id);
   planChanged();
   coachStart();
+  turnNotices();
   clockStart();
 }
 
@@ -1821,6 +1837,10 @@ async function endTurn() {
   if (S.busy || S.pb || S.view.outcome) return;
   const planned = Object.values(S.plan).some((sl) => sl.some((a) => a));
   if (!planned && !(await ask("No one has an action planned. End the turn anyway?", { yes: "End turn" }))) return;
+  const idle = livingUnits().filter((u) => apLeft(u.id) > 0 && !u.stunned).map((u) => ROLE_NAME[u.role]);
+  if (planned && idle.length && coach.once("unused")
+    && !(await ask(`${idle.join(", ")} still ${idle.length === 1 ? "has" : "have"} actions to spend. Unused actions are lost at the end of the turn. End the turn anyway?`, { yes: "End turn", no: "Keep planning" }))) return;
+  coach.hide();
   stopScrubPlay();
   S.scrub = 0;
   S.busy = true; drawSide();
@@ -1922,6 +1942,25 @@ function finishPlayback() {
   setStatus(S.view.outcome ? "Mission over" : `Turn ${S.view.turn}: plan your moves`);
   if (S.sel && !S.view.outcome) selectUnit(S.sel); else drawHud();
   planChanged();
+  if (!S.view.outcome) turnNotices(pb.beats);
+}
+
+// One-off tips (coach.js) for things that first happen in a turn just played, or that the
+// crew can see now.
+function turnNotices(beats = []) {
+  const crew = new Set(S.view.units.map((u) => u.id));
+  for (const b of beats) {
+    for (const e of b.events) {
+      if ((e.kind === "shot" || e.kind === "bank_shot") && e.data && e.data.dodged) coach.notice("dodge");
+      if (e.kind === "wounded" && crew.has(e.target)) coach.notice("wounded");
+      if (e.kind === "objective" && S.info.rules.extraction) coach.notice("objective");
+    }
+  }
+  if (guardsInSight().length) coach.notice("guard");
+  const env = S.view.env;
+  if (Object.values(env.windows || {}).some((w) => w.state && w.state !== "broken")
+    || Object.values(env.pipes || {}).some((p) => p.broken === false)) coach.notice("hazard");
+  coach.flush();
 }
 
 function replayLast() {
@@ -1998,6 +2037,9 @@ async function returnToShip() {
   } finally { S.busy = false; }
 }
 // ---- feedback (docs/feedback-loop.md) ------------------------------------------------------
+// Set once a mission has ended. Until then a skirmish starts on Hollow Vault, the map built
+// to teach (three guards); after it, on Repossession.
+const PLAYED_KEY = "cold-orbit.played.v1";
 const savedCampaign = () => storage.getJson(SAVE_KEY, null);
 async function feedbackContext() {
   if (space.isOpen()) {
@@ -2020,6 +2062,7 @@ const feedback = initFeedback({ callJson, context: feedbackContext, onOpen: cloc
 $("fb-btn").onclick = () => feedback.open();
 $("sp-feedback").onclick = () => feedback.open();
 
+initGuide();
 const coach = initCoach();
 const coachStart = () => coach.start();
 const coachEvent = (what) => coach.event(what);
@@ -2033,7 +2076,7 @@ $("log-btn").onclick = toggleLogDrawer;
 $("log-close").onclick = closeDrawers;
 $("new").onclick = () => { closeDrawers(); newGame().catch((e) => setStatus(String(e))); };
 $("campaign-btn").onclick = () => { closeDrawers(); space.start().catch((e) => setStatus(String(e))); };
-$("help-btn").onclick = () => { closeDrawers(); $("help").showModal(); };
+$("help-btn").onclick = () => { closeDrawers(); $("help").showModal(); $("help").scrollTop = 0; };
 $("fb-btn").onclick = () => { closeDrawers(); feedback.open(); };
 $("rot-l").onclick = () => rotate(-1);
 $("rot-r").onclick = () => rotate(1);
@@ -2103,7 +2146,8 @@ requestAnimationFrame(frame);
 ready.then((maps) => {
   const sel = $("map");
   for (const m of maps) sel.add(new Option(m.replace(/^data\//, "").replace(/\.toml$/, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), m));
-  sel.value = maps.find((m) => m.includes("repossession")) || maps[0];
+  const first = storage.get(PLAYED_KEY) ? "repossession" : "hollow-vault";
+  sel.value = maps.find((m) => m.includes(first)) || maps.find((m) => m.includes("repossession")) || maps[0];
   showTitle();
 }).catch((e) => {
   const msg = "Could not start: " + (e && e.message ? e.message : e);
