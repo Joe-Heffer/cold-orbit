@@ -1761,6 +1761,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         h += `<br>Cruise ${rc.days} d, ${rc.fuel} fuel · Burn ${rb.days} d, ${rb.fuel} fuel`;
         h += `<br>Risk ${riskWord(rc.expected_encounters)}${rc.refused ? " · <b style='color:#ff8a80'>refuses docking</b>" : ""}`;
         if (rc.strain_hull || rc.strain_fuel) h += `<br>${strainLine(rc)}`;
+        if (oneWayLine(rc)) h += `<br>${oneWayLine(rc)}`;
       }
     } else {
       const b = body(bid);
@@ -1821,6 +1822,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     return `<span style="color:${col}">Strain: ${esc(names.join(", "))} costs ${cost}.${warn}</span>`;
   }
 
+  // M8 preview: arriving with too little fuel and money to leave. A warning, not a block.
+  const oneWayLine = (r) =>
+    r.way_out === false && !courseProblem(r)
+      ? `<span style="color:#ffcf6b">One-way trip: you would arrive with ${r.arrive_fuel} fuel and ${r.arrive_credits} cr${
+          C.info.stations[r.dest].services.includes("fuel") ? ", too little to leave again" : ", and nobody there sells fuel"
+        }.</span>`
+      : "";
+
   const courseProblem = (r) => (r.refused ? "They would refuse to let you dock." : !r.affordable ? `Needs ${r.fuel} fuel; you have ${C.view.ship.fuel}.` : "");
   function engage() {
     if (!C.sel || C.busy || C.anim) return;
@@ -1857,6 +1866,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       <div class="muted small">Through ${Object.keys(regions).join(", ") || "open space"}. Risk ${riskWord(r.expected_encounters)}.</div>
       ${r.strain_hull || r.strain_fuel ? `<div class="small">${strainLine(r)}</div>` : ""}
       ${problem ? `<div class="warn small">${esc(problem)}</div>` : ""}
+      ${oneWayLine(r) ? `<div class="small">${oneWayLine(r)}</div>` : ""}
       ${jobsHereHtml(C.sel)}
       <button class="primary engage" ${problem ? "disabled" : ""}>${C.throttle === "burn" ? "Burn" : "Engage"} ▶</button>
       <div class="muted small keys">or click ${esc(s.name)} again · <kbd>Enter</kbd> go · <kbd>B</kbd> burn · <kbd>Esc</kbd> cancel</div>`;
