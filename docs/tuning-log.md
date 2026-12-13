@@ -602,3 +602,25 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
   `**` marks a paired drop with its interval below zero. C9 also pushed confusion from 3.67 to 4.06 (limit 4.04); C10 stayed at 3.80.
 * Verdict: REVERT for both. C9 fails on `novice` (−47%) and confusion; C10 fails on `greedy` (−33%). The 15-game panel cells disagree with the 30-game screens by 20 to 40 points for the same bot (C9 `novice` 73% screened, 33% on the panel), so these single-cell failures sit near the noise floor.
 * Decision: revert; Repossession is unchanged. C9 is the best layout found and the one to retry. Next: rerun C9 at `--quick 0.5` or above so each cell has enough games to tell a real `novice` drop from noise, before any further layout changes.
+
+## 2026-12-13: Repossession C9 rerun at `--quick 0.5` (map only, reverted)
+
+* Target: `skill-gap:Repossession:ai`. Rerun of layout C9 from the entry above (quarters route, low wall (11, 3) removed, cover at (7, 4), (11, 1) and (14, 2), guards unchanged) with twice the games per cell, to tell whether its `novice` drop was noise.
+* Runs compared: `playtest --quick 0.5 --no-replays`, `runs/r4-base` vs `runs/r4-C9`, `--target skill-gap:Repossession:ai` (held-out map not inspected).
+* Result, Repossession cells (paired by seed, 95% interval):
+
+  | Cell | Before | After | Change |
+  | --- | --- | --- | --- |
+  | `advance` (not gated) | 100% | 0% | −100% |
+  | `novice` | 87% | 50% | −37% (−57% to −17%) |
+  | `greedy` | 93% | 83% | −10% (−23% to +3%) |
+  | `greedy:cautious` | 85% | 90% | +5% |
+  | `greedy:aggressive` | 80% | 75% | −5% |
+  | `lookahead` | 80% | 80% | +0% |
+  | `greedy vs ai:alert` | 90% | 70% | −20% (−45% to +5%) |
+  | `beam` | 100% | 100% | +0% |
+
+  The target goes (rank 0.28 → 0.00), along with `too-easy` on `advance`, `greedy` and `novice` and four `flat` and `dragging` findings on Repossession. Held-out map 67% → 67%. Four new findings above rank 0.20: ally bumps for `advance` (3.6 a game, crew queueing at the single quarters doorways), timeouts for `greedy vs ai:alert` (25% of games), and grenades deciding 80% of `greedy:rusher` wins. Confusion 3.64 → 4.01 (limit 4.00).
+* Verdict: REVERT (`novice` drop, new findings, confusion).
+* Reading: the `novice` drop holds at 20 games a cell, so it is not noise; the stronger planners stay within noise of the baseline. The map now rewards skill, which is the aim of the target, but the gates treat the weakest planner’s loss as a regression. The ally bumps point at the two one-square doors in and out of the quarters.
+* Decision: revert; Repossession is unchanged. Options: accept C9 as a deliberate difficulty step for weak play (would need the gates to treat `novice` like `advance`, or a designer override); or widen the quarters entry (a second door from the corridor into the quarters) to cut bumping and help `novice`, and rerun at `--quick 0.5`.
