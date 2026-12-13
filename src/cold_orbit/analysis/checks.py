@@ -425,7 +425,7 @@ def check_tricks(cells: list[Cell], th: dict) -> list[Finding]:
 
 
 def check_choices(cells: list[Cell], th: dict) -> list[Finding]:
-    out = []
+    out: list[Finding] = []
     ch = th["choices"]
     judged = [c for c in cells if c.n >= th["min_games"] and c.family not in ("random", "advance", "hunter")]
     if not judged:
@@ -829,7 +829,7 @@ def check_exploits(cells: list[Cell], th: dict) -> list[Finding]:
 def check_roles(cells: list[Cell], th: dict) -> list[Finding]:
     """A crew member whose actions rarely lead to anything is dead weight in the
     squad, whatever their kit looks like on paper."""
-    out = []
+    out: list[Finding] = []
     r = th["roles"]
     judged = [c for c in cells if c.n >= th["min_games"] and c.family not in ("random", "advance", "hunter") and any(k.startswith("crew_contrib_") for k in c.games[0])]
     if not judged:

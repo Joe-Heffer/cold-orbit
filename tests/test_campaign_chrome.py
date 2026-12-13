@@ -156,7 +156,7 @@ def test_dead_crew_lose_their_chrome_but_not_the_debt(cc):
 def test_augments_go_on_missions_and_survive_the_debrief(cc):
     s = at_clinic(cc, station="tycho")
     s, _ = apply(s, Take("arc-0"), cc)
-    s.station = "hollow"
+    s.station = "gateway"
     s, _ = apply(s, Augment("eng", "mag_boots"), cc)
     s2, _ = apply(s, Launch("arc-0", ("eng", "gun")), cc)
     assert s2.mission.crew[0].augments == ("mag_boots",)

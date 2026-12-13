@@ -134,7 +134,7 @@ def cc():
 def _launch(cc):
     s, _ = new_campaign(cc, 0)
     s, _ = apply(s, Take("arc-0"), cc)
-    s.station = "hollow"
+    s.station = "gateway"
     s, _ = apply(s, Launch("arc-0"), cc)
     return s
 

@@ -93,7 +93,7 @@ def record_from_dict(data: dict[str, Any]) -> GameRecord:
         outcome_reason=data["outcome_reason"],
         engine_version=data["engine_version"],
     )
-    rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
+    rec.unit_sides = {u.id: u.side for u in state.units(alive=False) if u.side is not None}
     rec.crew_start = crew_start_of(data)
     for t in data["turns"]:
         rec.turns.append(

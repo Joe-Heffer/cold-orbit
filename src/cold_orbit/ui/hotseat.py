@@ -155,7 +155,7 @@ class HotSeat:
         state, setup = new_game(self.smap, self.cfg, self.seed, self.crew_start)
         rec = GameRecord(self.smap.name, self.smap.source, self.cfg, dict(self.players), self.seed, setup)
         rec.crew_start = self.crew_start
-        rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
+        rec.unit_sides = {u.id: u.side for u in state.units(alive=False) if u.side is not None}
         path = ""
         try:
             while not state.outcome:
@@ -302,8 +302,8 @@ class HotSeat:
                 errs = validate_plan(s, view.side, plan, self.cfg)
                 if errs:
                     self.out("Fix these first (or clear the slots):")
-                    for e in errs:
-                        self.out(f"  ! {e}")
+                    for err in errs:
+                        self.out(f"  ! {err}")
                     continue
                 return plan
             try:

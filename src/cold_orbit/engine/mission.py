@@ -121,9 +121,9 @@ def new_game(
     if env.get("pre_noise"):
         cell = cfg.rules.noise_cell
         seen_areas: set[tuple[int, int, int, int]] = set()
-        for g in state.units(GUARD):
-            x0 = (g.pos[0] // cell) * cell
-            y0 = (g.pos[1] // cell) * cell
+        for unit in state.units(GUARD):
+            x0 = (unit.pos[0] // cell) * cell
+            y0 = (unit.pos[1] // cell) * cell
             area = (x0, y0, min(smap.width - 1, x0 + cell - 1), min(smap.height - 1, y0 + cell - 1))
             if area not in seen_areas:
                 seen_areas.add(area)

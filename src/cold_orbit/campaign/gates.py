@@ -32,7 +32,7 @@ def jump_blocked(s: CampaignState, cc: CampaignConfig, gid: str) -> str | None:
     """G2: why the ship cannot take gate `gid` from where it is docked, or None."""
     here = s.station
     g = cc.gates[gid]
-    if here not in g.ends:
+    if here is None or here not in g.ends:
         return f"{g.name} does not open from here"
     if not is_open(s, cc, gid):
         return f"{g.name} is shut"
@@ -55,6 +55,7 @@ def jump(ctx: Ctx, gid: str, tick: Callable[..., None]) -> None:
     s, cc = ctx.s, ctx.cc
     g = cc.gates[gid]
     here = s.station
+    assert here is not None  # validated: docked at one end (G2)
     dest = far_end(cc, gid, here)
     price = toll(s, cc, gid, here)
     s.credits -= price

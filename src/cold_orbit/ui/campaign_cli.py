@@ -10,6 +10,7 @@ from pathlib import Path
 from ..campaign.actions import action_from_dict
 from ..campaign.apply import CampaignError, apply, new_campaign
 from ..campaign.config import CampaignConfig
+from ..campaign.events import CampaignEvent
 from ..campaign.missions import map_path, play_mission, withdraw
 from ..campaign.state import CampaignState
 from ..campaign.view import make_view, routes
@@ -64,7 +65,7 @@ class CampaignCLI:
         self.colour = colour
         if load:
             self.state = CampaignState.from_dict(json.loads(Path(load).read_text()))
-            evs = []
+            evs: list[CampaignEvent] = []
         else:
             self.state, evs = new_campaign(cc, seed)
         self.say(evs)
@@ -295,6 +296,7 @@ class CampaignCLI:
     # ----- missions -------------------------------------------------------------------------
     def play(self) -> None:
         m = self.state.mission
+        assert m is not None
         self.out(f"\n== Mission: {m.title} ({m.map}, guards {m.guards}) ==")
         if self.crew_player == "human":
             from .hotseat import HotSeat

@@ -45,7 +45,7 @@ They know how Compact brokers phrase a “no-questions” contract, which is why
 * **Register & cadence:** Low-mid, unhurried, clipped when the clock is running. Sounds like someone used to giving instructions over a bad comm channel—never shouting when a sharp word will do.
 * **Speech habits:** Short imperatives, plan-focused (*“Stick to the plan.”*, *“That’s your signal.”*). Avoids swearing; shows stress through pace rather than volume.
 * **ElevenLabs direction:** Currently mapped to premade voice **George** (`JBFqnCBsd6RMkjVDRZzb`, stability `0.55`, style `0.30`).
-  * *Design note:* **George** is also the prologue narrator (`docs/intro-narration.md`). If we want Oriel to feel distinct from the framing narrator, we should either cast a slightly sharper, drier voice for Oriel (e.g. a crisp, middle-aged commander) or lean into a deliberate distinction in delivery (higher stability, tighter pacing, radio-comm filter).
+  * *Design note:* The prologue narrator (`docs/intro-narration.md`) uses a separate voice (`t1DDiyW5br0D19cWlj3R` in `web/audio/narration/script.json`), keeping Oriel distinct from the framing narration; deliver Oriel slightly sharper and drier (higher stability, tighter pacing, subtle radio-comm filter).
 * **Sample barks (1–2 s):**
   * *Spotted:* “Eyes up, we’ve got company.” / “Hostile ahead. Hold your beat.”
   * *Ability (command):* “Now! Go, go!” / “That’s your signal. Move.”

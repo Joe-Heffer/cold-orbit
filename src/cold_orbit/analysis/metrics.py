@@ -126,13 +126,13 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
     crew_dead = sum(1 for e in killed if e.target in crew_ids)
     guards_dead = sum(1 for e in killed if e.target not in crew_ids)
     turns = rec.turns
-    b = [t.meta.get("branching_log10") for t in turns if "branching_log10" in t.meta]
+    b = [t.meta["branching_log10"] for t in turns if "branching_log10" in t.meta]
     p_true = [p for t in turns for p in t.meta.get("pred_p_true", [])]
     base = [p for t in turns for p in t.meta.get("pred_baseline", [])]
     top5 = [x for t in turns for x in t.meta.get("pred_top5", [])]
     plan_s = [t.meta.get("plan_seconds", {}).get(CREW, 0.0) for t in turns]
     # Actions the crew planned (for diversity).
-    action_mix = Counter()
+    action_mix: Counter[str] = Counter()
     for t in turns:
         for slots in t.plans.get(CREW, {}).values():
             for a in slots:

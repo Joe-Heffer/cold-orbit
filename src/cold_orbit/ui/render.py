@@ -102,29 +102,29 @@ def render(
         for x in range(m.width):
             p = (x, y)
             ch = tile_glyph(s, p)
-            col = None
+            tint: str | None = None
             if ch in ("%", ","):
-                col = "grey"
+                tint = "grey"
             elif ch == ":":
-                col = "cyan"
+                tint = "cyan"
             elif ch in "VPKC":
-                col = "yellow"
+                tint = "yellow"
             elif ch in "X=":
-                col = "red"
+                tint = "red"
             elif ch == "_":
-                col = "yellow"
+                tint = "yellow"
             if p in ents:
-                ch, col = ents[p]
+                ch, tint = ents[p]
             elif p in lkp:
-                ch, col = lkp[p], "magenta"
+                ch, tint = lkp[p], "magenta"
             if marks and p in marks:
-                ch, col = marks[p], "blue"
+                ch, tint = marks[p], "blue"
             if not colour:
                 row.append(ch)
                 continue
             style = ""
-            if col:
-                style += FG[col]
+            if tint:
+                style += FG[tint]
             if visible is not None and p not in visible and p not in ents:
                 style += DIM
             elif not s.lit(p):

@@ -7,6 +7,7 @@ from __future__ import annotations
 import random
 
 from ..config import Config
+from ..engine.abilities import has_ability
 from ..engine.actions import (
     Aim,
     Command,
@@ -218,7 +219,7 @@ def unit_candidates(
     for slots in storm_candidates(view, uid, plan.get(uid)):
         add(slots)
     # leader commands built from the current plan
-    if any(isinstance(o, Command) for o in opts) or cfg.roles[u.role].abilities.count("command"):
+    if any(isinstance(o, Command) for o in opts) or has_ability(u, "command", cfg):
         for ally, sl in sorted(plan.items()):
             if ally == uid:
                 continue

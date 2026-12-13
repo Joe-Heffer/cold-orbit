@@ -39,9 +39,9 @@ def refuel_amount(s: CampaignState, a: Refuel, cc: CampaignConfig) -> int:
     room = eco.fuel_max(s, cc) - s.ship.fuel
     if a.amount is not None:
         return min(a.amount, room)
-    price = eco.fuel_price(s, cc, s.station)
+    price = eco.fuel_price(s, cc, s.here)
     n = room if price <= 0 else min(room, int(max(0, s.credits) / price))
-    while n > 0 and eco.fuel_cost(s, cc, s.station, n) > s.credits:
+    while n > 0 and eco.fuel_cost(s, cc, s.here, n) > s.credits:
         n -= 1
     return n
 
@@ -51,22 +51,22 @@ def repair_amount(s: CampaignState, a: Repair, cc: CampaignConfig) -> int:
     if a.amount is not None:
         return min(a.amount, room)
     n = room
-    while n > 0 and eco.repair_cost(s, cc, s.station, n) > s.credits:
+    while n > 0 and eco.repair_cost(s, cc, s.here, n) > s.credits:
         n -= 1
     return n
 
 
 def outfit_price(s: CampaignState, a: Outfit, cc: CampaignConfig) -> int:
     if a.kit.startswith("item:"):
-        return eco.scaled(s, cc, s.station, cc.rules.item_price)
+        return eco.scaled(s, cc, s.here, cc.rules.item_price)
     if a.kit in KITS:
-        return eco.scaled(s, cc, s.station, cc.rules.kits[a.kit].price * max(0, a.qty))
+        return eco.scaled(s, cc, s.here, cc.rules.kits[a.kit].price * max(0, a.qty))
     return 0
 
 
 def apply_docked(ctx: Ctx, a: Action) -> None:
     s, cc = ctx.s, ctx.cc
-    here = s.station
+    here = s.here
     match a:
         case Buy() | Sell():
             unit = eco.buy_price(s, cc, here, a.good) if isinstance(a, Buy) else eco.sell_price(s, cc, here, a.good)
@@ -214,7 +214,7 @@ def _pay_side_jobs(ctx: Ctx, res: dict, sent: set[str], cause: int | None) -> No
 def apply_debrief(ctx: Ctx, a: Debrief) -> None:
     """C4, J5, J6, E7, Q2: a mission's result comes back to the roster and the books."""
     s, r = ctx.s, ctx.cc.rules
-    mis = s.mission
+    mis = s.mission_now
     res = a.result
     win = res.get("outcome") == "crew_win"
     back = {c["id"]: c for c in res.get("crew", [])}
@@ -309,7 +309,7 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
                 ev = ctx.emit(CK.FAILED, f"Contract failed: {job.title}.", caused_by=cause, contract=job.id)
                 rep(ctx, job.client, -r.contract_fail_rep, ev)
                 if job.arc_stage is not None:
-                    refresh_offers(ctx, s.station, force_arc=True)
+                    refresh_offers(ctx, s.here, force_arc=True)
     elif win and mis.reward:
         if mis.explore_body is not None and mis.explore_slot is not None:
             set_site_state(s, mis.explore_body, mis.explore_slot, "cleared")
@@ -332,7 +332,7 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
 def check_stranded(ctx: Ctx) -> None:
     """M8: docked, unable to buy enough fuel to reach any station, and no job here."""
     s, cc = ctx.s, ctx.cc
-    here = s.station
+    here = s.here
     st = cc.stations[here]
     if any(c.site == here for c in s.jobs) or any(c.site == here for c in s.offers.get(here, [])):
         return

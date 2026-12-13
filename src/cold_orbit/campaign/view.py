@@ -238,7 +238,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "held": any(c.arc_stage == s.arc_stage for c in s.jobs),
         }
     if s.transit is not None:
-        t = s.transit
+        t = s.transit_now
         v["transit"] = {
             "dest": t.dest,
             "throttle": t.throttle,
@@ -250,7 +250,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "origin": t.origin_station,
         }
     if s.free_flight is not None:
-        ff = s.free_flight
+        ff = s.flight
         v["free_flight"] = {
             "pos": list(ff.pos),
             "vel": list(ff.vel),
@@ -268,7 +268,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "nearest": nearest_station_info(s, cc),
         }
     if s.encounter is not None:
-        e = s.encounter
+        e = s.encounter_now
         card = cc.delves[e.card] if e.delve else cc.encounters[e.card]
         v["encounter"] = {
             "id": e.card,
@@ -289,7 +289,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             ],
         }
     if s.mission is not None:
-        m = s.mission
+        m = s.mission_now
         v["mission"] = {
             "map": m.map,
             "guards": m.guards,
@@ -322,7 +322,7 @@ def _engagement(c, cc: CampaignConfig) -> dict[str, Any] | None:
 
 def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     """M2 to M9, J1: what the station sells and offers today."""
-    here = s.station
+    here = s.here
     st = cc.stations[here]
     r = cc.rules
     refused = eco.docking_refused(s, cc, here)

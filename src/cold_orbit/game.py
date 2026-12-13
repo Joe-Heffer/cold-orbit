@@ -144,7 +144,7 @@ def play_game(
     state, setup = new_game(smap, cfg, seed, crew_start, env=env)
     rec = GameRecord(smap.name, smap.source, cfg, {CREW: crew.name, GUARD: guard.name}, seed, setup)
     rec.crew_start = crew_start
-    rec.unit_sides = {u.id: u.side for u in state.units(alive=False)}
+    rec.unit_sides = {u.id: u.side for u in state.units(alive=False) if u.side is not None}
     while not state.outcome:
         if state.turn >= BOT_STALL_TURNS:  # missions have no turn limit, so stop bots that never finish
             state.outcome, state.outcome_reason = "guard_win", "out of time: the bots stalled"

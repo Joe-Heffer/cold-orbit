@@ -245,7 +245,7 @@ def describe(e: Event) -> str:
         case EK.SCREENED:
             return f"the low wall at {p} stops a shot ({t} is keeping low)"
         case EK.STANCE_CHANGED:
-            verb = {"stand": "stands up", "crouch": "crouches", "prone": "goes prone"}.get(d.get("to"), "changes stance")
+            verb = {"stand": "stands up", "crouch": "crouches", "prone": "goes prone"}.get(str(d.get("to") or ""), "changes stance")
             return f"{a} {verb}"
         case EK.KILLED:
             return f"{t} is killed"

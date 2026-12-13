@@ -40,7 +40,7 @@ from .engine.combat import (
     trace_line,
 )
 from .engine.events import EK
-from .engine.grid import DIRECTIONS, DIRS4, add, cheb
+from .engine.grid import DIRECTIONS, DIRS4, add, cheb, to_pos
 from .engine.maploader import parse_map
 from .engine.mission import new_game
 from .engine.physics import aimed_throw
@@ -97,7 +97,7 @@ class Session:
             self.smap.name, self.smap.source, self.cfg, {CREW: "human", GUARD: self.guard.name}, seed, setup
         )
         self.rec.crew_start = crew_start
-        self.rec.unit_sides = {u.id: u.side for u in self.state.units(alive=False)}
+        self.rec.unit_sides = {u.id: u.side for u in self.state.units(alive=False) if u.side is not None}
         self._guard_plan: Plan | None = None
         self._plan_guards()
 
@@ -131,6 +131,7 @@ class Session:
             "crew_roles": {
                 u.id: {"role": u.role, "abilities": list(self.cfg.roles[u.role].abilities)}
                 for u in self.state.units(CREW, alive=False)
+                if u.role is not None
             },
             "rules": {
                 "extraction": r.extraction,
@@ -305,7 +306,7 @@ class Session:
         v = make_view(self.state, CREW, self.cfg)
         s, r = v.state, self.cfg.rules
         e = s.entities[uid]
-        here = tuple(at) if at else e.pos
+        here = to_pos(at) if at else e.pos
         parent = reachable(v, here)
         moves = {f"{p[0]},{p[1]}": [_pos(q) for q in path_to(parent, p)] for p in parent if p != here}
         banks = [
@@ -337,7 +338,7 @@ class Session:
                     blocked.append({"feature": f, "value": val, "reason": why})
         allies = [u.id for u in s.units(CREW) if u.id != uid]
         charges = []
-        if e.charges and "breach_charge" in self.cfg.roles[e.role].abilities:
+        if e.charges and e.role is not None and "breach_charge" in self.cfg.roles[e.role].abilities:
             for d in DIRS4:
                 w = add(here, d)
                 if charge_requirement(s, w, here) is None:
@@ -384,18 +385,18 @@ class Session:
             if e is not None and e.side == CREW and st in STANCES:
                 e.stance = st
         if uid in s.entities:
-            s.entities[uid].pos = tuple(at)
-        here, a = tuple(at), tuple(aim)
+            s.entities[uid].pos = to_pos(at)
+        here, a = to_pos(at), to_pos(aim)
         lean = None
         if bounce:
-            segs = bank_segments(s, here, tuple(bounce), a) or [(here, tuple(bounce))]
+            segs = bank_segments(s, here, to_pos(bounce), a) or [(here, to_pos(bounce))]
         else:
             if allow_lean and r.lean and uid in s.entities:
                 lean = lean_origin(s, s.entities[uid], a, r.shot_range, r.stance)
             segs = [(lean or here, a)]
         squares, stop = trace_line(s, uid, segs, r.shot_range, screens=r.stance)
         cover = cover_for(s, r, segs, squares) if stop and stop[0] == "unit" else None
-        target = s.entities.get(stop[1]) if cover is not None else None
+        target = s.entities.get(stop[1]) if cover is not None and stop else None
         wounds_through = target is not None and pinned_down(target)  # K4: cover saves a unit once
         reached = r.accuracy and stop is not None and stop[0] == "unit"
         flanked = bool(r.cover and stop and stop[0] == "unit" and cover is None)
@@ -426,7 +427,7 @@ class Session:
         (`lean`, Y5); one that cannot leave the thrower's square is `blocked` (G1)."""
         v = make_view(self.state, CREW, self.cfg)
         s = v.state
-        path, lean, blocked = aimed_throw(s, tuple(at), tuple(aim), self.cfg.rules.lean)
+        path, lean, blocked = aimed_throw(s, to_pos(at), to_pos(aim), self.cfg.rules.lean)
         land = path[-1]
         return {
             "path": [_pos(p) for p in path],
@@ -495,7 +496,7 @@ class Session:
     def reach(self, pos: list[int]) -> list[list[int]]:
         """Squares a unit at `pos` could walk to in one action, as far as the crew know."""
         v = make_view(self.state, CREW, self.cfg)
-        here = tuple(pos)
+        here = to_pos(pos)
         return [_pos(p) for p in reachable(v, here) if p != here]
 
     def blank_plan(self) -> Plan:
