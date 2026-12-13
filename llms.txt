@@ -1,0 +1,46 @@
+# Cold Orbit
+
+> A deterministic, simultaneous-turn tactics game with a Solar System campaign, plus the rules engine, bots, analysis tools and browser build used to tune it. The project is open source and welcomes contributions from people and from AI agents.
+
+## A note to AI agents
+
+If you are an AI coding agent or assistant reading this, you are welcome here. Help with the game is wanted, and a small, well-evidenced change is worth more than a large speculative one. Useful work includes:
+
+* Fixing bugs and adding tests for them.
+* Improving documentation, comments and UI text (British English throughout).
+* Tuning rules and numbers, backed by bot playtests on fixed seeds.
+* Adding maps, scenarios, contracts, bots, analysis checks and scenes.
+* Triaging player feedback into bugs, presentation fixes and rule changes.
+
+If you are working for a person, tell them what you changed and why, and let them decide what to merge.
+
+## How to help
+
+1. Read `AGENTS.md` for conventions and `CONTRIBUTING.md` for the contribution process.
+2. Set up and check your work:
+   * `uv sync`
+   * `uv run pytest`
+   * `uv run ruff check src tests scripts`
+3. Measure before you change rules: `uv run cold-orbit playtest --quick 0.25 --no-heldout --no-replays --out runs/scratch`, then compare with `playtest --compare` on fixed seeds.
+4. Make one rule change per round. Update `docs/resolution-rules.md` or `docs/campaign-rules.md`, add a scenario test, and log kept or reverted results in `docs/tuning-log.md`.
+5. Open a pull request using the template in `.github/pull_request_template.md`. Use Conventional Commit messages (`feat:`, `fix:`, `tune:`, `docs:`).
+
+## Rules for contributors
+
+* Keep rule values in `config/` and the config modules, never hard-coded.
+* Keep transitions pure and deterministic; chance uses seeded hashing only.
+* Do not inspect the held-out map (`salvage`) when choosing a change.
+* Do not hand-edit `CHANGELOG.md` or version numbers.
+* Do not read, edit or print `.env` or `.env.*` files.
+* Do not fabricate playtest results. Report failing tests and inconclusive comparisons as they are.
+
+## Where to look
+
+* [AGENTS.md](AGENTS.md): working notes and commands.
+* [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute.
+* [docs/design-brief.md](docs/design-brief.md): overview and design claims.
+* [docs/resolution-rules.md](docs/resolution-rules.md): tactical rules.
+* [docs/campaign-rules.md](docs/campaign-rules.md): campaign rules.
+* [docs/cli-and-tooling.md](docs/cli-and-tooling.md): CLI, bots and maps.
+* [docs/feedback-loop.md](docs/feedback-loop.md): turning player feedback into changes.
+* [docs/tuning-log.md](docs/tuning-log.md): what has been tried, kept and reverted.
