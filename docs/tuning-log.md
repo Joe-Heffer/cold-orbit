@@ -575,3 +575,30 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Why: the 2026-12-12 entry showed that a saturated skill gap (`skill-gap`, planners and walker both at 100%) can only be cleared by making the walker lose, which the gate always refused.
 * Rerun: the same two Repossession variants against `runs/r-base` (`runs/r2-A`, `runs/r2-E`, panel seeds, held-out map not inspected). The `advance` drop (−100%) now passes. Both still REVERT: variant A on planner drops (`novice` −40%, `greedy` −33%, `greedy:cautious` −60%, `lookahead` −50%, `greedy vs ai:alert` −50%); variant E on planner drops (`novice` −40%, `greedy` −27%, `greedy:cautious` −40%, `greedy vs ai:alert` −30%) and confusion 3.67 → 4.09 (limit 4.04).
 * Decision: keep the gate change; Repossession stays as it was. A quarters route needs a further change that helps planners through the quarters (cover, a thinner guard rota, a second entrance to the quarters) before it can pass.
+
+## 2026-12-13: cover on the Repossession quarters route (map only, reverted)
+
+* Target: `skill-gap:Repossession:ai`, as in the two entries above. The quarters route (drill room door moved from (16, 5) to (13, 3)) removed the finding but cost planners 27 to 60 points; this round adds cover so planners can cross the quarters.
+* Lesson from screening: a low wall blocks movement (K5), so cover on the path through the quarters turns it into a choke point. Low walls at (10, 4) and (12, 4) dropped `greedy` to 23% and `novice` to 17% (seeds 0 to 29); two other layouts failed `check-map` (no 4-way path to the drill, a low wall on a patrol point). Cover has to sit beside the route.
+* Variants compared (`simulate --no-measure`, seeds 0 to 29, crew win rate `advance` / `novice` / `greedy` / `lookahead`; base 100 / 97 / 90 / 80):
+  * C7: low wall (11, 3) removed (it sat on the route), cover at (12, 2) and (14, 2): 0 / 60 / 80 / 70.
+  * C8: C7 with breacher g2 moved into the drill room (start (17, 2), patrol to (14, 3)): 0 / 70 / 77 / 70.
+  * C9: low wall (11, 3) removed, cover at (7, 4), (11, 1) and (14, 2), guards unchanged: 0 / 73 / 83 / 77.
+  * C10: C9 with g2 moved as in C8: 7 / 70 / 77 / 73.
+* Runs compared: `playtest --quick 0.25 --no-replays`, `runs/r-base` vs `runs/r3-C9` and `runs/r3-C10`, `--target skill-gap:Repossession:ai` (held-out map not inspected).
+* Result: both remove the target (rank 0.24 → 0.00) and leave the held-out map at 70%.
+
+  | Cell | Before | C9 | C10 |
+  | --- | --- | --- | --- |
+  | `advance` (not gated) | 100% | 0% | 13% |
+  | `novice` | 80% | 33% ** | 67% |
+  | `greedy` | 100% | 80% | 67% ** |
+  | `greedy:cautious` | 100% | 90% | 80% |
+  | `greedy:aggressive` | 80% | 90% | 80% |
+  | `lookahead` | 100% | 80% | 70% |
+  | `greedy vs ai:alert` | 100% | 80% | 70% |
+  | `beam` | 100% | 100% | 100% |
+
+  `**` marks a paired drop with its interval below zero. C9 also pushed confusion from 3.67 to 4.06 (limit 4.04); C10 stayed at 3.80.
+* Verdict: REVERT for both. C9 fails on `novice` (−47%) and confusion; C10 fails on `greedy` (−33%). The 15-game panel cells disagree with the 30-game screens by 20 to 40 points for the same bot (C9 `novice` 73% screened, 33% on the panel), so these single-cell failures sit near the noise floor.
+* Decision: revert; Repossession is unchanged. C9 is the best layout found and the one to retry. Next: rerun C9 at `--quick 0.5` or above so each cell has enough games to tell a real `novice` drop from noise, before any further layout changes.
