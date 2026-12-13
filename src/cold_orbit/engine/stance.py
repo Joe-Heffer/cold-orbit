@@ -78,9 +78,10 @@ def unit_sees_unit(
     if leans is None:
         origins = lean_origins(state, viewer.pos)
     else:
-        origins = leans.get(viewer.pos)
-        if origins is None:
-            origins = leans[viewer.pos] = lean_origins(state, viewer.pos)
+        cached = leans.get(viewer.pos)
+        if cached is None:
+            cached = leans[viewer.pos] = lean_origins(state, viewer.pos)
+        origins = cached
     for lp in origins:
         if _sees_from(state, viewer, lp, target, rules, keys):
             return True
