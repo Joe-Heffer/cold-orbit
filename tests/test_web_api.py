@@ -266,6 +266,25 @@ def test_preview_shot_leans_round_a_corner():
     assert pv_lean["stop"] is None
 
 
+def test_breach_charge_walk_up_options():
+    """X1 in the page: walls one run move away come with the walk to them, and the
+    walk plus the plant validate as a plan."""
+    s = session()
+    eng = next(u for u in s.view_dict()["units"] if u["role"] == "engineer")
+    o = s.options(eng["id"], [3, 10])  # a planned spot, three squares short of the airlock wall
+    near = {tuple(c["wall"]) for c in o["charges"]}
+    walks = {tuple(c["wall"]): c for c in o["charge_walks"]}
+    assert walks and not near & set(walks)
+    move_range = s.cfg.rules.move_range
+    assert all(0 < len(c["path"]) <= move_range and c["path"][-1] == c["stand"] for c in walks.values())
+    inner = walks[(6, 10)]
+    assert inner["stand"] == [5, 10] and inner["into"] == "airlock"
+    here = s.options(eng["id"])
+    walk = here["charge_walks"][0]
+    plan = {eng["id"]: [{"type": "Move", "path": walk["path"]}, {"type": "PlantCharge", "wall": walk["wall"]}, None]}
+    assert s.validate(plan) == []
+
+
 def test_wall_breach_and_charge_events_visible_out_of_sight():
     """X7: wall breaches are structural and loud, so playback shows them even out of direct sight."""
     from cold_orbit.engine.events import EK, Event, describe
@@ -429,7 +448,7 @@ def test_hollow_vault_previews_lean_round_the_pipe_and_the_jamb():
     throw = s.preview_throw([4, 7], [6, 6])
     assert throw["lean"] == [4, 6] and throw["land"] == [6, 6] and not throw["blocked"]
     assert [4, 7] not in throw["flash"]
-    assert s.state.turn_limit == 18
+    assert s.state.turn_limit == 0  # no turn limit by default
 
 
 def test_all_locations_have_soundtracks_and_ambience():
@@ -500,3 +519,33 @@ def test_page_is_installable():
     assert "data-install" in html and "data-fullscreen" in html
     assert (web / "sw.js").is_file()
     assert 'register("sw.js")' in (web / "js" / "device.js").read_text(encoding="utf-8")
+
+
+def test_resolve_flags_a_crew_shot_the_guard_dodged():
+    """S2 in the page: a crew shot at a square the guard walked off that beat carries
+    `dodged`, so playback can say why it missed. A guard standing still is not a dodge."""
+    from helpers import scenario
+
+    from cold_orbit.engine.actions import Move
+
+    room = """
+        #######
+        #.....#
+        #.G..1#
+        #.....#
+        #######
+    """
+
+    def shot_events(guard_plan):
+        s = session()
+        s.state, _ = scenario(room)
+        s.rec.unit_sides = {u.id: u.side for u in s.state.units(alive=False)}
+        s._guard_plan = guard_plan
+        out = s.resolve({"g": [{"type": "Shoot", "aim": [5, 2]}, None, None]})
+        json.dumps(out)
+        return [e for b in out["beats"] for e in b["events"] if e["kind"] == "shot"]
+
+    moved = shot_events({"g1": (Move(((5, 3),)), None, None)})
+    assert moved and moved[0]["data"].get("dodged") is True
+    still = shot_events({"g1": (None, None, None)})
+    assert still and "dodged" not in still[0]["data"]

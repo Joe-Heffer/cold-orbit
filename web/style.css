@@ -422,6 +422,15 @@ table.mkt button { padding: 2px 6px; font-size: 12px; }
 .sp-log { font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; }
 .sp-log .d { color: var(--muted); font-size: 11px; display: inline-block; min-width: 2.6em; }
 .sp-log .ev.bad { color: #ff8a80; } .sp-log .ev.good { color: #9be7b0; } .sp-log .ev.info { color: #ffd180; }
+/* W5, W6: station traffic board and news */
+.sp-log.news { max-height: 34vh; }
+.sp-log.news .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.sp-log.news .ev.chatter { font-style: italic; color: #b9d3f2; }
+.sp-log.news .ev.market { color: #ffd180; }
+table.board { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.board td { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.board tr.past { opacity: .55; }
+table.board td.st { text-align: right; color: var(--muted); white-space: nowrap; }
 #space-nav { position: absolute; left: 12px; top: 58px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 6px; backdrop-filter: blur(8px); z-index: 2; }
 #space-nav button { padding: 3px 8px; font-size: 12px; border-radius: 7px; }
 #space-nav button.icon { padding: 3px 7px; font-weight: 700; }
@@ -684,3 +693,21 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   #space-nav button { padding: 4px 7px; }
   #space-story { display: none; }
 }
+
+/* Help buttons and links that open the guide at a section (web/js/guide.js). */
+.guide-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; min-width: 0; padding: 0; margin-left: 6px; border-radius: 50%; border: 1px solid rgba(79,195,247,.55); background: rgba(79,195,247,.12); color: var(--accent); font-weight: 700; font-size: 11px; line-height: 1; cursor: pointer; vertical-align: middle; }
+.guide-btn:hover, .guide-btn:focus-visible { background: var(--accent); color: #06121f; }
+.guide-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.guide-link:hover { color: #fff; }
+#gaits .guide-btn { padding: 0; border-radius: 50%; }
+#objective .guide-btn { width: 16px; height: 16px; font-size: 10px; margin-left: 5px; }
+dialog section, dialog details { scroll-margin-top: 8px; border-radius: 8px; }
+dialog details { margin: 8px 0; border: 1px solid var(--line); padding: 4px 10px; }
+dialog details > summary { cursor: pointer; font-size: 14px; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; padding: 4px 0; }
+dialog details[open] > summary { margin-bottom: 4px; }
+.guide-flash { animation: guide-flash 1.6s ease-out; }
+@keyframes guide-flash { from { background: rgba(79,195,247,.22); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .guide-flash { animation: none; outline: 1px solid var(--accent); } }
+@media (pointer: coarse) { .guide-btn, #gaits .guide-btn, #playback .guide-btn, #objective .guide-btn { width: 28px; height: 28px; min-height: 0; padding: 0; font-size: 14px; } }
+.tabs .guide-btn { flex: none; padding: 0; align-self: center; }
+#space-course .head .guide-btn { margin-left: auto; margin-right: 6px; }

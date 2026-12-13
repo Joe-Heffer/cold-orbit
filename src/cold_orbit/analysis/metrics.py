@@ -12,6 +12,7 @@ from ..engine.events import COMBO_KINDS, EK
 from ..engine.maploader import parse_map
 from ..engine.state import CREW
 from ..game import GameRecord
+from ..ui.eventlog import dodged_shot_ids
 from .chains import contributions, find_chains, is_designed
 
 
@@ -97,6 +98,25 @@ def doorway_shots(events) -> dict[str, int]:
     return out
 
 
+def dodged_shots(events, side_of: dict[str, str]) -> dict[str, int]:
+    """S2 and W1 to W5: how often a plain or banked shot was aimed at a square that an
+    enemy of the shooter walked off in the same beat (a dodge), split by the shooter's
+    side, against how often overwatch fired at a mover and hit."""
+    dodged = dodged_shot_ids(events, side_of)
+    hits = {c for e in events if e.kind == EK.HIT for c in e.caused_by}
+    out = dict.fromkeys(("aimed_shots", "dodges", "dodges_crew", "dodges_guard", "ow_fired", "ow_hits"), 0)
+    for e in events:
+        if e.kind == EK.OVERWATCH_FIRED:
+            out["ow_fired"] += 1
+            out["ow_hits"] += int(e.id in hits)
+        elif e.kind in (EK.SHOT, EK.BANK_SHOT) and "aim" in e.data:
+            out["aimed_shots"] += 1
+            if e.id in dodged:
+                out["dodges"] += 1
+                out[f"dodges_{'crew' if dodged[e.id] == CREW else 'guard'}"] += 1
+    return out
+
+
 def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
     events = rec.events
     chains = find_chains(events, crew_ids)
@@ -160,6 +180,7 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
         "transmitter": len(planted),
         "transmitter_out": sum(1 for e in planted if e.actor not in lost),
         **doorway_shots(events),
+        **dodged_shots(events, rec.unit_sides),
         "approach": "|".join(approach),
         "action_mix": "|".join(f"{k}:{v}" for k, v in sorted(action_mix.items())),
     }

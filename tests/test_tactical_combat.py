@@ -245,3 +245,33 @@ def test_y4_shot_events_tag_doorways_for_the_doorway_metric():
     _, ev2 = run(s2, cfg2, guard={"g1": (Shoot((2, 1)), None, None)})
     m2 = doorway_shots(ev2)
     assert m2["door_at"] == 1 and m2["heavy_shots"] == 0
+
+
+def test_s2_dodge_metric_counts_a_shot_at_a_square_its_target_walked_off():
+    # g1 shoots G's square while G steps away in phase 2 (S2): the shot finds nobody
+    # and the dodge metric counts it for the guard side. Overwatch on G's new square
+    # (W2) fires instead, and the metric counts that separately.
+    from cold_orbit.analysis.metrics import dodged_shots
+
+    room = """
+        #######
+        #.....#
+        #.G..1#
+        #.....#
+        #######
+    """
+    s, cfg = scenario(room)
+    sides = {u: e.side for u, e in s.entities.items()}
+    s2, ev = run(s, cfg, crew={"g": (Move(((2, 3),)), None, None)}, guard={"g1": (Shoot((2, 2)), None, None)})
+    assert s2.entities["g"].pos == (2, 3) and s2.entities["g"].status != "wounded"
+    m = dodged_shots(ev, sides)
+    assert m["aimed_shots"] == m["dodges"] == m["dodges_guard"] == 1
+    assert m["dodges_crew"] == m["ow_fired"] == 0
+
+    _, ev2 = run(s, cfg, crew={"g": (Move(((2, 3),)), None, None)}, guard={"g1": (Overwatch((2, 3)), None, None)})
+    m2 = dodged_shots(ev2, sides)
+    assert m2["dodges"] == 0 and m2["ow_fired"] == 1
+
+    # A guard standing still is not a dodge.
+    _, ev3 = run(s, cfg, crew={"g": (Shoot((5, 2)), None, None)})
+    assert dodged_shots(ev3, sides)["dodges"] == 0

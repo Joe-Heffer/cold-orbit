@@ -8,6 +8,9 @@
 # A point opens one panel: ship (fuel, repairs, shipyard), market, jobs, crew (medbay,
 # hiring, outfitter), chrome (clinic) or bar (leads, probes, charts). A point with `needs`
 # shows only at stations that offer one of those services; the rest always show.
+#
+# A person (`npcs`) walks round their room by default; `wander = "base"` lets them roam the
+# whole base and `"still"` keeps them where they stand (bar staff behind a counter).
 
 [bases.crater]
 name = "Crater port"
@@ -87,6 +90,7 @@ text = "Recycled water, strong spirits and loose talk."
 [[bases.crater.npcs]]
 pos = [20, 12]
 name = "Bartender"
+wander = "still"
 colour = "#c9b28a"
 lines = ["Buy something or let someone else have the stool.", "Surveyors drink here. They talk when they’re paid."]
 
@@ -179,6 +183,7 @@ text = "Soft music and a long window on the rim."
 [[bases.ring.npcs]]
 pos = [11, 9]
 name = "Host"
+wander = "still"
 colour = "#c9b28a"
 lines = ["Welcome aboard the Ring. Please keep to the spinward side.", "The view is free. The drinks are not."]
 
@@ -265,6 +270,7 @@ text = "Fifty kilometres of cloud under the floor."
 [[bases.aerostat.npcs]]
 pos = [19, 10]
 name = "Bartender"
+wander = "still"
 colour = "#c9b28a"
 lines = ["Don’t lean on the window. It’s older than you.", "Pilots who skim the clouds drink here. Ask about the deep layers."]
 
@@ -361,6 +367,7 @@ text = "Cutting torches and a stack of salvaged plating."
 [[bases.cavern.npcs]]
 pos = [12, 12]
 name = "Bartender"
+wander = "still"
 colour = "#c9b28a"
 lines = ["Pay first. Everybody pays first.", "Prospectors come back with stories. Some come back with maps."]
 
@@ -448,6 +455,7 @@ text = "Hot food and whatever news came in on the last ship."
 [[bases.outpost.npcs]]
 pos = [11, 9]
 name = "Cook"
+wander = "still"
 colour = "#c9b28a"
 lines = ["Soup’s hot. Don’t ask what’s in it.", "Survey crews pay for their meals in rumours."]
 

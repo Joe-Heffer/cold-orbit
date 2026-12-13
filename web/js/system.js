@@ -7,7 +7,9 @@ import { initColony } from "./colony.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
 import { ROLE_NAME } from "./plan.js";
 import { $, esc, storage } from "./util.js";
+import { guideBtn, guideLink } from "./guide.js";
 import { touchGestures } from "./touch.js";
+import { initTraffic } from "./traffic.js";
 
 export const SAVE_KEY = "cold-orbit.campaign.v1";
 const WALK_KEY = "cold-orbit.walk-on-docking"; // walk the base automatically on docking (off by default)
@@ -76,6 +78,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     autopilot: true, manual: null, manualLastUi: 0,
     report: null, launchCrew: null, trail: [], burst: null,
     colony: false, point: null, baseInfo: null, landedAt: null, resumeBase: false,
+    world: null, hoverCraft: null, // W5, W6: other craft, the station board and the news
   };
   const keys = new Set();
   // Keys are held unshifted: with Shift (hard burn) W arrives as "W" but may be released
@@ -310,6 +313,19 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const [ox, oy] = bodyOffset(id, day);
     return [cx + ox, cy + oy];
   }
+  // drawn radius of a body, as the body loop draws it
+  const bodyRadius = (b, z = C.zoom) => b.size * 1.15 * Math.pow(z, 0.45);
+  // A docked ship circles its station's body: anticlockwise, one lap every DOCK_ORBIT_MS,
+  // wide enough to clear the body and any rings. Reduced motion holds it at one point.
+  const DOCK_ORBIT_MS = 24000;
+  function dockOrbit(sid, day, now) {
+    const b = body(C.info.stations[sid].body);
+    const c = stationScreen(sid, day);
+    const r = bodyRadius(b);
+    const rad = (b.rings ? r * 2.4 : r) + 20;
+    const a = reduced() ? -Math.PI / 4 : -(now / DOCK_ORBIT_MS) * Math.PI * 2;
+    return { c, rad, a, p: [c[0] + Math.cos(a) * rad, c[1] + Math.sin(a) * rad] };
+  }
   const stationAt = (bid) => Object.entries(C.info.stations).find(([, s]) => s.body === bid);
   const stationScreen = (sid, day) => bodyScreen(C.info.stations[sid].body, day);
   // A course is a straight line in AU; on screen its ends are pinned to the bodies drawn.
@@ -320,6 +336,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const s1 = dest ? stationScreen(dest, arrive) : toScreen(to), t1 = toScreen(to);
     return [s[0] + (1 - k) * (s0[0] - t0[0]) + k * (s1[0] - t1[0]), s[1] + (1 - k) * (s0[1] - t0[1]) + k * (s1[1] - t1[1])];
   }
+
+  // W1 to W6: other craft, the station board and the news (web/js/traffic.js)
+  const traffic = initTraffic({
+    g, reduced, body, bodyScreen, bodyRadius, courseScreen, centre, mapBox, drawLabel,
+    info: () => C.info, world: () => C.world, zoom: () => C.zoom,
+  });
 
   // ---- camera & navigation helpers ------------------------------------------------------
   function snapCamera(zoom, panX, panY) {
@@ -766,6 +788,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         } else {
           [ox, oy] = auOffset(manualPos(), C.tzoom);
         }
+      } else if (C.follow.startsWith("craft:")) {
+        const o = traffic.offsetOf(C.follow.slice(6), day, now);
+        if (o) [ox, oy] = o.map((x) => x * C.tzoom / C.zoom);
+        else C.follow = null;
       } else if (body(C.follow)) {
         [ox, oy] = bodyOffset(C.follow, day, C.tzoom);
       }
@@ -989,6 +1015,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], rad, 0, Math.PI * 2); g.fill();
     }
 
+    traffic.draw(day, now);
+
     // the Sun
     const sunR = 28 * Math.pow(C.zoom, 0.45);
     const corona = g.createRadialGradient(cx, cy, 0, cx, cy, sunR * 2.1);
@@ -1139,6 +1167,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     drawPolarOrbit(day, now);
     drawBurst(now);
     drawScaleBar();
+    traffic.drawTicker(now);
     placeCard(now);
   }
 
@@ -1462,10 +1491,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         g.restore();
       }
     } else if (v.station) {
-      const b = body(C.info.stations[v.station].body);
-      p = stationScreen(v.station, day);
-      p = [p[0] + b.size * 1.2 + 10, p[1] - b.size - 8];
-      ang = -Math.PI / 4;
+      const o = dockOrbit(v.station, day, now);
+      p = o.p;
+      ang = o.a - Math.PI / 2; // nose along the direction of travel
+      // a faint ring for the parking orbit
+      g.save();
+      g.strokeStyle = "rgba(79,195,247,.18)"; g.lineWidth = 1; g.setLineDash([2, 5]);
+      g.beginPath(); g.arc(o.c[0], o.c[1], o.rad, 0, Math.PI * 2); g.stroke();
+      g.restore();
     } else return;
     if ((C.anim && C.anim.transit) || (ff && C.speed > 0)) {
       const last = C.trail[C.trail.length - 1];
@@ -1552,14 +1585,17 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return;
     }
     const sid = stationUnder(ev.clientX, ev.clientY);
-    const bid = sid ? C.info.stations[sid].body : bodyUnder(ev.clientX, ev.clientY);
+    const craft = sid ? null : traffic.under(ev.clientX, ev.clientY);
+    const bid = sid ? C.info.stations[sid].body : craft ? null : bodyUnder(ev.clientX, ev.clientY);
     if (sid && sid !== C.hover) sfx.campaign("map_hover");
     C.hover = sid;
     C.hoverBody = bid;
-    canvas.style.cursor = sid || bid ? "pointer" : "grab";
-    tip(sid, bid, ev.clientX, ev.clientY);
+    C.hoverCraft = craft;
+    canvas.style.cursor = sid || bid || craft ? "pointer" : "grab";
+    if (craft) tipCraft(craft, ev.clientX, ev.clientY);
+    else tip(sid, bid, ev.clientX, ev.clientY);
   });
-  canvas.addEventListener("mouseleave", () => { C.hover = null; C.hoverBody = null; tip(null); });
+  canvas.addEventListener("mouseleave", () => { C.hover = null; C.hoverBody = null; C.hoverCraft = null; tip(null); });
   canvas.addEventListener("mousedown", (ev) => {
     if (ev.button === 0 || ev.button === 1 || ev.button === 2) {
       C.drag = [ev.clientX, ev.clientY, C.tpanX, C.tpanY, false];
@@ -1588,6 +1624,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       if (!C.view.station && !C.view.free_flight && !C.view.orbit) return;
       if (sid === C.sel) return engage(); // click the chosen station again to go
       selectDest(sid === C.view.station ? null : sid);
+      return;
+    }
+    const craft = traffic.under(ev.clientX, ev.clientY);
+    if (craft) {
+      C.follow = `craft:${craft.id}`;
+      flash(`Following ${craft.name}. Drag the map to let go.`);
       return;
     }
     const bid = bodyUnder(ev.clientX, ev.clientY);
@@ -1627,6 +1669,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     longPress(x, y) {
       // stands in for hovering: show what is under the finger
       const sid = stationUnder(x, y);
+      const craft = sid ? null : traffic.under(x, y);
+      if (craft) return tipCraft(craft, x, y);
       const bid = sid ? C.info.stations[sid].body : bodyUnder(x, y);
       tip(sid, bid, x, y);
     },
@@ -1681,6 +1725,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     return `${days.toFixed(days < 30 ? 1 : 0)} d`;
   }
   const KIND_LABEL = { star: "Star", planet: "Planet", moon: "Moon", dwarf: "Dwarf planet", comet: "Comet", hulk: "Derelict" };
+  function tipCraft(c, x, y) {
+    const el = $("space-tip");
+    el.innerHTML = traffic.tipHtml(c, currentDay());
+    el.hidden = false;
+    el.style.left = `${Math.min(x + 16, innerWidth - 290)}px`;
+    el.style.top = `${Math.min(y + 12, innerHeight - 150)}px`;
+  }
   function tip(sid, bid, x, y) {
     const el = $("space-tip");
     if (!sid && !bid) { el.hidden = true; return; }
@@ -1694,6 +1745,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       h = `<b>${esc(s.name)}</b> <span style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span><br><span class="muted">${esc(b.name)}${b.parent ? ` (${esc(body(b.parent).name)})` : ""} · ${Math.hypot(...auPos(b.id, C.view.day)).toFixed(2)} AU</span>`;
       h += `<br>${s.services.length ? s.services.map((x) => SERVICE_NAME[x]).join(" · ") : "No services"}`;
       h += jobsHereHtml(sid);
+      h += nextArrivalHtml(sid);
       if (sid === C.view.station) h += "<br><i>You are docked here.</i>";
       else if (sid === C.sel) { el.hidden = true; return; } // the course card already says it all
       else if (rc) {
@@ -1721,6 +1773,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     el.hidden = false;
     el.style.left = `${Math.min(x + 16, innerWidth - 290)}px`;
     el.style.top = `${Math.min(y + 12, innerHeight - 150)}px`;
+  }
+  // W5: the next craft due at a station, from the flights the page was sent
+  function nextArrivalHtml(sid) {
+    const day = currentDay();
+    const f = ((C.world && C.world.flights) || []).filter((x) => x.dest === sid && x.arrive >= day).sort((a, b) => a.arrive - b.arrive)[0];
+    return f ? `<br><span class="small muted">Next arrival: ${esc(f.name)} from ${esc(C.info.stations[f.origin].name)}, day ${f.arrive}</span>` : "";
   }
   function jobsHereHtml(sid) {
     const jobs = jobsAt(sid);
@@ -1765,7 +1823,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return;
     }
     ui("place");
-    const p = C.view.station ? stationScreen(C.view.station, currentDay()) : toScreen(manualPos());
+    const p = C.view.station ? dockOrbit(C.view.station, currentDay(), performance.now()).p : toScreen(manualPos());
     if (!reduced()) C.burst = { x: p[0], y: p[1], start: performance.now() };
     act({ type: "Travel", dest: C.sel, throttle: C.throttle });
   }
@@ -1783,7 +1841,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const problem = courseProblem(r);
     const fuelPct = Math.round(100 * clamp(r.fuel / v.ship.fuel_max, 0, 1));
     const leftPct = Math.round(100 * clamp((v.ship.fuel - r.fuel) / v.ship.fuel_max, 0, 1));
-    el.innerHTML = `<div class="head"><span><span class="k">Course to</span> <b>${esc(s.name)}</b> <span class="small" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.short : "unclaimed")}</span></span><button class="x" data-close title="Cancel (Esc)">✕</button></div>
+    el.innerHTML = `<div class="head"><span><span class="k">Course to</span> <b>${esc(s.name)}</b> <span class="small" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.short : "unclaimed")}</span></span>${guideBtn("guide-flying", "flying")}<button class="x" data-close title="Cancel (Esc)">✕</button></div>
       <div class="seg">${["cruise", "burn"].map((t) => `<button data-throttle="${t}" class="${C.throttle === t ? "on" : ""}">${t === "cruise" ? "Cruise" : "🔥 Hard burn"}</button>`).join("")}</div>
       <div class="stats"><span><b>${r.days}</b> days</span><span>arrive day <b>${r.arrive}</b></span><span><b>${r.fuel}</b> fuel</span></div>
       <div class="fuel" title="Fuel after the trip"><span class="left" style="width:${leftPct}%"></span><span class="use ${problem && !r.refused ? "bad" : ""}" style="width:${fuelPct}%"></span></div>
@@ -1863,6 +1921,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
 
   function take(out) {
     C.view = out.view; C.routes = out.routes || []; C.log = out.log || C.log;
+    if (out.world) C.world = out.world;
     if (out.info) C.info = out.info;
     if (out.save) storage.setJson(SAVE_KEY, out.save);
     if (C.view && C.view.free_flight) {
@@ -1932,6 +1991,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const days = out.view.day - before.day;
     C.sel = null;
     C.clockFrac = 0;
+    // Every journey brings the camera back to the ship, even after the player panned away.
+    C.follow = "ship";
+    updateNavUi();
     side(true, t.dest);
     syncAudio(action.throttle === "burn" || (t.throttle === "burn") ? "burn" : true);
     const flightScale = C.speed >= 1 ? 0.3 : C.speed >= 0.25 ? 0.55 : 1;
@@ -1969,7 +2031,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       + `<span class="chip">Cargo <b>${sh.cargo_used}</b>/${sh.cargo_max}</span>` + reps;
     const a = v.arc;
     $("space-story").innerHTML = a
-      ? `<div class="k">${esc(C.info.title)} · job ${a.stage + 1} of ${a.of}</div><b>${esc(a.title)}</b><div>${a.held ? `Go to <b>${esc(C.info.stations[a.site].name)}</b> and launch the job.` : `Offered at <b>${esc(a.offer_name)}</b>.`}</div>`
+      ? `<div class="k">${esc(C.info.title)} · job ${a.stage + 1} of ${a.of}${guideBtn("guide-jobs", "jobs")}</div><b>${esc(a.title)}</b><div>${a.held ? `Go to <b>${esc(C.info.stations[a.site].name)}</b> and launch the job.` : `Offered at <b>${esc(a.offer_name)}</b>.`}</div>`
       : "";
   }
   const bar = (label, x, max, col) => `<span class="chip meter" title="${label} ${x}/${max}">${label} <span class="m"><span style="width:${Math.round(100 * clamp(x / max, 0, 1))}%;background:${col}"></span></span> <b>${x}</b></span>`;
@@ -1987,7 +2049,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (C.colony && v.station && !flying) return colonySide();
     if (flying || (!v.station && !v.free_flight && !v.orbit)) {
       const d = dest || (v.transit && v.transit.dest);
-      el.innerHTML = `<h2>In flight</h2><p class="muted">Bound for <b>${esc(d && C.info.stations[d] ? C.info.stations[d].name : "orbital intercept")}</b>.</p>${logHtml()}`;
+      el.innerHTML = `<h2>In flight</h2><p class="muted">Bound for <b>${esc(d && C.info.stations[d] ? C.info.stations[d].name : "orbital intercept")}</b>.</p>${newsBlock()}<h3>Log</h3>${logHtml()}`;
       return;
     }
     if (v.orbit) {
@@ -2011,9 +2073,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (hasBase(v.station)) orbitRow.unshift(`<button class="primary" id="sp-walk" title="Walk round ${esc(d.name)} (the menus here do the same)">Walk the base</button>`);
     if (orbitRow.length) h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${orbitRow.join("")}</div>`;
     const hereJobs = jobsAt(v.station).length;
-    const tabs = [["jobs", hereJobs ? `Jobs <span class="badge">${hereJobs}</span>` : "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["chrome", "Chrome"], ["log", "Log"]];
-    h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
-    h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, chrome: chromeTab, log: logHtml }[C.tab]()}</div>`;
+    const tabs = [["jobs", hereJobs ? `Jobs <span class="badge">${hereJobs}</span>` : "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["chrome", "Chrome"], ["traffic", "Traffic"], ["log", "Log"]];
+    const tabGuide = { jobs: ["guide-jobs", "jobs"], market: ["guide-ship", "the market and the ship"], ship: ["guide-ship", "the ship"], crew: ["guide-crew", "the crew"], chrome: ["guide-ship", "chrome"], traffic: ["guide-traffic", "traffic and the news"], log: ["guide-campaign", "the campaign"] }[C.tab];
+    h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}${guideBtn(...tabGuide)}</div>`;
+    h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, chrome: chromeTab, traffic: trafficTab, log: logHtml }[C.tab]()}</div>`;
     h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</span></div>`;
     if (hasBase(v.station)) h += `<label class="small muted"><input type="checkbox" id="sp-quick" ${walkOnDocking() ? "checked" : ""}> Walk the base automatically on docking</label>`;
     el.innerHTML = h;
@@ -2114,7 +2177,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (d.probe_price && v.ship.probes < v.ship.probe_max) h += `<div class="row"><span>Survey probes, ${v.ship.probes}/${v.ship.probe_max} aboard.</span><button data-act='${JSON.stringify({ type: "BuyProbe", qty: 1 })}'>Buy probe (${d.probe_price} cr)</button></div>`;
     if (v.charts && v.charts.length) h += chartsRow(d);
     if (!h) h = `<p class="muted">No surveyors drinking here today.</p>`;
-    h += `<h3>News</h3>${logHtml()}`;
+    h += `<h3>Overheard</h3>${traffic.newsHtml(C.world && C.world.news)}`;
+    h += `<h3>Log</h3>${logHtml()}`;
     return h;
   }
 
@@ -2178,6 +2242,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${navBtns.join("")}</div>`;
     h += `<p class="small muted">Click any station on the map to plot a return leg, or click another moon to orbit it.</p>`;
+    h += newsBlock();
     h += `<h3>Log</h3>${logHtml()}`;
     el.innerHTML = h;
     el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(JSON.parse(b.dataset.act))));
@@ -2202,6 +2267,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       h += `<h3>Attitude hold (SAS)</h3><div class="sas-row">${modes.map(([k, lbl]) => `<button data-sas="${k}" class="${sas === k ? "on" : ""}">${lbl}</button>`).join("")}</div>`;
       h += `<div class="helm-keys"><kbd>W</kbd>/<kbd>↑</kbd> thrust · <kbd>S</kbd>/<kbd>↓</kbd> retro · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>Shift</kbd> hard burn · <kbd>Space</kbd> pause · <kbd>[</kbd>/<kbd>]</kbd> warp · <kbd>E</kbd> dock</div>`;
     }
+    h += newsBlock();
     h += `<h3>Log</h3>${logHtml()}`;
     el.innerHTML = h;
     const ap = el.querySelector("#sp-side-ap");
@@ -2398,6 +2464,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     return h;
   }
 
+  // W5, W6: the station's arrivals and departures, then the news
+  function trafficTab() {
+    const w = C.world || {};
+    return `${traffic.boardHtml(w.board, C.view.day)}<h3>News</h3>${traffic.newsHtml(w.news)}`;
+  }
+  const newsBlock = () => `<h3>Traffic and news</h3>${traffic.newsHtml(C.world && C.world.news)}`;
   function logHtml() {
     const items = C.log.slice(-40).reverse().filter((e) => e.text && e.kind !== "check_rolled");
     return `<div class="sp-log">${items.map((e) => `<div class="ev ${logClass(e)}"><span class="d">${e.day}</span> ${esc(e.text)}</div>`).join("")}</div>`;
@@ -2526,7 +2598,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return `<span class="going">${portraitHtml(who, 52)}<span>${esc(who.name.split(" ")[0])}${c.status === "wounded" ? "<br><i>wounded</i>" : ""}</span></span>`;
     }).join("");
     dialog(
-      `${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2><p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green (OBJECTIVE), start it, and get everyone back to the dock. Salvage and transmitter side jobs are optional extras."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}.</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
+      `${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2><p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green (OBJECTIVE) and start it: that wins the mission. Salvage and transmitter side jobs are optional extras, so do them first."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}. ${guideLink("guide-goal", "How missions work")}</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
       [{ label: "Begin ▶", primary: true, run: launch }],
     );
     $("space-dialog").oncancel = (ev) => ev.preventDefault();
@@ -2601,11 +2673,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     snapCamera(1, 0, 0);
     updateNavUi();
     take(out);
-    // At MAP_SCALE the inner system overflows the screen, so open centred on the ship.
+    // Open centred on the ship and keep following it until the player pans or picks a body.
     focusShip(1);
     snapCamera(C.tzoom, C.tpanX, C.tpanY);
-    C.follow = null;
-    updateNavUi();
     afterAct({ events: out.log && !saved ? out.log : [] });
     if (!saved || fresh) dialog(`<div class="k">${esc(C.info.title)}</div><h2>The ${esc(C.view.ship.name)}</h2><p>${esc((out.log[0] || {}).text || "")}</p><p class="small muted">Click a station to plot a course. Missions use the usual tactical screen; wounds, deaths and kit carry over between them.</p>`, [{ label: "Begin", primary: true }]);
     setStatus("Campaign");

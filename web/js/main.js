@@ -20,6 +20,7 @@ import { portraitHtml, paintAll } from "./portrait.js";
 import { $, esc, key, same, cheb, storage } from "./util.js";
 import { initWorker } from "./worker_client.js";
 import { initCoach } from "./coach.js";
+import { initGuide, guideBtn, guideLink } from "./guide.js";
 import { initLoading } from "./loading.js";
 import { touchGestures } from "./touch.js";
 import { initDevice } from "./device.js";
@@ -322,7 +323,7 @@ function intentAt(p) {
     }
     case "charge": {
       const c = chargeInfo(S.sel, S.beat, p);
-      if (!c) return null;
+      if (!c) return chargeWalkIntent(p);
       const when = chargeBlows(S.beat).text;
       const hurt = chargeVictims(c.blast, S.beat);
       const later = chargeBlows(S.beat).idx === null;
@@ -346,6 +347,50 @@ function intentAt(p) {
   return null;
 }
 
+// X1 made easy: a wall one move away. The click plans the walk on this beat and the
+// plant on the next, in one undo step.
+function chargeWalk(p) {
+  const o = optsNow();
+  return o && o.charge_walks ? o.charge_walks.find((c) => same(c.wall, p)) : null;
+}
+function chargeWalkBlocker() {
+  const n = S.info.rules.beats, slots = S.plan[S.sel];
+  if (S.beat + 1 >= n) return "the plant would fall past the last beat. Start the walk on an earlier beat";
+  if (slots[S.beat + 1] && slots[S.beat + 1].type !== "Wait") return `beat ${S.beat + 2} already has an action. Clear it, or start the walk on another beat`;
+  const free = apLeft(S.sel) + (slots[S.beat] && slots[S.beat].type !== "Wait" ? 1 : 0);
+  if (free < 2) return "walking there and planting takes 2 actions";
+  return null;
+}
+function withSlots(uid, slots, fn) {
+  const saved = S.plan[uid];
+  S.plan[uid] = slots;
+  try { return fn(); } finally { S.plan[uid] = saved; }
+}
+function chargeWalkIntent(p) {
+  const c = chargeWalk(p);
+  if (!c) return null;
+  const why = chargeWalkBlocker();
+  const what = c.hull
+    ? `<b style="color:#ff8a80">Hull wall</b>: opens ${roomName(c.room)} to space.`
+    : `Opens a way into <b>${roomName(c.into)}</b>.`;
+  if (why) return { kind: "none", text: `<b>Breach charge</b> at ${key(p)}: ${why}.` };
+  const plant = S.beat + 1;
+  const slots = S.plan[S.sel].slice();
+  slots[S.beat] = { type: "Move", path: c.path };
+  slots[plant] = { type: "PlantCharge", wall: c.wall };
+  const hurt = withSlots(S.sel, slots, () => chargeVictims(c.blast, plant));
+  const later = chargeBlows(plant).idx === null;
+  const spare = apLeft(S.sel) + (S.plan[S.sel][S.beat] && S.plan[S.sel][S.beat].type !== "Wait" ? 1 : 0) - 2;
+  const warn = !hurt.length ? ""
+    : !later && hurt.includes(S.sel) && spare <= 0 ? ` <b style="color:#ff8a80">⚠ ${nameList(hurt)} will be in the blast with no action left to step away: start the walk on beat ${S.info.rules.beats - 1} instead, so it blows next turn.</b>`
+    : later ? ` <b style="color:#ffcc80">${nameList(hurt)} must move away on beat 1 next turn.</b>`
+    : ` <b style="color:#ff8a80">⚠ ${nameList(hurt)} will be in the blast: plan a move away on beat ${chargeBlows(plant).idx + 1}.</b>`;
+  return {
+    kind: "chargeWalk", wall: c.wall, path: c.path, stand: c.stand, info: c, hurt, plant,
+    text: `<b>Breach charge</b>: walk to ${key(c.stand)} on beat ${S.beat + 1}, plant on beat ${plant + 1}, blows on ${chargeBlows(plant).text}. ${what}${warn}`,
+  };
+}
+
 function applyIntent(it) {
   if (!it) return;
   switch (it.kind) {
@@ -366,6 +411,7 @@ function applyIntent(it) {
     case "tag": place({ type: "Tag", target: it.target }); return;
     case "item": place({ type: "UseItem", aim: it.aim }); return;
     case "charge": place({ type: "PlantCharge", wall: it.wall }); return;
+    case "chargeWalk": placeChargeWalk(it); return;
   }
 }
 
@@ -388,6 +434,29 @@ function place(action) {
   const next = S.plan[S.sel].findIndex((a, i) => i > S.beat && !a);
   if (next >= 0 && apLeft(S.sel) > 0) S.beat = next;
   S.tool = null; S.step = null;
+  planChanged();
+  coachEvent("placed");
+}
+
+function placeChargeWalk(it) {
+  if (!S.sel) return;
+  pushUndo();
+  const slots = S.plan[S.sel];
+  slots[S.beat] = { type: "Move", path: it.path };
+  slots[it.plant] = { type: "PlantCharge", wall: it.wall };
+  const now = performance.now();
+  bursts.spawn({ pos: it.wall, colour: ROLE_COLOUR[unitById(S.sel).role] });
+  FEEL.hop = { uid: S.sel, at: now };
+  FEEL.just = { key: `${S.sel}:${it.plant}`, at: now };
+  sfx.ui("place");
+  const next = slots.findIndex((a, i) => i > it.plant && !a);
+  if (next >= 0 && apLeft(S.sel) > 0) S.beat = next;
+  S.tool = null; S.step = null;
+  if (it.hurt.length && chargeBlows(it.plant).idx !== null) {
+    setStatus(next >= 0 && apLeft(S.sel) > 0
+      ? `Charge set for ${chargeBlows(it.plant).text}. Now move ${nameList(it.hurt)} out of the blast on beat ${S.beat + 1}.`
+      : `Charge set, but ${nameList(it.hurt)} will be in the blast and has no action left to step away.`);
+  }
   planChanged();
   coachEvent("placed");
 }
@@ -427,7 +496,7 @@ function drawSide() {
   const planning = !S.pb && !S.view.outcome && alive(u);
   $("action-bar").hidden = !planning;
   $("sel-title").innerHTML = planning
-    ? `<span style="color:${ROLE_COLOUR[u.role]}">●</span> ${ROLE_NAME[u.role]} <span class="beat">Beat <b>${S.beat + 1}</b> · ${apLeft(u.id)} AP left${STANCE_NAME[stanceFor(u.id, S.beat)] ? ` · ${STANCE_NAME[stanceFor(u.id, S.beat)]}` : ""}</span>`
+    ? `<span style="color:${ROLE_COLOUR[u.role]}">●</span> ${ROLE_NAME[u.role]} <span class="beat">Beat <b>${S.beat + 1}</b> · ${apLeft(u.id)} AP left${STANCE_NAME[stanceFor(u.id, S.beat)] ? ` · ${STANCE_NAME[stanceFor(u.id, S.beat)]}` : ""}</span>${guideBtn(TOOL_GUIDE[S.tool] || "guide-actions", S.tool ? "this action" : "planning actions")}`
     : S.pb ? "Watching the turn" : S.view.outcome ? "Mission over" : "Select a crew member";
   const gaits = $("gaits");
   gaits.innerHTML = "";
@@ -446,6 +515,7 @@ function drawSide() {
       b.onclick = () => { S.gait = g; drawSide(); };
       gaits.appendChild(b);
     }
+    gaits.insertAdjacentHTML("beforeend", guideBtn("guide-stance", "gaits and stance"));
   }
   const box = $("actions");
   box.innerHTML = "";
@@ -490,6 +560,14 @@ function drawSide() {
   }
 }
 
+// Which section of How to play explains each action tool.
+const TOOL_GUIDE = {
+  move: "guide-stance", stance: "guide-stance", shoot: "guide-shooting", aim: "guide-roles", watch: "guide-shooting",
+  bank: "guide-roles", bank2: "guide-roles", throw: "guide-shooting", slow: "guide-roles", flash: "guide-roles",
+  interact: "guide-goal", shove: "guide-roles", listen: "guide-roles", tag: "guide-roles", decoy: "guide-roles",
+  charge: "guide-station", item: "guide-roles", command: "guide-roles",
+};
+
 function drawPrompt(u, planning) {
   const pr = $("prompt");
   pr.innerHTML = "";
@@ -518,12 +596,16 @@ function drawPrompt(u, planning) {
     decoy: `Click a square up to ${r.decoy_range} away.`,
     shove: "Click a square next to you, or pick a direction.",
     tag: "Click a guard in sight.",
-    charge: "Click a marked wall straight next to you (not diagonal). It blows on the next beat, so plan a move away.",
+    charge: "Click a marked wall. Bright ✸ walls are next to you; dim ones are a short walk away, and the click plans the walk and the plant together. It blows on the next beat, so plan a move away.",
     item: u.item === "breach_seal" ? "Click a window next to you to seal it." : u.item === "smoke" ? "Click a square for smoke." : "Click yourself or an adjacent ally.",
   }[S.tool];
-  if (text) pr.textContent = text;
+  if (text) {
+    pr.textContent = text;
+    if (TOOL_GUIDE[S.tool]) pr.insertAdjacentHTML("beforeend", ` ${guideLink(TOOL_GUIDE[S.tool])}`);
+  }
   if (S.tool === "stance") {
-    pr.textContent = `${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}. Set a stance (1 action):`;
+    pr.textContent = `${ROLE_NAME[u.role]} is ${STANCE_NAME[stanceFor(u.id, S.beat)]}. Set a stance (1 action): `;
+    pr.insertAdjacentHTML("beforeend", guideLink("guide-stance"));
     choice([["Stand", () => place({ type: "Stance", stance: "stand" })], ["Crouch", () => place({ type: "Stance", stance: "crouch" })], ["Prone", () => place({ type: "Stance", stance: "prone" })]]);
   }
   if (S.tool === "interact") {
@@ -540,7 +622,12 @@ function drawPrompt(u, planning) {
   } else if (S.tool === "charge") {
     getOpts().then((o) => {
       if (S.tool !== "charge") return;
-      if (!o.charges.length) { pr.textContent = "No plain wall straight next to you here. Move beside one on an earlier beat first."; return; }
+      if (!o.charges.length) {
+        pr.textContent = (o.charge_walks || []).length
+          ? "No wall straight next to you. Click a dim ✸ wall to walk up to it and plant on the next beat."
+          : "No plain wall within one move. Move closer to one on an earlier beat first.";
+        return;
+      }
       // Wall blocks stand up off the floor, so offer each wall as a button too; hovering one previews it.
       const row = document.createElement("div");
       row.className = "choices";
@@ -700,7 +787,7 @@ function drawTimeline() {
         ? pb.summary.join(" · ")
         : `Beat ${scrub} projected positions`;
     h += `<div id="scrubber" class="scrubber" role="group" aria-label="Projected beat scrubber">`;
-    h += `<span class="scrub-label">Ghost</span>`;
+    h += `<span class="scrub-label">Ghost</span>${guideBtn("guide-ghost", "checking a plan")}`;
     h += `<button class="scrub-btn${scrub === 0 ? " on" : ""}" data-s="0" title="Live positions now">Now</button>`;
     for (let b = 1; b <= n; b++) {
       const bp = S.proj && S.proj.beats ? S.proj.beats[b - 1] : null;
@@ -741,7 +828,7 @@ function drawTimeline() {
     h += "</tr>";
   }
   h += "</table>";
-  h += `<div class="note">Everyone acts at once on each beat. ${S.pb ? "" : "Click a cell to plan · right-click to clear."}</div>`;
+  h += `<div class="note">Everyone acts at once on each beat. ${S.pb ? "" : "Click a cell to plan · right-click to clear."}${guideBtn("guide-turn", "how a turn works")}</div>`;
   el.innerHTML = h;
   el.querySelectorAll(".scrub-btn").forEach((btn) => {
     btn.onclick = () => { setScrub(+btn.dataset.s); sfx.ui("select"); };
@@ -823,24 +910,29 @@ function drawTop() {
   const done = v.env.objective_done;
   const live = livingUnits();
   const inDock = live.filter((u) => S.info.room_grid[u.pos[1]]?.[u.pos[0]] === S.info.extraction_room).length;
+  const extraction = !!S.info.rules.extraction;
   const dockCount = done ? ` (${inDock}/${live.length})` : "";
   const side = sideJobsHtml(v.env);
-  $("objective").innerHTML = `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>` + side;
+  const steps = extraction
+    ? `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>`
+    : `<span class="step ${done ? "done" : "now"}">Start the drill</span>`;
+  $("objective").innerHTML = steps + guideBtn("guide-goal", "the goal and side jobs") + side;
   $("objective").classList.toggle("two", !!side);
   // O7: the limit differs by mission. `remaining` counts the turn being planned.
-  const limit = v.turn_limit ?? S.info.rules.max_turns;
-  const t = Math.min(v.turn, limit);
-  const remaining = limit - t + 1;
-  const outside = live.length - inDock;
+  const limit = v.turn_limit ?? S.info.rules.max_turns;  // 0: no limit
+  const t = limit ? Math.min(v.turn, limit) : v.turn;
+  const remaining = limit ? limit - t + 1 : Infinity;
+  const outside = extraction ? live.length - inDock : 0;
   const guards = v.enemy_roster.length;
-  $("turn").innerHTML = `Turn <b>${t}</b>/${limit} · Dock <b>${inDock}</b>/${live.length} · <b>${guards}</b> guard${guards === 1 ? "" : "s"}`;
-  $("turn").title = "Turn limit for this mission, crew in the dock, and guards left.";
+  const dockChip = extraction ? ` · Dock <b>${inDock}</b>/${live.length}` : "";
+  $("turn").innerHTML = `Turn <b>${t}</b>${limit ? `/${limit}` : ""}${dockChip} · <b>${guards}</b> guard${guards === 1 ? "" : "s"}`;
+  $("turn").title = extraction ? "Turn, crew in the dock, and guards left." : "Turn and guards left.";
   const warn = clockWarning(remaining, done, outside);
   $("turn").className = "chip" + (warn ? (warn.tier >= 2 ? " late critical" : " late") : "");
   if (warn && warn.tier > (S.clockTier || 0) && !v.outcome) setStatus(warn.text);
   S.clockTier = warn ? warn.tier : 0;
   const alerts = [];
-  if (warn && !v.outcome) alerts.push(`<span class="env-pill clock${warn.tier >= 2 ? " danger" : ""}" title="The mission is lost unless the drill is started and every survivor is in the dock by the end of turn ${limit}.">${esc(warn.text)}</span>`);
+  if (warn && !v.outcome) alerts.push(`<span class="env-pill clock${warn.tier >= 2 ? " danger" : ""}" title="${extraction ? `The mission is lost unless the drill is started and every survivor is in the dock by the end of turn ${limit}.` : `The mission is lost unless the drill is started by the end of turn ${limit}.`}">${esc(warn.text)}</span>`);
   const venting = Object.values(v.env.windows || {}).some((w) => w.state === "broken")
     || (v.env.holes || []).some((h) => h.hull);
   if (venting) alerts.push(`<span class="env-pill danger" title="At least one room is open to space">⚠ Vacuum venting</span>`);
@@ -848,7 +940,7 @@ function drawTop() {
   for (const [c, on] of Object.entries(v.env.power || {})) {
     if (!on) alerts.push(`<span class="env-pill" title="Circuit power is off">Dark: ${esc(c)}</span>`);
   }
-  $("env-alerts").innerHTML = alerts.join("");
+  $("env-alerts").innerHTML = alerts.join("") + (alerts.length ? guideBtn("guide-station", "station hazards") : "");
   $("labels").className = "icon" + (S.showLabels ? " on" : "");
   $("art").className = "icon" + (sprites.enabled ? " on" : "");
   $("art").hidden = sprites.failed;
@@ -865,6 +957,7 @@ function drawHud() {
   const over = !!S.view.outcome && !S.pb;
   $("banner").hidden = !over;
   if (over) {
+    storage.set(PLAYED_KEY, "1");
     const win = S.view.outcome === "crew_win";
     $("banner").className = S.view.outcome;
     if (S.campaign) {
@@ -1182,6 +1275,8 @@ function planningScene() {
         const side = [2 * c.wall[0] - at[0], 2 * c.wall[1] - at[1]];
         if (!c.hull) mark(side, "rgba(255,170,60,.12)", "rgba(255,170,60,.5)", 1);
       }
+      if (o && o.charge_walks) for (const c of o.charge_walks)
+        sc.badges.push({ pos: c.wall, text: c.hull ? "✸ hull" : "✸", colour: c.hull ? "rgba(255,138,128,.45)" : "rgba(255,171,64,.45)", ink: "#1a0d00", z: 44 });
     } else if (["throw", "slow", "flash", "decoy"].includes(tool)) {
       const r = tool === "decoy" ? S.info.rules.decoy_range : S.info.rules.throw_range;
       for (const p of squaresWithin(at, r)) if (S.view.grid[p[1]][p[0]] !== "#") mark(p, "rgba(255,170,60,.06)", null);
@@ -1237,6 +1332,18 @@ function planningScene() {
       sc.paths.push({ pts: [at, it.wall, ...(c.hull ? [] : [beyond])], colour: c.hull ? "#ff6b6b" : "#ffab40", width: 3, dash: [4, 4], arrow: !c.hull });
       const det = chargeBlows(S.beat).idx;
       for (const v of it.hurt) sc.badges.push({ pos: det === null ? atFor(v, S.info.rules.beats) : crewPositionsAt(det)[v], text: det === null ? "move away next turn" : "⚠ in blast", colour: det === null ? "#ffcc80" : "#ff5252", ink: det === null ? "#1a1000" : "#fff", z: 52 });
+    } else if (it.kind === "chargeWalk") {
+      const c = it.info;
+      for (const p of c.blast) mark(p, c.hull ? "rgba(255,70,70,.28)" : "rgba(255,140,40,.28)", c.hull ? "rgba(255,90,90,.85)" : "rgba(255,140,40,.8)", 1.5);
+      sc.paths.push({ pts: [at, ...it.path], colour: "#ffffff", width: 3, dash: [6, 5], arrow: true });
+      sc.ghosts.push({ pos: it.stand, colour: "#ffffff", text: `${S.beat + 1}`, alpha: 0.8 });
+      sc.objects.push({ kind: "charge", pos: it.wall, alpha: 0.85 });
+      sc.badges.push({ pos: it.wall, text: `✸${it.plant + 1} → ${chargeBlows(it.plant).text}`, colour: "#ffab40", ink: "#1a0d00", z: 64 });
+      const det = chargeBlows(it.plant).idx;
+      for (const v of it.hurt) {
+        const pos = v === S.sel ? it.stand : det === null ? atFor(v, S.info.rules.beats) : crewPositionsAt(det)[v];
+        sc.badges.push({ pos, text: det === null ? "move away next turn" : "⚠ in blast", colour: det === null ? "#ffcc80" : "#ff5252", ink: det === null ? "#1a1000" : "#fff", z: 52 });
+      }
     } else if (["flash", "throw", "slow"].includes(it.kind) && it.pv && it.pv.blocked) {
       sc.badges.push({ pos: at, text: "✕ BLOCKED: no throw line", colour: "#ff5252", ink: "#fff", z: 58 });
     } else if (it.kind === "flash" && it.pv) {
@@ -1707,6 +1814,7 @@ function begin(out) {
   selectUnit(livingUnits()[0].id);
   planChanged();
   coachStart();
+  turnNotices();
   clockStart();
 }
 
@@ -1729,6 +1837,10 @@ async function endTurn() {
   if (S.busy || S.pb || S.view.outcome) return;
   const planned = Object.values(S.plan).some((sl) => sl.some((a) => a));
   if (!planned && !(await ask("No one has an action planned. End the turn anyway?", { yes: "End turn" }))) return;
+  const idle = livingUnits().filter((u) => apLeft(u.id) > 0 && !u.stunned).map((u) => ROLE_NAME[u.role]);
+  if (planned && idle.length && coach.once("unused")
+    && !(await ask(`${idle.join(", ")} still ${idle.length === 1 ? "has" : "have"} actions to spend. Unused actions are lost at the end of the turn. End the turn anyway?`, { yes: "End turn", no: "Keep planning" }))) return;
+  coach.hide();
   stopScrubPlay();
   S.scrub = 0;
   S.busy = true; drawSide();
@@ -1830,6 +1942,25 @@ function finishPlayback() {
   setStatus(S.view.outcome ? "Mission over" : `Turn ${S.view.turn}: plan your moves`);
   if (S.sel && !S.view.outcome) selectUnit(S.sel); else drawHud();
   planChanged();
+  if (!S.view.outcome) turnNotices(pb.beats);
+}
+
+// One-off tips (coach.js) for things that first happen in a turn just played, or that the
+// crew can see now.
+function turnNotices(beats = []) {
+  const crew = new Set(S.view.units.map((u) => u.id));
+  for (const b of beats) {
+    for (const e of b.events) {
+      if ((e.kind === "shot" || e.kind === "bank_shot") && e.data && e.data.dodged) coach.notice("dodge");
+      if (e.kind === "wounded" && crew.has(e.target)) coach.notice("wounded");
+      if (e.kind === "objective" && S.info.rules.extraction) coach.notice("objective");
+    }
+  }
+  if (guardsInSight().length) coach.notice("guard");
+  const env = S.view.env;
+  if (Object.values(env.windows || {}).some((w) => w.state && w.state !== "broken")
+    || Object.values(env.pipes || {}).some((p) => p.broken === false)) coach.notice("hazard");
+  coach.flush();
 }
 
 function replayLast() {
@@ -1906,6 +2037,9 @@ async function returnToShip() {
   } finally { S.busy = false; }
 }
 // ---- feedback (docs/feedback-loop.md) ------------------------------------------------------
+// Set once a mission has ended. Until then a skirmish starts on Hollow Vault, the map built
+// to teach (three guards); after it, on Repossession.
+const PLAYED_KEY = "cold-orbit.played.v1";
 const savedCampaign = () => storage.getJson(SAVE_KEY, null);
 async function feedbackContext() {
   if (space.isOpen()) {
@@ -1928,6 +2062,7 @@ const feedback = initFeedback({ callJson, context: feedbackContext, onOpen: cloc
 $("fb-btn").onclick = () => feedback.open();
 $("sp-feedback").onclick = () => feedback.open();
 
+initGuide();
 const coach = initCoach();
 const coachStart = () => coach.start();
 const coachEvent = (what) => coach.event(what);
@@ -1941,7 +2076,7 @@ $("log-btn").onclick = toggleLogDrawer;
 $("log-close").onclick = closeDrawers;
 $("new").onclick = () => { closeDrawers(); newGame().catch((e) => setStatus(String(e))); };
 $("campaign-btn").onclick = () => { closeDrawers(); space.start().catch((e) => setStatus(String(e))); };
-$("help-btn").onclick = () => { closeDrawers(); $("help").showModal(); };
+$("help-btn").onclick = () => { closeDrawers(); $("help").showModal(); $("help").scrollTop = 0; };
 $("fb-btn").onclick = () => { closeDrawers(); feedback.open(); };
 $("rot-l").onclick = () => rotate(-1);
 $("rot-r").onclick = () => rotate(1);
@@ -2011,7 +2146,8 @@ requestAnimationFrame(frame);
 ready.then((maps) => {
   const sel = $("map");
   for (const m of maps) sel.add(new Option(m.replace(/^data\//, "").replace(/\.toml$/, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), m));
-  sel.value = maps.find((m) => m.includes("repossession")) || maps[0];
+  const first = storage.get(PLAYED_KEY) ? "repossession" : "hollow-vault";
+  sel.value = maps.find((m) => m.includes(first)) || maps.find((m) => m.includes("repossession")) || maps[0];
   showTitle();
 }).catch((e) => {
   const msg = "Could not start: " + (e && e.message ? e.message : e);

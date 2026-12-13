@@ -61,6 +61,7 @@ class Rules(Strict):
     overwatch_penalty: float = Field(0.15, ge=0, le=1, description="A2: hit chance lost by an overwatch shot")
     aim_min: float = Field(0.1, ge=0, le=1, description="A2: lowest hit chance")
     aim_max: float = Field(0.95, ge=0, le=1, description="A2: highest hit chance")
+    ally_pass: bool = Field(True, description="M3, M9: units of the same side swap squares and walk through each other")
     lean: bool = Field(True, description="Y1 to Y3: a unit beside a wall can lean out to shoot past a corner")
     doorway_cover: bool = Field(True, description="Y4: a door frame is heavy cover, which lowers hit chance further")
     heavy_cover_penalty: float = Field(0.15, ge=0, le=1, description="Y4: extra hit chance lost when the cover is a door frame")
@@ -104,7 +105,10 @@ class Rules(Strict):
     bond_aim_bonus: float = Field(0.20, ge=0, le=1, description="L6: hit chance added to a synced payoff shot")
     bond_pierce_cover: bool = Field(True, description="L6: a synced payoff hit wounds through cover instead of pinning")
     telegraph: bool = Field(True, description="I8: visible enemies telegraph key commitments before planning")
-    max_turns: int = Field(20, ge=1, description="O2, O7: the most turns any mission allows")
+    extraction: bool = Field(
+        False, description="O2: the crew must also get every survivor into the dock after the objective to win"
+    )
+    max_turns: int = Field(0, ge=0, description="O2, O7: the most turns any mission allows (0: no limit)")
     min_turns: int = Field(18, ge=1, description="O7: the fewest turns a mission allows")
     turn_pace: float = Field(3.0, gt=0, description="O7: squares of route the crew cover in a turn")
     turn_slack: int = Field(10, ge=0, description="O7: turns on top of the walk, for fighting and detours")

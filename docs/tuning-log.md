@@ -15,6 +15,14 @@ Template:
 * Decision:
 ```
 
+## 2026-12-13: measuring dodged shots under simultaneous resolution (S2, W1 to W5)
+
+* Change: observation and tooling only, no rule changed. `analysis/metrics.py` `dodged_shots` counts plain and banked shots aimed at a square that an enemy of the shooter walked off in the same beat, split by shooter side, with overwatch shots fired and hit alongside. `round.md` gives a dodge line in the panel-wide measures. Scenario test in `tests/test_tactical_combat.py`.
+* Why: design question whether simultaneous plans make shooting unfair, since a unit can aim at an enemy that then moves away. S2 makes this deliberate (prediction is the skill) and overwatch (W1 to W5) and telegraphs (I8) are the answer to movers, but nothing measured how often shots were wasted this way.
+* Runs compared: `runs/scratch` only (`playtest --quick 0.25 --no-heldout --no-replays`, default rules, default seeds). No baseline, since nothing changed.
+* Result: 15% of 7,503 shots and banked shots were dodged. Almost all were by guard shooters (1,116) rather than crew (35). Overwatch fired 642 times and hit 58% of the time.
+* Decision: no rule change. Dodges fall almost entirely on the guard bots, which fire at squares crew are about to leave; the crew bots rarely waste shots this way, so simultaneous resolution is not costing the crew side. Next: check the same line in a full panel and in human playtests (players may dodge less than bots, or more), and consider whether guard AI should prefer overwatch against crew it expects to move.
+
 ## 2026-12-12: upgrade prices for the belt, Jupiter and Saturn (follow-up 3 to R1 to R6)
 
 * Change: `config/campaign/rules.toml`: Whipple shield 500 → 400, Rad shielding Mk I 850 → 600, Fission reactor Mk I 1,300 → 1,000, Drop tanks Mk I 700 → 600. Strain rates unchanged. `campaign-sim` now records the first dock in each region (measurement only, previous commit).
@@ -665,3 +673,24 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Verdict: REVERT. Even without the confusion gate, R8b clears the finding by jamming the walking bot in the doorways, not by making walking lose to the guards.
 * Reading: Relay’s corridor is the problem. Any layout that sends the crew through it costs planners 25 to 50 points, mostly on the clock, because no bot darkens the lit corridor with the power panel (0 helpful uses a game panel-wide) and the extra length leaves no time to get home. Two doors into one room from the same corridor, as in R8b, set the walking bot bouncing between them.
 * Decision: revert; Relay is unchanged. Next: either teach crew bots to use the power panel before judging corridor routes, or try a change that keeps the barracks route but makes the drill room itself harder to walk into.
+
+## 2026-12-12: no turn limit on combat missions (O7)
+
+* Change: `max_turns` is now 0 in `config/default.toml`, meaning no limit. The per-mission formula (`min_turns`, `turn_pace`, `turn_slack`) applies only when `max_turns` is above 0. The browser shows the turn count without a limit or clock warnings. Bot games stop after 200 turns (`BOT_STALL_TURNS`) so a stalled simulation cannot run forever.
+* Not compared on fixed seeds: this was a direct request, not a tuning round. Expect the `timeouts` check to read 0 and win rates to rise slightly; re-baseline on the next playtest.
+
+## 2026-12-12: allies do not block movement (rules M3, M9)
+
+* Change: `config/default.toml` & `src/cold_orbit/config.py`: `ally_pass = true`; `engine/movement.py`: units of the same side swap squares and walk through allies that are not stepping, but cannot finish on one (stop quietly, `blocked` reason `ally`). Applies to crew and guards alike, so side-swap symmetry holds. Scenario tests in `tests/test_movement.py`.
+* Why: designer request. A crew member standing in a corridor stopped a teammate behind it, with a bump noise, which felt like the game fighting the player.
+* Runs compared: `playtest --quick 0.25 --no-heldout --no-replays`, `ally_pass = false` vs `true`, same panel and seeds.
+* Result: tuning-map win rate 0.761 → 0.751; confusion 3.67 → 3.27; after_decided 5.21 → 4.87; other headline measures within their limits. One cell fell with its interval below zero: Cold Storage, greedy crew, 73% → 47% (−53% to −7%, 15 seeds), and one new finding (`ladder:Cold Storage:novice>greedy`, rank 0.04). The verdict gate says REVERT on that cell and on the total finding rank (0.56 → 0.61). Guards pass each other too, which may help them on Cold Storage; not checked.
+* Decision: keep provisionally as a design request, pending the designer's call. Next: rerun Cold Storage at full size to see whether the greedy drop holds, and watch whether guards bunching through each other is the cause.
+
+## 2026-12-12: the objective ends the mission (rules O2, O7)
+
+* Change: `config/default.toml` & `src/cold_orbit/config.py`: new switch `extraction = false`. With it off, the crew win at the end of the turn the drill starts (`engine/mission.py`), and the O7 route stops at the drill (`engine/routes.py`). `extraction = true` restores the old walk back to the dock. The browser hides the dock count and dock step when the switch is off.
+* Why: designer request. Walking the team back to the dock after the drill was a chore with little decision in it.
+* Runs compared: `playtest --quick 0.25 --no-heldout --no-replays` on the commit before (3703763) vs this change, same panel and seeds.
+* Result: win rate 76.1% → 91.2% on the tuning maps; turns 12.0 → 8.4; timeouts 0.124 → 0.021; crew dead a game 1.67 → 1.18; dead share 0.257 → 0.187; swings 1.09 → 0.30. Every cell gained or held; the rusher crew gained most (+40 to +60 points, intervals clear of zero), since it reached the drill but often died or ran out of time on the way back. Findings 3 → 3 (rank 0.56 → 0.57). Verdict INCONCLUSIVE (no target finding), no regression gate failed. Turn limits barely move, because `min_turns` (18) sets most of them.
+* Decision: keep. Missions are now noticeably easier for the bots; side jobs must be done before the drill. Next: if missions feel too easy in human playtests, tighten `min_turns` or `turn_slack` rather than bring back the walk.

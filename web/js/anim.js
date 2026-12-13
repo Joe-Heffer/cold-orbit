@@ -51,7 +51,7 @@ const NAME = { eng: "Engineer", gun: "Gunner", sco: "Scout", lea: "Leader" };
 const who = (id) => NAME[id] || (id && id.startsWith("g") ? `Guard ${id.slice(1)}` : id);
 
 // Caption for an event, or null. Colour key: bad for us red, good green, info amber/blue.
-function caption(ev, crewIds) {
+function caption(ev, crewIds, info) {
   const ours = (id) => crewIds.has(id);
   const d = ev.data || {};
   switch (ev.kind) {
@@ -61,6 +61,7 @@ function caption(ev, crewIds) {
     case "overwatch_fired": return { text: "Overwatch fires!", bg: "rgba(255,140,40,.9)", ink: "#1a0d00" };
     case "stunned": return { text: `${who(ev.target)} STUNNED`, bg: ours(ev.target) ? "#c62828" : "#1565c0" };
     case "aimed": return { text: "Aim", bg: "rgba(120,200,255,.85)", ink: "#001a26" };
+    case "shot": case "bank_shot": return d.dodged ? { text: "Dodged: the guard moved", bg: "rgba(200,200,200,.85)", ink: "#111" } : null;
     case "shot_missed": return { text: `Shot misses ${who(ev.target)}`, bg: "rgba(200,200,200,.85)", ink: "#111" };
     case "door_changed": return { text: `${ev.target} ${d.state === "open" ? "opens" : "closes"}`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
     case "door_jammed": return { text: `${ev.target} jams`, bg: "rgba(224,166,74,.9)", ink: "#1a1000" };
@@ -76,8 +77,8 @@ function caption(ev, crewIds) {
     case "ejected": return { text: `${who(ev.target)} blown into space`, bg: "#311b92" };
     case "spotted": return d.side === "crew" ? { text: `Spotted ${who(ev.target)}`, bg: "rgba(229,72,77,.9)" } : null;
     case "blocked": return d.reason && d.reason !== "wall" ? { text: "Bump", bg: "rgba(60,60,70,.85)" } : null;
-    case "objective": return { text: "Drill started! Get to the dock", bg: "#2e7d32" };
-    case "loot_taken": return { text: `${who(ev.actor)} grabs the salvage: get it out!`, bg: "#f9a825", ink: "#201500" };
+    case "objective": return { text: info?.rules?.extraction ? "Drill started! Get to the dock" : "Drill started! Objective complete", bg: "#2e7d32" };
+    case "loot_taken": return { text: `${who(ev.actor)} grabs the salvage: keep them alive!`, bg: "#f9a825", ink: "#201500" };
     case "cache_noticed": return { text: `${who(ev.actor)} notices the empty cache`, bg: "rgba(229,72,77,.9)" };
     case "transmitter_planted": return { text: "Transmitter planted", bg: "#8e24aa" };
     case "gravity_changed": return { text: `Gravity ${d.on ? "on" : "OFF"}`, bg: "#1565c0" };
@@ -286,6 +287,8 @@ export class BeatAnim {
             this.shakes.push({ t: a + 0.03, amount: SHAKE.shot, dir: [d.end[0] - last[0], d.end[1] - last[1]] });
             this.addSparks(ev, d.end, a + 0.02 + 0.1);
           }
+          // S2: the guard walked off the aimed square on this beat, so the shot found nobody
+          if (d.dodged && d.aim) say(d.aim, a + 0.06, caption(ev, crewIds, this.info));
           break;
         case "overwatch_fired":
           if (d.from && d.end) {
@@ -293,7 +296,7 @@ export class BeatAnim {
             this.shakes.push({ t: 0.43, amount: SHAKE.watch, dir: [d.end[0] - d.from[0], d.end[1] - d.from[1]] });
             this.addSparks(ev, d.end, 0.52);
           }
-          say(d.from, 0.4, caption(ev, crewIds));
+          say(d.from, 0.4, caption(ev, crewIds, this.info));
           break;
         case "thrown":
           if (ev.pos && d.aim) this.throws.push({ from: ev.pos, to: d.aim, t0: SLOT.physics[0], t1: SLOT.physics[1], id: ev.actor });
@@ -319,7 +322,7 @@ export class BeatAnim {
           break;
         }
         case "stunned":
-          say(ev.pos, a + 0.04, caption(ev, crewIds));
+          say(ev.pos, a + 0.04, caption(ev, crewIds, this.info));
           break;
         case "wall_breached": {
           // X4: the wall goes first, then the blast covers both sides of it.
@@ -329,7 +332,7 @@ export class BeatAnim {
           this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a, debris: true, seed: this.seedOf(ev), r });
           this.breaches.push({ pos: ev.pos, t: a });
           this.shakes.push({ t: a, amount: SHAKE.blast, dir: null });
-          say(ev.pos, a + 0.02, caption(ev, crewIds));
+          say(ev.pos, a + 0.02, caption(ev, crewIds, this.info));
           break;
         }
         case "ignited":
@@ -339,7 +342,7 @@ export class BeatAnim {
             this.blasts.push({ pos: ev.pos, squares: sq.filter((p) => this.inside(p)), t: a, seed: this.seedOf(ev), r: 2 });
             this.shakes.push({ t: a, amount: SHAKE.ignite, dir: null });
           }
-          say(ev.pos, a, caption(ev, crewIds));
+          say(ev.pos, a, caption(ev, crewIds, this.info));
           break;
         case "hit": {
           if (ev.target && !this.harmAt.has(ev.target)) this.harmAt.set(ev.target, ev.phase === "move" ? 0.44 : a + 0.06);
@@ -363,7 +366,7 @@ export class BeatAnim {
         case "wounded": case "killed": {
           const t = this.harmAt.get(ev.target) ?? a;
           const pos = end.get(ev.target)?.pos || ev.pos;
-          say(pos, t, caption(ev, crewIds));
+          say(pos, t, caption(ev, crewIds, this.info));
           if (crewIds.has(ev.target)) this.shakes.push({ t, amount: SHAKE.crewHurt, dir: this.knockDir.get(ev.target) || null });
           if (ev.kind === "killed") {
             this.shakes.push({ t, amount: SHAKE.killed, dir: null });
@@ -384,14 +387,14 @@ export class BeatAnim {
         }
         case "window_broken":
           this.shakes.push({ t: a, amount: SHAKE.window, dir: null });
-          say(ev.pos, a, caption(ev, crewIds));
+          say(ev.pos, a, caption(ev, crewIds, this.info));
           break;
         default:
-          if (ev.kind === "spotted" && ev.pos) say(ev.pos, SLOT.senses[0], caption(ev, crewIds));
-          else if (ev.pos) say(ev.pos, a, caption(ev, crewIds));
+          if (ev.kind === "spotted" && ev.pos) say(ev.pos, SLOT.senses[0], caption(ev, crewIds, this.info));
+          else if (ev.pos) say(ev.pos, a, caption(ev, crewIds, this.info));
           else if (ev.kind === "gravity_changed" || ev.kind === "power_changed" || ev.kind === "objective") {
             const u = prev.units.find((x) => x.status !== "dead");
-            say(u ? u.pos : [0, 0], a, caption(ev, crewIds));
+            say(u ? u.pos : [0, 0], a, caption(ev, crewIds, this.info));
           }
       }
     }
