@@ -9,6 +9,7 @@ uv run python scripts/build_web.py        # copies the Python sources and data i
 python3 -m http.server -d web 8000        # then open http://localhost:8000
 ```
 
+* SEO and link previews: `web/index.html` carries the description, canonical URL, Open Graph, Twitter card and JSON-LD tags (all pointing at the GitHub Pages URL; change them if the site moves), with `web/robots.txt` and `web/sitemap.xml` alongside. `web/social-card.png` (1200×630) is made by `scripts/make_social_card.py`.
 * Generated files in `web/py`, `web/data` and `web/manifest.json` are not committed.
 * The held-out map (`salvage`) is left out of the map list.
 * The page loads Pyodide (`0.27.7`) and its `pydantic` package from `cdn.jsdelivr.net`, so it needs network access to that host.
