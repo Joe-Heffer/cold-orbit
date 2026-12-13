@@ -1949,6 +1949,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const days = out.view.day - before.day;
     C.sel = null;
     C.clockFrac = 0;
+    // Every journey brings the camera back to the ship, even after the player panned away.
+    C.follow = "ship";
+    updateNavUi();
     side(true, t.dest);
     syncAudio(action.throttle === "burn" || (t.throttle === "burn") ? "burn" : true);
     const flightScale = C.speed >= 1 ? 0.3 : C.speed >= 0.25 ? 0.55 : 1;
@@ -2618,11 +2621,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     snapCamera(1, 0, 0);
     updateNavUi();
     take(out);
-    // At MAP_SCALE the inner system overflows the screen, so open centred on the ship.
+    // Open centred on the ship and keep following it until the player pans or picks a body.
     focusShip(1);
     snapCamera(C.tzoom, C.tpanX, C.tpanY);
-    C.follow = null;
-    updateNavUi();
     afterAct({ events: out.log && !saved ? out.log : [] });
     if (!saved || fresh) dialog(`<div class="k">${esc(C.info.title)}</div><h2>The ${esc(C.view.ship.name)}</h2><p>${esc((out.log[0] || {}).text || "")}</p><p class="small muted">Click a station to plot a course. Missions use the usual tactical screen; wounds, deaths and kit carry over between them.</p>`, [{ label: "Begin", primary: true }]);
     setStatus("Campaign");
