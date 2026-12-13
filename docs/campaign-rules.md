@@ -2,7 +2,7 @@
 
 The campaign joins missions together: the crew fly their ship around the Solar System, take jobs, trade and deal with whatever they meet on the way, and the roster carries its wounds, deaths and kit from one mission to the next.
 
-Every number lives in `config/campaign/rules.toml` (pydantic model `CampaignRules` in `src/cold_orbit/campaign/config.py`). Bodies and stations are in `system.toml`, factions in `factions.toml`, world traffic in `traffic.toml`, goods in `goods.toml`, encounter cards in `encounters.toml`, enemy ships in `battle.toml` and the story jobs in `arc.toml`. Roles and the founding crew come from the tactical config (`config/default.toml`), so they are defined once.
+Every number lives in `config/campaign/rules.toml` (pydantic model `CampaignRules` in `src/cold_orbit/campaign/config.py`). Bodies and stations are in `system.toml`, colony bases in `bases.toml`, exploration sites and delves in `exploration.toml`, Codex lore in `lore.toml`, factions in `factions.toml`, world traffic in `traffic.toml`, goods in `goods.toml`, encounter cards in `encounters.toml`, enemy ships in `battle.toml` and the story jobs in `arc.toml`. Roles and the founding crew come from the tactical config (`config/default.toml`), so they are defined once.
 
 Like the tactical engine, the campaign is a pure function: `apply(state, action, cc)` clones the state, never mutates its input, and reports every effect as a `CampaignEvent` with `caused_by` links. The only chance is a hash of the hidden campaign seed with named keys (`campaign/rng.py`), so the same choices from the same state always give the same result. The player and the bots see only `campaign/view.py`, which leaves out the seed.
 
@@ -67,7 +67,7 @@ Campaign bots decide whether to start an engagement from the campaign view only:
 * **M6** An outfitter sells grenades, slow grenades, decoys, breach charges and flashbangs (tactical F1; leader only) (`kits`: price, most a crew member can carry, the ability a role needs to carry it) and escape items (`item_price`, one per crew member).
 * **M7** Every `wage_days` days, each living crew member is paid `wage`, in flight or docked.
 * **M8** If cash debt passes `debt_limit`, the creditor takes it over (U10); after a skip (U11) nobody does, and the campaign is lost. The campaign is lost if the ship is docked where it cannot afford fuel to reach any other station and has no job to do there.
-* **M9** A shipyard fits the upgrades it lists: more hull, fuel or cargo, a faster drive, an evade bonus for E4, or protection from a strain (R3). Some upgrades are a later tier of another and need it fitted first (R6).
+* **M9** A shipyard fits the upgrades it lists: more hull (`plating`), fuel (`tanks` Mk I–III) or cargo (`pods`), faster drives (`drive` Mk I–II), an evade jammer (`ecm`), a volatile-skimming scoop (`scoop`), a deep-space survey array (`array`), or protection from strains (`shielding` Mk I–II, `whipple`, `sunshade`, `reactor` Mk I–II; R3). Some upgrades are a later tier of another and need it fitted first (R6).
 
 In the browser, docked services can also be reached by walking the station's colony base (`bases.toml`, a station's `base` in `system.toml`). This is presentation only: each place opens the same dock panel and changes none of the rules above.
 
@@ -79,7 +79,7 @@ In the browser, docked services can also be reached by walking the station's col
 * **J4** A share `alert_share` of jobs are guarded by alert guards (`ai:alert`) and pay `alert_pay` times more.
 * **J5** A won job pays, adds `contract_rep_gain` with the client and takes `contract_rep_loss` from the target.
 * **J6** A lost or expired job costs `contract_fail_rep` with the client.
-* **J7** Side jobs (tactical rules O3 to O5) pay on top of the contract, won or lost, if the crew member responsible came back by themselves: `cache_pay` for each salvage cache carried out and `transmitter_pay` for the transmitter job. A crew member carried out under C7 brings nothing back. Boarding missions pay side jobs too.
+* **J7** Side jobs (tactical rules O3 to O5) pay on top of the contract, won or lost, if the crew member responsible came back by themselves: `cache_pay` for each salvage cache carried out and `transmitter_pay` for the transmitter job. A crew member carried out under C7 brings nothing back. Boarding missions and contested exploration drops pay side jobs too.
 
 ## The crew (C)
 
@@ -147,7 +147,7 @@ Augments are what the setting calls chrome: bionic and neural upgrades, almost a
 * **S6** `SkimFuel(sector)` costs `refuel_watches` (2 watches) and 0 fuel over volatile-rich worlds (`skim_fuel > 0`), requiring either a fitted `scoop` upgrade (full yield) or a fit engineer (`engineer_skim_ratio` yield). Active hazards in the skimmed sector damage the hull.
 * **S7** `ExploreSite(slot, entry, crew)` costs `excursion_watches` (2 watches) and `excursion_fuel` (2 fuel) on a pinpointed site. Uncontested sites open a multi-stage **Expedition Delve** card chain (`delves` in `exploration.toml`); contested sites launch a tactical mission with world-physics and orbital-recon overrides (`Mission.env`).
 * **S8** Exploration leads (`BuyLead` at stations, delve discoveries, or tactical mission intel) reveal the body and exact sector of a real undiscovered site seeded in the campaign.
-* **S9** Pinpointing or clearing every site on a body compiles an orbital survey chart (`charts`). `SellCharts` at any friendly station sells compiled charts for `chart_base_pay + AU × chart_au_pay` credits and `chart_rep` reputation per chart.
+* **S9** Pinpointing or clearing every site on a body compiles an orbital survey chart (`charts`). `SellCharts` at any friendly station sells compiled charts for `chart_base_pay + AU × chart_au_pay` credits (rounded to 10) and `chart_rep` reputation per chart.
 * **S10** Contested sites beyond `outer_frame_au` (15 AU) are guarded by **Machine-Mind Security Frames** (`frame` / `frame_breacher` roles, tactical rule V6). Salvaged pre-Singularity **Sealed Vacuum Chassis** bionics grant the same `sealed` trait to a living crew member.
 
 ## World traffic (W)

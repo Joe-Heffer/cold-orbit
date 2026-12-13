@@ -19,7 +19,7 @@ You need Python 3.12 or later and [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
 uv run pytest
-uv run ruff check src tests
+uv run ruff check src tests scripts
 ```
 
 Optionally install the lightweight pre-commit hooks (whitespace, file hygiene and `ruff`) with `uv run pre-commit install`. CI runs the same `ruff` check.
@@ -32,7 +32,7 @@ The full list is in `AGENTS.md`. The ones that matter most for a first pull requ
 
 * British English in prose, comments and commit messages.
 * Pull request titles use Conventional Commits (`feat:`, `fix:`, `tune:`, `docs:` and so on). Releases are automated from them; see [`docs/releases.md`](docs/releases.md).
-* Every rule number lives in `config/default.toml` and `src/cold_orbit/config.py`. Do not hard-code a rule value in the engine.
+* Every tactical rule number lives in `config/default.toml` and `src/cold_orbit/config.py`, and every campaign rule number lives in `config/campaign/*.toml` and `src/cold_orbit/campaign/config.py`. Do not hard-code a rule value in the engine.
 * The engine is pure: `resolve_turn` never mutates its input.
 * Every effect emits an event, and metrics, replays and the UI read only events.
 * Bots see only a `SideView`, never the full state.
@@ -43,7 +43,7 @@ Rule changes are judged on evidence, one at a time.
 
 1. Open an issue first, describing the problem and any replays or numbers that show it.
 2. Make one change.
-3. Update `docs/resolution-rules.md` and add a scenario test (`tests/helpers.py` builds scenarios from ASCII).
+3. Update `docs/resolution-rules.md` or `docs/campaign-rules.md` and add a scenario test (`tests/helpers.py` builds scenarios from ASCII).
 4. Run `uv run cold-orbit playtest --compare` against a baseline on the same seeds, and log the reason and numbers in `docs/tuning-log.md`, whether the change is kept or reverted.
 
 Do not read the held-out map (`salvage`) when choosing a change.
