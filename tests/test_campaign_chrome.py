@@ -1,5 +1,5 @@
-"""Chrome and debt (campaign rules U5 to U10): clinics, financing, instalments, repossession,
-and the creditor taking over cash debt."""
+"""Chrome and debt (campaign rules U5 to U11): clinics, financing, instalments, repossession,
+the creditor taking over cash debt, and skipping out on it."""
 
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ from cold_orbit.campaign.actions import (
     Hire,
     Launch,
     Repay,
+    Skip,
     Take,
+    Travel,
     Wait,
     action_from_dict,
     action_to_dict,
@@ -22,7 +24,7 @@ from cold_orbit.campaign.actions import (
 from cold_orbit.campaign.apply import apply, new_campaign, validate
 from cold_orbit.campaign.chrome import augment_price, finance_amount
 from cold_orbit.campaign.config import load_campaign
-from cold_orbit.campaign.state import CampaignState, Loan
+from cold_orbit.campaign.state import CampaignState, Contract, Financed, Loan
 from cold_orbit.campaign.view import make_view, static_info
 
 
@@ -240,3 +242,75 @@ def test_u10_misses_on_creditor_debt_cost_reputation_but_not_the_campaign(cc):
     assert "loan_instalment_missed" in kinds(evs)
     assert "augment_repossessed" not in kinds(evs), "nothing financed to take back"
     assert s2.rep[r.debt_creditor] < rep0
+
+
+# ----- U11: skipping out on the creditor at a Free Port -----------------------------------
+def in_debt_at(cc, station="hollow", arc_stage=1) -> CampaignState:
+    """Owing the Compact 2,000 cr, docked at a station, past the first story job."""
+    s, _ = new_campaign(cc, 0)
+    s.station = station
+    s.arc_stage = arc_stage
+    s.loans[cc.rules.debt_creditor] = Loan(2000, s.day + 5)
+    return s
+
+
+def test_u11_skip_wipes_the_creditor_debt_and_its_goodwill(cc):
+    r = cc.rules
+    s = in_debt_at(cc)
+    s.member("eng").augments.append("mag_boots")
+    s.loans[r.debt_creditor].financed.append(Financed("eng", "mag_boots", 600))
+    credits = s.credits
+    s2, evs = apply(s, Skip(), cc)
+    assert r.debt_creditor not in s2.loans and s2.skipped
+    assert s2.rep[r.debt_creditor] == r.skip_rep
+    assert s2.credits == credits
+    assert s2.member("eng").augments == ["mag_boots"], "the chrome stays"
+    assert kinds(evs)[:2] == ["debt_skipped", "rep_changed"]
+    assert any("refuse" in e for e in validate(s2, Travel("tycho"), cc)), (
+        "Compact stations close (F2)"
+    )
+    assert validate(s2, Skip(), cc), "once per campaign"
+
+
+def test_u11_skip_needs_a_free_port_a_debt_and_a_reachable_story(cc):
+    r = cc.rules
+    assert validate(in_debt_at(cc, station="phobos"), Skip(), cc), "Ares do not shelter debtors"
+    s = in_debt_at(cc)
+    del s.loans[r.debt_creditor]
+    assert validate(s, Skip(), cc), "nothing owed"
+    s = in_debt_at(cc, arc_stage=0)
+    assert any("story" in e for e in validate(s, Skip(), cc)), (
+        "the first story job is offered at Tycho"
+    )
+    s.jobs.append(
+        Contract(
+            id="arc-0",
+            title="Cold Ledger",
+            offer="tycho",
+            site="hollow",
+            map="hollow-vault",
+            guards="ai",
+            pay=900,
+            deadline=99,
+            arc_stage=0,
+        )
+    )
+    assert not validate(s, Skip(), cc), "once the story job is held, the skip is open"
+
+
+def test_u11_after_a_skip_going_broke_loses(cc):
+    r = cc.rules
+    s, _ = apply(in_debt_at(cc), Skip(), cc)
+    s.credits = -r.debt_limit
+    s.next_wage_day = s.day + 1
+    s2, evs = apply(s, Wait(1), cc)
+    assert s2.outcome == "campaign_loss" and "skipped" in s2.outcome_reason
+    assert "debt_taken_over" not in kinds(evs)
+
+
+def test_u11_the_view_offers_the_skip_only_at_free_ports(cc):
+    s = in_debt_at(cc)
+    v = make_view(s, cc)
+    assert v["dock"]["skip"] == {"owed": 2000, "blocked": None}
+    assert "skip" not in make_view(in_debt_at(cc, station="phobos"), cc)["dock"]
+    assert action_from_dict(action_to_dict(Skip())) == Skip()

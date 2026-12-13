@@ -37,6 +37,7 @@ from .actions import (
     Sell,
     SellCharts,
     SkimFuel,
+    Skip,
     Survey,
     Take,
     Travel,
@@ -46,7 +47,7 @@ from .actions import (
     Yield,
 )
 from .battle import check_order, end, resolve_round
-from .chrome import check_augment, check_repay
+from .chrome import check_augment, check_repay, check_skip
 from .config import KITS, THROTTLES, CampaignConfig
 from .context import CampaignError, Ctx, member
 from .contracts import refresh_offers
@@ -402,6 +403,10 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
             if refused:
                 return [f"{st.name} refuses to deal with you"]
             return check_repay(s, a, cc)
+        case Skip():
+            if refused:
+                return [f"{st.name} refuses to deal with you"]
+            return check_skip(s, a, cc)
         case Take():
             if refused:
                 return [f"{st.name} refuses to deal with you"]

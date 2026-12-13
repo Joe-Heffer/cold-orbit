@@ -202,6 +202,8 @@ class CampaignRules(Strict):
     loan_repossess: int = Field(3, ge=1, description="U9: missed instalments in a row before the lender takes chrome back")
     debt_creditor: str | None = Field(None, description="U10: faction that takes over cash debt past debt_limit; None loses the campaign instead")
     debt_fee: float = Field(0.25, ge=0, description="U10: the creditor adds this share of the cash debt it takes over")
+    skip_faction: str | None = Field(None, description="U11: faction whose stations shelter a crew skipping out on the creditor; None: no skip")
+    skip_rep: int = Field(-100, description="U11: reputation with the creditor after a skip")
     contracts_per_station: int = Field(ge=0, description="J1")
     contract_period: int = Field(gt=0, description="J1: days between new offers at a station")
     contract_days: int = Field(gt=0, description="J2: days to finish a contract, on top of the cruise time")
@@ -501,6 +503,8 @@ class CampaignConfig(Strict):
                 raise ValueError(f"body {bid}: unknown parent {b.parent}")
         if r.debt_creditor is not None and r.debt_creditor not in self.factions:
             raise ValueError(f"debt_creditor: unknown faction {r.debt_creditor}")
+        if r.skip_faction is not None and (r.skip_faction not in self.factions or r.debt_creditor in (None, r.skip_faction)):
+            raise ValueError(f"skip_faction: {r.skip_faction} must be a faction other than debt_creditor")
         for sid, s in self.stations.items():
             if s.body not in self.bodies:
                 raise ValueError(f"station {sid}: unknown body {s.body}")

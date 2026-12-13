@@ -96,6 +96,8 @@ loan_missed_rep = 8      # U8: reputation lost with the lender per miss
 loan_repossess = 3       # U9: misses in a row before the lender takes chrome back
 debt_creditor = "inner"  # U10: the Compact credit line takes over cash debt past debt_limit
 debt_fee = 0.25          # U10: the creditor adds a quarter of the debt it takes over
+skip_faction = "belt"    # U11: the Free Ports shelter a crew that skips out on the Compact
+skip_rep = -100          # U11: Compact reputation after a skip (below dock_rep: no docking)
 
 [throttles.cruise]       # T3, T4
 speed = 0.12

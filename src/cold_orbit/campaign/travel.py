@@ -344,8 +344,9 @@ def tick(ctx: Ctx, cause: int | None = None) -> None:
         ctx.stat("wages", pay)
         ev = ctx.emit(CK.WAGES, f"Paid {pay} cr in wages.", caused_by=cause, amount=pay)
         if s.credits < -r.debt_limit:
-            if r.debt_creditor is None:
-                over(ctx, "campaign_loss", "bankrupt: the creditors took the ship", ev)
+            if r.debt_creditor is None or s.skipped:
+                why = "bankrupt: nobody covers a crew that skipped" if s.skipped else "bankrupt: the creditors took the ship"
+                over(ctx, "campaign_loss", why, ev)
                 return
             take_over_debt(ctx, ev)
     if s.station is None:

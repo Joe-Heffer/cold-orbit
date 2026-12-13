@@ -2389,7 +2389,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         h += `<div class="row"><span><b style="color:${f.colour}">${esc(f.short)}</b> ${ln.balance} cr · ${ln.instalment} cr due day ${ln.due_day}${miss}</span>`
           + `<button ${v.credits <= 0 || d.refused ? "disabled" : ""} data-act='${JSON.stringify({ type: "Repay", faction: fid, amount: null })}'>Repay ${Math.min(ln.balance, Math.max(0, v.credits))} cr</button></div>`;
       }
-      h += `<p class="small muted">Instalments are taken every ${L.days} days wherever you are. A missed one adds ${Math.round(L.missed_fee * 100)}% and costs ${L.missed_rep} reputation; ${L.repossess} in a row and they cut the chrome back out.</p>`;
+      h += `<p class="small muted">Instalments are taken every ${L.days} days wherever you are. A missed one adds ${Math.round(L.missed_fee * 100)}% (never above ${L.missed_cap} cr) and costs ${L.missed_rep} reputation; ${L.repossess} in a row and they cut the chrome back out.</p>`;
+    }
+    // U11: skip out on the creditor at a Free Port.
+    if (d.skip) {
+      const cr = C.info.factions[L.creditor], sf = C.info.factions[L.skip_faction];
+      h += `<h3>Skip out</h3><p class="small">The ${esc(sf.short)} ask no questions. Walk away from the ${d.skip.owed} cr you owe the ${esc(cr.short)}, chrome and all. `
+        + `The ${esc(cr.short)} will not forget: reputation falls to ${L.skip_rep}, their stations close to you and their patrols hunt you. Nobody covers your debts after this: go ${L.debt_limit} cr into the red again and the campaign is lost.</p>`
+        + `<button class="warn" ${d.skip.blocked ? `disabled title="${esc(d.skip.blocked)}"` : ""} data-act='${JSON.stringify({ type: "Skip" })}'>Skip out on the ${esc(cr.short)}</button>`
+        + (d.skip.blocked ? ` <span class="small muted">${esc(d.skip.blocked)}</span>` : "");
     }
     if (!d.clinic) {
       const clinics = Object.values(C.info.stations).filter((s) => s.services.includes("clinic")).map((s) => s.name);
@@ -2420,7 +2428,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     return `<div class="sp-log">${items.map((e) => `<div class="ev ${logClass(e)}"><span class="d">${e.day}</span> ${esc(e.text)}</div>`).join("")}</div>`;
   }
   function logClass(e) {
-    if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused", "loan_instalment_missed", "augment_repossessed", "debt_taken_over"].includes(e.kind)) return "bad";
+    if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused", "loan_instalment_missed", "augment_repossessed", "debt_taken_over", "debt_skipped"].includes(e.kind)) return "bad";
     if (["contract_paid", "arc_advanced", "crew_healed", "crew_hired", "crew_veteran"].includes(e.kind)) return "good";
     if (e.kind === "encounter" || e.kind === "battle_started") return "info";
     return "";

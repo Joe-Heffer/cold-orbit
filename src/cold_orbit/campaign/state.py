@@ -226,6 +226,7 @@ class CampaignState:
     next_event_id: int = 0
     stats: dict[str, int] = field(default_factory=dict)  # counters for analysis
     loans: dict[str, Loan] = field(default_factory=dict)  # U6: by lending faction
+    skipped: bool = False  # U11: the crew skipped out on the creditor; it covers no more debt
 
     def debt(self) -> int:
         """U6: everything owed to factions (not the cash debt of M8)."""
