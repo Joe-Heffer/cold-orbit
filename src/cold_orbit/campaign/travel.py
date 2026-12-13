@@ -7,7 +7,7 @@ from typing import Any
 
 from . import economy as eco
 from .actions import Choose, Dock, FlyStep, Travel
-from .chrome import collect_loans
+from .chrome import collect_loans, take_over_debt
 from .config import CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep, wound
 from .contracts import refresh_offers
@@ -330,7 +330,7 @@ def arrive(ctx: Ctx) -> None:
 
 def tick(ctx: Ctx, cause: int | None = None) -> None:
     """One day passes: T5 (the day), C5 (healing), M7 and M8 (wages and debt),
-    U7 to U9 (loan instalments), J6 (expiry) and Q4 (the time limit)."""
+    U7 to U10 (loan instalments, cash debt to the creditor), J6 (expiry) and Q4 (the time limit)."""
     s, r = ctx.s, ctx.cc.rules
     s.day += 1
     for m in s.crew:
@@ -344,8 +344,11 @@ def tick(ctx: Ctx, cause: int | None = None) -> None:
         ctx.stat("wages", pay)
         ev = ctx.emit(CK.WAGES, f"Paid {pay} cr in wages.", caused_by=cause, amount=pay)
         if s.credits < -r.debt_limit:
-            over(ctx, "campaign_loss", "bankrupt: the creditors took the ship", ev)
-            return
+            if r.debt_creditor is None or s.skipped:
+                why = "bankrupt: nobody covers a crew that skipped" if s.skipped else "bankrupt: the creditors took the ship"
+                over(ctx, "campaign_loss", why, ev)
+                return
+            take_over_debt(ctx, ev)
     if s.station is None:
         far = round(math.hypot(*ship_position(s, ctx.cc)) * 10)
         s.stats["reach_au_x10"] = max(s.stats.get("reach_au_x10", 0), far)  # analysis only

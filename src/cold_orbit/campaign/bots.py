@@ -55,6 +55,10 @@ class CampaignBot:
         crew = v["crew"]
         fit = [m for m in crew if m["status"] == "ok"]
         credits = v["credits"]
+        # U11: at a Free Port, skip out on a creditor debt past the cash limit.
+        skip = d.get("skip")
+        if skip and not skip["blocked"] and skip["owed"] >= self.info["loan"]["debt_limit"]:
+            return {"type": "Skip"}
         # Sell any compiled orbital charts right away.
         if v.get("charts") and not d.get("refused"):
             return {"type": "SellCharts"}

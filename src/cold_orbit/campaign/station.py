@@ -19,10 +19,11 @@ from .actions import (
     Repay,
     Sell,
     SellCharts,
+    Skip,
     Take,
     Upgrade,
 )
-from .chrome import apply_augment, apply_repay, forget_wearer
+from .chrome import apply_augment, apply_repay, apply_skip, forget_wearer
 from .config import KITS, CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep
 from .contracts import advance_arc, refresh_offers
@@ -146,6 +147,8 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
             apply_augment(ctx, a)
         case Repay():
             apply_repay(ctx, a)
+        case Skip():
+            apply_skip(ctx, a)
         case Take():
             offers = s.offers[here]
             c = next(c for c in offers if c.id == a.contract)

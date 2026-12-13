@@ -572,3 +572,46 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Runs compared: `playtest --quick 0.25 --no-heldout --no-replays` on the commit before (3703763) vs this change, same panel and seeds.
 * Result: win rate 76.1% → 91.2% on the tuning maps; turns 12.0 → 8.4; timeouts 0.124 → 0.021; crew dead a game 1.67 → 1.18; dead share 0.257 → 0.187; swings 1.09 → 0.30. Every cell gained or held; the rusher crew gained most (+40 to +60 points, intervals clear of zero), since it reached the drill but often died or ran out of time on the way back. Findings 3 → 3 (rank 0.56 → 0.57). Verdict INCONCLUSIVE (no target finding), no regression gate failed. Turn limits barely move, because `min_turns` (18) sets most of them.
 * Decision: keep. Missions are now noticeably easier for the bots; side jobs must be done before the drill. Next: if missions feel too easy in human playtests, tighten `min_turns` or `turn_slack` rather than bring back the walk.
+
+## 2026-12-13: the creditor takes over cash debt (campaign rules M8, U10)
+
+* Change: `config/campaign/rules.toml` & `campaign/config.py`: new `debt_creditor = "inner"` and `debt_fee = 0.25`. When wages take cash debt past `debt_limit` (1,000 cr), the Compact clears it, credits go to 0, and the debt plus a quarter is added to the crew's Compact loan, beyond `loan_cap`. From then on U7 to U9 apply: instalments, missed fees, lost reputation, then gunships and refused docking. `debt_creditor` unset restores the old loss. New event `debt_taken_over` (`campaign/chrome.py`, called from `travel.tick`). Scenario tests in `tests/test_campaign_chrome.py`.
+* Why: designer question. Losing the campaign the moment debt passed the limit turned a bad run into a death spiral and taxed long legs to the outer system hardest. The aim is to make going broke a change of state, not an ending. It also matches the setting: the *Kittiwake* already runs on a Compact credit line (`characters.md`).
+* Runs compared: `campaign-sim --campaigns 60 --seed 0`, all four bots, greedy crew, on the commit before (923e4f9) vs this change.
+* Result (wins, mean arc stage, median days, campaigns docked at Saturn; losses to bankruptcy → losses to out of time):
+
+  | Bot | Wins | Arc stage | Median days | Saturn | Bankrupt | Out of time |
+  |---|---|---|---|---|---|---|
+  | Mercenary | 1 → 1 | 1.78 → 1.78 | 372 → 384 | 25 → 25 | 5 → 0 | 14 → 17 |
+  | Prospector | 0 → 0 | 1.37 → 1.37 | 275 → 302 | 22 → 22 | 11 → 0 | 3 → 9 |
+  | Cautious | 0 → 0 | 1.93 → 1.93 | 252 → 253 | 26 → 26 | 17 → 0 | 0 → 15 |
+  | Trader | 0 → 0 | 1.82 → 1.82 | 352 → 354 | 23 → 23 | 4 → 0 | 6 → 10 |
+
+  * All 37 bankruptcies are gone. 28 of those campaigns now run to `max_days`, 8 end stranded later on, and 1 ends with the hull worn through. No campaign that did not go bankrupt changed.
+  * The bankrupt campaigns flew the same legs and missions before and after (two gained one leg or one mission). Their bots had already stalled: they were waiting at a station while wages ran, which is how the debt built up. For the bots, debt was a symptom of the stall, not its cause, and lifting the loss only makes the stall longer.
+  * Debt compounds without limit while a bot waits: a 10% miss fee every 20 days took the Compact balance to 16,000 to 44,000 cr in 24 of the 28 campaigns that ran out of time. A human facing that number has no way back, and the Compact turns hostile within about four misses.
+* Decision: keep. The rule does what it was meant to, with no change to wins, arc stage or reach. The bots cannot say whether it is more fun, because none of them plays a broke ship any differently. Next, as separate rounds: (1) find why the cautious and trader bots stall at a station (most cautious stalls follow two missions), since that is what kills those campaigns; (2) cap the U8 miss fee or the creditor balance, or offer the creditor's own jobs as a way to work the debt off; (3) stranding (M8) is now the commonest money loss and could get the same treatment (a tow on credit).
+
+## 2026-12-13: missed-instalment fees stop at a cap (campaign rule U8)
+
+* Change: `config/campaign/rules.toml` & `campaign/config.py`: new `loan_missed_cap = 3000`. A missed instalment's fee (U8) is cut so the balance never goes above the cap, and a balance already above it gets no fee. A miss still costs reputation. This applies to every loan, since a faction keeps one balance (U6) and the Compact's holds chrome and taken-over debt together. Scenario test in `tests/test_campaign_chrome.py`.
+* Why: follow-up to the creditor round above. A 10% fee every 20 days compounded the Compact balance to 16,000 to 44,000 cr in campaigns that stalled.
+* Runs compared: `campaign-sim --campaigns 60 --seed 0`, all four bots, greedy crew, against the creditor round.
+* Result: highest balance at the end of a campaign: mercenary 31,446 → 7,628, prospector 18,590 → 6,343, cautious 35,172 → 7,718, trader 43,964 → 9,092. Outcomes, wins, arc stage, days and missed instalments are identical in every bot. What growth remains is linear: unpaid wages taken over again each time cash debt passes `debt_limit` (U10).
+* Decision: keep. Next: give a player in deep debt a real way back, as a choice with costs (see the debt choices proposed alongside this round).
+
+## 2026-12-13: skipping out on the Compact at a Free Port (campaign rules M8, U11)
+
+* Change: `config/campaign/rules.toml` & `campaign/config.py`: new `skip_faction = "belt"` and `skip_rep = -100`. New action `Skip` (`campaign/chrome.py`): docked at a Free Port, a crew that owes the Compact anything can walk away from it once a campaign. The balance is wiped and financed chrome stays, but Compact reputation goes to −100: Earth, Luna and Venus stations refuse the ship and Compact patrols are hostile. After a skip the Compact covers no more cash debt, so passing `debt_limit` again loses the campaign. The skip is refused while the next story job waits untaken at a Compact station (stage 1 is offered at Tycho), so it cannot make the campaign unwinnable. New event `debt_skipped`. Browser: a "Skip out" section in the Chrome tab at Free Ports, with the cost spelt out. Terminal: `skip`. Bots skip at a Free Port once the Compact balance reaches `debt_limit`. Scenario tests in `tests/test_campaign_chrome.py`. The browser panel was checked in Chromium with a debt save at Ceres Hollow: it renders, and the button wipes the debt and drops reputation from +10 to −100.
+* Why: designer request, to turn debt into a strategy choice with a way back. The skip trades the inner system for a clean slate and pushes a broke crew outwards, which also answers the worry that the money clock deters exploration.
+* Runs compared: `campaign-sim --campaigns 60 --seed 0`, all four bots, greedy crew, against the fee-cap round.
+* Result: 21 campaigns skipped (mercenary 2, prospector 4, cautious 12, trader 3), and all 21 later went bankrupt with nobody to cover them, after the same legs and missions as before (two cautious runs flew two legs fewer). These were the stalled campaigns from the creditor round: before, they ran to `max_days` (20 of 21) or ended stranded (1); now they end on days 290 to 700. Wins, arc stage, median days, Saturn arrivals and reach are unchanged for every bot.
+* Decision: keep, as a designer request. The bots cannot judge it: they skip only when they are already stuck, and they play no differently after. Three debt rounds in a row now point to the same next step: fix the bot stall at stations (cautious and trader bots especially), or no bot measure can say whether these choices help. Open question for a human playtest: whether the skip should also clear existing cash debt, since a crew that skips at −900 cr has only 100 cr of wages before the second, final bankruptcy.
+
+## 2026-12-13: the skip clears cash debt too (campaign rule U11)
+
+* Change: `campaign/chrome.py` `apply_skip`: negative credits go to 0 as well as the Compact balance being wiped. The `debt_skipped` event and the browser's Skip out panel give the back pay cleared. No new rule values. Scenario test in `tests/test_campaign_chrome.py`.
+* Why: designer call on the open question from the skip round. A crew that skipped at −900 cr had 100 cr of wages left before the second, final bankruptcy, so the skip was not the fresh start it promised.
+* Runs compared: `campaign-sim --campaigns 60 --seed 0`, all four bots, greedy crew, against the skip round.
+* Result: identical in every measure and every campaign, including the 21 that skip. The bots skip on their first move after the Compact takes over their debt (U10), which has just set credits to 0, so they never skip with cash debt to clear. A human who waits before skipping is the only case the change touches.
+* Decision: keep, as a designer call; the bots do not reach the case it changes.
