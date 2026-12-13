@@ -4,7 +4,9 @@
 
 import { ask } from "./ask.js";
 import { initColony } from "./colony.js";
+import { codexNote, loreLine, openCodex, setShipName } from "./codex.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
+import { loadScenes, mountScenes, sceneHtml } from "./scene.js";
 import { ROLE_NAME } from "./plan.js";
 import { $, esc, storage } from "./util.js";
 import { guideBtn, guideLink } from "./guide.js";
@@ -2020,6 +2022,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   // ---- panels ------------------------------------------------------------------------------
   function top() {
     const v = C.view, sh = v.ship;
+    setShipName(sh.name);
     const reps = Object.entries(v.rep).map(([f, r]) => {
       const fc = C.info.factions[f];
       return `<span class="chip rep" title="${esc(fc.name)}: ${esc(fc.text)}" style="border-color:${fc.colour}55"><span style="color:${fc.colour}">${esc(fc.short)}</span> <b>${r > 0 ? "+" : ""}${r}</b></span>`;
@@ -2041,15 +2044,17 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const v = C.view;
     courseCard();
     if (v.outcome) {
-      el.innerHTML = `<h2>${v.outcome === "campaign_win" ? "Campaign won" : "Campaign lost"}</h2><p class="muted">${esc(v.outcome_reason || "")}</p>
+      el.innerHTML = `${sceneHtml(v.outcome === "campaign_win" ? "campaign.win" : "campaign.lose")}<h2>${v.outcome === "campaign_win" ? "Campaign won" : "Campaign lost"}</h2><p class="muted">${esc(v.outcome_reason || "")}</p>
         <button class="primary" id="sp-again">New campaign</button>${logHtml()}`;
+      mountScenes(el);
       $("sp-again").onclick = newRun;
       return;
     }
     if (C.colony && v.station && !flying) return colonySide();
     if (flying || (!v.station && !v.free_flight && !v.orbit)) {
       const d = dest || (v.transit && v.transit.dest);
-      el.innerHTML = `<h2>In flight</h2><p class="muted">Bound for <b>${esc(d && C.info.stations[d] ? C.info.stations[d].name : "orbital intercept")}</b>.</p>${newsBlock()}<h3>Log</h3>${logHtml()}`;
+      el.innerHTML = `${sceneHtml("transit", { cls: "slim" })}<h2>In flight</h2><p class="muted">Bound for <b>${esc(d && C.info.stations[d] ? C.info.stations[d].name : "orbital intercept")}</b>.</p>${newsBlock()}<h3>Log</h3>${logHtml()}`;
+      mountScenes(el);
       return;
     }
     if (v.orbit) {
@@ -2062,8 +2067,12 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     const d = v.dock;
     const f = d.faction ? C.info.factions[d.faction] : null;
-    let h = `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
+    codexNote(`visit:${v.station}`);
+    const line = loreLine(`visit:${v.station}`);
+    let h = sceneHtml(`station.${v.station}`);
+    h += `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
     h += `<p class="muted">${esc(d.text)}</p>`;
+    if (line) h += `<p class="lore">${esc(line)}</p>`;
     if (d.refused) h += `<p class="warn">The ${esc(f.name)} will not deal with you here. Raise your standing elsewhere.</p>`;
     h += courseBox();
     if (v.charts && v.charts.length && !d.refused) {
@@ -2113,6 +2122,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   // Handlers for the buttons the dock panels share, in the menu and in the base.
   function bindPanel(el) {
     paintAll(el);
+    mountScenes(el);
     el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(JSON.parse(b.dataset.act))));
     el.querySelectorAll("[data-launch]").forEach((b) => (b.onclick = () => {
       const ids = [...el.querySelectorAll(`[data-pick="${b.dataset.launch}"]:checked`)].map((x) => x.value);
@@ -2128,7 +2138,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const el = $("space-side");
     const v = C.view, d = v.dock, b = C.baseInfo;
     const f = d.faction ? C.info.factions[d.faction] : null;
-    let h = `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
+    let h = sceneHtml(`station.${v.station}`, { cls: "slim" });
+    h += `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
     if (d.refused) h += `<p class="warn">The ${esc(f.name)} will not deal with you here. Only the berth and the bar are open to you.</p>`;
     const pt = C.point && b.points[C.point];
     if (pt) {
@@ -2496,13 +2507,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     d.querySelectorAll("[data-i]").forEach((el) => (el.onclick = () => { const b = buttons[+el.dataset.i]; if (b.keep) return b.run(); d.close(); b.run && b.run(); }));
     if (!d.open) d.showModal();
     paintAll(d);
+    mountScenes(d);
   }
   function showEncounter(out) {
     const e = C.view.encounter;
     sfx.campaign("sting", e.id);
+    codexNote(`encounter:${e.id}`);
     const recent = (out.events || []).filter((x) => x.kind === "choice_made" && x.data.outcome).map((x) => `<p class="outcome">${esc(x.text)}</p>`).join("");
     dialog(
-      `${recent}<div class="k">${e.region === "faction" && e.faction ? esc(C.info.factions[e.faction].name) + " space" : e.region === "belt" ? "The belt" : "Open space"} · day ${C.view.day}</div><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p>`,
+      `${sceneHtml(`encounter.${e.id}`)}${recent}<div class="k">${e.region === "faction" && e.faction ? esc(C.info.factions[e.faction].name) + " space" : e.region === "belt" ? "The belt" : "Open space"} · day ${C.view.day}</div><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p>`,
       e.choices.map((c, i) => ({
         label: `${esc(c.label)}${c.chance !== null ? ` <span class="pct">${Math.round(c.chance * 100)}%</span>` : ""}${c.boards ? " <span class='pct'>boarding</span>" : ""}`,
         disabled: !!c.blocked, title: c.blocked || "", primary: false,
@@ -2571,7 +2584,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const oBtn = (k) => `<button data-ord="${k}" class="${pick.o === k ? "on" : ""}" ${b.scram && k !== "vent" ? "disabled" : ""}>${ORDER[k]}<span class="pct">${oNote[k]}</span></button>`;
     const hot = heat > b.heat_max;
     dialog(
-      `${recent}<div class="k">Engagement · round ${b.round + 1} of ${b.max_rounds} · day ${C.view.day}</div><h2>${esc(b.name)}</h2>`
+      `${sceneHtml("battle", { cls: "slim" })}${recent}<div class="k">Engagement · round ${b.round + 1} of ${b.max_rounds} · day ${C.view.day}</div><h2>${esc(b.name)}</h2>`
       + (b.round === 0 ? `<p class="small">${esc(b.text)}</p>` : "")
       + `<div class="bt-track">${track}</div>`
       + `<div class="bt-sides"><div><b>${esc(C.view.ship.name)}</b> <span class="small muted">helm ${b.helm}</span>`
@@ -2600,13 +2613,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   function showMission(out) {
     const m = C.view.mission;
+    codexNote(`map:${m.map}`);
+    const line = loreLine(`map:${m.map}`);
     const recent = (out.events || []).filter((x) => x.kind === "choice_made" && x.data.outcome).map((x) => `<p class="outcome">${esc(x.text)}</p>`).join("");
     const crew = m.crew.map((c) => {
       const who = C.view.crew.find((x) => x.id === c.id);
       return `<span class="going">${portraitHtml(who, 52)}<span>${esc(who.name.split(" ")[0])}${c.status === "wounded" ? "<br><i>wounded</i>" : ""}</span></span>`;
     }).join("");
     dialog(
-      `${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2><p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green (OBJECTIVE) and start it: that wins the mission. Salvage and transmitter side jobs are optional extras, so do them first."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}. ${guideLink("guide-goal", "How missions work")}</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
+      `${sceneHtml(`map.${m.map}`)}${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2>${line ? `<p class="lore">${esc(line)}</p>` : ""}<p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green (OBJECTIVE) and start it: that wins the mission. Salvage and transmitter side jobs are optional extras, so do them first."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}. ${guideLink("guide-goal", "How missions work")}</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
       [{ label: "Begin ▶", primary: true, run: launch }],
     );
     $("space-dialog").oncancel = (ev) => ev.preventDefault();
@@ -2629,7 +2644,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const win = v.outcome === "campaign_win";
     const arcDone = C.log.filter((e) => e.kind === "arc_advanced").map((e) => `<p class="outcome">${esc(e.text)}</p>`).join("");
     dialog(
-      `<div class="k">Day ${v.day}</div><h2>${win ? "CAMPAIGN WON" : "CAMPAIGN LOST"}</h2><p>${esc(v.outcome_reason || "")}</p>${win ? arcDone : ""}`,
+      `${sceneHtml(win ? "campaign.win" : "campaign.lose")}<div class="k">Day ${v.day}</div><h2>${win ? "CAMPAIGN WON" : "CAMPAIGN LOST"}</h2><p>${esc(v.outcome_reason || "")}</p>${win ? arcDone : ""}`,
       [{ label: "New campaign", primary: true, run: newRun }, { label: "Skirmish", run: exit }],
     );
   }
@@ -2719,6 +2734,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   $("sp-skirmish").onclick = exit;
   $("sp-new").onclick = async () => { if (await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" })) newRun(); };
   $("sp-help").onclick = () => $("space-help").showModal();
+  $("sp-codex").onclick = () => openCodex();
+  loadScenes();
   document.addEventListener("click", (ev) => { if (ev.target.closest("[data-close]")) selectDest(null); });
 
   return {

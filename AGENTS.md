@@ -2,7 +2,7 @@
 
 Cold Orbit mechanics sandbox: a deterministic rules engine, bots, analysis and Pyodide browser build for tuning a simultaneous-turn tactics game and its Solar System campaign.
 
-Docs: `docs/design-brief.md` (overview), `docs/resolution-rules.md` (tactical rules), `docs/campaign-rules.md` (campaign rules), `docs/cli-and-tooling.md` (CLI, bots, maps), `docs/browser-build.md` (web UI and audio), `docs/releases.md` (versioning and releases).
+Docs: `docs/design-brief.md` (overview), `docs/resolution-rules.md` (tactical rules), `docs/campaign-rules.md` (campaign rules), `docs/cli-and-tooling.md` (CLI, bots, maps), `docs/browser-build.md` (web UI and audio), `docs/scenes-and-lore.md` (parallax scenes, Nano Banana generator, Codex lore), `docs/releases.md` (versioning and releases).
 
 ## Conventions
 
@@ -33,5 +33,5 @@ uv run python scripts/build_web.py
 * `src/cold_orbit/ai/` & `analysis/`: guard/crew policies, batch metrics, causal chains, checks and round panels.
 * `src/cold_orbit/feedback.py`: stdlib-only player feedback schema shared with the browser (`docs/feedback-loop.md`).
 * `src/cold_orbit/web_api.py` & `web/`: JSON-only Pyodide bridge (no terminal I/O) and ES-module canvas UI (`window.__cold_orbit` for Playwright).
-* `art/`: Forma models rendered to `web/sprites/atlas.{png,json}` (`render.js` keeps procedural fallbacks).
+* `art/`: Forma models rendered to `web/sprites/atlas.{png,json}` (`render.js` keeps procedural fallbacks); `art/scenes/scenes.toml` is the scene catalogue painted into `web/scenes/` by `scripts/generate_scenes.py`.
 * `tests/helpers.py`: ASCII scenario builder (`E G S L` crew, digits guards, `_` low wall).

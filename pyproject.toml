@@ -22,6 +22,9 @@ dev = [
     "ruff>=0.5",
     "pre-commit>=3.7",
 ]
+art = [
+    "pillow>=10",
+]
 
 [build-system]
 requires = ["hatchling"]

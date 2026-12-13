@@ -1,0 +1,446 @@
+# Scene catalogue: the painted, layered pictures at the top of the campaign screens and in
+# the Codex (docs/scenes-and-lore.md). Presentation only: no rule reads this file.
+#
+# Each scene has a `reference` prompt for the whole picture and 3 or 4 `layers`, back to
+# front. `scripts/generate_scenes.py` paints the reference with Nano Banana, then asks for
+# each layer cut out of it on flat green, keys the green away and writes
+# web/scenes/<id>/<n>-<name>.webp. `depth` (0 to 1) is how far a layer moves with the
+# pointer: 0 for the backdrop, 1 for the nearest foreground.
+#
+# `placeholder` sets the procedural stand-in drawn until the art exists: a `motif`
+# (planet, ring, crater, cloud, cavern, hull, corridor, debris, flare, dock, outpost) and a
+# palette of four colours [sky top, sky bottom, accent, silhouette].
+#
+# Scene ids: station.<station id>, encounter.<encounter id>, map.<map name>, faction.<id>,
+# battle, transit, outcome.win, outcome.fail, campaign.win, campaign.lose, codex.<entry>.
+
+[style]
+preamble = "Painterly cinematic concept art for a hard science-fiction game set across the Solar System a century after machine minds took over the economy. Worn, practical, industrial technology, patched hulls, cold light and deep shadow, a muted palette with one strong accent colour. Ultra-wide composition with clear depth: a distant backdrop, far shapes, a middle-ground subject and dark foreground framing. No text, no letters, no logos, no interface, no watermark, no people in close-up."
+aspect = "21:9"
+size = [1280, 548]
+
+# ---- stations -------------------------------------------------------------------------------
+
+[scenes."station.tycho"]
+title = "Tycho Freeport"
+reference = "A crater port on the Moon at lunar night: pressurised domes and landing pads half buried under grey regolith on the floor of Tycho crater, sodium work lights, the blue Earth low over the crater rim, a small battered freighter on a pad."
+placeholder = { motif = "crater", palette = ["#05070f", "#1a2236", "#6fa8ff", "#0b0e16"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the black lunar sky full of stars with the blue and white Earth low on the horizon" },
+  { name = "far", depth = 0.25, prompt = "the far rim of Tycho crater, grey terraced mountains" },
+  { name = "mid", depth = 0.55, prompt = "the port: domes, landing pads, cranes and the small freighter, lit by orange work lights" },
+  { name = "near", depth = 1.0, prompt = "foreground regolith, boulders and a dark pressure-hab railing at the bottom edge" },
+]
+
+[scenes."station.gateway"]
+title = "Gateway Ring"
+reference = "A vast rotating spin ring in high orbit over Earth, glittering shipyard gantries along its rim, Earth filling the lower half of the frame with dawn light on the clouds, tugs and freighters queued for docking."
+placeholder = { motif = "dock", palette = ["#03050c", "#0f2140", "#7fb2ff", "#0a0f1c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "black space with faint stars and the Sun's glare at one edge" },
+  { name = "far", depth = 0.2, prompt = "the curve of Earth with dawn light across the clouds" },
+  { name = "mid", depth = 0.55, prompt = "the great spin ring and its shipyard gantries, lights along the rim" },
+  { name = "near", depth = 1.0, prompt = "a dark docking arm and a queue of small ships silhouetted in the foreground" },
+]
+
+[scenes."station.aerostat"]
+title = "Aphrodite Aerostat"
+reference = "A floating city of linked balloon hulls drifting above the yellow cloud sea of Venus, a tall signal relay mast in its centre, sulphur haze, the Sun a pale disc through the murk."
+placeholder = { motif = "cloud", palette = ["#3a2a10", "#b88a3a", "#ffd36b", "#2a1e0c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the hazy amber Venusian sky with the Sun as a pale disc" },
+  { name = "far", depth = 0.25, prompt = "towering yellow cloud banks on the horizon" },
+  { name = "mid", depth = 0.6, prompt = "the aerostat city: balloon hulls, walkways and the tall relay mast" },
+  { name = "near", depth = 1.0, prompt = "wisps of sulphur cloud and a dark tether cable sweeping through the foreground" },
+]
+
+[scenes."station.caloris"]
+title = "Caloris Foundry"
+reference = "Smelters on the night side of Mercury: a black cratered plain, glowing furnace stacks and ore conveyors, the Sun's corona just below the horizon throwing a white-hot line along the ridge, Directorate red warning lights."
+placeholder = { motif = "crater", palette = ["#06040a", "#2a1408", "#ff7a3c", "#120806"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "a black sky with the Sun's corona glowing white just below the horizon" },
+  { name = "far", depth = 0.25, prompt = "a jagged crater ridge edged with blinding white sunlight" },
+  { name = "mid", depth = 0.55, prompt = "the foundry: furnace stacks glowing orange, conveyors and slag heaps" },
+  { name = "near", depth = 1.0, prompt = "dark rubble and a red warning beacon on a pylon in the foreground" },
+]
+
+[scenes."station.phobos"]
+title = "Phobos Yard"
+reference = "Dry docks cut into the grey rock of Phobos, half-built ship hulls in scaffolding cradles, welding sparks, Mars huge and rust-red filling the sky behind."
+placeholder = { motif = "dock", palette = ["#08040a", "#3a1410", "#ff7a5c", "#120a0a"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "black space with stars" },
+  { name = "far", depth = 0.2, prompt = "Mars, huge and rust red, with dust storms across its face" },
+  { name = "mid", depth = 0.55, prompt = "the yard: ship hulls in scaffolding cradles cut into grey rock, welding sparks" },
+  { name = "near", depth = 1.0, prompt = "a dark gantry crane arm and rock edge framing the foreground" },
+]
+
+[scenes."station.hollow"]
+title = "Ceres Hollow"
+reference = "A free port inside a vast mined-out cavern in Ceres: market stalls and habitats stacked up the cavern walls, strings of mismatched lights, ships moored to the cavern roof, dust in the air."
+placeholder = { motif = "cavern", palette = ["#0a0806", "#2a2014", "#e6c35c", "#0c0906"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the far wall of the cavern, dim, with a distant shaft of light" },
+  { name = "far", depth = 0.3, prompt = "habitats and market stalls stacked up the cavern walls, strings of lights" },
+  { name = "mid", depth = 0.6, prompt = "small ships moored on cables hanging from the cavern roof" },
+  { name = "near", depth = 1.0, prompt = "rough rock and a railing in deep shadow framing the foreground" },
+]
+
+[scenes."station.drift"]
+title = "Vesta Drift Market"
+reference = "Dozens of old ship hulls lashed together with cables and inflatable tubes into a drifting market near the asteroid Vesta, neon trade signs without legible text, small craft weaving between them."
+placeholder = { motif = "hull", palette = ["#05060c", "#1c1a24", "#e6c35c", "#0b0a10"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "black space with stars and the grey bulk of Vesta at one side" },
+  { name = "far", depth = 0.3, prompt = "distant tethered hulls of the market, small and lit" },
+  { name = "mid", depth = 0.6, prompt = "the main cluster of lashed hulls, cables, inflatable tubes and glowing signs" },
+  { name = "near", depth = 1.0, prompt = "a dark tether cable and the edge of a hull close to the viewer" },
+]
+
+[scenes."station.hulk"]
+title = "Long Patience"
+reference = "A colossal derelict colony ship drifting dark and silent in the asteroid belt, its long spine and ring of sleeper pods unlit, one faint green light still blinking, frost on the hull."
+placeholder = { motif = "hull", palette = ["#020305", "#0b1014", "#5cffb0", "#040608"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "black space with sparse stars and a faint dust band" },
+  { name = "far", depth = 0.25, prompt = "a few distant asteroids" },
+  { name = "mid", depth = 0.55, prompt = "the vast dark colony ship, long spine and ring of sleeper pods, one green light" },
+  { name = "near", depth = 1.0, prompt = "tumbling frost-covered fragments drifting past in the foreground" },
+]
+
+[scenes."station.ganymede"]
+title = "Ganymede Relay"
+reference = "A relay station of dishes and antenna masts on the cracked ice of Ganymede, Jupiter enormous on the horizon with its bands and the Great Red Spot, a ship lifting off."
+placeholder = { motif = "outpost", palette = ["#05060a", "#1c1610", "#e6c35c", "#0a0c10"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "black sky with Jupiter enormous on the horizon" },
+  { name = "far", depth = 0.25, prompt = "a horizon of cracked grey and white ice" },
+  { name = "mid", depth = 0.55, prompt = "the relay: dishes, antenna masts and a small hab with lights" },
+  { name = "near", depth = 1.0, prompt = "ice ridges and a dark antenna guy wire in the foreground" },
+]
+
+[scenes."station.callisto"]
+title = "Callisto Ice Works"
+reference = "An ice mining works on the dark cratered surface of Callisto: cutting rigs, tank farms and long ice haulers, teal Union lights, Jupiter a crescent in the sky."
+placeholder = { motif = "outpost", palette = ["#04070a", "#101c1c", "#6fe0c0", "#070b0c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "black sky with a thin crescent Jupiter" },
+  { name = "far", depth = 0.25, prompt = "dark cratered horizon with bright ice scars" },
+  { name = "mid", depth = 0.55, prompt = "the ice works: cutting rigs, tank farms and long ice haulers, teal lights" },
+  { name = "near", depth = 1.0, prompt = "blocks of cut ice and a conveyor edge in the foreground" },
+]
+
+[scenes."station.titan"]
+title = "Titan Port"
+reference = "Union headquarters under Titan's thick orange sky: domed halls beside a methane lake, landing lights glowing through the haze, Saturn a faint ghost through the clouds."
+placeholder = { motif = "cloud", palette = ["#3a1c06", "#8a4a14", "#6fe0c0", "#1c0e04"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "thick orange haze with the faint ghost of Saturn" },
+  { name = "far", depth = 0.25, prompt = "low hills and a dark methane lake shore" },
+  { name = "mid", depth = 0.55, prompt = "the port: domed halls, towers and landing pads with teal lights" },
+  { name = "near", depth = 1.0, prompt = "orange drifting haze and a dark pylon in the foreground" },
+]
+
+[scenes."station.drill9"]
+title = "Drill 9"
+reference = "A small mining station anchored to an ice boulder inside Saturn's rings, the rings stretching away as a glittering plane of ice, Saturn vast and banded above, drill rigs and spotlights."
+placeholder = { motif = "ring", palette = ["#04060a", "#14181c", "#6fe0c0", "#080a0c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "black space with Saturn vast and banded" },
+  { name = "far", depth = 0.25, prompt = "the ring plane stretching away, a river of glittering ice" },
+  { name = "mid", depth = 0.55, prompt = "the station anchored to an ice boulder, drill rigs and spotlights" },
+  { name = "near", depth = 1.0, prompt = "ring ice chunks tumbling close in the foreground" },
+]
+
+# ---- encounters -----------------------------------------------------------------------------
+
+[scenes."encounter.raiders"]
+title = "Raiders"
+reference = "Two converted mining tugs with welded-on guns swinging onto an intercept course in the asteroid belt, drive flares bright, seen from just behind a freighter's bridge window frame."
+placeholder = { motif = "hull", palette = ["#060508", "#20140c", "#ff9a3c", "#0c0806"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield and faint belt dust" },
+  { name = "far", depth = 0.3, prompt = "a few asteroids" },
+  { name = "mid", depth = 0.6, prompt = "the two tugs with welded guns and bright drive flares" },
+  { name = "near", depth = 1.0, prompt = "the dark frame of a freighter's bridge window" },
+]
+
+[scenes."encounter.customs"]
+title = "Inspection"
+reference = "A sleek faction patrol cutter with blue strobes matching course alongside, a docking collar extending, seen through a freighter's viewport."
+placeholder = { motif = "hull", palette = ["#03060c", "#0c1a2c", "#7fb2ff", "#060a12"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield" },
+  { name = "far", depth = 0.3, prompt = "a distant planet small in the sky" },
+  { name = "mid", depth = 0.6, prompt = "the patrol cutter with blue strobes and an extending docking collar" },
+  { name = "near", depth = 1.0, prompt = "the dark viewport frame of a freighter" },
+]
+
+[scenes."encounter.gunship"]
+title = "Hostile patrol"
+reference = "A heavy faction gunship with turrets tracking, red targeting lights, closing head-on against the stars, menacing and huge."
+placeholder = { motif = "hull", palette = ["#08030a", "#2a0c10", "#ff5c5c", "#0c0406"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield" },
+  { name = "mid", depth = 0.6, prompt = "the heavy gunship with turrets and red targeting lights" },
+  { name = "near", depth = 1.0, prompt = "red-lit dark console edge of a freighter bridge" },
+]
+
+[scenes."encounter.beacon"]
+title = "Distress beacon"
+reference = "A small mining tug drifting with a cracked reactor glowing, venting vapour, an emergency beacon pulsing orange in the dark."
+placeholder = { motif = "debris", palette = ["#05060a", "#141018", "#ffb74d", "#08080c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield" },
+  { name = "mid", depth = 0.55, prompt = "the crippled mining tug, cracked reactor glowing, venting vapour" },
+  { name = "near", depth = 1.0, prompt = "drifting vapour and the orange pulse of the beacon in the foreground" },
+]
+
+[scenes."encounter.debris"]
+title = "Debris field"
+reference = "A field of tumbling wreckage after a collision: torn hull plates, cables and a cloud of glittering grit catching the sunlight."
+placeholder = { motif = "debris", palette = ["#05060a", "#181a20", "#c9ccd4", "#08090c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield with the distant Sun" },
+  { name = "far", depth = 0.3, prompt = "distant small wreckage and grit" },
+  { name = "mid", depth = 0.6, prompt = "torn hull plates and cables tumbling" },
+  { name = "near", depth = 1.0, prompt = "large dark hull fragments very close to the viewer" },
+]
+
+[scenes."encounter.silent"]
+title = "Silent freighter"
+reference = "A big freighter tumbling slowly end over end, no lights, no transponder, hold doors shut, frost on its hull, eerie and still."
+placeholder = { motif = "hull", palette = ["#020305", "#0c1018", "#9ab4d0", "#05070a"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield" },
+  { name = "mid", depth = 0.55, prompt = "the dark freighter tumbling, frost on the hull, hold doors shut" },
+  { name = "near", depth = 1.0, prompt = "a few frozen crystals drifting close to the viewer" },
+]
+
+[scenes."encounter.smugglers"]
+title = "Smugglers"
+reference = "A small scruffy hauler matching course alongside, its cargo hatch open to show medical crates lit green, a figure in a suit waving from the hatch."
+placeholder = { motif = "hull", palette = ["#04070a", "#0c1a14", "#66d98f", "#060a08"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield" },
+  { name = "mid", depth = 0.6, prompt = "the scruffy hauler with an open hatch of green-lit medical crates" },
+  { name = "near", depth = 1.0, prompt = "the dark edge of a freighter's airlock frame" },
+]
+
+[scenes."encounter.storm"]
+title = "Solar storm"
+reference = "A huge solar flare erupting from the Sun's limb, a shimmering radiation front sweeping across space towards a tiny freighter."
+placeholder = { motif = "flare", palette = ["#1a0604", "#6a1c06", "#ffd36b", "#0c0402"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the Sun's limb with a huge erupting flare" },
+  { name = "far", depth = 0.35, prompt = "a shimmering radiation front sweeping outward" },
+  { name = "mid", depth = 0.7, prompt = "a tiny freighter silhouetted against the glare" },
+]
+
+[scenes."encounter.leak"]
+title = "Fuel leak"
+reference = "A cramped freighter engine room behind the reactor, a split fuel line spraying freezing vapour, red alarm lights, frost forming on pipes."
+placeholder = { motif = "corridor", palette = ["#120406", "#3a0c10", "#ff6b6b", "#080204"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the back wall of the engine room with the reactor housing" },
+  { name = "mid", depth = 0.55, prompt = "pipes and the split fuel line spraying freezing vapour" },
+  { name = "near", depth = 1.0, prompt = "dark pipework and a red alarm light framing the foreground" },
+]
+
+[scenes."encounter.stowaway"]
+title = "Stowaway"
+reference = "A dim cargo bay of a small freighter, crates and netting, a torch beam finding a small frozen figure huddled between containers."
+placeholder = { motif = "corridor", palette = ["#06080c", "#141c24", "#9ad7ff", "#05070a"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the back wall of a dim cargo bay" },
+  { name = "mid", depth = 0.55, prompt = "stacked crates and netting with a huddled figure in a torch beam" },
+  { name = "near", depth = 1.0, prompt = "dark crate edges framing the foreground" },
+]
+
+[scenes."encounter.boarders"]
+title = "Grapples on the hull"
+reference = "Inside a freighter airlock: the outer door glowing orange where cutters are burning through, sparks spraying, magnetic grapple thuds, red lights."
+placeholder = { motif = "corridor", palette = ["#0c0406", "#2a0c08", "#ff9a3c", "#060204"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the outer airlock door glowing orange with a cutting line, sparks" },
+  { name = "mid", depth = 0.55, prompt = "the airlock chamber walls, handholds and red lights" },
+  { name = "near", depth = 1.0, prompt = "the dark inner door frame in the foreground" },
+]
+
+# ---- missions, battle and outcomes --------------------------------------------------------
+
+[scenes."battle"]
+title = "Engagement"
+reference = "Two small armed freighters manoeuvring against each other in open space, tracer fire and drive flares, a planet far below."
+placeholder = { motif = "hull", palette = ["#05040c", "#1a0c1c", "#ff7a5c", "#08060c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield with a planet far below" },
+  { name = "far", depth = 0.35, prompt = "the enemy ship with drive flare at a distance" },
+  { name = "mid", depth = 0.7, prompt = "tracer fire streaks crossing the frame" },
+  { name = "near", depth = 1.0, prompt = "the dark hull edge and gun of the player's freighter" },
+]
+
+[scenes."transit"]
+title = "In flight"
+reference = "A small battered freighter under a long blue drive burn, crossing the empty dark between planets, the Sun a bright star behind."
+placeholder = { motif = "hull", palette = ["#020308", "#0a1020", "#4fc3f7", "#04060c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "deep starfield with the Milky Way and the Sun as a bright star" },
+  { name = "mid", depth = 0.5, prompt = "the small freighter with a long blue drive plume" },
+  { name = "near", depth = 1.0, prompt = "a few faint dust motes drifting close" },
+]
+
+[scenes."map.cold-storage"]
+title = "Cold Storage"
+reference = "A refrigerated cargo hold aboard a station: frost-covered racks, a tall central hold with a gravity switch, pale blue light, breath-mist cold."
+placeholder = { motif = "corridor", palette = ["#06101a", "#1a3040", "#b8ecff", "#040a10"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the back wall of the hold with a big pale blue light" },
+  { name = "mid", depth = 0.55, prompt = "frosted cargo racks and the gravity switch console" },
+  { name = "near", depth = 1.0, prompt = "a dark door frame rimed with frost in the foreground" },
+]
+
+[scenes."map.derelict"]
+title = "Derelict"
+reference = "The long spine corridor of a dead colony ship, emergency lights flickering, cargo walls and drifting debris, a faint green glow far down the corridor."
+placeholder = { motif = "corridor", palette = ["#020405", "#0a1410", "#5cffb0", "#020304"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the far end of a long corridor with a faint green glow" },
+  { name = "mid", depth = 0.55, prompt = "corridor ribs, low cargo walls and drifting debris" },
+  { name = "near", depth = 1.0, prompt = "a dark hatch frame in the foreground" },
+]
+
+[scenes."map.hollow-vault"]
+title = "Hollow Vault"
+reference = "A factor's cold store carved into Ceres rock: an armoured vault door, a coolant pipe along the wall, amber lights, crates of goods."
+placeholder = { motif = "corridor", palette = ["#0a0806", "#2a1c0c", "#e6c35c", "#060403"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the armoured vault door in amber light" },
+  { name = "mid", depth = 0.55, prompt = "crates of goods and a frosted coolant pipe along the wall" },
+  { name = "near", depth = 1.0, prompt = "dark rock and a doorway edge in the foreground" },
+]
+
+[scenes."map.relay"]
+title = "Relay"
+reference = "A long brightly lit corridor in a comms relay, a power panel halfway along, server racks behind windows, long sight lines."
+placeholder = { motif = "corridor", palette = ["#0a0e18", "#24304a", "#4fc3f7", "#06080e"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the far end of a long lit corridor" },
+  { name = "mid", depth = 0.55, prompt = "server racks behind windows and a power panel" },
+  { name = "near", depth = 1.0, prompt = "a dark bulkhead edge in the foreground" },
+]
+
+[scenes."map.repossession"]
+title = "Repossession"
+reference = "Drill control in a mining station in Saturn's rings: a big window looking out onto the ring ice, drill consoles, ice dust canisters, teal lights."
+placeholder = { motif = "ring", palette = ["#04080a", "#12201c", "#6fe0c0", "#05080a"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "Saturn and its rings seen through a large window" },
+  { name = "mid", depth = 0.55, prompt = "drill consoles and ice dust canisters lit teal" },
+  { name = "near", depth = 1.0, prompt = "dark window frame and railing in the foreground" },
+]
+
+[scenes."outcome.win"]
+title = "Mission complete"
+reference = "A freighter crew's airlock cycling closed behind them, warm light, a battered ship pulling away from a station into the stars."
+placeholder = { motif = "dock", palette = ["#04080c", "#10202a", "#66d98f", "#060a0c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield" },
+  { name = "far", depth = 0.3, prompt = "the station falling behind" },
+  { name = "mid", depth = 0.65, prompt = "the battered freighter pulling away with drive lit" },
+]
+
+[scenes."outcome.fail"]
+title = "Mission failed"
+reference = "An empty station corridor after a firefight, smoke, red alarm light, a dropped helmet on the deck."
+placeholder = { motif = "corridor", palette = ["#100406", "#2a080c", "#e5484d", "#060203"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "the far end of a smoky corridor in red light" },
+  { name = "mid", depth = 0.55, prompt = "smoke and a dropped helmet on the deck" },
+  { name = "near", depth = 1.0, prompt = "a dark door frame in the foreground" },
+]
+
+[scenes."campaign.win"]
+title = "Free"
+reference = "A small freighter drifting peacefully above Saturn's rings at dawn, golden light across the ice, calm and hopeful."
+placeholder = { motif = "ring", palette = ["#0a0c14", "#3a3020", "#ffd36b", "#06060a"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "space with Saturn and golden light" },
+  { name = "far", depth = 0.3, prompt = "the ring plane glowing gold" },
+  { name = "mid", depth = 0.65, prompt = "the small freighter drifting above the rings" },
+]
+
+[scenes."campaign.lose"]
+title = "Lost"
+reference = "A wrecked small freighter drifting dark past a distant cold planet, a single dim light on its hull, lonely."
+placeholder = { motif = "planet", palette = ["#020305", "#0a0c12", "#5a6478", "#030405"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield" },
+  { name = "far", depth = 0.3, prompt = "a distant cold grey planet" },
+  { name = "mid", depth = 0.65, prompt = "the dark wrecked freighter with one dim light" },
+]
+
+# ---- factions and codex -------------------------------------------------------------------
+
+[scenes."faction.inner"]
+title = "Inner Compact"
+reference = "Earth and the Moon from high orbit, the Gateway Ring catching the light, Venus a bright star beyond: ordered, wealthy, blue and white."
+placeholder = { motif = "planet", palette = ["#02040a", "#0c1a34", "#7fb2ff", "#04060c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield with Venus as a bright star" },
+  { name = "far", depth = 0.3, prompt = "Earth, blue and white" },
+  { name = "mid", depth = 0.6, prompt = "the Moon and the Gateway Ring catching the light" },
+]
+
+[scenes."faction.ares"]
+title = "Ares Directorate"
+reference = "Mars from orbit with Phobos in front, lines of new warships leaving the yards in formation, red and steel."
+placeholder = { motif = "planet", palette = ["#08030a", "#2a0c0c", "#ff7a5c", "#0c0406"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield" },
+  { name = "far", depth = 0.3, prompt = "Mars, rust red" },
+  { name = "mid", depth = 0.6, prompt = "Phobos and a line of new warships in formation" },
+]
+
+[scenes."faction.belt"]
+title = "Belt Free Ports"
+reference = "A crowd of asteroids with lights and lashed-together habitats, small ships weaving between them, Jupiter distant: lawless and lively, gold and amber."
+placeholder = { motif = "debris", palette = ["#06050a", "#1c160c", "#e6c35c", "#0a0806"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield with distant Jupiter" },
+  { name = "far", depth = 0.3, prompt = "distant asteroids with lights" },
+  { name = "mid", depth = 0.6, prompt = "lashed-together habitats and small ships" },
+  { name = "near", depth = 1.0, prompt = "a dark asteroid close to the viewer" },
+]
+
+[scenes."faction.ring"]
+title = "Ring Miners' Union"
+reference = "Saturn and its rings with tiny mining rigs strung along the ice, teal work lights, ice haulers heading sunward: cold, proud and hard-working."
+placeholder = { motif = "ring", palette = ["#04060a", "#0c1a1c", "#6fe0c0", "#05080a"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield with Saturn" },
+  { name = "far", depth = 0.3, prompt = "the rings stretching away" },
+  { name = "mid", depth = 0.6, prompt = "tiny mining rigs with teal lights and ice haulers" },
+]
+
+[scenes."codex.kittiwake"]
+title = "The ship"
+reference = "A small, scarred, second-hand freighter resting on a pad at a lunar crater port, patched hull plates, cargo pods, a crew of four silhouetted at the ramp."
+placeholder = { motif = "hull", palette = ["#05070f", "#1a2236", "#4fc3f7", "#0b0e16"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "black lunar sky with stars" },
+  { name = "far", depth = 0.25, prompt = "the crater rim and port domes" },
+  { name = "mid", depth = 0.6, prompt = "the scarred freighter on its pad with four small figures at the ramp" },
+  { name = "near", depth = 1.0, prompt = "regolith and a pad light in the foreground" },
+]
+
+[scenes."codex.history"]
+title = "The Singularity"
+reference = "An abstract, awe-filled view of the inner Solar System with faint geometric lattices of light woven between the planets, machine minds made visible as threads of light around the Sun."
+placeholder = { motif = "flare", palette = ["#04040c", "#141430", "#b9a6ff", "#04040a"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "deep space with the Sun as a bright point" },
+  { name = "far", depth = 0.35, prompt = "faint geometric lattices of light between the planets" },
+  { name = "mid", depth = 0.7, prompt = "small planets along their orbits" },
+]
