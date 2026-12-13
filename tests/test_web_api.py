@@ -206,11 +206,11 @@ def test_campaign_session_flies_launches_and_debriefs():
     out = json.loads(web_api.campaign_new(5))
     assert out["view"]["station"] == "tycho" and out["info"]["stations"]["tycho"]["name"]
     assert "seed" not in json.dumps(out["view"])
-    p = json.loads(web_api.campaign_plot("hollow", "cruise"))
+    p = json.loads(web_api.campaign_plot("gateway", "cruise"))
     assert p["days"] > 0 and p["problems"] == []
     assert "error" in json.loads(web_api.campaign_act(json.dumps({"type": "Travel", "dest": "nowhere"})))
     json.loads(web_api.campaign_act(json.dumps({"type": "Take", "contract": "arc-0"})))
-    r = json.loads(web_api.campaign_act(json.dumps({"type": "Travel", "dest": "hollow"})))
+    r = json.loads(web_api.campaign_act(json.dumps({"type": "Travel", "dest": "gateway"})))
     while r["view"]["encounter"] or r["view"]["battle"]:
         if r["view"]["battle"]:  # B3: break away and jam until it ends
             r = json.loads(web_api.campaign_act(json.dumps({"type": "BattleOrder", "manoeuvre": "break", "order": "jam"})))
@@ -218,7 +218,7 @@ def test_campaign_session_flies_launches_and_debriefs():
         e = r["view"]["encounter"]
         i = next(i for i, c in enumerate(e["choices"]) if not c["blocked"] and not c["boards"])
         r = json.loads(web_api.campaign_act(json.dumps({"type": "Choose", "choice": i})))
-    assert r["view"]["station"] == "hollow"
+    assert r["view"]["station"] == "gateway"
     r = json.loads(web_api.campaign_act(json.dumps({"type": "Launch", "contract": "arc-0"})))
     assert r["view"]["mission"]["map"] == "hollow-vault"
     m = json.loads(web_api.campaign_launch())
@@ -244,7 +244,7 @@ def test_campaign_new_takes_the_crew_manifest():
     info = out["info"]
     assert info["ship_name"] and set(info["crew_names"]) == {"engineer", "gunner", "scout", "leader"}
     json.loads(web_api.campaign_act(json.dumps({"type": "Take", "contract": "arc-0"})))
-    web_api._campaign.state.station = "hollow"
+    web_api._campaign.state.station = "gateway"
     json.loads(web_api.campaign_act(json.dumps({"type": "Launch", "contract": "arc-0"})))
     m = json.loads(web_api.campaign_launch())
     assert m["crew"]["sco"]["name"] == "Wren Ashe" and m["crew"]["sco"]["look"] == {"face": 2}

@@ -3,6 +3,7 @@
 // courses, animates flights and shows the station, encounter and mission screens.
 
 import { ask } from "./ask.js";
+import { runOnboarding, onboardingSeen } from "./onboarding.js";
 import { initColony } from "./colony.js";
 import { codexNote, loreLine, openCodex, setShipName } from "./codex.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
@@ -55,7 +56,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   // Screen pixels per unit of the map's log scale, relative to the original layout. Raising it
   // spreads the bodies, moons and stations further apart at every zoom level without changing
   // their drawn sizes, the zoom thresholds for labels or any rule.
-  const MAP_SCALE = 2.5;
+  const MAP_SCALE = 3.5;
   const ZOOM_MIN = 0.36 / MAP_SCALE;
   const ZOOM_MAX = 18;
   const DEFAULT_SPEED = 1 / 24; // 1 day every 24 seconds (1 game hour a second)
@@ -2706,7 +2707,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     focusShip(1);
     snapCamera(C.tzoom, C.tpanX, C.tpanY);
     afterAct({ events: out.log && !saved ? out.log : [] });
-    if (!saved || fresh) dialog(`<div class="k">${esc(C.info.title)}</div><h2>The ${esc(C.view.ship.name)}</h2><p>${esc((out.log[0] || {}).text || "")}</p><p class="small muted">Click a station to plot a course. Missions use the usual tactical screen; wounds, deaths and kit carry over between them.</p>`, [{ label: "Begin", primary: true }]);
+    if (!saved || fresh) dialog(`<div class="k">${esc(C.info.title)}</div><h2>The ${esc(C.view.ship.name)}</h2><p>${esc((out.log[0] || {}).text || "")}</p><p class="small muted">Click a station to plot a course. Missions use the usual tactical screen; wounds, deaths and kit carry over between them.</p>`, [{ label: "Begin", primary: true, run: () => { if (!onboardingSeen()) runOnboarding(); } }]);
     setStatus("Campaign");
   }
   async function afterMission(out) {
@@ -2740,6 +2741,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   $("sp-skirmish").onclick = exit;
   $("sp-new").onclick = async () => { if (await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" })) newRun(); };
   $("sp-help").onclick = () => $("space-help").showModal();
+  $("onboard-again").onclick = () => { $("space-help").close(); runOnboarding(); };
   $("sp-codex").onclick = () => openCodex();
   loadScenes();
   document.addEventListener("click", (ev) => { if (ev.target.closest("[data-close]")) selectDest(null); });
