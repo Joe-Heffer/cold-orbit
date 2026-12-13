@@ -228,6 +228,44 @@ class CampaignState:
     loans: dict[str, Loan] = field(default_factory=dict)  # U6: by lending faction
     skipped: bool = False  # U11: the crew skipped out on the creditor; it covers no more debt
 
+    # Narrowing accessors: each asserts the phase invariant the caller relies on,
+    # so type checkers see a non-optional value (and a broken invariant fails loudly).
+    @property
+    def here(self) -> str:
+        """The docked station's id."""
+        assert self.station is not None, "not docked"
+        return self.station
+
+    @property
+    def flight(self) -> FreeFlight:
+        assert self.free_flight is not None, "not in free flight"
+        return self.free_flight
+
+    @property
+    def transit_now(self) -> Transit:
+        assert self.transit is not None, "not in transit"
+        return self.transit
+
+    @property
+    def encounter_now(self) -> PendingEncounter:
+        assert self.encounter is not None, "no encounter pending"
+        return self.encounter
+
+    @property
+    def mission_now(self) -> Mission:
+        assert self.mission is not None, "no mission in progress"
+        return self.mission
+
+    @property
+    def orbit_now(self) -> LocalOrbit:
+        assert self.orbit is not None, "not in local orbit"
+        return self.orbit
+
+    @property
+    def battle_now(self) -> BattleState:
+        assert self.battle is not None, "no battle in progress"
+        return self.battle
+
     def debt(self) -> int:
         """U6: everything owed to factions (not the cash debt of M8)."""
         return sum(loan.balance for loan in self.loans.values())

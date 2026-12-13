@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from typing import Any
 
 from .actions import Shove
 from .combat import kill_ejected
@@ -252,13 +253,14 @@ def _collide(ctx: Ctx, eid: str, who: str | None, into: Pos) -> None:
     e = s.entities[eid]
     vel = e.vel
     e.vel = (0, 0)
+    extra: dict[str, Any] = {"with": "wall"} if who is None else {}
     ev = ctx.emit(
         EK.COLLIDED,
         actor=eid,
         target=who,
         pos=e.pos,
         caused_by=(e.motion_cause, ctx.env_cause("gravity")),
-        **({"with": "wall"} if who is None else {}),
+        **extra,
     )
     e.motion_cause = ev
     if who is not None:

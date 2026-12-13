@@ -74,7 +74,7 @@ def progress(state: GameState, w: dict[str, float] = W, crew=None) -> float:
 
 def wants_side_jobs(w: dict[str, float] | None) -> bool:
     """Whether a crew with these weights cares about side jobs (O3, O4) at all."""
-    return bool(w) and any(w[k] for k in ("loot", "transmitter", "side_distance"))
+    return w is not None and bool(w) and any(w[k] for k in ("loot", "transmitter", "side_distance"))
 
 
 def side_value(state: GameState, w: dict[str, float] = W, crew=None) -> float:

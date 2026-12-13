@@ -116,7 +116,8 @@ def new_campaign(
     r = cc.rules
     identity = identity or {}
     chosen = identity.get("crew") or {}
-    crew, used = [], []
+    crew: list[Any] = []
+    used: list[str] = []
     for m in cc.start_crew:
         pick_info = chosen.get(m.role) or {}
         name = _clean_name(pick_info.get("name"), r.crew_names[m.role][0])
@@ -154,6 +155,7 @@ def new_campaign(
     )
     ctx = Ctx(s, cc)
     ctx.emit(CK.STARTED, cc.arc_intro.replace("{ship}", s.ship.name), station=s.station)
+    assert s.station is not None
     refresh_offers(ctx, s.station)
     return s, ctx.events
 
@@ -493,10 +495,12 @@ def apply(state: CampaignState, a: Action, cc: CampaignConfig) -> tuple[Campaign
         case BattleOrder():
             resolve_round(ctx, a.manoeuvre, a.order)
         case Yield():
+            assert s.battle is not None
             end(ctx, "surrender", ctx.emit(CK.CHOICE, "Yield.", ship=s.battle.ship))
         case Debrief():
             apply_debrief(ctx, a)
         case Wait():
+            assert s.station is not None
             cause = ctx.emit(CK.WAITED, f"Waited {a.days} days at {cc.stations[s.station].name}.", days=a.days)
             for _ in range(a.days):
                 tick(ctx, cause)

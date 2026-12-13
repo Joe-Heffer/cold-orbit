@@ -39,7 +39,7 @@ def _sanitise(state: GameState, plans: dict[str, Plan], cfg: Config) -> dict[str
                 continue
             padded = list(raw_slots)[:beats] + [None] * max(0, beats - len(raw_slots))
             budget = unit_ap(e, cfg)
-            out = []
+            out: list[Any] = []
             for act in padded:
                 if costs_ap(act):
                     if budget <= 0:

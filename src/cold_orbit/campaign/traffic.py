@@ -26,6 +26,12 @@ _CACHE: dict[tuple, tuple[CampaignConfig, Any]] = {}
 _CACHE_MAX = 4096
 
 
+def _need_traffic(cc: CampaignConfig) -> Traffic:
+    """The traffic table; callers only run when the campaign defines one."""
+    assert cc.traffic is not None, "this campaign has no traffic"
+    return cc.traffic
+
+
 def _cached(cc: CampaignConfig, key: tuple, make):
     k = (id(cc), *key)
     hit = _CACHE.get(k)
@@ -59,7 +65,7 @@ def lanes(cc: CampaignConfig, cls: str) -> tuple[list[tuple[str, str]], list[flo
     """W1: every ordered pair of ports this class flies between, with its weight."""
 
     def make():
-        t = cc.traffic
+        t = _need_traffic(cc)
         c = t.classes[cls]
         ports = [p for p in _ports(cc) if not c.needs or set(c.needs) & set(cc.stations[p].services)]
         out, weights = [], []
@@ -93,7 +99,7 @@ def _cargo(cc: CampaignConfig, c: TrafficClass, origin: str, dest: str) -> str:
 
 def _hulls(cc: CampaignConfig) -> list[tuple[str, str]]:
     """W2, W3: every named craft as (class, hull id): lane fleets first, then local craft."""
-    t = cc.traffic
+    t = _need_traffic(cc)
     out = [(cls, f"{cls}-{h}") for cls, c in t.classes.items() if c.kind == "lane" for h in range(c.fleet)]
     out += [
         (cls, f"{cls}-{sid}-{i}")
@@ -109,7 +115,7 @@ def _names(cc: CampaignConfig, seed: int) -> dict[str, str]:
     """W2: a different name for every craft, while the word lists last."""
 
     def make():
-        t = cc.traffic
+        t = _need_traffic(cc)
         words = sorted(((a, b) for a in t.hull_first for b in t.hull_second), key=lambda w: roll(seed, "traffic-name", *w))
         return {
             hid: f"{t.classes[cls].prefix} {words[i % len(words)][0]} {words[i % len(words)][1]}".strip()
@@ -139,7 +145,7 @@ def _voyages(cc: CampaignConfig, seed: int, cls: str, h: int, until: float) -> d
     A craft starts `warmup_days` before the campaign at a port picked by the weight of the
     lanes out of it. Each voyage picks a lane out of the port it is in, lays over between
     `layover_min` and `layover_max` days and flies a straight intercept course (as T2)."""
-    t = cc.traffic
+    t = _need_traffic(cc)
     c = t.classes[cls]
     hid = f"{cls}-{h}"
     routes = _routes(cc, cls)
@@ -187,7 +193,7 @@ def _voyages(cc: CampaignConfig, seed: int, cls: str, h: int, until: float) -> d
 
 
 def _fleets(cc: CampaignConfig) -> list[tuple[str, int]]:
-    return [(cls, h) for cls, c in cc.traffic.classes.items() if c.kind == "lane" for h in range(c.fleet)]
+    return [(cls, h) for cls, c in _need_traffic(cc).classes.items() if c.kind == "lane" for h in range(c.fleet)]
 
 
 def flights_between(cc: CampaignConfig, seed: int, d0: float, d1: float) -> list[dict[str, Any]]:
@@ -248,7 +254,7 @@ _SENTENCE = re.compile(r"(^|[.!?]\s+)([a-z])")
 
 def _fmt(cc: CampaignConfig, template: str, f: dict[str, Any], here: str | None = None) -> str:
     """Fill a line of news or talk, starting each sentence with a capital."""
-    t = cc.traffic
+    t = _need_traffic(cc)
     text = template.format(
         ship=f["name"],
         origin=cc.stations[f["origin"]].name,
