@@ -12,13 +12,13 @@ All rules are provisional. The guiding principle: a player looking at the plan s
 
 Every beat runs these phases in order. Within a phase, everything happens simultaneously against the state at the start of that phase.
 
-1. **Interact and kit**: doors, switches, power, escape items, listen, tag, decoy placement, breach charges (X2), leader commands, grenade and flashbang throws (launch), then stance changes (B3), aiming (A4) and setting overwatch (W1).
-2. **Movement**: movers take their gait’s stance (B2), then walkers advance one square per sub-step, up to 3 sub-steps; ice slides happen here.
+1. **Interact and kit**: doors, switches (gravity-on clears velocity, P7), power (D3), escape items, listen, tag, decoy placement, breach charges (X2), conditional commands (L1), heist cues (L5, L6), grenade and flashbang throws (launch), then stance changes (B3), aiming (A4) and setting overwatch (W1).
+2. **Movement**: movers take their gait’s stance (B2), then walkers advance one square per sub-step, up to `move_range` sub-steps (plus `reflex_squares` with wired reflexes, U4); ally pass-through (M9), ice slides (M8) and overwatch triggers (W2) happen here.
 3. **Shots**: all shots and banked shots, traced from post-movement positions; each unit reached rolls to hit (A1).
 4. **Shoves**.
 5. **Physics**: drift, venting pull and thrown objects in flight, in sub-steps.
 6. **Detonations and ignition**: grenades, flashbangs and breach charges due this beat (X3, X4, F2), ice dust ignition.
-7. **Environment update**: air zones and pressure, fog spread, darkness.
+7. **Environment update**: air zones and pressure, suit air and vacuum harm (V3), dense-exterior breach flooding (V6), fog and dust decay (C1, C2), tether countdowns and decoy ticks (I5).
 8. **Senses**: vision, noise markers, last known positions.
 9. **Mission check**: objectives, deaths, win or loss.
 
@@ -38,7 +38,7 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 
 ## Doors, switches and power
 
-* D1. Interactions set a state (`seal`, `open`, `gravity off`), they do not toggle. Two interactions setting different states on the same feature in the same beat cancel: nothing changes, a `Contested` event is emitted. Identical settings apply once.
+* D1. Interactions set a state (`closed`, `open`, `gravity off`), they do not toggle. Two interactions setting different states on the same feature in the same beat cancel: nothing changes, a `contested` event is emitted. Identical settings apply once.
 * D2. A door cannot seal while a unit or object stands in its square: it jams, stays open, and emits noise.
 * D3. Power cuts take effect in phase 1, so the same beat’s shots and senses use dark sight ranges.
 * D4. When `remote_control` is enabled, an engineer can trigger a gravity switch, power panel or door control either from an adjacent square or from any square with line of sight to that console (I1). The drill console still requires standing next to it (O1).
@@ -91,9 +91,9 @@ Added so a unit beside a doorway or wall end can lean out and shoot round the co
 
 ## Cover
 
-Added so units can hide behind low walls, consoles and corners, as in X-COM. When cover was added the rules had no dice, so cover does not lower a hit chance (A5): a covered hit pins the unit instead of wounding it. Shooting still pays (the target loses AP), and flanking is how to wound. Switch: `cover` in `[rules]`.
+Added so units can hide behind low walls, consoles and corners, as in X-COM. Cover both lowers a shot’s hit chance (`cover_penalty`, with door frames giving `heavy_cover_penalty` on top; A2, A5, Y4) and pins on a first covered hit instead of wounding. Shooting covered targets still pays (the target loses AP), while flanking, grenades and synced cues bypass it. Switch: `cover` in `[rules]`.
 
-* K1. Cover squares: low walls (`_`), consoles, standing crates and canisters, walls, pipes, windows and closed doors. All give the same cover.
+* K1. Cover squares: low walls (`_`), consoles, standing crates and canisters, walls, pipes, windows and closed doors. Door frames (Y4) give heavy cover, lowering hit chance further.
 * K2. A cover square orthogonally next to a unit protects it from a shooter inside the 90° cone that cover faces. With v = shooter − unit and d the direction to the cover: v·d > 0 and v·d ≥ |v × d|. The 45° diagonals count as inside. Two covers at a corner face two cones. A shooter outside every cone is flanking.
 * K3. Cover is judged from the start of the shot’s last segment: the shooter’s square, or the bounce square of a banked shot (S6), so a bank can flank. It uses the state when the shot is traced: after movement for phase 3, at the sub-step for overwatch (W2). An overwatch shot that pins still stops the mover.
 * K4. A covered hit pins: no wound, and the unit has `pinned_ap_loss` fewer AP next turn (T1, T3). Several covered hits in one phase give one pin, and they do not count towards H2. Cover saves a unit once: a unit stays pinned down for the rest of the turn it was pinned and all of its next turn, and a covered hit on a unit that is pinned down wounds it as if uncovered (the `hit` event carries `cover` and `pinned`). So a unit that sits behind the same cover under fire is worn down; moving or flanking is still the quicker way. Blasts (G rules), collisions (H3) and vacuum (V3) ignore cover.
@@ -126,7 +126,7 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 * P4. A shoved entity that would enter an occupied or solid square stays put. With gravity off it transfers its velocity to the entity it hits and stops (Newton’s cradle). Impact harm follows H3.
 * P5. With gravity off, a move action is a push-off: the unit needs a wall, closed door or anchored object adjacent, and gains velocity along the first step of its path. Drift advances `drift_speed` squares per beat in phase 5 until it hits something.
 * P6. Two drifting entities entering the same square both stop in their previous squares. Velocities do not merge.
-* P7. Switching gravity on clears all velocities at the start of phase 5. Switching it off leaves everything at rest until pushed, shoved, thrown or pulled.
+* P7. Switching gravity on clears all velocities immediately in phase 1. Switching it off leaves everything at rest until pushed, shoved, thrown or pulled.
 * P8. Tethered entities ignore drift and venting pull, and cannot push off.
 * P9. A unit in mag boots (U1) walks with gravity off and never drifts; see U1 for shoves and venting.
 
@@ -174,7 +174,7 @@ Storming, for example: on beat 1 the engineer opens the door (phase 1) and the l
 
 ## Coolant and ice dust
 
-* C1. A broken pipe fills squares within `fog_radius` with fog (blocks sight) and makes floor squares within `ice_radius` icy (see M8: runners slide, sneaking and crawling units do not). Ice does not melt. Fog spreads in phase 7 and decays after `fog_beats`.
+* C1. A broken pipe fills squares within `fog_radius` with fog (blocks sight) and makes floor squares within `ice_radius` icy (see M8: runners slide, sneaking and crawling units do not). Ice does not melt. Fog is placed when the pipe breaks and decays each beat in phase 7 after `fog_beats`.
 * C2. Released ice dust fills an area that blocks sight like fog and suppresses movement noise inside it. Any spark (shot passing through, blast, power switched on in that room) in a zone with air ignites it: every entity in the cloud is hit once and the cloud is removed.
 
 ## Senses and information
@@ -182,7 +182,7 @@ Storming, for example: on beat 1 the engineer opens the door (phase 1) and the l
 * I1. Line of sight between squares is symmetric: if A can see B’s square, B can see A’s (except for an optic link, U3). Walls, closed doors, fog and dust block it. Sight range is `sight_range` in lit rooms and `dark_sight_range` in unlit rooms. Stance can hide a unit on a square that is in sight (B5, B6).
 * I2. Views update in phase 8 of each beat and are recorded for the replay. Planning uses the view at the end of the previous turn.
 * I3. Noise creates a marker covering the coarse `noise_cell` block (for example 3 × 3, aligned to a fixed grid) containing the source. Deterministic, never the exact square. A side receives the marker if any of its units is within `hearing_radius` path distance through air. Vacuum carries no sound.
-* I4. Listen doubles the scout’s hearing radius for that beat and halves the noise cell size for markers it hears.
+* I4. Listen multiplies the unit’s hearing radius by `listen_multiplier` (default 2) for that beat and uses `listen_noise_cell` (default 1, exact square) for markers it hears.
 * I5. A decoy is an object that emits a running-strength noise each beat for `decoy_beats` beats. Markers from decoys look identical to real ones.
 * I6. Tag marks a visible enemy; its exact square is shown to the tagging side for `tag_turns` turns.
 * I7. When an enemy leaves sight, its last known position is the last square seen, stamped with the turn and beat.
@@ -232,20 +232,20 @@ Optional work inside a mission. Neither is needed to win, and neither changes O2
 These apply only when a campaign starts the mission (see [`campaign-rules.md`](campaign-rules.md)). A mission started any other way uses the config's crew, unhurt, with their role's kit.
 
 * C1. The mission's crew is the roster members sent (C3 in the campaign rules), each in their own post, taking the map's crew spawns in order.
-* C2. A member sent wounded starts wounded (`wounded_ap`, a second hit kills). Grenades, slow grenades, decoys, breach charges, the escape item and augments (U1 to U4) are what the roster carries, not the role's defaults.
+* C2. A member sent wounded starts wounded (`wounded_ap`, a second hit kills). Grenades, slow grenades, flashbangs, decoys, breach charges, the escape item, augments (U1 to U4) and any `sealed` chassis (V6, S10) are what the roster carries, not the role's defaults.
 * C3. Dead members are never placed. Guards and every other rule are unchanged.
 * C4. When the mission ends, the debrief reads each crew unit's status (a unit that is gone counts as dead), remaining kit and escape item. Replays keep the roster, so `replay verify` re-runs them.
 
 ## Open questions for playtest
 
 * Turn limit (O7): whether `turn_pace` 3 and `turn_slack` 10 leave a human enough time on a long map and whether the warning from 6 turns left is early enough; watch out-of-time losses and the `timeouts` finding per map. `min_turns` is 18 so a short map still leaves room for a firefight (hollow-vault: 18; it was 15, and a playtest lost on time one turn after the last guard fell).
-* Whether overwatch (W1 to W5) makes moving through sight lines too punishing; watch its usage and share of wins.
-* Accuracy (A1 to A8): whether misses read as fair or as bad luck, whether Aim is worth its AP, and whether cover should lower the hit chance instead of (or as well as) pinning.
+* Whether overwatch (W1 to W6) makes moving through sight lines too punishing; watch its usage and share of wins.
+* Accuracy (A1 to A8): whether misses read as fair or as bad luck, and whether Aim is worth its AP.
 * Cover (K1 to K5): pins made firefights stall (a 1-HP guard took nine covered hits in a Hollow Vault playtest), so a pinned-down unit is now wounded through cover; watch whether cover is now too weak, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
-* Flashbangs (F1 to F7): whether 2 beats of stun is too strong (a stunned room is close to a free kill), and whether line of effect is readable on the plan screen. The crew and guard bots never throw one yet, so batch metrics do not show them.
-* Breach charges (X1 to X7): whether a hull breach that cannot be sealed is too strong against guard rooms, and whether one charge per mission is right. The crew bots never plant one yet.
+* Flashbangs (F1 to F7): whether 2 beats of stun is too strong (a stunned room is close to a free kill), and whether line of effect is readable on the plan screen. Crew bots throw flashbangs (`storm_candidates`), while guard bots never do yet.
+* Breach charges (X1 to X7): whether a hull breach that cannot be sealed is too strong against guard rooms, and whether one charge per mission is right.
 * Augments (U1 to U4): whether mag boots make cutting gravity and breaking pipes a crew-only weapon (guards have none), whether one-way sight through smoke (U3) is readable on the plan screen, and whether a fourth square on beat 1 lets a unit cross an overwatch lane too cheaply. Crew bots never plan the extra reflex square.
-* Stance (B1 to B7): whether prone is too strong at range (seen only within 3 squares, shrugs off blasts) given that crawling covers one square. No current map has a low wall, so screening (B5) is untested in play.
+* Stance (B1 to B7): whether prone is too strong at range (seen only within 3 squares, shrugs off blasts) given that crawling covers one square.
 * Whether coarse noise cells give too much or too little information; the predictability metric should tell.
