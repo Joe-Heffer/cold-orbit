@@ -7,6 +7,8 @@ import { draw } from "./render.js";
 import { touchGestures } from "./touch.js";
 
 const WALK = 4.2;            // squares a second
+const STROLL = 1.7;          // squares a second for people going about their business
+const PAUSE = [2.5, 8];      // seconds a person stands before moving on
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const key = (p) => `${p[0]},${p[1]}`;
 
@@ -63,6 +65,98 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
   const tileOf = (u) => [Math.round(u.pos[0]), Math.round(u.pos[1])];
   const leader = () => K.units[0];
 
+  // ---- people going about their business (campaign rule W4; presentation only) -------------
+  // Residents walk round their room (or the base, or stand still, per bases.toml); crews of
+  // craft in port (`info.crowd`) come off the berth and roam the base. A seeded generator
+  // keeps the same base on the same day looking the same.
+  function seeded(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return () => {
+      h = (h + 0x6d2b79f5) | 0;
+      let t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const roomOf = (p) => K.info.room_grid[p[1]] && K.info.room_grid[p[1]][p[0]];
+  function floorTiles() {
+    const out = [];
+    for (let y = 0; y < K.info.height; y++) {
+      for (let x = 0; x < K.info.width; x++) if (passable(x, y) && K.info.static[y][x] === ".") out.push([x, y]);
+    }
+    return out;
+  }
+  function makePeople(info) {
+    const rnd = seeded(`${info.station}:${info.day || 0}`);
+    const people = info.npcs.map((n, i) => ({
+      ...n, id: `npc${i}`, line: 0, pos: [...n.pos], home: [...n.pos],
+      wander: passable(n.pos[0], n.pos[1]) ? n.wander || "room" : "still",
+    }));
+    const berth = (info.points.berth && info.points.berth.pos) || info.spawn;
+    const taken = new Set(people.map((n) => key(n.pos)));
+    const spots = around(berth, (info.crowd || []).length + 2, taken);
+    (info.crowd || []).forEach((c, i) => {
+      const at = spots[(i + 2) % Math.max(1, spots.length)] || berth;
+      people.push({
+        id: `visitor${i}`, name: `${c.role} ${c.name}`, ship: c.ship, colour: c.colour, lines: c.lines, line: 0,
+        pos: [...at], home: [...at], wander: "base", visitor: true,
+      });
+    });
+    for (const n of people) { n.path = []; n.wait = 1 + rnd() * PAUSE[1]; n.moving = false; n.vel = null; }
+    K.rnd = rnd;
+    K.floor = floorTiles();
+    return people;
+  }
+  function nextGoal(n) {
+    const rnd = K.rnd;
+    let pool;
+    if (n.wander === "room") {
+      const r = roomOf(n.home);
+      pool = K.floor.filter((p) => roomOf(p) === r);
+    } else if (rnd() < 0.5) {
+      // somewhere with something to do: beside a point or a counter
+      pool = Object.values(K.info.points).flatMap((p) => around(p.pos, 3, new Set([key(p.pos)])));
+    } else {
+      pool = K.floor;
+    }
+    const busy = new Set(K.npcs.filter((m) => m !== n).map((m) => key(m.path.length ? m.path[m.path.length - 1] : tileOf(m))));
+    for (const u of K.units) busy.add(key(tileOf(u)));
+    pool = pool.filter((p) => !busy.has(key(p)));
+    for (let tries = 0; tries < 6 && pool.length; tries++) {
+      const q = pool[Math.floor(rnd() * pool.length)];
+      const path = bfs(tileOf(n), q);
+      if (path && path.length) return path.slice(0, 18);
+    }
+    return [];
+  }
+  function stepPeople(dt) {
+    const talking = K.talk && K.talk.npc;
+    for (const n of K.npcs) {
+      if (n.wander === "still") continue;
+      if (n.id === talking || n.held) { n.moving = false; n.vel = null; if (!n.path.length) continue; }
+      if (!n.path.length) {
+        n.moving = false; n.vel = null;
+        n.wait -= dt;
+        if (n.wait > 0 || n.id === talking || n.held) continue;
+        n.path = nextGoal(n);
+        n.wait = PAUSE[0] + K.rnd() * (PAUSE[1] - PAUSE[0]);
+        continue;
+      }
+      const [tx, ty] = n.path[0];
+      // give way to the crew: wait rather than walk through them
+      if (K.units.some((u) => key(tileOf(u)) === key([tx, ty]))) { n.moving = false; n.wait = 0.4; n.path = []; continue; }
+      const dx = tx - n.pos[0], dy = ty - n.pos[1];
+      const d = Math.hypot(dx, dy);
+      const go = STROLL * dt;
+      n.moving = true;
+      n.vel = [dx, dy];
+      if (d <= go) { n.pos = [tx, ty]; n.path.shift(); }
+      else n.pos = [n.pos[0] + (dx / d) * go, n.pos[1] + (dy / d) * go];
+    }
+  }
+  const personAt = (p) => K.npcs.find((n) => key(tileOf(n)) === key(p));
+
   // ---- open and close ---------------------------------------------------------------------
   function open(info, crew) {
     K.info = info;
@@ -81,7 +175,7 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     const spawn = info.spawn;
     const spots = [spawn, ...around(spawn, 4, new Set([key(spawn)]))];
     K.units = crew.map((m, i) => ({ ...m, pos: [...spots[i % spots.length]], path: [], moving: false, vel: null }));
-    K.npcs = info.npcs.map((n, i) => ({ ...n, id: `npc${i}`, line: 0 }));
+    K.npcs = makePeople(info);
     K.at = null; K.goal = null; K.talk = null; K.hover = null;
     K.cam = new Camera(info.width, info.height);
     frame();
@@ -120,6 +214,7 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     L.path = path;
     K.goal = goal;
     if (K.at) { K.at = null; onPoint(null); }
+    if (!goal || !goal.npc) for (const m of K.npcs) m.held = false;
     const spots = around(target, K.units.length - 1, new Set([key(target)]));
     K.units.slice(1).forEach((u, i) => {
       const to = spots[i];
@@ -135,7 +230,12 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
   }
   function walkToNpc(n) {
     const L = leader();
-    const opts = DIRS.map(([dx, dy]) => [n.pos[0] + dx, n.pos[1] + dy]).filter(([x, y]) => passable(x, y));
+    // they finish the square they are on and wait for you
+    for (const m of K.npcs) m.held = false;
+    n.held = true;
+    n.path = n.path.slice(0, 1);
+    const at = n.path.length ? n.path[0] : tileOf(n);
+    const opts = DIRS.map(([dx, dy]) => [at[0] + dx, at[1] + dy]).filter(([x, y]) => passable(x, y));
     let best = null;
     for (const q of opts) {
       const p = bfs(tileOf(L), q);
@@ -153,10 +253,12 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
       onPoint(g.point);
     } else if (g.npc) {
       const n = K.npcs.find((x) => x.id === g.npc);
+      if (n) n.held = false;
       if (n && n.lines.length) {
         K.talk = { npc: n.id, text: n.lines[n.line % n.lines.length], until: performance.now() + 5000 };
         n.line++;
-        onTalk(n.name, K.talk.text);
+        n.wait = Math.max(n.wait, 6);
+        onTalk(n.ship ? `${n.name} (${n.ship})` : n.name, K.talk.text);
       }
     }
   }
@@ -177,9 +279,10 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
         u.pos = [u.pos[0] + (dx / d) * go, u.pos[1] + (dy / d) * go];
       }
     }
+    stepPeople(dt);
     // doors slide open while anyone is beside or in them
     for (const [, p] of Object.entries(K.info.doors)) {
-      const near = K.units.some((u) => Math.abs(u.pos[0] - p[0]) + Math.abs(u.pos[1] - p[1]) < 1.6);
+      const near = [...K.units, ...K.npcs].some((u) => Math.abs(u.pos[0] - p[0]) + Math.abs(u.pos[1] - p[1]) < 1.6);
       K.grid[p[1]][p[0]] = near ? "'" : "+";
     }
   }
@@ -202,12 +305,12 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
       moving: u.moving, vel: u.vel, selected: i === 0, label: "",
     }));
     for (const n of K.npcs) {
-      units.push({ id: n.id, kind: "unit", side: "npc", pos: n.pos, status: "ok", body: n.colour, badge: "…", badgeColour: n.colour, noPips: true });
+      units.push({ id: n.id, kind: "unit", side: "npc", pos: n.pos, status: "ok", body: n.colour, badge: "…", badgeColour: n.colour, noPips: true, moving: n.moving, vel: n.vel });
       if (K.talk && K.talk.npc === n.id) {
         if (t > K.talk.until) K.talk = null;
         else badges.push({ pos: n.pos, text: `${n.name}: ${K.talk.text}`, colour: "rgba(240,244,255,.95)", ink: "#0b0f18", z: 80 });
-      } else if (K.hover && key(K.hover) === key(n.pos)) {
-        badges.push({ pos: n.pos, text: n.name, colour: hexA(n.colour, 0.9), ink: "#0b0f18", z: 70 });
+      } else if (K.hover && key(K.hover) === key(tileOf(n))) {
+        badges.push({ pos: n.pos, text: n.ship ? `${n.name} · ${n.ship}` : n.name, colour: hexA(n.colour, 0.9), ink: "#0b0f18", z: 70 });
       }
     }
     const objects = b.objects.map((o) => ({ ...o, colour: o.kind === "kiosk" ? K.kioskColour.get(key(o.pos)) : undefined }));
@@ -261,7 +364,7 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     }
     K.hover = pick(ev);
     const hk = K.hover && key(K.hover);
-    const over = hk && (K.pointAt.has(hk) || K.npcs.some((n) => key(n.pos) === hk) || pointOfKiosk(K.hover));
+    const over = hk && (K.pointAt.has(hk) || personAt(K.hover) || pointOfKiosk(K.hover));
     canvas.style.cursor = over ? "pointer" : "default";
   });
   canvas.addEventListener("mouseleave", () => { K.hover = null; });
@@ -281,7 +384,7 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     if (!p) return;
     const pid = K.pointAt.get(key(p)) || pointOfKiosk(p);
     if (pid) return void walkToPoint(pid);
-    const n = K.npcs.find((x) => key(x.pos) === key(p));
+    const n = personAt(p);
     if (n) return walkToNpc(n);
     if (passable(p[0], p[1])) walkTo(p);
     else sfx.ui("deny");

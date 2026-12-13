@@ -828,9 +828,15 @@ class CampaignSession:
         return {**self.state.to_dict(), "_log": self.log[-200:]}
 
     def view(self) -> dict[str, Any]:
+        from .campaign.traffic import world_view
         from .campaign.view import make_view, routes
 
-        return {"view": make_view(self.state, self.cc), "routes": routes(self.state, self.cc), "log": self.log[-60:]}
+        return {
+            "view": make_view(self.state, self.cc),
+            "routes": routes(self.state, self.cc),
+            "log": self.log[-60:],
+            "world": world_view(self.state, self.cc),  # W5, W6: presentation only
+        }
 
     def plot(self, dest: str, throttle: str) -> dict[str, Any]:
         from .campaign.apply import Travel, plot, validate
