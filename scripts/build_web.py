@@ -3,7 +3,8 @@
 Usage: uv run python scripts/build_web.py
 
 Writes web/py/cold_orbit/** (only what the session wrapper imports), web/data/*.toml,
-web/data/campaign/*.toml and web/manifest.json. The generated folders are not committed.
+web/data/campaign/*.toml, web/data/scenes.json and web/manifest.json. The generated folders are
+not committed.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import json
 import os
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +46,28 @@ def build_id() -> str:
         return (os.environ.get("GITHUB_SHA") or "dev")[:7]
 
 
+def scene_table() -> dict:
+    """The scene catalogue as the page needs it (docs/scenes-and-lore.md): each scene's title,
+    placeholder and, where painted layers exist in web/scenes/<id>/, their files and depths;
+    and the Codex entries from config/campaign/lore.toml, so the title screen can show them
+    before Python has loaded."""
+    cat = tomllib.loads((ROOT / "art" / "scenes" / "scenes.toml").read_text(encoding="utf-8"))
+    w, h = cat["style"]["size"]
+    out = {}
+    for sid, sc in cat["scenes"].items():
+        depth = {layer["name"]: layer["depth"] for layer in sc["layers"]}
+        files = sorted((WEB / "scenes" / sid).glob("*.webp"))
+        layers = [
+            {"src": f"scenes/{sid}/{f.name}", "depth": depth[f.stem.split("-", 1)[1]]}
+            for f in files
+            if "-" in f.stem and f.stem.split("-", 1)[1] in depth
+        ]
+        out[sid] = {"title": sc.get("title", ""), "placeholder": sc["placeholder"], "layers": layers}
+    lore_file = ROOT / "config" / "campaign" / "lore.toml"
+    lore = tomllib.loads(lore_file.read_text(encoding="utf-8")).get("lore", {}) if lore_file.exists() else {}
+    return {"size": [w, h], "scenes": out, "lore": lore}
+
+
 def main() -> None:
     for sub in ("py", "data"):
         shutil.rmtree(WEB / sub, ignore_errors=True)
@@ -69,15 +93,19 @@ def main() -> None:
     for p in sorted((ROOT / "config" / "campaign").glob("*.toml")):
         shutil.copy2(p, WEB / "data" / "campaign" / p.name)
         campaign[p.stem] = f"data/campaign/{p.name}"
+    scenes = scene_table()
+    (WEB / "data" / "scenes.json").write_text(json.dumps(scenes, indent=1) + "\n")
     manifest = {
         "python": py_files,
         "config": "data/default.toml",
         "maps": [f"data/{m}" for m in maps],
         "campaign": campaign,
+        "scenes": "data/scenes.json",
         "build": build_id(),
     }
     (WEB / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
-    print(f"web/: {len(py_files)} Python files, {len(maps)} maps")
+    painted = sum(1 for sc in scenes["scenes"].values() if sc["layers"])
+    print(f"web/: {len(py_files)} Python files, {len(maps)} maps, {painted}/{len(scenes['scenes'])} scenes painted")
 
 
 if __name__ == "__main__":
