@@ -18,8 +18,12 @@ def rep_factor(s: CampaignState, cc: CampaignConfig, faction: str | None) -> flo
 
 def drift(s: CampaignState, cc: CampaignConfig, station: str, key: str) -> float:
     """M3: a price moves within ±price_drift, changing every price_period days."""
-    period = s.day // cc.rules.price_period
-    return 1.0 + (2.0 * roll(s.seed, "price", station, key, period) - 1.0) * cc.rules.price_drift
+    return drift_in(s.seed, cc, station, key, s.day // cc.rules.price_period)
+
+
+def drift_in(seed: int, cc: CampaignConfig, station: str, key: str, period: int) -> float:
+    """M3: the drift of one price in one price period."""
+    return 1.0 + (2.0 * roll(seed, "price", station, key, period) - 1.0) * cc.rules.price_drift
 
 
 def buy_price(s: CampaignState, cc: CampaignConfig, station: str, good: str) -> int:
