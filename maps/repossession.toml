@@ -1,5 +1,7 @@
 # Repossession: a mining station in Saturn's rings.
 # Objective: reach drill control, start the drill, then get every survivor back to the dock.
+# Drill control opens only off the crew quarters (two doors from the corridor), so the
+# crew must cross a guarded room; low walls beside the route give cover. Tuning log 2026-12-13.
 #
 # Layout key: # wall  . floor  + sealable door  W window  ~ coolant pipe  _ low wall
 #             V gravity switch  P power panel  K door control  C drill console
@@ -15,11 +17,11 @@ crew_spawns = [[1, 10], [2, 11], [3, 9], [4, 11]]
 
 layout = """
 ##########W#########
-#.....#.....$#.....#
-#.....#..*...#..C..#
-W.....#..P._.#..._.W
-#..o..#......#.....#
-#..._.###+######+###
+#.....#...._$#.....#
+#.....#..*...#_.C..#
+W.....#..P...+..._.W
+#..o..#_.....#.....#
+#..._.###+#+########
 #.....~............#
 #.....+.....o......#
 #.....#####+##~#####

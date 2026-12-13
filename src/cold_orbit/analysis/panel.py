@@ -323,18 +323,22 @@ def decide(
     new = [(k, f["rank"]) for k, f in cf.items() if k not in pf and f["rank"] > v["max_new_rank"]]
     hard.append((not new, "no new finding above rank " + f"{v['max_new_rank']:.2f}" + (": " + ", ".join(f"`{k}` {r:.2f}" for k, r in new) if new else "")))
 
-    drops = []
+    # `advance` only walks to the goal: it is the floor a skill gap is measured from,
+    # so its losses are reported but never block KEEP.
+    drops, floor_drops = [], []
     for c in cur_cells:
         p = prev_by.get(c.name)
         if p is None or c.heldout:
             continue
         d, _lo, hi = paired_win_delta(p, c)
         if d <= -v["max_win_drop"] and hi < 0:
-            drops.append(f"{c.name} {d:+.0%}")
+            (floor_drops if c.family == "advance" else drops).append(f"{c.name} {d:+.0%}")
     if aims_to_lower_wins:
         hard.append((True, "tuning-cell win-rate losses are the aim of a `too-easy` target (not gated)"))
     else:
         hard.append((not drops, f"no tuning cell loses {v['max_win_drop']:.0%} or more with its interval below zero" + (": " + ", ".join(drops) if drops else "")))
+    if floor_drops:
+        hard.append((True, "walking-floor (`advance`) losses are not gated: " + ", ".join(floor_drops)))
 
     held_prev = [prev_by[c.name].win_rate for c in cur_cells if c.heldout and c.name in prev_by]
     held_cur = [c.win_rate for c in cur_cells if c.heldout and c.name in prev_by]

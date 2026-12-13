@@ -92,7 +92,8 @@ A mining station in Saturn’s rings.
 * Rooms: dock, corridor, crew quarters, drill control, airlock
 * Objective: reach drill control, then leave via the dock
 * Four crew against six guards
-* One gravity switch, three windows, four sealable doors
+* Drill control opens only off the crew quarters, so the crew must cross a guarded room
+* One gravity switch, three windows, five sealable doors
 * Target length: 10 to 15 minutes of human play
 
 The map is defined in `maps/repossession.toml`.

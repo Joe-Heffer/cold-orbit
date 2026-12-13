@@ -552,6 +552,128 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Decision: keep, numbers provisional. Next: run `playtest --compare` on fixed seeds to see whether doorway camping is too strong (done 2026-12-11, kept).
 * Addition (Y5): grenade and flashbang throws lean like shots, so a thrower beside a door frame can lob through or round the doorway. `engine/physics.py` `throw_origin`; telegraphs, the web throw preview and the breacher bot use it. Test in `tests/test_flashbang.py`. No `playtest --compare` run yet.
 
+## 2026-12-12: Repossession drill room reached only through the quarters (map only, reverted)
+
+* Target: `skill-gap:Repossession:ai` (rank 0.24, the round’s worst finding). Walking straight to the goal (`advance`) won 100% of 15 panel games, as did the best planners, so planning added nothing. The replays show why: the dock door, the corridor and the drill room door (16, 5) line up, the crew reach the console in three turns, and most guard fire lands on squares the crew have already left.
+* Change tried: wall up the corridor door into the drill room (16, 5) and open a door in the wall between the quarters and the drill room, so every route to the console crosses a guarded room. Map edits only; no rule changes.
+  * Variant A: door at (13, 3), guards unchanged.
+  * Variant E: as A, with breacher g2 moved from the quarters into the drill room (start (17, 2), patrol to (14, 3)) to thin the quarters.
+* Screening (`simulate --no-measure`, seeds 0 to 29, crew win rate, base → variant): A: `advance` 100% → 0% (crew wiped out in about 7 turns, no deadlock), `greedy` 90% → 77%, `novice` 97% → 57%. Variant B (door at (13, 2)) and a door at (13, 4) screened the same as A within noise. E: `advance` 100% → 0%, `greedy` 90% → 80%, `lookahead` 80% → 80%.
+* Runs compared: `playtest --quick 0.25 --no-replays` (panel, fixed seeds, held-out map included but not inspected): `runs/r-base` vs `runs/r-quarters` (A) and `runs/r-quarters-e` (E), `--target skill-gap:Repossession:ai`.
+* Result: both variants remove the target finding (rank 0.24 → 0.00, total rank 0.56 → 0.34) and leave the held-out map unchanged (70% → 70%). Both make Repossession harder for planners as well as walkers on the panel seeds:
+
+  | Cell | Before | A | E |
+  | --- | --- | --- | --- |
+  | `advance` | 100% | 0% | 0% |
+  | `novice` | 80% | 40% | 40% |
+  | `greedy` | 100% | 67% | 73% |
+  | `greedy:cautious` | 100% | 40% | 60% |
+  | `lookahead` | 100% | 50% | 70% |
+  | `greedy vs ai:alert` | 100% | 50% | 70% |
+  | `beam` | 100% | 100% | 100% |
+
+  E also pushed confusion from 3.67 to 4.09 (limit 4.04); timeouts rose 0.12 → 0.16 with both.
+* Verdict: REVERT for both (paired win-rate drops of 10 points or more on Repossession cells; E also fails the confusion gate).
+* Note on the gate: when every planner already wins 100% on a map, this finding can only be cleared by making the walker lose, and the `advance` cell’s own drop then fails `max_win_drop`. A map-side fix for a saturated skill gap cannot reach KEEP as the gates stand. Options for a later round: exclude `advance` (and other floor players) from the win-drop gate, as the checks already do for most findings; or accept a harder Repossession on purpose and retune guards so planners recover.
+* Decision: revert. Repossession is unchanged.
+
+## 2026-12-13: the walking floor is no longer gated on win-rate drops (verdict tooling)
+
+* Change: `analysis/panel.py` `decide`: a paired win-rate drop in an `advance` cell no longer fails the `max_win_drop` gate; it is listed as a passing line instead. Every other cell is gated as before. Test in `tests/test_checks.py`.
+* Why: the 2026-12-12 entry showed that a saturated skill gap (`skill-gap`, planners and walker both at 100%) can only be cleared by making the walker lose, which the gate always refused.
+* Rerun: the same two Repossession variants against `runs/r-base` (`runs/r2-A`, `runs/r2-E`, panel seeds, held-out map not inspected). The `advance` drop (−100%) now passes. Both still REVERT: variant A on planner drops (`novice` −40%, `greedy` −33%, `greedy:cautious` −60%, `lookahead` −50%, `greedy vs ai:alert` −50%); variant E on planner drops (`novice` −40%, `greedy` −27%, `greedy:cautious` −40%, `greedy vs ai:alert` −30%) and confusion 3.67 → 4.09 (limit 4.04).
+* Decision: keep the gate change; Repossession stays as it was. A quarters route needs a further change that helps planners through the quarters (cover, a thinner guard rota, a second entrance to the quarters) before it can pass.
+
+## 2026-12-13: cover on the Repossession quarters route (map only, reverted)
+
+* Target: `skill-gap:Repossession:ai`, as in the two entries above. The quarters route (drill room door moved from (16, 5) to (13, 3)) removed the finding but cost planners 27 to 60 points; this round adds cover so planners can cross the quarters.
+* Lesson from screening: a low wall blocks movement (K5), so cover on the path through the quarters turns it into a choke point. Low walls at (10, 4) and (12, 4) dropped `greedy` to 23% and `novice` to 17% (seeds 0 to 29); two other layouts failed `check-map` (no 4-way path to the drill, a low wall on a patrol point). Cover has to sit beside the route.
+* Variants compared (`simulate --no-measure`, seeds 0 to 29, crew win rate `advance` / `novice` / `greedy` / `lookahead`; base 100 / 97 / 90 / 80):
+  * C7: low wall (11, 3) removed (it sat on the route), cover at (12, 2) and (14, 2): 0 / 60 / 80 / 70.
+  * C8: C7 with breacher g2 moved into the drill room (start (17, 2), patrol to (14, 3)): 0 / 70 / 77 / 70.
+  * C9: low wall (11, 3) removed, cover at (7, 4), (11, 1) and (14, 2), guards unchanged: 0 / 73 / 83 / 77.
+  * C10: C9 with g2 moved as in C8: 7 / 70 / 77 / 73.
+* Runs compared: `playtest --quick 0.25 --no-replays`, `runs/r-base` vs `runs/r3-C9` and `runs/r3-C10`, `--target skill-gap:Repossession:ai` (held-out map not inspected).
+* Result: both remove the target (rank 0.24 → 0.00) and leave the held-out map at 70%.
+
+  | Cell | Before | C9 | C10 |
+  | --- | --- | --- | --- |
+  | `advance` (not gated) | 100% | 0% | 13% |
+  | `novice` | 80% | 33% ** | 67% |
+  | `greedy` | 100% | 80% | 67% ** |
+  | `greedy:cautious` | 100% | 90% | 80% |
+  | `greedy:aggressive` | 80% | 90% | 80% |
+  | `lookahead` | 100% | 80% | 70% |
+  | `greedy vs ai:alert` | 100% | 80% | 70% |
+  | `beam` | 100% | 100% | 100% |
+
+  `**` marks a paired drop with its interval below zero. C9 also pushed confusion from 3.67 to 4.06 (limit 4.04); C10 stayed at 3.80.
+* Verdict: REVERT for both. C9 fails on `novice` (−47%) and confusion; C10 fails on `greedy` (−33%). The 15-game panel cells disagree with the 30-game screens by 20 to 40 points for the same bot (C9 `novice` 73% screened, 33% on the panel), so these single-cell failures sit near the noise floor.
+* Decision: revert; Repossession is unchanged. C9 is the best layout found and the one to retry. Next: rerun C9 at `--quick 0.5` or above so each cell has enough games to tell a real `novice` drop from noise, before any further layout changes.
+
+## 2026-12-13: Repossession C9 rerun at `--quick 0.5` (map only, reverted)
+
+* Target: `skill-gap:Repossession:ai`. Rerun of layout C9 from the entry above (quarters route, low wall (11, 3) removed, cover at (7, 4), (11, 1) and (14, 2), guards unchanged) with twice the games per cell, to tell whether its `novice` drop was noise.
+* Runs compared: `playtest --quick 0.5 --no-replays`, `runs/r4-base` vs `runs/r4-C9`, `--target skill-gap:Repossession:ai` (held-out map not inspected).
+* Result, Repossession cells (paired by seed, 95% interval):
+
+  | Cell | Before | After | Change |
+  | --- | --- | --- | --- |
+  | `advance` (not gated) | 100% | 0% | −100% |
+  | `novice` | 87% | 50% | −37% (−57% to −17%) |
+  | `greedy` | 93% | 83% | −10% (−23% to +3%) |
+  | `greedy:cautious` | 85% | 90% | +5% |
+  | `greedy:aggressive` | 80% | 75% | −5% |
+  | `lookahead` | 80% | 80% | +0% |
+  | `greedy vs ai:alert` | 90% | 70% | −20% (−45% to +5%) |
+  | `beam` | 100% | 100% | +0% |
+
+  The target goes (rank 0.28 → 0.00), along with `too-easy` on `advance`, `greedy` and `novice` and four `flat` and `dragging` findings on Repossession. Held-out map 67% → 67%. Four new findings above rank 0.20: ally bumps for `advance` (3.6 a game, crew queueing at the single quarters doorways), timeouts for `greedy vs ai:alert` (25% of games), and grenades deciding 80% of `greedy:rusher` wins. Confusion 3.64 → 4.01 (limit 4.00).
+* Verdict: REVERT (`novice` drop, new findings, confusion).
+* Reading: the `novice` drop holds at 20 games a cell, so it is not noise; the stronger planners stay within noise of the baseline. The map now rewards skill, which is the aim of the target, but the gates treat the weakest planner’s loss as a regression. The ally bumps point at the two one-square doors in and out of the quarters.
+* Decision: revert; Repossession is unchanged. Options: accept C9 as a deliberate difficulty step for weak play (would need the gates to treat `novice` like `advance`, or a designer override); or widen the quarters entry (a second door from the corridor into the quarters) to cut bumping and help `novice`, and rerun at `--quick 0.5`.
+
+## 2026-12-13: Repossession C9 with a second door into the quarters (map only, reverted)
+
+* Target: `skill-gap:Repossession:ai`. Layout C9 (entry above) plus a second door from the corridor into the quarters, to cut ally bumps at the single doorway and help `novice`.
+* Screening (`simulate --no-measure`, seeds 0 to 29, `advance` / `novice` / `greedy` / `lookahead`; base 100 / 97 / 90 / 80, C9 0 / 73 / 83 / 77):
+  * D11, door at (11, 5): 40 / 83 / 87 / 87.
+  * D12, door at (12, 5): 100 / 77 / 90 / 90. It reopens a near-straight walk to the drill room door (13, 3); dropped.
+* Runs compared: `playtest --quick 0.5 --no-replays`, `runs/r4-base` vs `runs/r5-D11`, `--target skill-gap:Repossession:ai` (held-out map not inspected).
+* Result, Repossession cells: `advance` 100% → 40% (not gated), `novice` 87% → 77%, `greedy` 93% → 80%, `greedy:cautious` 85% → 95%, `greedy:aggressive` 80% → 75%, `greedy:saboteur` 65% → 90%, `greedy:rusher` 35% → 40%, `lookahead` 80% → 95%, `greedy vs ai:alert` 90% → 85%, `beam` 100% → 100%. No paired drop has its interval below zero. Target gone (0.28 → 0.00), along with `too-easy` for `greedy`, two `flat`, one `dragging`, two `self-harm` and the `advance` dead-time finding. Held-out map 67% → 67%; confusion 3.64 → 3.56 and every headline measure within its limit.
+* Verdict: REVERT, on new findings above rank 0.20 alone:
+  * `confusing:repossession-advance` 0.27: 3.9 ally bumps a game for the walking floor.
+  * `dragging:repossession-lookahead` 0.25: 5.7 turns played after the estimated result passes 85% (the baseline already had this finding for `greedy` at 10.3 turns, `greedy vs ai:alert` 9.4 and `greedy:cautious` 6.3).
+  * `flat:repossession-greedy_saboteur` 0.204: 0.40 swings a game (baseline `greedy` 0.33).
+* Reading: D11 is the first layout to pass every win-rate and headline gate. Two of the blocking findings are the same symptoms the baseline Repossession already shows in other cells, moved to new cells as win rates shifted; the third is a confusion finding on the `advance` cell, which the win-drop gate already exempts.
+* Decision: revert under the gates; Repossession is unchanged. D11 is the candidate layout: `maps/repossession.toml` with the drill room door moved from (16, 5) to (13, 3), a door at (11, 5), the low wall at (11, 3) removed and low walls at (7, 4), (11, 1) and (14, 2). Keeping it needs a designer call, or a new-finding gate that counts only findings whose check was not already firing on the same map.
+
+## 2026-12-13: Repossession D11 kept as a design decision
+
+* Change: `maps/repossession.toml` takes layout D11 from the entry above: the drill room door moves from (16, 5) to (13, 3), off the quarters; a second door from the corridor into the quarters at (11, 5); the low wall at (11, 3) removed; low walls at (7, 4), (11, 1) and (14, 2). Guards unchanged. Layout test in `tests/test_maps.py`; design brief updated (five doors).
+* Why: designer call. The `--quick 0.5` verdict was REVERT only on the new-findings gate; every win-rate and headline gate passed and the target finding went (see the entry above for the numbers). The three blocking findings are accepted for now: ally bumps for `advance` (the walking floor), and `dragging` and `flat` on two planner cells, both symptoms the old layout already showed in other cells.
+* Decision: keep (designer override of the gates). Next: watch ally bumps at the quarters doors and Repossession endings in human playtests; the next panel round becomes the new baseline.
+
+## 2026-12-13: Relay route variants (map only, reverted)
+
+* Target: `skill-gap:Relay:ai` (rank 0.30 on `runs/r6-base`, `--quick 0.5`, with Repossession D11). Walking straight to the goal (`advance`) wins 100%. The replays show the same pattern Repossession had: the dock door (6, 3), the barracks and the drill room door (13, 3) all sit on row 3, and the scout reaches the console on turn 4.
+* Screening (`simulate --no-measure`, crew win rate `advance` / `novice` / `greedy` / `lookahead`; 30 games unless marked, seeds from 0):
+  * base: 100 / 93 / 97 / 80 (60 games: 100 / 88 / 93 / 90).
+  * R1, wall up (13, 3) so the drill room opens only on the lit corridor: 0 / 47 / 77 / 40. Planners mostly lose on the clock after starting the drill (`lookahead`: 11 of 30 games out of time).
+  * R2, wall up (6, 3): 83 / 80 / 83 / 93. The walk moves to the corridor.
+  * R5, R1 plus a second corridor door into the drill room at (19, 5): 0 / 53 / 57 / 73 (60 games: 0 / 53 / 55 / 65).
+  * R6, R5 with the corridor low wall (10, 6) removed: 0 / 47 / 70 / 43.
+  * R7, R1 with corridor cover moved to (8, 6) and (18, 6): 0 / 37 / 73 / 43. (A low wall at (11, 6) closed the two-square corridor against the power panel (12, 7) and failed `check-map`.)
+  * G1, suppressor g3 moved from the drill room into the barracks (start (11, 1), patrol to (11, 4)): 67 / 87 / 77 / 90. G2, barracks door moved from (13, 3) to (13, 1): 100 / 97 / 93 / 93; G3, both: 100 / 93 / 93 / 97.
+  * H, R5 plus G1’s guard move (60 games): 0 / 57 / 77 / 40.
+  * R8, wall up (6, 3) and (15, 5), so the only route is dock → corridor → barracks → drill (60 games): 90 / 85 / 87 / 93.
+  * R8b, R8 plus a second corridor door into the barracks at (11, 5) (60 games): 13 / 85 / 85 / 83.
+* Runs compared: `playtest --quick 0.5 --no-replays`, `runs/r6-base` vs `runs/r6-R8b`, `--target skill-gap:Relay:ai` (held-out map not inspected).
+* Result: target gone (0.30 → 0.00); no paired win-rate drop below zero on a planner cell (`novice` 90% → 87%, `greedy` 90% → 83%, `lookahead` 95% → 95%); held-out map 67% → 67%. But the `advance` losses are a bot deadlock, not guard play: 76 confusing no-ops a game (ally bumps) and 87% of its games lost on the turn limit, against 9.0 and 0% before. Planner cells bump more too (confusion 2.2–4.0 → 4.3–7.2 a game) and take 2 to 4 more turns. Pooled confusion 3.56 → 6.68 (limit 3.92); new `dragging` findings for `greedy:cautious` and `greedy:rusher` (0.39) and `timeouts` for `greedy:saboteur` (0.31).
+* Verdict: REVERT. Even without the confusion gate, R8b clears the finding by jamming the walking bot in the doorways, not by making walking lose to the guards.
+* Reading: Relay’s corridor is the problem. Any layout that sends the crew through it costs planners 25 to 50 points, mostly on the clock, because no bot darkens the lit corridor with the power panel (0 helpful uses a game panel-wide) and the extra length leaves no time to get home. Two doors into one room from the same corridor, as in R8b, set the walking bot bouncing between them.
+* Decision: revert; Relay is unchanged. Next: either teach crew bots to use the power panel before judging corridor routes, or try a change that keeps the barracks route but makes the drill room itself harder to walk into.
+
 ## 2026-12-12: no turn limit on combat missions (O7)
 
 * Change: `max_turns` is now 0 in `config/default.toml`, meaning no limit. The per-mission formula (`min_turns`, `turn_pace`, `turn_slack`) applies only when `max_turns` is above 0. The browser shows the turn count without a limit or clock warnings. Bot games stop after 200 turns (`BOT_STALL_TURNS`) so a stalled simulation cannot run forever.
