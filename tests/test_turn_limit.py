@@ -30,16 +30,22 @@ TIGHT = {"turn_pace": 1.0, "turn_slack": 0, "min_turns": 1, "max_turns": 100}
 
 def test_o7_the_limit_is_the_walk_at_turn_pace_plus_slack():
     s, cfg = scenario(SHORT, rules={"turn_pace": 2.0, "turn_slack": 3, "min_turns": 1, "max_turns": 100})
-    assert s.turn_limit == math.ceil(route_length(s) / 2.0) + 3
+    assert s.turn_limit == math.ceil(route_length(s, extraction=False) / 2.0) + 3
 
 
 def test_o7_a_longer_route_gives_more_turns():
     short, _ = scenario(SHORT, rules=TIGHT)
     long, _ = scenario(LONG, rules=TIGHT)
-    assert route_length(long) > route_length(short)
-    assert long.turn_limit == route_length(long)
-    assert short.turn_limit == route_length(short)
+    assert route_length(long, extraction=False) > route_length(short, extraction=False)
+    assert long.turn_limit == route_length(long, extraction=False)
+    assert short.turn_limit == route_length(short, extraction=False)
     assert long.turn_limit > short.turn_limit
+
+
+def test_o7_with_extraction_the_route_includes_the_walk_back_to_the_dock():
+    s, _ = scenario(LONG, rules={**TIGHT, "extraction": True})
+    assert route_length(s) > route_length(s, extraction=False)
+    assert s.turn_limit == route_length(s)
 
 
 def test_o7_the_limit_is_clamped_between_min_and_max_turns():
@@ -81,10 +87,21 @@ def test_o2_the_state_limit_ends_the_mission_not_the_cap():
 
 
 def test_o2_extracting_on_the_final_turn_still_wins():
-    s, cfg = scenario(SHORT)
+    s, cfg = scenario(SHORT, rules={"extraction": True})
     s.turn_limit = s.turn = 5
     s.objective_done = True
     assert check_turn_end(s, cfg) == ("crew_win", "objective complete and crew extracted")
+
+
+def test_o2_without_extraction_the_objective_alone_wins_wherever_the_crew_stand():
+    # The crew start in the dock: walk the scout out of it, then finish the objective.
+    s, cfg = scenario(SHORT)
+    s.entities["s"].pos = (6, 1)
+    assert check_turn_end(s, cfg) is None
+    s.objective_done = True
+    assert check_turn_end(s, cfg) == ("crew_win", "objective complete")
+    _, ext = scenario(SHORT, rules={"extraction": True})
+    assert check_turn_end(s, ext) is None
 
 
 def test_the_browser_view_reports_the_limit_and_the_turns_left():

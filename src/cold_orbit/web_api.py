@@ -133,6 +133,7 @@ class Session:
                 for u in self.state.units(CREW, alive=False)
             },
             "rules": {
+                "extraction": r.extraction,
                 "beats": r.beats,
                 "ap": r.ap,
                 "wounded_ap": r.wounded_ap,
