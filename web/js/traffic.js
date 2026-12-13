@@ -56,7 +56,7 @@ export function initTraffic(m) {
   function drawCraft(g, c, p, heading, alpha, glow) {
     const cls = classOf(c);
     const col = colourOf(c);
-    const s = 2.6 * (cls.size || 1) * Math.pow(m.zoom(), 0.18);
+    const s = 3.2 * (cls.size || 1) * Math.pow(m.zoom(), 0.18);
     g.save();
     g.globalAlpha = alpha;
     g.translate(p[0], p[1]);
@@ -186,25 +186,26 @@ export function initTraffic(m) {
     return `<div class="sp-log news">${items.map((n) => `<div class="ev ${n.kind}"><span class="d">${n.day}</span> <span class="dot" style="background:${factionColour(n.faction)}"></span>${esc(n.text)}</div>`).join("")}</div>`;
   }
 
-  // W6: a one-line ticker along the bottom of the map, cycling the latest news.
+  // W6: a one-line ticker under the map toolbar, cycling the latest news.
   function drawTicker(now) {
     const w = m.world();
     const items = (w && w.news) || [];
     if (!items.length) return;
     const g = m.g;
-    const [x0, , x1, y1] = m.mapBox();
+    const [x0, y0, x1] = m.mapBox();
+    const ty = y0 + 62;
     const i = m.reduced() ? 0 : Math.floor(now / TICKER_MS) % Math.min(items.length, 6);
     const n = items[i];
     const k = m.reduced() ? 1 : Math.min(1, ((now % TICKER_MS) / 500));
-    const maxW = Math.max(120, x1 - x0 - 200);
+    const maxW = Math.max(120, x1 - x0 - 40);
     g.save();
     g.font = "500 11.5px system-ui, sans-serif";
     let text = `Day ${n.day} · ${n.text}`;
     while (text.length > 8 && g.measureText(text).width > maxW) text = `${text.slice(0, -2)}…`;
     g.globalAlpha = 0.85 * k;
     g.fillStyle = factionColour(n.faction);
-    g.beginPath(); g.arc(x0 + 14, y1 - 22, 3, 0, TAU); g.fill();
-    m.drawLabel(text, x0 + 22, y1 - 18, "rgba(205,222,245,.92)", g.font, "left");
+    g.beginPath(); g.arc(x0 + 14, ty - 4, 3, 0, TAU); g.fill();
+    m.drawLabel(text, x0 + 22, ty, "rgba(205,222,245,.92)", g.font, "left");
     g.restore();
   }
 

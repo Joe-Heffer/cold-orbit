@@ -155,6 +155,7 @@ def base_info(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     doors = {f"d{i + 1}": [x, y] for i, (x, y) in enumerate((x, y) for y, r in enumerate(grid) for x, ch in enumerate(r) if ch == "+")}
     return {
         "station": s.station,
+        "day": s.day,
         "name": st.name,
         "base": st.base,
         "title": base.name,

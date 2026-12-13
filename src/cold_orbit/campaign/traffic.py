@@ -10,6 +10,7 @@ never the seed.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 from .config import CampaignConfig, Traffic, TrafficClass
@@ -242,16 +243,21 @@ def locals_for(cc: CampaignConfig, seed: int) -> list[dict[str, Any]]:
     return _cached(cc, ("locals", seed), make)
 
 
+_SENTENCE = re.compile(r"(^|[.!?]\s+)([a-z])")
+
+
 def _fmt(cc: CampaignConfig, template: str, f: dict[str, Any], here: str | None = None) -> str:
+    """Fill a line of news or talk, starting each sentence with a capital."""
     t = cc.traffic
-    return template.format(
+    text = template.format(
         ship=f["name"],
         origin=cc.stations[f["origin"]].name,
         dest=cc.stations[f["dest"]].name,
-        cargo=f["cargo"].capitalize() if template.startswith("{cargo}") else f["cargo"],
+        cargo=f["cargo"],
         faction=_faction_name(cc, t, f["faction"]),
         station=cc.stations[here].name if here else "",
     )
+    return _SENTENCE.sub(lambda m: m.group(1) + m.group(2).upper(), text)
 
 
 def station_board(cc: CampaignConfig, seed: int, station: str, day: int) -> dict[str, list[dict[str, Any]]]:
