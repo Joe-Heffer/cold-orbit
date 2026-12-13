@@ -639,3 +639,9 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
   * `flat:repossession-greedy_saboteur` 0.204: 0.40 swings a game (baseline `greedy` 0.33).
 * Reading: D11 is the first layout to pass every win-rate and headline gate. Two of the blocking findings are the same symptoms the baseline Repossession already shows in other cells, moved to new cells as win rates shifted; the third is a confusion finding on the `advance` cell, which the win-drop gate already exempts.
 * Decision: revert under the gates; Repossession is unchanged. D11 is the candidate layout: `maps/repossession.toml` with the drill room door moved from (16, 5) to (13, 3), a door at (11, 5), the low wall at (11, 3) removed and low walls at (7, 4), (11, 1) and (14, 2). Keeping it needs a designer call, or a new-finding gate that counts only findings whose check was not already firing on the same map.
+
+## 2026-12-13: Repossession D11 kept as a design decision
+
+* Change: `maps/repossession.toml` takes layout D11 from the entry above: the drill room door moves from (16, 5) to (13, 3), off the quarters; a second door from the corridor into the quarters at (11, 5); the low wall at (11, 3) removed; low walls at (7, 4), (11, 1) and (14, 2). Guards unchanged. Layout test in `tests/test_maps.py`; design brief updated (five doors).
+* Why: designer call. The `--quick 0.5` verdict was REVERT only on the new-findings gate; every win-rate and headline gate passed and the target finding went (see the entry above for the numbers). The three blocking findings are accepted for now: ally bumps for `advance` (the walking floor), and `dragging` and `flat` on two planner cells, both symptoms the old layout already showed in other cells.
+* Decision: keep (designer override of the gates). Next: watch ally bumps at the quarters doors and Repossession endings in human playtests; the next panel round becomes the new baseline.
