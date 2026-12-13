@@ -1,7 +1,25 @@
 // Loading screen: intercepted transmissions, lore fragments and tactical ethos shown
 // while Pyodide and the rules engine start up. Presentation only.
 
+import { storage } from "./util.js";
+
+const ALPHA_SEEN_KEY = "cold-orbit.alpha.loading.v1";
+
 export const INTERCEPTS = [
+  {
+    source: "TEST RANGE · BUILD NOTICE",
+    meta: "ALPHA PLAYTEST",
+    tag: "Alpha",
+    tone: "amber",
+    text: "This is an early mechanics sandbox: rules, balance and stand-in art are all live targets. Hit Feedback after a mission — your replay tells us what worked and what broke.",
+  },
+  {
+    source: "FLIGHT TEST · PLAYTEST BRIEF",
+    meta: "HOW TO HELP",
+    tag: "Playtest",
+    tone: "amber",
+    text: "We are testing five things: creative station combos, fair failures, turns under two minutes, no single dominant trick, and whether you want another go.",
+  },
   {
     source: "UNCLAIMED BEACON · BELT",
     meta: "142.8 MHz · SOL+104",
@@ -134,6 +152,12 @@ export function initLoading() {
   const textEl = document.getElementById("loading-text");
 
   let order = shuffleIndices(INTERCEPTS.length);
+  if (!storage.get(ALPHA_SEEN_KEY)) {
+    const alphaIdx = INTERCEPTS.findIndex((x) => x.source === "TEST RANGE · BUILD NOTICE");
+    const pos = order.indexOf(alphaIdx);
+    if (pos > 0) [order[0], order[pos]] = [order[pos], order[0]];
+    storage.set(ALPHA_SEEN_KEY, "1");
+  }
   let cursor = 0;
   let timer = 0;
   let pct = 12;

@@ -11,13 +11,17 @@ const PLAYER_KEY = "cold-orbit.feedback.player";
 
 // callJson: the worker bridge. context(): async, what the player was doing
 // ({mode, map, seed, turn, outcome, ..., replay, campaign_save}).
-export function initFeedback({ callJson, context, onOpen = () => {}, onClose = () => {} }) {
+export function initFeedback({ callJson, context, onOpen = () => {}, onClose = () => {}, onAbout = null }) {
   const dlg = document.getElementById("feedback");
   let form = null; // questions, once loaded
   let build = "";
+  let version = "";
   let ctx = null;
 
-  fetch("manifest.json").then((r) => r.json()).then((m) => { build = m.build || ""; }).catch(() => {});
+  fetch("manifest.json").then((r) => r.json()).then((m) => {
+    build = m.build || "";
+    version = m.version || "";
+  }).catch(() => {});
   dlg.addEventListener("close", () => { saveDraft(); onClose(); });
 
   const draft = () => storage.getJson(DRAFT_KEY, {});
@@ -41,6 +45,7 @@ export function initFeedback({ callJson, context, onOpen = () => {}, onClose = (
   }
 
   function describe(c) {
+    if (c.mode === "title") return "Title screen";
     const bits = [c.mission_title || c.map || "", c.outcome ? ({ crew_win: "won", guard_win: "lost" }[c.outcome] || c.outcome) : (c.turn ? `turn ${c.turn}` : "")];
     if (c.mode === "campaign") bits.unshift(`Campaign, day ${c.campaign_day ?? "?"}`);
     return bits.filter(Boolean).join(" · ");
@@ -54,9 +59,14 @@ export function initFeedback({ callJson, context, onOpen = () => {}, onClose = (
     const enj = Object.entries(form.enjoyment).map(([k, t]) => [k, `${k} · ${t}`]);
     const again = form.again.map((a) => [a, a[0].toUpperCase() + a.slice(1)]);
     const hasReplay = !!(ctx && ctx.replay);
+    const buildLabel = [version ? `v${version}` : "", build].filter(Boolean).join(" · ");
+    const contextText = esc(describe(ctx || {}));
+    const aboutLink = onAbout ? `${contextText ? " · " : ""}<button type="button" class="guide-link" id="fb-about">What we are testing</button>` : "";
     dlg.innerHTML = `<form class="fb" method="dialog">
+      <div class="alpha-kicker">ALPHA PLAYTEST FEEDBACK${buildLabel ? ` · ${esc(buildLabel)}` : ""}</div>
       <h2>Tell us how it went</h2>
-      <p class="small muted">${esc(describe(ctx || {}))}</p>
+      <p class="small muted">${contextText}${aboutLink}</p>
+      <p class="fb-lead small">You are helping tune an early alpha. Even a quick rating or one sentence about a confusing turn, bug or favourite trick helps — every question is optional.</p>
       <h3>How much did you enjoy that?</h3>
       <div class="picks">${radios("enjoyment", enj, d.enjoyment)}</div>
       <h3>Would you play again straight away?</h3>
@@ -74,6 +84,8 @@ export function initFeedback({ callJson, context, onOpen = () => {}, onClose = (
       </div>
       <p id="fb-done" class="small" hidden></p>
     </form>`;
+    const aboutBtn = dlg.querySelector("#fb-about");
+    if (aboutBtn && onAbout) aboutBtn.onclick = () => { dlg.close(); onAbout(); };
     dlg.querySelector("#fb-send").onclick = () => submit(true);
     dlg.querySelector("#fb-download").onclick = () => submit(false);
   }
