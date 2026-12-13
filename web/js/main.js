@@ -26,6 +26,7 @@ import { touchGestures } from "./touch.js";
 import { initDevice } from "./device.js";
 import { loadScenes, mountScenes, sceneHtml, sceneState } from "./scene.js";
 import { openCodex } from "./codex.js";
+import { openShipPreview } from "./shippreview.js";
 import {
   ROLE_NAME, ROLE_ABOUT, STANCE_NAME, ITEM_NAME, ACTION_INFO, TOOLS,
   alive, unitById as unitByIdOf, livingUnits as livingUnitsOf, guardsInSight as guardsInSightOf,
@@ -2161,4 +2162,4 @@ ready.then((maps) => {
 });
 
 // for automated checks
-window.__cold_orbit = { S, setScrub, get scenes() { return sceneState(); }, codex: openCodex, vista, intro: playIntro, loading, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, setScrub, get scenes() { return sceneState(); }, codex: openCodex, shipPreview: openShipPreview, vista, intro: playIntro, loading, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };

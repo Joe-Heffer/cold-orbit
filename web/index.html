@@ -162,6 +162,7 @@
       <button id="t-skirmish" title="A single mission, outside the campaign">Skirmish</button>
       <button id="t-intro" title="The story so far (it also plays before a new campaign)">Prologue</button>
       <button id="t-help">How it works</button>
+      <button id="t-ship" data-ship-preview title="Look over the Kittiwake in 3D">The ship</button>
       <button id="t-codex" title="Illustrated notes on the worlds, factions and dangers of the system">Codex</button>
       <button id="t-install" data-install title="Install Cold Orbit on this device, to play it full screen from the home screen" hidden>Install game</button>
       <button id="t-fullscreen" data-fullscreen title="Full screen" hidden>Full screen</button>
@@ -377,6 +378,12 @@
   <dialog id="space-dialog"></dialog>
 </div>
 
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
