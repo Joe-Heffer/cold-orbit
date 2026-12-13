@@ -15,6 +15,14 @@ Template:
 * Decision:
 ```
 
+## 2026-12-13: measuring dodged shots under simultaneous resolution (S2, W1 to W5)
+
+* Change: observation and tooling only, no rule changed. `analysis/metrics.py` `dodged_shots` counts plain and banked shots aimed at a square that an enemy of the shooter walked off in the same beat, split by shooter side, with overwatch shots fired and hit alongside. `round.md` gives a dodge line in the panel-wide measures. Scenario test in `tests/test_tactical_combat.py`.
+* Why: design question whether simultaneous plans make shooting unfair, since a unit can aim at an enemy that then moves away. S2 makes this deliberate (prediction is the skill) and overwatch (W1 to W5) and telegraphs (I8) are the answer to movers, but nothing measured how often shots were wasted this way.
+* Runs compared: `runs/scratch` only (`playtest --quick 0.25 --no-heldout --no-replays`, default rules, default seeds). No baseline, since nothing changed.
+* Result: 15% of 7,503 shots and banked shots were dodged. Almost all were by guard shooters (1,116) rather than crew (35). Overwatch fired 642 times and hit 58% of the time.
+* Decision: no rule change. Dodges fall almost entirely on the guard bots, which fire at squares crew are about to leave; the crew bots rarely waste shots this way, so simultaneous resolution is not costing the crew side. Next: check the same line in a full panel and in human playtests (players may dodge less than bots, or more), and consider whether guard AI should prefer overwatch against crew it expects to move.
+
 ## 2026-12-12: upgrade prices for the belt, Jupiter and Saturn (follow-up 3 to R1 to R6)
 
 * Change: `config/campaign/rules.toml`: Whipple shield 500 → 400, Rad shielding Mk I 850 → 600, Fission reactor Mk I 1,300 → 1,000, Drop tanks Mk I 700 → 600. Strain rates unchanged. `campaign-sim` now records the first dock in each region (measurement only, previous commit).
