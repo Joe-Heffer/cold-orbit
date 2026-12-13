@@ -97,6 +97,34 @@ def doorway_shots(events) -> dict[str, int]:
     return out
 
 
+def dodged_shots(events, side_of: dict[str, str]) -> dict[str, int]:
+    """S2 and W1 to W5: how often a plain or banked shot was aimed at a square that an
+    enemy of the shooter walked off in the same beat (a dodge), split by the shooter's
+    side, against how often overwatch fired at a mover and hit. Reads events only: a
+    MOVED event's `from` is the mover's square at the start of phase 2."""
+    left: dict[tuple[int, int], dict[tuple, set[str]]] = {}
+    for e in events:
+        if e.kind == EK.MOVED and e.actor and "from" in e.data:
+            sq = tuple(e.data["from"])
+            left.setdefault((e.turn, e.beat), {}).setdefault(sq, set()).add(e.actor)
+    hits = {c for e in events if e.kind == EK.HIT for c in e.caused_by}
+    out = dict.fromkeys(("aimed_shots", "dodges", "dodges_crew", "dodges_guard", "ow_fired", "ow_hits"), 0)
+    for e in events:
+        if e.kind == EK.OVERWATCH_FIRED:
+            out["ow_fired"] += 1
+            out["ow_hits"] += int(e.id in hits)
+            continue
+        if e.kind not in (EK.SHOT, EK.BANK_SHOT) or "aim" not in e.data:
+            continue
+        out["aimed_shots"] += 1
+        side = side_of.get(e.actor or "")
+        movers = left.get((e.turn, e.beat), {}).get(tuple(e.data["aim"]), set())
+        if side and any(side_of.get(m) not in (None, side) for m in movers):
+            out["dodges"] += 1
+            out[f"dodges_{'crew' if side == CREW else 'guard'}"] += 1
+    return out
+
+
 def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
     events = rec.events
     chains = find_chains(events, crew_ids)
@@ -160,6 +188,7 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
         "transmitter": len(planted),
         "transmitter_out": sum(1 for e in planted if e.actor not in lost),
         **doorway_shots(events),
+        **dodged_shots(events, rec.unit_sides),
         "approach": "|".join(approach),
         "action_mix": "|".join(f"{k}:{v}" for k, v in sorted(action_mix.items())),
     }
