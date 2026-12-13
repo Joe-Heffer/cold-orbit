@@ -313,7 +313,7 @@ layers = [
 
 [scenes."map.hollow-vault"]
 title = "Hollow Vault"
-reference = "A factor's cold store carved into Ceres rock: an armoured vault door, a coolant pipe along the wall, amber lights, crates of goods."
+reference = "A Free Ports factor's cold store on the freight deck of an orbital ring: an armoured vault door, a coolant pipe along the wall, amber lights, crates of goods."
 placeholder = { motif = "corridor", palette = ["#0a0806", "#2a1c0c", "#e6c35c", "#060403"] }
 layers = [
   { name = "sky", depth = 0.0, prompt = "the armoured vault door in amber light" },

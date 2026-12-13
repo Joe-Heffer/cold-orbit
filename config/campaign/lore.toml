@@ -248,7 +248,7 @@ title = "Hollow Vault"
 scene = "map.hollow-vault"
 unlock = "map:hollow-vault"
 line = "A factor's cold store. Three guards, one coolant pipe, one way out."
-text = "The factors of Ceres Hollow keep their ledgers in vaults cut into the rock and chilled to protect the cores. The guards are hired by the week and the coolant pipes are older than the guards."
+text = "Free Ports factors rent cold stores wherever there is trade: on the freight deck of Gateway Ring, in the rock of Ceres Hollow. Ledger cores are kept chilled and behind a vault door. The guards are hired by the week and the coolant pipes are older than the guards."
 
 [lore.cold-storage]
 section = "missions"

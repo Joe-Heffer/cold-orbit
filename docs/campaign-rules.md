@@ -132,6 +132,7 @@ Augments are what the setting calls chrome: bionic and neural upgrades, almost a
 ## The arc (Q)
 
 * **Q1** The story is a list of jobs (`arc.toml`), each offered at one station once the previous one is done. It stays on offer until taken and has no deadline.
+* **Q1a** The arc widens the crew's reach one region at a time: Cold Ledger is at Gateway Ring over Earth, a short hop from Tycho, so the opening needs no fuel for strains and meets no encounters. Later jobs lead out to Mars, the belt, Jupiter and Saturn.
 * **Q2** Winning the current arc job moves the story on.
 * **Q3** Losing an arc job puts it back on offer.
 * **Q4** Finishing the last arc job wins the campaign. It is lost if the whole crew is dead, the hull breaks, the ship is stranded (M8), debt passes the limit after a skip (M8, U11), or `max_days` pass.
