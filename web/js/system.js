@@ -7,6 +7,7 @@ import { initColony } from "./colony.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
 import { ROLE_NAME } from "./plan.js";
 import { $, esc, storage } from "./util.js";
+import { guideBtn, guideLink } from "./guide.js";
 import { touchGestures } from "./touch.js";
 
 export const SAVE_KEY = "cold-orbit.campaign.v1";
@@ -1800,7 +1801,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const problem = courseProblem(r);
     const fuelPct = Math.round(100 * clamp(r.fuel / v.ship.fuel_max, 0, 1));
     const leftPct = Math.round(100 * clamp((v.ship.fuel - r.fuel) / v.ship.fuel_max, 0, 1));
-    el.innerHTML = `<div class="head"><span><span class="k">Course to</span> <b>${esc(s.name)}</b> <span class="small" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.short : "unclaimed")}</span></span><button class="x" data-close title="Cancel (Esc)">✕</button></div>
+    el.innerHTML = `<div class="head"><span><span class="k">Course to</span> <b>${esc(s.name)}</b> <span class="small" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.short : "unclaimed")}</span></span>${guideBtn("guide-flying", "flying")}<button class="x" data-close title="Cancel (Esc)">✕</button></div>
       <div class="seg">${["cruise", "burn"].map((t) => `<button data-throttle="${t}" class="${C.throttle === t ? "on" : ""}">${t === "cruise" ? "Cruise" : "🔥 Hard burn"}</button>`).join("")}</div>
       <div class="stats"><span><b>${r.days}</b> days</span><span>arrive day <b>${r.arrive}</b></span><span><b>${r.fuel}</b> fuel</span></div>
       <div class="fuel" title="Fuel after the trip"><span class="left" style="width:${leftPct}%"></span><span class="use ${problem && !r.refused ? "bad" : ""}" style="width:${fuelPct}%"></span></div>
@@ -1989,7 +1990,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       + `<span class="chip">Cargo <b>${sh.cargo_used}</b>/${sh.cargo_max}</span>` + reps;
     const a = v.arc;
     $("space-story").innerHTML = a
-      ? `<div class="k">${esc(C.info.title)} · job ${a.stage + 1} of ${a.of}</div><b>${esc(a.title)}</b><div>${a.held ? `Go to <b>${esc(C.info.stations[a.site].name)}</b> and launch the job.` : `Offered at <b>${esc(a.offer_name)}</b>.`}</div>`
+      ? `<div class="k">${esc(C.info.title)} · job ${a.stage + 1} of ${a.of}${guideBtn("guide-jobs", "jobs")}</div><b>${esc(a.title)}</b><div>${a.held ? `Go to <b>${esc(C.info.stations[a.site].name)}</b> and launch the job.` : `Offered at <b>${esc(a.offer_name)}</b>.`}</div>`
       : "";
   }
   const bar = (label, x, max, col) => `<span class="chip meter" title="${label} ${x}/${max}">${label} <span class="m"><span style="width:${Math.round(100 * clamp(x / max, 0, 1))}%;background:${col}"></span></span> <b>${x}</b></span>`;
@@ -2032,7 +2033,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (orbitRow.length) h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${orbitRow.join("")}</div>`;
     const hereJobs = jobsAt(v.station).length;
     const tabs = [["jobs", hereJobs ? `Jobs <span class="badge">${hereJobs}</span>` : "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["chrome", "Chrome"], ["log", "Log"]];
-    h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+    const tabGuide = { jobs: ["guide-jobs", "jobs"], market: ["guide-ship", "the market and the ship"], ship: ["guide-ship", "the ship"], crew: ["guide-crew", "the crew"], chrome: ["guide-ship", "chrome"], log: ["guide-campaign", "the campaign"] }[C.tab];
+    h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}${guideBtn(...tabGuide)}</div>`;
     h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, chrome: chromeTab, log: logHtml }[C.tab]()}</div>`;
     h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</span></div>`;
     if (hasBase(v.station)) h += `<label class="small muted"><input type="checkbox" id="sp-quick" ${walkOnDocking() ? "checked" : ""}> Walk the base automatically on docking</label>`;
@@ -2546,7 +2548,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
       return `<span class="going">${portraitHtml(who, 52)}<span>${esc(who.name.split(" ")[0])}${c.status === "wounded" ? "<br><i>wounded</i>" : ""}</span></span>`;
     }).join("");
     dialog(
-      `${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2><p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green (OBJECTIVE) and start it: that wins the mission. Salvage and transmitter side jobs are optional extras, so do them first."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}.</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
+      `${recent}<div class="k">${m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2><p>${m.boarding ? "Fight it out aboard." : "Reach the console marked green (OBJECTIVE) and start it: that wins the mission. Salvage and transmitter side jobs are optional extras, so do them first."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}. ${guideLink("guide-goal", "How missions work")}</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
       [{ label: "Begin ▶", primary: true, run: launch }],
     );
     $("space-dialog").oncancel = (ev) => ev.preventDefault();
