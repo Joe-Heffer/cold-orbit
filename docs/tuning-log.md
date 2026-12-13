@@ -799,3 +799,23 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Why: issue #156 asks for names that carry through missions, debriefs and replays, and for a creation step that can be skipped in one click.
 * Runs compared: none. No rule number changed, and a test checks that the same mission played with and without names produces the same events and that a named replay still verifies.
 * Decision: kept. Traits with rule numbers remain a separate, later round.
+
+## 2026-12-13: a crew bot that plans over several turns (issue #151, bots only)
+
+* Change: new crew policy `planner` (`GreedyCrew` with `lookahead=2`, `errands=3`, `final_progress=True`). Errands (`ai/errands.py`) are multi-turn jobs for one unit: walk to where the gravity switch or a power panel can be worked and flip it (engineer), or walk to an interior wall that is a shortcut of more than 4 squares and plant a charge, then step out of the blast (anyone with a charge). Each errand is offered as a candidate; in the two follow-up turns the evaluator rolls out, the unit keeps to its errand instead of advancing, and the bot remembers last turn’s errand. With `final_progress` the distance terms are scored once, on the rollout’s last state, so a detour is not charged after every turn. `score` gains `with_progress`. No rule or number changed; `greedy`, `lookahead` and the other bots are unchanged (60-game `greedy` runs on Repossession and Derelict reproduce the baseline exactly).
+* Why: the one-turn evaluator cannot see a switch or a hole that pays off a turn or two later, so batch numbers were blind to gravity, power and charges (2026-12-05 entries above).
+* Runs compared: `simulate --no-measure`, crew against guard AI, seeds 0 to 59 on Repossession, Relay, Cold Storage, Derelict and Hollow Vault (held-out map not used). Crew uses of gravity / power / charges summed over the five maps (uses on a causal path to an outcome in brackets), with crew win rate and mean turns:
+
+  | Crew | Gravity | Power | Charges | Win rate (Rep / Relay / Cold / Der / Hollow) | Turns (Rep / Relay / Cold / Der / Hollow) |
+  |---|---|---|---|---|---|
+  | `greedy` | 30 (6) | 56 (0) | 2 (0) | 97 / 97 / 93 / 98 / 100% | 8.7 / 9.6 / 16.1 / 8.4 / 4.6 |
+  | `lookahead` | 29 (11) | 31 (0) | 3 (0) | 95 / 98 / 92 / 98 / 100% | 7.6 / 5.9 / 16.4 / 8.6 / 4.0 |
+  | `planner` without errands | 5 (1) | 46 (0) | 8 (0) | 97 / 100 / 95 / 100 / 100% | 10.2 / 7.0 / 11.0 / 8.7 / 3.9 |
+  | `planner` | 57 (15) | 140 (0) | 80 (10) | 98 / 97 / 93 / 98 / 100% | 6.7 / 7.5 / 7.8 / 8.6 / 3.8 |
+
+  * Errands, not the longer horizon alone, bring the use: without them the same rollout flips gravity 5 times and plants 8 charges in 300 games.
+  * Charges go from almost never to 80 plants. Most are on Derelict (30) and Hollow Vault (27), where they shorten the walk rather than hurt guards, so few sit on a causal path to an outcome.
+  * Power is flipped in between half and nine in ten games on Relay, Cold Storage and Derelict but never lies on a causal path to an outcome: the bot cuts the lights without the darkness deciding a fight. Gravity changes contribute in 15 of 57 uses.
+  * Win rates do not move beyond noise. Missions get shorter on Repossession (8.7 → 6.7 turns) and Cold Storage (16.1 → 7.8).
+  * Cost: about four times the sim time of `greedy` (2 minutes against 30 seconds for the 300 games on 4 workers).
+* Decision: keep as a separate policy. Balance numbers still come from `greedy`; use `planner` (or add it to the round panel in a later round) when a change concerns gravity, power or charges. Open questions: why power cuts never pay off (a gap in the scoring, or darkness that is too weak), and whether the panel should switch to `planner` once its cost is acceptable.
