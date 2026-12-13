@@ -44,7 +44,7 @@ def finance_blocked(s: CampaignState, cc: CampaignConfig, station: str, augment:
 
 
 def check_augment(s: CampaignState, a: Augment, cc: CampaignConfig) -> list[str]:
-    st = cc.stations[s.station]
+    st = cc.stations[s.here]
     if a.augment not in cc.rules.augments:
         return [f"unknown augment {a.augment!r}"]
     if a.augment not in st.augments:
@@ -57,9 +57,9 @@ def check_augment(s: CampaignState, a: Augment, cc: CampaignConfig) -> list[str]
     if len(m.augments) >= cc.rules.augment_slots:
         return [f"{m.name} has no room for more chrome ({cc.rules.augment_slots} at most)"]
     if a.finance:
-        why = finance_blocked(s, cc, s.station, a.augment)
+        why = finance_blocked(s, cc, s.here, a.augment)
         return [why] if why else []
-    if augment_price(s, cc, s.station, a.augment) > s.credits:
+    if augment_price(s, cc, s.here, a.augment) > s.credits:
         return ["not enough credits"]
     return []
 
@@ -84,7 +84,7 @@ def repay_amount(s: CampaignState, a: Repay) -> int:
 def apply_augment(ctx: Ctx, a: Augment) -> None:
     """U5, U6: fit the augment; on credit, the debt goes to the station's faction."""
     s, cc = ctx.s, ctx.cc
-    here = s.station
+    here = s.here
     m = s.member(a.crew)
     spec = cc.rules.augments[a.augment]
     m.augments.append(a.augment)
@@ -95,6 +95,7 @@ def apply_augment(ctx: Ctx, a: Augment) -> None:
         ctx.emit(CK.AUGMENTED, f"{m.name} is fitted with {spec.name} for {cost} cr.", crew=m.id, augment=a.augment, cost=cost)
         return
     fac = cc.stations[here].faction
+    assert fac is not None, "only a faction station can finance"
     owed = finance_amount(s, cc, here, a.augment)
     loan = s.loans.get(fac)
     if loan is None or loan.balance <= 0:
@@ -132,6 +133,7 @@ def take_over_debt(ctx: Ctx, cause: int | None) -> None:
     s, cc = ctx.s, ctx.cc
     r = cc.rules
     fac = r.debt_creditor
+    assert fac is not None, "no debt creditor"
     cash = -s.credits
     owed = math.ceil(cash * (1.0 + r.debt_fee) - 1e-9)
     s.credits = 0
@@ -183,6 +185,7 @@ def apply_skip(ctx: Ctx, a: Skip) -> None:
     s, cc = ctx.s, ctx.cc
     r = cc.rules
     fac = r.debt_creditor
+    assert fac is not None, "no debt creditor"
     loan = s.loans.pop(fac)
     cash = max(0, -s.credits)
     s.credits += cash
@@ -191,7 +194,7 @@ def apply_skip(ctx: Ctx, a: Skip) -> None:
     also = f" The crew's back pay of {cash} cr goes on the same tab." if cash else ""
     ev = ctx.emit(
         CK.SKIPPED,
-        f"{cc.stations[s.station].name} takes you in. {loan.balance} cr owed to the {cc.factions[fac].short} is a matter for their lawyers now.{also}",
+        f"{cc.stations[s.here].name} takes you in. {loan.balance} cr owed to the {cc.factions[fac].short} is a matter for their lawyers now.{also}",
         faction=fac,
         balance=loan.balance,
         cash=cash,

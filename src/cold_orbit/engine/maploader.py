@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .grid import DIRS4, Pos, add
+from .grid import DIRS4, Pos, add, to_pos
 from .state import (
     CONSOLES,
     DOOR,
@@ -143,7 +143,7 @@ def parse_map(text: str) -> StaticMap:
     room_of: dict[Pos, str] = {}
     rooms: dict[str, frozenset[Pos]] = {}
     for name, seed in data.rooms.items():
-        seed = tuple(seed)
+        seed = to_pos(seed)
         if char(seed) != FLOOR:
             raise MapError(f"room {name!r} seed {seed} is not a floor square")
         if seed in room_of:
@@ -152,9 +152,9 @@ def parse_map(text: str) -> StaticMap:
         q = deque([seed])
         comp.add(seed)
         while q:
-            c = q.popleft()
+            cur = q.popleft()
             for d in DIRS4:
-                n = add(c, d)
+                n = add(cur, d)
                 if n not in comp and (char(n) in (FLOOR, LOW_WALL) or char(n) in CONSOLES):
                     comp.add(n)
                     q.append(n)
@@ -175,12 +175,12 @@ def parse_map(text: str) -> StaticMap:
     # Consoles. Power consoles belong to the circuit that names them.
     consoles: dict[str, Console] = {}
     circuits: dict[str, frozenset[str]] = {}
-    for cname, circ in data.circuits.items():
-        for r in circ.rooms:
+    for cname, cdef in data.circuits.items():
+        for r in cdef.rooms:
             if r not in rooms:
                 raise MapError(f"circuit {cname!r} names unknown room {r!r}")
-        circuits[cname] = frozenset(circ.rooms)
-    power_by_pos = {tuple(c.console): n for n, c in data.circuits.items() if c.console}
+        circuits[cname] = frozenset(cdef.rooms)
+    power_by_pos = {to_pos(c.console): n for n, c in data.circuits.items() if c.console}
     for kind, pos in console_list:
         if kind == "power":
             circ = power_by_pos.get(pos)
@@ -195,9 +195,9 @@ def parse_map(text: str) -> StaticMap:
             if kind in consoles:
                 raise MapError(f"more than one {kind} console")
             consoles[kind] = Console(kind, kind, pos)
-    for pos, circ in power_by_pos.items():
-        if char(pos) != "P":
-            raise MapError(f"circuit {circ!r} console {pos} is not a P square")
+    for cpos, cname in power_by_pos.items():
+        if char(cpos) != "P":
+            raise MapError(f"circuit {cname!r} console {cpos} is not a P square")
 
     for did, p in doors.items():
         sides = {room_of.get(add(p, d)) for d in DIRS4} - {None}
@@ -207,19 +207,19 @@ def parse_map(text: str) -> StaticMap:
         if not any(room_of.get(add(p, d)) for d in DIRS4):
             raise MapError(f"window {wid} at {p} does not face a room")
 
-    crew_spawns = tuple(tuple(p) for p in data.crew_spawns)
-    flank_spawns = tuple(tuple(p) for p in data.flank_spawns)
+    crew_spawns = tuple(to_pos(p) for p in data.crew_spawns)
+    flank_spawns = tuple(to_pos(p) for p in data.flank_spawns)
     for p in crew_spawns + flank_spawns:
         if char(p) != FLOOR:
             raise MapError(f"crew spawn {p} is not floor")
     guards = []
     for g in data.guards:
-        if char(tuple(g.pos)) != FLOOR:
+        if char(to_pos(g.pos)) != FLOOR:
             raise MapError(f"guard {g.id} spawn {g.pos} is not floor")
         for p in g.patrol:
-            if char(tuple(p)) != FLOOR:
+            if char(to_pos(p)) != FLOOR:
                 raise MapError(f"guard {g.id} patrol point {p} is not floor")
-        guards.append(GuardSpawn(g.id, tuple(g.pos), tuple(tuple(p) for p in g.patrol), g.role))
+        guards.append(GuardSpawn(g.id, to_pos(g.pos), tuple(to_pos(p) for p in g.patrol), g.role))
     occupied = [p for p in crew_spawns] + [g.pos for g in guards] + [o[2] for o in objects]
     if len(set(occupied)) != len(occupied):
         raise MapError("two spawns or objects share a square")

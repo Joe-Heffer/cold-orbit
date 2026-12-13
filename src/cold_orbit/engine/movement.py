@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from typing import Any
 
 from .actions import Move, move_reach
 from .combat import finish_overwatch, overwatch_check
@@ -210,9 +211,8 @@ def phase_move(ctx: Ctx) -> None:
         e = s.entities[u]
         side = e.side
         if e.pos != start[u]:
-            mev = ctx.emit(
-                EK.MOVED, actor=u, pos=e.pos, caused_by=ctx.act_causes(u), **{"from": start[u], "steps": acts[u], "path": tuple(trail[u])},
-            )
+            moved_extra: dict[str, Any] = {"from": start[u], "steps": acts[u], "path": tuple(trail[u])}
+            mev = ctx.emit(EK.MOVED, actor=u, pos=e.pos, caused_by=ctx.act_causes(u), **moved_extra)
             e.motion_cause = e.motion_cause if e.motion_cause and e.vel != (0, 0) else None
             if u in slid:
                 cause = ctx.env_cause(f"ice:{slide_from[u][0]},{slide_from[u][1]}")

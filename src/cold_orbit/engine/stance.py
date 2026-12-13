@@ -5,6 +5,8 @@ Pure geometry over the state. Stance belongs to the entity, never to a side.
 
 from __future__ import annotations
 
+from typing import Any
+
 from ..config import Rules
 from .actions import Stance
 from .context import Ctx
@@ -68,7 +70,8 @@ def set_stance(ctx: Ctx, e: Entity, stance: str, causes: tuple[int | None, ...] 
         return
     old = e.stance
     e.stance = stance
-    ctx.emit(EK.STANCE_CHANGED, actor=e.id, pos=e.pos, caused_by=causes, **{"from": old, "to": stance})
+    extra: dict[str, Any] = {"from": old, "to": stance}
+    ctx.emit(EK.STANCE_CHANGED, actor=e.id, pos=e.pos, caused_by=causes, **extra)
 
 
 def phase_stance(ctx: Ctx) -> None:

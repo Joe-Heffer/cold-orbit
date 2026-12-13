@@ -221,7 +221,7 @@ _ATTACH = re.compile(r"https://github\.com/(?:user-attachments/files|[\w.-]+/[\w
 
 
 def is_feedback_issue(body: str | None) -> bool:
-    return bool(body) and "cold-orbit-feedback" in body
+    return body is not None and "cold-orbit-feedback" in body
 
 
 def attachment_urls(text: str | None) -> list[str]:
