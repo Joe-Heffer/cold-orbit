@@ -15,8 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..config import AUGMENTS, ITEMS, Config, default_config
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
-FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases")
-OPTIONAL_FILES = ("bases",)  # presentation only: a config without them still loads
+FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases", "traffic")
+OPTIONAL_FILES = ("bases", "traffic")  # presentation only: a config without them still loads
 SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
 REGIONS = ("open", "belt", "faction")
 KITS = ("grenades", "slow_grenades", "decoys", "charges", "flashbangs")
@@ -269,6 +269,7 @@ class Station(Strict):
     upgrades: tuple[str, ...] = ()
     augments: tuple[str, ...] = ()  # U5: what the clinic fits
     base: str | None = None  # the walkable colony base layout (presentation only)
+    traffic: float = Field(1.0, ge=0, description="W1: weight of this station's lanes (presentation only)")
 
     @model_validator(mode="after")
     def _services(self) -> Station:
@@ -297,6 +298,7 @@ class BaseNpc(Strict):
     name: str
     colour: str = "#c9b28a"
     lines: tuple[str, ...] = ()
+    wander: Literal["room", "base", "still"] = "room"  # how far they walk from where they stand
 
 
 class Base(Strict):
@@ -319,6 +321,69 @@ class Base(Strict):
             bad = set(pt.needs) - set(SERVICES)
             if bad:
                 raise ValueError(f"base point {pid}: unknown services {sorted(bad)}")
+        return self
+
+
+class TrafficClass(Strict):
+    """W1 to W3: a kind of craft in the world traffic (presentation only)."""
+
+    name: str
+    kind: Literal["lane", "local"] = "lane"  # W2 flies between stations, W3 circles one
+    prefix: str = ""
+    speed: float = Field(0.1, gt=0, description="W2: AU a day")
+    per_epoch: int = Field(0, ge=0, description="W2: departures per epoch")
+    per_station: int = Field(0, ge=0, description="W3: craft circling each station's body")
+    period_s: tuple[float, float] = (12.0, 30.0)  # W3: seconds a lap on the page
+    goods: tuple[str, ...] = ()  # W2: what it may carry, chosen by price margin
+    cargo: str = ""  # W2: shown instead of goods
+    needs: tuple[str, ...] = ()  # W1: both ends offer at least one of these services
+    same_faction_only: bool = False
+    same_faction: float = Field(1.5, ge=0, description="W1: lane weight factor within one faction")
+    glyph: Literal["chevron", "dart", "box", "diamond"] = "chevron"
+    size: float = Field(1.0, gt=0)
+    colour: str | None = None  # None: the faction's colour
+    visits: bool = True  # W4: its crew show up in colony bases
+    news_arrive: str = ""  # W6
+    news_depart: str = ""
+
+
+class Traffic(Strict):
+    """W1 to W6: the world traffic (docs/campaign-rules.md). Presentation only."""
+
+    epoch_days: int = Field(4, gt=0)
+    lookahead_days: int = Field(40, ge=0)
+    board_days: int = Field(3, ge=0)
+    layover_days: int = Field(2, ge=0)
+    news_days: int = Field(6, ge=0)
+    news_max: int = Field(14, ge=0)
+    chatter_au: float = Field(0.3, ge=0)
+    market_news_min: float = Field(0.12, ge=0)
+    distance_scale: float = Field(0.3, gt=0)
+    distance_power: float = Field(1.5, ge=0)
+    speed_spread: float = Field(0.3, ge=0, lt=1)
+    crowd_max: int = Field(4, ge=0)
+    independent: str = "Independent"
+    independent_colour: str = "#9aa3b2"
+    hull_first: tuple[str, ...] = Field(min_length=1)
+    hull_second: tuple[str, ...] = Field(min_length=1)
+    crew_first: tuple[str, ...] = Field(min_length=1)
+    crew_last: tuple[str, ...] = Field(min_length=1)
+    crew_roles: tuple[str, ...] = Field(min_length=1)
+    arriving_lines: tuple[str, ...] = Field(min_length=1)
+    leaving_lines: tuple[str, ...] = Field(min_length=1)
+    chatter: tuple[str, ...] = ()
+    market_up: str = ""
+    market_down: str = ""
+    classes: dict[str, TrafficClass]
+
+    @model_validator(mode="after")
+    def _classes(self) -> Traffic:
+        for cid, c in self.classes.items():
+            bad = set(c.needs) - set(SERVICES)
+            if bad:
+                raise ValueError(f"traffic class {cid}: unknown services {sorted(bad)}")
+            if not 0 < c.period_s[0] <= c.period_s[1]:
+                raise ValueError(f"traffic class {cid}: period_s must be [shortest, longest] seconds")
         return self
 
 
@@ -470,6 +535,7 @@ class CampaignConfig(Strict):
     ships: dict[str, ShipProfile] = {}  # B12
     site_names: dict[str, tuple[str, ...]] = {}
     bases: dict[str, Base] = {}
+    traffic: Traffic | None = None  # W1 to W6; presentation only
 
     @model_validator(mode="after")
     def _links(self) -> CampaignConfig:
@@ -557,6 +623,11 @@ class CampaignConfig(Strict):
             for f in (a.client, a.target):
                 if f is not None and f not in self.factions:
                     raise ValueError(f"arc stage {i}: unknown faction {f}")
+        if self.traffic is not None:
+            for cid, c in self.traffic.classes.items():
+                for g in c.goods:
+                    if g not in self.goods:
+                        raise ValueError(f"traffic class {cid}: unknown good {g}")
         for role in r.crew_names:
             if not r.crew_names[role]:
                 raise ValueError(f"no names for role {role}")

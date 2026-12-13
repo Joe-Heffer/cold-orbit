@@ -132,6 +132,7 @@ def _rooms(grid: list[str], names: dict[tuple[int, int], str]) -> tuple[list[lis
 def base_info(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     """The docked station's base for the page: layout, rooms, points and people."""
     from .economy import docking_refused
+    from .traffic import docked_crew
 
     if s.station is None:
         raise ValueError("not docked")
@@ -174,5 +175,12 @@ def base_info(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             pid: {"pos": list(pt.pos), "label": pt.label, "panel": pt.panel, "colour": pt.colour, "text": pt.text}
             for pid, pt in pts.items()
         },
-        "npcs": [{"pos": list(n.pos), "name": n.name, "colour": n.colour, "lines": list(n.lines)} for n in base.npcs],
+        "npcs": [
+            {"pos": list(n.pos), "name": n.name, "colour": n.colour, "lines": list(n.lines), "wander": n.wander}
+            for n in base.npcs
+        ],
+        "crowd": [  # W4: crews of craft in port today, walking about
+            {**p, "colour": cc.factions[p["faction"]].colour if p["faction"] else cc.traffic.independent_colour}
+            for p in docked_crew(cc, s.seed, s.station, s.day)
+        ],
     }
