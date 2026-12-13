@@ -20,7 +20,7 @@ docker run --rm -it -v "$PWD:/work" ghcr.io/joe-heffer/cold-orbit playtest --qui
 | `cold-orbit feedback pull [--report]` / `cold-orbit feedback report [PATHS] [--since DATE] [--build SHA]` | Collect feedback players sent from the browser build (GitHub issues, with replays attached) into `playtests/inbox/`, and write `feedback.md`: ratings, human planning time, answers grouped by claim, replays to watch. See [`feedback-loop.md`](feedback-loop.md). |
 | `cold-orbit compare RUN_A RUN_B` | Side-by-side metrics, config differences and trick shares. |
 | `cold-orbit replay info FILE` | Print a replay's map, policies, seed, config, turn count and outcome. |
-| `cold-orbit replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. |
+| `cold-orbit replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. A campaign replay lists its crew by name. |
 | `cold-orbit replay verify FILE` | Re-run a replay and check every event matches. |
 | `cold-orbit check-map [MAP]` | Validate and draw a map. |
 | `cold-orbit campaign [--seed N] [--crew human\|greedy] [--load FILE]` | The campaign in the terminal: fly between stations, trade, take jobs; each mission opens in the hot-seat interface. Type `help` at the prompt. |

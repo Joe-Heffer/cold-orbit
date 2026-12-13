@@ -24,6 +24,9 @@ def view_replay(
         f"Replay: {data['map_name']}, crew {data['policies'].get('crew')} vs guards {data['policies'].get('guard')}, "
         f"seed {data['seed']}, config {data['config_hash']}, outcome {data['outcome']} ({data['outcome_reason']})"
     )
+    crew = crew_line(data)
+    if crew:
+        output_fn(crew)
     for turn, beat, s, evs in replay.iter_beats(data):
         if turn < start_turn:
             continue
@@ -45,3 +48,11 @@ def view_replay(
             r = input_fn("Enter: next beat, q: quit ").strip().lower()
             if r == "q":
                 return
+
+
+def crew_line(data: dict) -> str:
+    """C1: the campaign crew a replay started with, by name; empty for a skirmish."""
+    named = [c for c in data.get("crew_start") or [] if c.get("name")]
+    if not named:
+        return ""
+    return "Crew: " + ", ".join(f"{c['name']} ({c['role']}, {c['id']})" for c in named)

@@ -165,7 +165,8 @@ class StaticMap:
 class CrewStart:
     """C1 to C3: one crew member as a campaign roster sends them into a mission.
 
-    Kit counts of None take the role's defaults; status is ok or wounded."""
+    Kit counts of None take the role's defaults; status is ok or wounded. `name` is the
+    roster name, carried into replays for presentation only: no rule reads it."""
 
     id: str
     role: str
@@ -178,6 +179,7 @@ class CrewStart:
     augments: tuple[str, ...] = ()  # U1 to U4
     sealed: bool = False  # V6: vacuum-rated chassis (frame or salvaged bionic)
     flashbangs: int | None = None  # F1
+    name: str = ""  # presentation only
 
     def to_dict(self) -> dict[str, Any]:
         d = {f: getattr(self, f) for f in self.__slots__}

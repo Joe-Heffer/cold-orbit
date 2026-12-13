@@ -45,6 +45,7 @@ class CrewMember:
             augments=tuple(self.augments),
             sealed=self.sealed,
             flashbangs=self.flashbangs,
+            name=self.name,
         )
 
     @property
