@@ -341,8 +341,10 @@ class Session:
                 w = add(here, d)
                 if charge_requirement(s, w, here) is None:
                     charges.append(self._charge_info(s, w, d))
+        walks = self._charge_walks(s, e, here, parent, {tuple(c["wall"]) for c in charges})
         return {
             "charges": charges,
+            "charge_walks": walks,
             "moves": moves,
             "banks": banks,
             "interacts": interacts,
@@ -439,22 +441,55 @@ class Session:
         beats = self.cfg.rules.beats
         return {"turn": (fuse - 1) // beats, "beat": (fuse - 1) % beats + 1}
 
-    def _charge_info(self, s: GameState, wall, d) -> dict[str, Any]:
+    def _charge_info(self, s: GameState, wall, d, probe: GameState | None = None) -> dict[str, Any]:
         """X4 to X6: what blowing `wall` would do, as far as the crew know. `d` points
-        from the planter into the wall."""
+        from the planter into the wall. `probe` is a scratch clone of `s` to reuse
+        across many walls."""
         m = s.map
         hull = m.is_hull(wall)
         near = m.room_of.get((wall[0] - d[0], wall[1] - d[1]))
         far = None if hull else m.room_of.get(add(wall, d))
-        probe = s.clone()
+        probe = probe if probe is not None else s.clone()
+        had = wall in probe.holes
         probe.holes.add(wall)
+        blast = [_pos(p) for p in blast_squares(probe, wall, self.cfg.rules.blast_radius)]
+        if not had:
+            probe.holes.discard(wall)
         return {
             "wall": _pos(wall),
             "hull": hull,
             "room": near,
             "into": far,
-            "blast": [_pos(p) for p in blast_squares(probe, wall, self.cfg.rules.blast_radius)],
+            "blast": blast,
         }
+
+    def _charge_walks(self, s: GameState, e, here, parent, skip: set) -> list[dict[str, Any]]:
+        """X1 for the planner: plain walls this unit could walk up to in one run move and
+        then charge on its next action. Each wall keeps the shortest walk; walls it can
+        already reach from `here` (`skip`) are left out."""
+        if not e.charges or "breach_charge" not in self.cfg.roles[e.role].abilities:
+            return []
+        best: dict[tuple[int, int], tuple[list, tuple, tuple]] = {}
+        for stand in parent:
+            if stand == here:
+                continue
+            path = path_to(parent, stand)
+            if len(path) > self.cfg.rules.move_range:
+                continue
+            for d in DIRS4:
+                w = add(stand, d)
+                if w in skip or charge_requirement(s, w, stand) is not None:
+                    continue
+                if w not in best or len(path) < len(best[w][0]):
+                    best[w] = (path, stand, d)
+        out = []
+        probe = s.clone()
+        for w, (path, stand, d) in sorted(best.items()):
+            info = self._charge_info(s, w, d, probe)
+            info["stand"] = _pos(stand)
+            info["path"] = [_pos(q) for q in path]
+            out.append(info)
+        return out
 
     def reach(self, pos: list[int]) -> list[list[int]]:
         """Squares a unit at `pos` could walk to in one action, as far as the crew know."""

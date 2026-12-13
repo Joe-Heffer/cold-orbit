@@ -34,6 +34,7 @@ prone_sight_range = 3  # B6: a prone unit is seen only this close
 run_threshold = 3
 shot_range = 10
 overwatch = true   # W1 to W5: cover a line and fire at the first enemy that walks into it
+ally_pass = true   # M3, M9: units of the same side swap squares and walk through each other
 lean = true        # Y1 to Y3: a unit beside a wall leans out to shoot round a corner
 doorway_cover = true  # Y4: a door frame is heavy cover
 heavy_cover_penalty = 0.15  # Y4: extra hit chance lost when the cover is a door frame

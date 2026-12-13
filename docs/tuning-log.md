@@ -548,3 +548,11 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 
 * Change: `max_turns` is now 0 in `config/default.toml`, meaning no limit. The per-mission formula (`min_turns`, `turn_pace`, `turn_slack`) applies only when `max_turns` is above 0. The browser shows the turn count without a limit or clock warnings. Bot games stop after 200 turns (`BOT_STALL_TURNS`) so a stalled simulation cannot run forever.
 * Not compared on fixed seeds: this was a direct request, not a tuning round. Expect the `timeouts` check to read 0 and win rates to rise slightly; re-baseline on the next playtest.
+
+## 2026-12-12: allies do not block movement (rules M3, M9)
+
+* Change: `config/default.toml` & `src/cold_orbit/config.py`: `ally_pass = true`; `engine/movement.py`: units of the same side swap squares and walk through allies that are not stepping, but cannot finish on one (stop quietly, `blocked` reason `ally`). Applies to crew and guards alike, so side-swap symmetry holds. Scenario tests in `tests/test_movement.py`.
+* Why: designer request. A crew member standing in a corridor stopped a teammate behind it, with a bump noise, which felt like the game fighting the player.
+* Runs compared: `playtest --quick 0.25 --no-heldout --no-replays`, `ally_pass = false` vs `true`, same panel and seeds.
+* Result: tuning-map win rate 0.761 → 0.751; confusion 3.67 → 3.27; after_decided 5.21 → 4.87; other headline measures within their limits. One cell fell with its interval below zero: Cold Storage, greedy crew, 73% → 47% (−53% to −7%, 15 seeds), and one new finding (`ladder:Cold Storage:novice>greedy`, rank 0.04). The verdict gate says REVERT on that cell and on the total finding rank (0.56 → 0.61). Guards pass each other too, which may help them on Cold Storage; not checked.
+* Decision: keep provisionally as a design request, pending the designer's call. Next: rerun Cold Storage at full size to see whether the greedy drop holds, and watch whether guards bunching through each other is the cause.
