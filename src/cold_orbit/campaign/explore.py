@@ -56,7 +56,7 @@ def ship_position(s: CampaignState, cc: CampaignConfig) -> tuple[float, float]:
         return position(cc, s.orbit.body, s.day + s.orbit.watch / cc.rules.watches_per_day)
     if s.free_flight is not None:
         return s.free_flight.pos
-    return s.transit.position()
+    return s.transit_now.position()
 
 
 def world_sites(seed: int, body_id: str, cc: CampaignConfig) -> tuple[SeededSite, ...]:
@@ -168,7 +168,7 @@ def plot_body(s: CampaignState, body_id: str, throttle: str, cc: CampaignConfig)
     days, target, au = intercept_body(cc, start, body_id, s.day, eco.speed(s, cc, throttle))
     fuel = eco.leg_fuel(cc, throttle, au)
     seg = cc.rules.segment_days
-    segments = []
+    segments: list[dict[str, Any]] = []
     for k in range(seg, days, seg):
         p = (start[0] + (target[0] - start[0]) * k / days, start[1] + (target[1] - start[1]) * k / days)
         region, fac = region_of(cc, p, s.day + k)
@@ -190,7 +190,7 @@ def plot_body(s: CampaignState, body_id: str, throttle: str, cc: CampaignConfig)
 
 def body_approach(s: CampaignState, cc: CampaignConfig, body_id: str) -> dict[str, Any]:
     """S1/T9: manual-flight capture range and relative speed for entering local orbit."""
-    ff = s.free_flight
+    ff = s.flight
     t = s.day + ff.day_frac
     bp = position(cc, body_id, t)
     bv = body_velocity(cc, body_id, t)
@@ -303,7 +303,7 @@ def _apply_orbital_hazard(ctx: Ctx, body_id: str, sector: int, cause: int) -> bo
     """Apply rotating hazard damage if `sector` is swept on this watch. Returns True if hit."""
     s, cc = ctx.s, ctx.cc
     b = cc.bodies[body_id]
-    haz = hazard_sectors(cc, body_id, s.orbit.total_watches)
+    haz = hazard_sectors(cc, body_id, s.orbit_now.total_watches)
     if sector not in haz or b.hazard_hull <= 0:
         return False
     dmg = max(1, round(b.hazard_hull * eco.hazard_mult(s, cc)))
@@ -326,7 +326,7 @@ def _apply_orbital_hazard(ctx: Ctx, body_id: str, sector: int, cause: int) -> bo
 def survey(ctx: Ctx, a: Survey, tick_fn) -> None:
     """S4, S5: Drift & Integrate, Low-Orbit Skim, or Survey Probe."""
     s, cc, r = ctx.s, ctx.cc, ctx.cc.rules
-    orb = s.orbit
+    orb = s.orbit_now
     bid = orb.body
     sites = world_sites(s.seed, bid, cc)
     if a.mode == "drift":
@@ -382,7 +382,7 @@ def survey(ctx: Ctx, a: Survey, tick_fn) -> None:
 def skim_fuel(ctx: Ctx, a: SkimFuel, tick_fn) -> None:
     """S6: harvest reaction mass from volatile-rich moons, rings or comets."""
     s, cc, r = ctx.s, ctx.cc, ctx.cc.rules
-    orb = s.orbit
+    orb = s.orbit_now
     bid = orb.body
     b = cc.bodies[bid]
     sec = orb.sector if a.sector is None else a.sector
@@ -404,7 +404,7 @@ def skim_fuel(ctx: Ctx, a: SkimFuel, tick_fn) -> None:
 def explore_site(ctx: Ctx, a: ExploreSite, tick_fn) -> None:
     """S7: drop the skiff onto a pinpointed site (Delve chain or Tactical Drop)."""
     s, cc, r = ctx.s, ctx.cc, ctx.cc.rules
-    orb = s.orbit
+    orb = s.orbit_now
     bid = orb.body
     sites = world_sites(s.seed, bid, cc)
     st = next(x for x in sites if x.slot == a.slot)
@@ -512,7 +512,7 @@ def chart_pay(cc: CampaignConfig, body_id: str) -> int:
 def sell_charts(ctx: Ctx) -> None:
     """S9: sell all compiled orbital charts to the current station's faction."""
     s, cc = ctx.s, ctx.cc
-    st = cc.stations[s.station]
+    st = cc.stations[s.here]
     total_cr = sum(chart_pay(cc, bid) for bid in s.charts)
     total_rep = cc.rules.chart_rep * len(s.charts)
     sold = list(s.charts)

@@ -165,7 +165,7 @@ class CrewMember(Strict):
 
 class Config(Strict):
     name: str = "default"
-    rules: Rules = Rules()
+    rules: Rules = Field(default_factory=Rules)
     roles: dict[str, Role]
     crew: tuple[CrewMember, ...]
     guard_role: str = "guard"

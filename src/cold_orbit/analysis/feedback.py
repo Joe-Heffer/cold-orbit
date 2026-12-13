@@ -64,7 +64,7 @@ def pull(
     """Save every feedback issue in `repo` as `out/issue-<n>.json`. An issue already
     saved is skipped unless it changed since (or `refresh`)."""
     out.mkdir(parents=True, exist_ok=True)
-    counts = Counter()
+    counts: Counter[str] = Counter()
     for it in _issues(repo, api):
         if not fb.is_feedback_issue(it.get("body")):
             continue

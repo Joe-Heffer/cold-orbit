@@ -285,6 +285,19 @@ class Station(Strict):
         return self
 
 
+class Gate(Strict):
+    """G1 to G4: a jump gate linking two stations, shut until the arc opens it."""
+
+    name: str
+    ends: tuple[str, str] = Field(description="G1: the two stations it links, either way")
+    opens_after: int = Field(0, ge=0, description="G1: arc stages won before it opens")
+    days: int = Field(ge=1, description="G2: days a transit takes")
+    fuel: int = Field(0, ge=0, description="G2: fuel a transit burns")
+    toll: int = Field(0, ge=0, description="G2: credits a transit costs, moved by reputation")
+    text: str = ""
+    opened: str = ""  # G1: the news when it opens
+
+
 BASE_PANELS = ("ship", "market", "jobs", "crew", "chrome", "bar")
 
 
@@ -552,6 +565,7 @@ class CampaignConfig(Strict):
     start_crew: tuple[StartCrew, ...] = ()  # from the tactical config
     bodies: dict[str, Body]
     stations: dict[str, Station]
+    gates: dict[str, Gate] = {}  # G1 to G4
     factions: dict[str, Faction]
     goods: dict[str, Good]
     encounters: dict[str, Encounter]
@@ -604,12 +618,12 @@ class CampaignConfig(Strict):
             for g in s.goods:
                 if g not in self.goods:
                     raise ValueError(f"station {sid}: unknown good {g}")
-            for u in s.upgrades:
-                if u not in r.upgrades:
-                    raise ValueError(f"station {sid}: unknown upgrade {u}")
-            for u in s.augments:
-                if u not in r.augments:
-                    raise ValueError(f"station {sid}: unknown augment {u}")
+            for up in s.upgrades:
+                if up not in r.upgrades:
+                    raise ValueError(f"station {sid}: unknown upgrade {up}")
+            for aug in s.augments:
+                if aug not in r.augments:
+                    raise ValueError(f"station {sid}: unknown augment {aug}")
             if s.upgrades and "shipyard" not in s.services:
                 raise ValueError(f"station {sid}: upgrades need the shipyard service")
             if s.augments and "clinic" not in s.services:
@@ -623,6 +637,11 @@ class CampaignConfig(Strict):
                 for svc in s.services:
                     if SERVICE_PANEL[svc] not in panels:
                         raise ValueError(f"station {sid}: base {s.base} has nowhere to use {svc}")
+        for gid, gate in self.gates.items():
+            if gate.ends[0] == gate.ends[1] or any(e not in self.stations for e in gate.ends):
+                raise ValueError(f"gate {gid}: ends must be two different stations")
+            if gate.opens_after > len(self.arc):
+                raise ValueError(f"gate {gid}: opens_after is past the last arc stage")
         for eid, e in self.encounters.items():
             if set(e.regions) - set(REGIONS):
                 raise ValueError(f"encounter {eid}: unknown region")
@@ -657,17 +676,17 @@ class CampaignConfig(Strict):
             if kind == "encounter" and arg not in self.encounters:
                 raise ValueError(f"lore {lid}: unknown encounter {arg}")
         for i, a in enumerate(self.arc):
-            for s in (a.offer, a.site):
-                if s not in self.stations:
-                    raise ValueError(f"arc stage {i}: unknown station {s}")
-            for f in (a.client, a.target):
-                if f is not None and f not in self.factions:
-                    raise ValueError(f"arc stage {i}: unknown faction {f}")
+            for stn in (a.offer, a.site):
+                if stn not in self.stations:
+                    raise ValueError(f"arc stage {i}: unknown station {stn}")
+            for fac in (a.client, a.target):
+                if fac is not None and fac not in self.factions:
+                    raise ValueError(f"arc stage {i}: unknown faction {fac}")
         if self.traffic is not None:
-            for cid, c in self.traffic.classes.items():
-                for g in c.goods:
+            for tid, tc in self.traffic.classes.items():
+                for g in tc.goods:
                     if g not in self.goods:
-                        raise ValueError(f"traffic class {cid}: unknown good {g}")
+                        raise ValueError(f"traffic class {tid}: unknown good {g}")
         for role in r.crew_names:
             if not r.crew_names[role]:
                 raise ValueError(f"no names for role {role}")

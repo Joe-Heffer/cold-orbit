@@ -24,6 +24,10 @@ def advance_arc(ctx: Ctx, cause: int) -> None:
     stage = cc.arc[s.arc_stage]
     s.arc_stage += 1
     ev = ctx.emit(CK.ARC, stage.done, caused_by=cause, stage=s.arc_stage)
+    for gid, g in cc.gates.items():  # G1: gates this stage opens
+        if g.opens_after == s.arc_stage and s.arc_stage < len(cc.arc):
+            a, b = (cc.stations[x].name for x in g.ends)
+            ctx.emit(CK.GATE_OPENED, g.opened or f"{g.name} is open between {a} and {b}.", caused_by=ev, gate=gid)
     if s.arc_stage >= len(cc.arc):
         over(ctx, "campaign_win", (cc.arc_win or "the arc is complete").replace("{ship}", s.ship.name), ev)
 

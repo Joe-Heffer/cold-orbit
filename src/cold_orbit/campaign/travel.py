@@ -51,7 +51,7 @@ def plot(s: CampaignState, dest: str, throttle: str, cc: CampaignConfig) -> dict
     seg = cc.rules.segment_days
     fuel = eco.leg_fuel(cc, throttle, au)
     sp = eco.strain_preview(s, cc, start, target, days, fuel)
-    segments = []
+    segments: list[dict[str, Any]] = []
     for k in range(seg, days, seg):
         p = (start[0] + (target[0] - start[0]) * k / days, start[1] + (target[1] - start[1]) * k / days)
         region, fac = region_of(cc, p, s.day + k)
@@ -167,7 +167,7 @@ def undock(ctx: Ctx) -> None:
         ctx.stat("undocks")
         ctx.emit(CK.UNDOCKED, f"Broke orbit from {cc.bodies[bid].name} on manual helm.", body=bid)
         return
-    origin = s.station
+    origin = s.here
     pos = station_position(cc, origin, s.day)
     vel = station_velocity(cc, origin, s.day)
     heading = math.atan2(vel[1], vel[0]) if math.hypot(*vel) > 1e-9 else 0.0
@@ -180,7 +180,7 @@ def undock(ctx: Ctx) -> None:
 
 def station_approach(s: CampaignState, cc: CampaignConfig, station_id: str) -> dict[str, Any]:
     """T9: distance, relative speed and docking status for `station_id` from manual flight."""
-    ff = s.free_flight
+    ff = s.flight
     t = s.day + ff.day_frac
     sp = station_position(cc, station_id, t)
     sv = station_velocity(cc, station_id, t)
@@ -232,7 +232,7 @@ def fly_step(ctx: Ctx, a: FlyStep) -> None:
     """T6 to T10: advance manual orbital flight by `a.dt` days under gravity and thrust."""
     s, cc = ctx.s, ctx.cc
     r = cc.rules
-    ff = s.free_flight
+    ff = s.flight
     if a.heading is not None and math.isfinite(a.heading):
         ff.heading = a.heading
 
@@ -300,7 +300,7 @@ def fly(ctx: Ctx) -> None:
     """T5, E1: fly day by day until arrival, an encounter or a mission."""
     s, cc = ctx.s, ctx.cc
     while s.transit is not None and s.encounter is None and s.battle is None and s.mission is None and not s.outcome:
-        t = s.transit
+        t = s.transit_now
         t.progress += 1
         tick(ctx)
         if s.outcome:
@@ -314,12 +314,12 @@ def fly(ctx: Ctx) -> None:
 
 def arrive(ctx: Ctx) -> None:
     s, cc = ctx.s, ctx.cc
-    if s.transit.dest_body:
-        bid = s.transit.dest_body
+    if s.transit_now.dest_body:
+        bid = s.transit_now.dest_body
         s.transit = None
         enter_orbit(ctx, bid, watch=0)
         return
-    dest = s.transit.dest
+    dest = s.transit_now.dest
     s.transit = None
     s.station = dest
     ev = ctx.emit(CK.ARRIVED, f"Docked at {cc.stations[dest].name}.", station=dest)
@@ -392,7 +392,7 @@ def strain(ctx: Ctx, cause: int | None = None) -> None:
 
 def roll_encounter(ctx: Ctx, segment: int) -> None:
     """E1 to E3: one roll per segment against the danger of the region."""
-    t = ctx.s.transit
+    t = ctx.s.transit_now
     roll_encounter_at(ctx, t.position(), t.leg, segment)
 
 
@@ -429,7 +429,7 @@ def roll_encounter_at(ctx: Ctx, pos: tuple[float, float], leg: int, segment: int
 def choose(ctx: Ctx, a: Choose) -> None:
     """E4 to E7, S7: the choice's check, then its outcome (for flight encounters and delves)."""
     s, cc = ctx.s, ctx.cc
-    enc = s.encounter
+    enc = s.encounter_now
     card = cc.delves[enc.card] if enc.delve else cc.encounters[enc.card]
     c = card.choices[a.choice]
     cause = ctx.emit(CK.CHOICE, c.label, card=enc.card, choice=a.choice, delve=enc.delve)

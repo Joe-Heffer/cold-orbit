@@ -45,6 +45,8 @@ def phase_interact(ctx: Ctx) -> None:
                     ctx.listening.add(uid)
                     ctx.emit(EK.LISTENED, actor=uid, pos=e.pos, caused_by=causes)
             case Tag(target=t):
+                if e.side is None:
+                    continue
                 k = s.knowledge[e.side]
                 if has_ability(e, "tag", cfg) and t in k.visible:
                     k.tags[t] = ctx.turn + r.tag_turns

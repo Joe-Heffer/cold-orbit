@@ -72,7 +72,7 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
     }
 
     # ----- usage and dominance ---------------------------------------------------
-    by_kind: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: {"uses": 0, "contributed": 0, "contributed_crew": 0, "games": set()})
+    by_kind: dict[tuple[str, str], dict[str, Any]] = defaultdict(lambda: {"uses": 0, "contributed": 0, "contributed_crew": 0, "games": set()})
     for u in usage:
         d = by_kind[(u["kind"], u["actor_side"])]
         d["uses"] += int(u["uses"])
@@ -96,7 +96,7 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
     )
     approaches = [set(filter(None, str(g.get("approach", "")).split("|"))) for g in games]
     kinds = sorted(set().union(*approaches)) if approaches else []
-    dom = []
+    dom: list[dict[str, Any]] = []
     for kd in kinds:
         used = [i for i, a in enumerate(approaches) if kd in a]
         not_used = [i for i in range(n) if i not in set(used)]
@@ -140,7 +140,7 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
 
     # ----- diversity among wins ------------------------------------------------
     win_approaches = Counter(str(g.get("approach", "")) or "(no environment or ability)" for g in wins)
-    mix = Counter()
+    mix: Counter[str] = Counter()
     for g in wins:
         for part in filter(None, str(g.get("action_mix", "")).split("|")):
             a, c = part.split(":")
@@ -157,27 +157,22 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
     }
 
     # ----- branching, predictability, explanation ---------------------------------
-    b = [_f(t.get("branching_log10")) for t in turns]
-    b = [x for x in b if x is not None]
+    b = [x for x in (_f(t.get("branching_log10")) for t in turns) if x is not None]
     s["branching_log10"] = {
         "mean": round(mean(b), 2) if b else None,
         "median": round(median(b), 2) if b else None,
         "max": round(max(b), 2) if b else None,
     }
-    p = [_f(g.get("pred_p_true_mean")) for g in games]
-    base = [_f(g.get("pred_baseline_mean")) for g in games]
-    top5 = [_f(g.get("pred_top5_rate")) for g in games]
-    p = [x for x in p if x is not None]
-    base = [x for x in base if x is not None]
-    top5 = [x for x in top5 if x is not None]
+    p = [x for x in (_f(g.get("pred_p_true_mean")) for g in games) if x is not None]
+    base = [x for x in (_f(g.get("pred_baseline_mean")) for g in games) if x is not None]
+    top5 = [x for x in (_f(g.get("pred_top5_rate")) for g in games) if x is not None]
     s["predictability"] = {
         "p_true_mean": round(mean(p), 5) if p else None,
         "uniform_baseline": round(mean(base), 5) if base else None,
         "lift": round(mean(p) / mean(base), 2) if p and base and mean(base) > 0 else None,
         "top5_rate": round(mean(top5), 3) if top5 else None,
     }
-    sec = [_f(g.get("crew_plan_seconds_mean")) for g in games]
-    sec = [x for x in sec if x is not None]
+    sec = [x for x in (_f(g.get("crew_plan_seconds_mean")) for g in games) if x is not None]
     s["crew_plan_seconds_mean"] = round(mean(sec), 3) if sec else None
     s["outcomes_via_chain"] = {
         "crew_favoured": sum(1 for c in chains if c["favours"] == "crew"),
@@ -352,7 +347,7 @@ KEYS = [
 
 def _get(s: dict, key):
     if isinstance(key, tuple):
-        v = s
+        v: Any = s
         for k in key:
             v = v.get(k) if isinstance(v, dict) else None
         return v

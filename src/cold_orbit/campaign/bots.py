@@ -29,6 +29,7 @@ ENGAGE_FUEL_PENALTY = 0.5
 ENGAGE_HULL_FLOOR = 0.4  # below this share of hull a bot will not start a fight
 ENGAGE_HULL_FLOOR_PENALTY = 0.6
 ENGAGE_NOISE = 0.05
+GATE_MARGIN_DAYS = 5  # G2: a gate route must save this many days over the cruise
 
 
 class CampaignBot:
@@ -380,6 +381,9 @@ class CampaignBot:
         for g in goals:
             if g == here:
                 continue
+            via = self._gate_route(v, routes, here, g, ok)
+            if via:
+                return via
             opts = [r for r in ok if r["dest"] == g]
             if opts:
                 job = next((j for j in v["jobs"] if j["site"] == g), None)
@@ -398,6 +402,37 @@ class CampaignBot:
                 r = self.rng.choice(sorted(stops, key=lambda r: r["days"])[:3])
                 return {"type": "Travel", "dest": r["dest"], "throttle": "cruise"}
         return {"type": "Wait", "days": 5}
+
+    def _gate_route(self, v, routes, here, g, ok) -> dict[str, Any] | None:
+        """G2: take an open gate, or fly to one, when that beats the cruise to `g` by a margin."""
+        gates = self.info.get("gates", {})
+        if not v.get("gates_open"):
+            return None
+        cruise = {r["dest"]: r for r in routes if r["throttle"] == "cruise"}
+        if g not in cruise:
+            return None
+        speed = v["ship"]["speed"]["cruise"]
+        direct = cruise[g]["days"]
+        best = None
+        for gid in v["gates_open"]:
+            a, b = gates[gid]["ends"]
+            for x, y in ((a, b), (b, a)):
+                if y == here or (x != here and x not in cruise):
+                    continue
+                to_x = 0 if x == here else cruise[x]["days"]
+                on = 0 if y == g else self._dist(cruise[y]["to"], cruise[g]["to"]) / speed
+                cost = to_x + gates[gid]["days"] + on
+                if cost + GATE_MARGIN_DAYS < direct and (best is None or cost < best[0]):
+                    best = (cost, gid, x)
+        if best is None:
+            return None
+        _, gid, x = best
+        if x == here:
+            mine = next((d for d in v["dock"].get("gates", []) if d["id"] == gid), None)
+            return {"type": "Jump", "gate": gid} if mine and mine["blocked"] is None else None
+        if any(r["dest"] == x and r["throttle"] == "cruise" for r in ok):
+            return {"type": "Travel", "dest": x, "throttle": "cruise"}
+        return None
 
     def _trade_goal(self, v, routes) -> list[str]:
         cargo = v["ship"]["cargo"]

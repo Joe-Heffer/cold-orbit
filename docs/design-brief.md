@@ -73,15 +73,12 @@ These rules apply to crew, guards and loose objects alike. Unplanned combination
 | Scout | Listen, tag an enemy, plant decoy |
 | Leader | Conditional command: shift one ally’s action to another beat if a condition is met during the turn; two flashbangs that stun everyone in sight of the flash for two beats, so the crew can storm a room (rules F1 to F7) |
 
-Decision record: the leader’s ability was ambiguous in the original brief (“move one ally’s action to a different beat”). We chose a conditional trigger set at plan time (rules L1 to L4), which keeps resolution a pure function of the two plans.
-
-Bond abilities (paired crew abilities) are out of scope for now. The ability registry has an extension point for them.
+Decision record: the leader’s ability was ambiguous in the original brief (“move one ally’s action to a different beat”). We chose a conditional trigger set at plan time (rules L1 to L4), which keeps resolution a pure function of the two plans, alongside paired heist cues (`SyncOrder`, rules L5 to L7) that grant aim and cover-piercing bonuses when allied roles coordinate in sequence.
 
 ### Harm
 
-* First serious hit wounds: the unit loses one AP until treated
-* A second hit before treatment kills
-* A unit next to cover facing the shooter is pinned instead (one AP fewer next turn); flank it, bank a shot or use a grenade to wound it
+* Every role starts with a hit-point pool (`hp` in `[roles.*]`; default 3 for crew, 1 for patrollers and breachers, 2 for suppressors): each uncovered hit removes 1 HP, wounding the unit at 1 HP (−1 AP from the next turn) and killing it at 0 HP
+* A unit next to cover facing the shooter is pinned instead (one AP fewer next turn) and loses hit chance; flank it, bank a shot, use a grenade or exploit a heist cue to wear it down
 * Each crew member carries one escape item: breach seal, tether, smoke or medical foam
 
 ### Test mission: Repossession
@@ -90,7 +87,7 @@ A mining station in Saturn’s rings.
 
 * 20 × 14 grid
 * Rooms: dock, corridor, crew quarters, drill control, airlock
-* Objective: reach drill control, then leave via the dock
+* Objective: start the drill console in drill control (by default, completing the objective wins at the end of the turn; switching `extraction = true` also requires returning survivors to the dock)
 * Four crew against six guards
 * Drill control opens only off the crew quarters, so the crew must cross a guarded room
 * One gravity switch, three windows, five sealable doors
@@ -102,17 +99,17 @@ The map is defined in `maps/repossession.toml`.
 
 Between missions the crew fly their ship, the Kittiwake, around the Solar System. The detailed rules are in [`campaign-rules.md`](campaign-rules.md); every number is in `config/campaign/`.
 
-* **The system map:** real planets, moons and the asteroid belt, moving on their orbits day by day. Twelve stations belong to four factions: the Inner Compact (Earth, Luna, Venus), the Ares Directorate (Mars, Mercury), the Belt Free Ports (Ceres, Vesta, Ganymede) and the Ring Miners’ Union (Callisto, Titan, Saturn’s rings), plus one derelict ship nobody owns.
+* **The system map:** real planets, moons and the asteroid belt, moving on their orbits day by day. Eleven faction stations belong to four factions—the Inner Compact (Earth, Luna, Venus), the Ares Directorate (Mars, Mercury), the Belt Free Ports (Ceres, Vesta, Ganymede) and the Ring Miners’ Union (Callisto, Titan, Saturn’s rings)—plus one derelict ship nobody owns (twelve stations in all).
 * **Flying:** the player plots a straight intercept course to where a station will be on arrival. Cruise is cheap; a hard burn is about twice as fast and burns more than twice the fuel. Planets keep moving while the ship flies.
 * **Encounters:** every few days in flight something may happen, more often in the belt and near patrolled stations. Each encounter is a card with choices (fight, run, pay, help, board) and shows the chance of anything left to luck. Some choices board a ship and start a tactical mission.
 * **Ship engagements:** choosing to fight raiders or a gunship starts a short battle (rules B1 to B12). Each round both ships secretly pick a manoeuvre (close, hold, break away) and an order (fire, jam, brace, vent). Range decides who boards whom and who gets away; reactor heat forces a rhythm of firing and venting, and a venting ship cannot burn, which is the opening to catch or lose it. The crew man the helm, guns, engines and sensors, so a wounded gunner shoots worse and a dead scout leaves you blind to the enemy's heat.
-* **Reach:** the crew start around Earth and Luna. Nothing is locked, but the belt’s debris, Jupiter’s radiation and the cold past the belt wear down an unprepared ship (rules R1 to R6). The upgrades that keep them out are sold at shipyards further out each step, so the ship is fitted out on the way to Saturn and beyond, and the course preview shows what each leg will cost.
+* **Reach:** the crew start around Earth and Luna. Nothing is locked, but the belt’s debris, Jupiter’s radiation and the cold past the belt wear down an unprepared ship (rules R1 to R6). The upgrades that keep them out are sold at shipyards further out each step, so the ship is fitted out on the way to Saturn and beyond, and the course preview shows what each leg will cost. Jump gates left by the machine minds link Gateway Ring to Jupiter and Saturn and open as the story moves on (rules G1 to G4), so the long haul becomes optional once the arc reaches the outer planets.
 * **Trade and upkeep:** stations buy and sell four goods at drifting prices, sell fuel, repairs, kit, escape items and ship upgrades, and treat or replace crew. Wages are due every ten days.
 * **Reputation:** each faction remembers what you did. Good standing lowers prices; bad standing brings gunships and, eventually, closed ports.
 * **Contracts:** stations offer jobs at other factions’ stations, played as tactical missions on the existing maps. Pay grows with distance and with alert guards.
-* **Carry-over:** wounds, deaths, grenades, charges, decoys and escape items carry over between missions. The player chooses who goes, can withdraw, and can heal, hire and re-equip at ports.
+* **Carry-over:** wounds, deaths, grenades, flashbangs, charges, decoys, escape items, augments and veteran standing carry over between missions. The player chooses who goes, can withdraw, and can heal, hire and re-equip at ports.
 * **A living system:** named freighters, haulers, liners, couriers and patrols fly between the stations voyage after voyage, tugs circle the ports, station boards list who is due, crews from docked ships wander the colony bases and a news feed reports arrivals and price moves (rules W1 to W6). For now this is scenery: it is worked out from the seed and the day and no rule reads it.
-* **A short story:** four story jobs (“The Long Patience”) lead from a debt-collecting errand at Luna to a fight for a drill station in Saturn’s rings.
+* **A short story:** four story jobs (“The Long Patience”) lead from a debt-collecting errand at Gateway Ring over Earth to a fight for a drill station in Saturn’s rings.
 
 Decision record:
 
@@ -140,8 +137,8 @@ Decision record:
 
 ## Out of scope for now
 
-* Art, sound, animation and polish
+* Production art polish and final engine VFX (existing Forma sprites, walkable colony bases, parallax scenes, the 3D ship preview and generated audio are presentation-only)
 * Player-owned bases and fleets, ship-to-ship combat on a grid and a longer campaign than the four-job arc
 * Dialogue and the traitor mechanic. The transmitter job (O4) is a plain side job that one crew member offers; it has no hidden loyalty or betrayal yet. The story is limited to the arc’s short briefings
-* Bond abilities, multiple decks and destructible stations
-* Augments beyond the first four (U1 to U4), and any for guards; neural upgrades are still lore only
+* Multiple decks and destructible stations
+* Guard augments and neural upgrades beyond the first four crew augments (U1 to U4) plus salvaged vacuum chassis (S10)

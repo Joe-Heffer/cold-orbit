@@ -248,18 +248,8 @@ def _can_reach_console(state: GameState, at: Pos, console_pos: Pos, cfg: Config)
     return can_see(state, at, console_pos, cfg.rules)
 
 
-def interact_requirement(state: GameState, e: Any, feature: str, value: str, at: Pos, cfg: Config) -> str | None:
-    """Return an error message if unit `e` standing at `at` cannot set `feature` to `value`."""
+def _interact_switch_requirement(state: GameState, e: Any, feature: str, value: str, at: Pos, cfg: Config) -> str | None:
     m = state.map
-    if feature in m.doors:
-        if value not in ("open", "closed"):
-            return "doors take open or closed"
-        if cheb(at, m.doors[feature]) <= 1:
-            return None
-        k = m.consoles.get("doors")
-        if k and has_ability(e, "control", cfg) and _can_reach_console(state, at, k.pos, cfg):
-            return None
-        return f"must stand next to {feature} (or, as engineer, reach the door control)"
     if feature == "gravity":
         if value not in ("on", "off"):
             return "gravity takes on or off"
@@ -271,17 +261,20 @@ def interact_requirement(state: GameState, e: Any, feature: str, value: str, at:
         if _can_reach_console(state, at, g.pos, cfg):
             return None
         return "must stand next to or see the gravity switch" if cfg.rules.remote_control else "must stand next to the gravity switch"
-    if feature.startswith("power:"):
-        if value not in ("on", "off"):
-            return "power takes on or off"
-        c = m.consoles.get(feature)
-        if c is None:
-            return f"no console {feature}"
-        if not has_ability(e, "control", cfg):
-            return "only the engineer can work the power panel"
-        if _can_reach_console(state, at, c.pos, cfg):
-            return None
-        return "must stand next to or see the power panel" if cfg.rules.remote_control else "must stand next to the power panel"
+    if value not in ("on", "off"):
+        return "power takes on or off"
+    c = m.consoles.get(feature)
+    if c is None:
+        return f"no console {feature}"
+    if not has_ability(e, "control", cfg):
+        return "only the engineer can work the power panel"
+    if _can_reach_console(state, at, c.pos, cfg):
+        return None
+    return "must stand next to or see the power panel" if cfg.rules.remote_control else "must stand next to the power panel"
+
+
+def _interact_mission_console(state: GameState, e: Any, feature: str, value: str, at: Pos) -> str | None:
+    m = state.map
     if feature == "drill":
         if value != "start":
             return "drill takes start"
@@ -313,6 +306,208 @@ def interact_requirement(state: GameState, e: Any, feature: str, value: str, at:
     return f"unknown feature {feature!r}"
 
 
+def interact_requirement(state: GameState, e: Any, feature: str, value: str, at: Pos, cfg: Config) -> str | None:
+    """Return an error message if unit `e` standing at `at` cannot set `feature` to `value`."""
+    m = state.map
+    if feature in m.doors:
+        if value not in ("open", "closed"):
+            return "doors take open or closed"
+        if cheb(at, m.doors[feature]) <= 1:
+            return None
+        k = m.consoles.get("doors")
+        if k and has_ability(e, "control", cfg) and _can_reach_console(state, at, k.pos, cfg):
+            return None
+        return f"must stand next to {feature} (or, as engineer, reach the door control)"
+    if feature == "gravity" or feature.startswith("power:"):
+        return _interact_switch_requirement(state, e, feature, value, at, cfg)
+    return _interact_mission_console(state, e, feature, value, at)
+
+
+def _validate_move(
+    state: GameState, e: Any, a: Move, at: Pos, beat: int, tag: str, cfg: Config, errs: list[str]
+) -> Pos:
+    r = cfg.rules
+    path, gait = a.path, a.gait
+    if not path:
+        errs.append(f"{tag}: empty path")
+        return at
+    if gait not in GAITS:
+        errs.append(f"{tag}: gait must be one of {GAITS}")
+        return at
+    if gait != "run" and not r.stance:
+        errs.append(f"{tag}: stances are switched off in this config")
+        return at
+    reach = move_reach(e, gait, beat, cfg)
+    if len(path) > reach:
+        errs.append(f"{tag}: a {gait} covers at most {reach} squares")
+    prev = at
+    ok = True
+    walks = e.walks(state.gravity)
+    for p in path:
+        if cheb(prev, p) != 1:
+            errs.append(f"{tag}: path step {prev}→{p} is not adjacent")
+            ok = False
+            break
+        if walks and not state.can_step(prev, p):
+            errs.append(f"{tag}: path step into {p} is blocked")
+            ok = False
+            break
+        prev = p
+    return path[-1] if ok and walks else at
+
+
+def _validate_combat_action(
+    state: GameState, a: Shoot | Aim | Overwatch | Bank, at: Pos, tag: str, cfg: Config, errs: list[str]
+) -> None:
+    r = cfg.rules
+    match a:
+        case Shoot(aim=aim):
+            if aim == at:
+                errs.append(f"{tag}: cannot aim at your own square")
+            elif cheb(at, aim) > r.shot_range:
+                errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
+        case Aim():
+            if not r.accuracy:
+                errs.append(f"{tag}: aiming is switched off in this config")
+        case Overwatch(aim=aim):
+            if not r.overwatch:
+                errs.append(f"{tag}: overwatch is switched off in this config")
+            elif aim == at:
+                errs.append(f"{tag}: cannot cover your own square")
+            elif cheb(at, aim) > r.shot_range:
+                errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
+        case Bank(bounce=b, aim=aim):
+            if not state.blocks_effect(b):
+                errs.append(f"{tag}: bounce square {b} is not a wall")
+            elif cheb(at, b) + cheb(b, aim) > r.shot_range:
+                errs.append(f"{tag}: banked shot longer than {r.shot_range}")
+
+
+def _validate_throw(
+    a: Throw, at: Pos, tag: str, cfg: Config, stock: dict[str, int], errs: list[str]
+) -> None:
+    r = cfg.rules
+    if a.flash:
+        stock["flashbangs"] -= 1
+        if not r.flashbang:
+            errs.append(f"{tag}: flashbangs are switched off in this config")
+        elif a.slow:
+            errs.append(f"{tag}: a flashbang cannot be slow")
+        elif stock["flashbangs"] < 0:
+            errs.append(f"{tag}: no flashbangs left")
+    elif a.slow:
+        stock["slow"] -= 1
+        if stock["slow"] < 0:
+            errs.append(f"{tag}: no slow grenades left")
+    else:
+        stock["grenades"] -= 1
+        if stock["grenades"] < 0:
+            errs.append(f"{tag}: no grenades left")
+    if cheb(at, a.aim) > r.throw_range:
+        errs.append(f"{tag}: {a.aim} is beyond throw range {r.throw_range}")
+
+
+def _validate_gear_action(
+    state: GameState,
+    side: str,
+    plan: Plan,
+    e: Any,
+    a: PlantDecoy | PlantCharge | UseItem | Command | SyncOrder,
+    at: Pos,
+    beat: int,
+    tag: str,
+    cfg: Config,
+    stock: dict[str, int],
+    charges: set[Pos],
+    errs: list[str],
+) -> None:
+    r = cfg.rules
+    match a:
+        case PlantDecoy(aim=aim):
+            stock["decoys"] -= 1
+            if stock["decoys"] < 0:
+                errs.append(f"{tag}: no decoys left")
+            if cheb(at, aim) > r.decoy_range:
+                errs.append(f"{tag}: {aim} is beyond decoy range {r.decoy_range}")
+        case PlantCharge(wall=w):
+            charges.add(w)
+            if len(charges) > e.charges:
+                errs.append(f"{tag}: no breach charges left")
+            err = charge_requirement(state, w, at)
+            if err:
+                errs.append(f"{tag}: {err}")
+        case UseItem(aim=aim):
+            stock["items"] += 1
+            if e.item is None or stock["items"] > 1:
+                errs.append(f"{tag}: no escape item left")
+                return
+            errs.extend(f"{tag}: {m}" for m in _item_errors(state, e, aim, at, cfg))
+        case Command():
+            errs.extend(f"{tag}: {m}" for m in _command_errors(state, side, plan, a, beat, cfg))
+        case SyncOrder():
+            errs.extend(f"{tag}: {m}" for m in _sync_order_errors(state, side, a, cfg))
+
+
+def _validate_unit_slots(
+    state: GameState,
+    side: str,
+    plan: Plan,
+    uid: str,
+    e: Any,
+    slots: tuple[Any, ...],
+    know: Any,
+    cfg: Config,
+    errs: list[str],
+) -> None:
+    r = cfg.rules
+    at = e.pos
+    stock: dict[str, int] = {
+        "grenades": e.grenades,
+        "slow": e.slow_grenades,
+        "flashbangs": int(getattr(e, "flashbangs", 0)),
+        "decoys": e.decoys,
+        "items": 0,
+    }
+    charges: set[Pos] = set()
+    for i, a in enumerate(slots):
+        beat = i + 1
+        if a is None or isinstance(a, Wait):
+            continue
+        tag = f"{uid} beat {beat}"
+        need = ability_for(a)
+        if need and not has_ability(e, need, cfg):
+            errs.append(f"{tag}: {type(a).__name__} needs the {need} ability")
+            continue
+        match a:
+            case Move():
+                at = _validate_move(state, e, a, at, beat, tag, cfg, errs)
+            case Stance(stance=st):
+                if not r.stance:
+                    errs.append(f"{tag}: stances are switched off in this config")
+                elif st not in STANCES:
+                    errs.append(f"{tag}: stance must be one of {STANCES}")
+            case Shoot() | Aim() | Overwatch() | Bank():
+                _validate_combat_action(state, a, at, tag, cfg, errs)
+            case Throw():
+                _validate_throw(a, at, tag, cfg, stock, errs)
+            case Interact(feature=f, value=v):
+                err = interact_requirement(state, e, f, v, at, cfg)
+                if err:
+                    errs.append(f"{tag}: {err}")
+            case Shove(dir=d):
+                if d not in DIRS8:
+                    errs.append(f"{tag}: shove needs one of the eight directions")
+            case Listen():
+                pass
+            case Tag(target=t):
+                if know is None or t not in know.visible:
+                    errs.append(f"{tag}: {t} is not in sight")
+            case PlantDecoy() | PlantCharge() | UseItem() | Command() | SyncOrder():
+                _validate_gear_action(state, side, plan, e, a, at, beat, tag, cfg, stock, charges, errs)
+            case _:
+                errs.append(f"{tag}: unknown action {a!r}")
+
+
 def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[str]:
     """Check a plan against what `side` can see. `state` should be that side's
     view (see `view.make_view`); hidden enemies are never consulted."""
@@ -334,129 +529,7 @@ def validate_plan(state: GameState, side: str, plan: Plan, cfg: Config) -> list[
         used = sum(1 for a in slots if costs_ap(a))
         if used > unit_ap(e, cfg):
             errs.append(f"{uid}: {used} actions but only {unit_ap(e, cfg)} AP")
-        at = e.pos
-        grenades, slow, decoys, items = e.grenades, e.slow_grenades, e.decoys, 0
-        flashbangs = getattr(e, "flashbangs", 0)
-        charges: set[Pos] = set()
-        for i, a in enumerate(slots):
-            beat = i + 1
-            if a is None or isinstance(a, Wait):
-                continue
-            tag = f"{uid} beat {beat}"
-            need = ability_for(a)
-            if need and not has_ability(e, need, cfg):
-                errs.append(f"{tag}: {type(a).__name__} needs the {need} ability")
-                continue
-            match a:
-                case Move(path=path, gait=gait):
-                    if not path:
-                        errs.append(f"{tag}: empty path")
-                        continue
-                    if gait not in GAITS:
-                        errs.append(f"{tag}: gait must be one of {GAITS}")
-                        continue
-                    if gait != "run" and not r.stance:
-                        errs.append(f"{tag}: stances are switched off in this config")
-                        continue
-                    reach = move_reach(e, gait, beat, cfg)
-                    if len(path) > reach:
-                        errs.append(f"{tag}: a {gait} covers at most {reach} squares")
-                    prev = at
-                    ok = True
-                    for p in path:
-                        if cheb(prev, p) != 1:
-                            errs.append(f"{tag}: path step {prev}→{p} is not adjacent")
-                            ok = False
-                            break
-                        if e.walks(state.gravity):
-                            if not state.can_step(prev, p):
-                                errs.append(f"{tag}: path step into {p} is blocked")
-                                ok = False
-                                break
-                        prev = p
-                    if ok and e.walks(state.gravity):
-                        at = path[-1]
-                case Stance(stance=st):
-                    if not r.stance:
-                        errs.append(f"{tag}: stances are switched off in this config")
-                    elif st not in STANCES:
-                        errs.append(f"{tag}: stance must be one of {STANCES}")
-                case Shoot(aim=aim):
-                    if aim == at:
-                        errs.append(f"{tag}: cannot aim at your own square")
-                    elif cheb(at, aim) > r.shot_range:
-                        errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
-                case Aim():
-                    if not r.accuracy:
-                        errs.append(f"{tag}: aiming is switched off in this config")
-                case Overwatch(aim=aim):
-                    if not r.overwatch:
-                        errs.append(f"{tag}: overwatch is switched off in this config")
-                    elif aim == at:
-                        errs.append(f"{tag}: cannot cover your own square")
-                    elif cheb(at, aim) > r.shot_range:
-                        errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
-                case Bank(bounce=b, aim=aim):
-                    if not state.blocks_effect(b):
-                        errs.append(f"{tag}: bounce square {b} is not a wall")
-                    elif cheb(at, b) + cheb(b, aim) > r.shot_range:
-                        errs.append(f"{tag}: banked shot longer than {r.shot_range}")
-                case Throw(aim=aim, slow=is_slow, flash=is_flash):
-                    if is_flash:
-                        flashbangs -= 1
-                        if not r.flashbang:
-                            errs.append(f"{tag}: flashbangs are switched off in this config")
-                        elif is_slow:
-                            errs.append(f"{tag}: a flashbang cannot be slow")
-                        elif flashbangs < 0:
-                            errs.append(f"{tag}: no flashbangs left")
-                    elif is_slow:
-                        slow -= 1
-                        if slow < 0:
-                            errs.append(f"{tag}: no slow grenades left")
-                    else:
-                        grenades -= 1
-                        if grenades < 0:
-                            errs.append(f"{tag}: no grenades left")
-                    if cheb(at, aim) > r.throw_range:
-                        errs.append(f"{tag}: {aim} is beyond throw range {r.throw_range}")
-                case Interact(feature=f, value=v):
-                    err = interact_requirement(state, e, f, v, at, cfg)
-                    if err:
-                        errs.append(f"{tag}: {err}")
-                case Shove(dir=d):
-                    if d not in DIRS8:
-                        errs.append(f"{tag}: shove needs one of the eight directions")
-                case Listen():
-                    pass
-                case Tag(target=t):
-                    if know is None or t not in know.visible:
-                        errs.append(f"{tag}: {t} is not in sight")
-                case PlantDecoy(aim=aim):
-                    decoys -= 1
-                    if decoys < 0:
-                        errs.append(f"{tag}: no decoys left")
-                    if cheb(at, aim) > r.decoy_range:
-                        errs.append(f"{tag}: {aim} is beyond decoy range {r.decoy_range}")
-                case PlantCharge(wall=w):
-                    charges.add(w)
-                    if len(charges) > e.charges:
-                        errs.append(f"{tag}: no breach charges left")
-                    err = charge_requirement(state, w, at)
-                    if err:
-                        errs.append(f"{tag}: {err}")
-                case UseItem(aim=aim):
-                    items += 1
-                    if e.item is None or items > 1:
-                        errs.append(f"{tag}: no escape item left")
-                        continue
-                    errs.extend(f"{tag}: {m}" for m in _item_errors(state, e, aim, at, cfg))
-                case Command():
-                    errs.extend(f"{tag}: {m}" for m in _command_errors(state, side, plan, a, beat, cfg))
-                case SyncOrder():
-                    errs.extend(f"{tag}: {m}" for m in _sync_order_errors(state, side, a, cfg))
-                case _:
-                    errs.append(f"{tag}: unknown action {a!r}")
+        _validate_unit_slots(state, side, plan, uid, e, slots, know, cfg, errs)
     return errs
 
 

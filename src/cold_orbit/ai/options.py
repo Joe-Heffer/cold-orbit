@@ -143,10 +143,10 @@ def unit_options(
                 opts.append(Interact(cid, want))
     if not s.objective_done and interact_requirement(s, e, "drill", "start", at, cfg) is None:
         opts.append(Interact("drill", "start"))
-    for cid, c in s.map.consoles.items() if side_jobs else ():  # O3, O4: side jobs
-        if c.kind == "cache" and interact_requirement(s, e, cid, "take", at, cfg) is None:
+    for cid, con in s.map.consoles.items() if side_jobs else ():  # O3, O4: side jobs
+        if con.kind == "cache" and interact_requirement(s, e, cid, "take", at, cfg) is None:
             opts.append(Interact(cid, "take"))
-        elif c.kind == "transmitter" and interact_requirement(s, e, cid, "plant", at, cfg) is None:
+        elif con.kind == "transmitter" and interact_requirement(s, e, cid, "plant", at, cfg) is None:
             opts.append(Interact(cid, "plant"))
 
     for d in DIRS8:
@@ -198,7 +198,7 @@ def flash_options(view: SideView, uid: str, at: Pos, limit: int = 2) -> list:
     cfg = view.cfg
     r = cfg.rules
     e = s.entities[uid]
-    if not (r.flashbang and getattr(e, "flashbangs", 0) and has_ability(e, "flashbang", cfg)):
+    if not (r.flashbang and e.flashbangs and has_ability(e, "flashbang", cfg)):
         return []
     own = {u.pos for u in s.units(view.side) if u.id != uid} | {at}
     out: list = []

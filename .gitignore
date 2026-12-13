@@ -18,3 +18,4 @@ playtests/inbox/
 .env
 .env.*
 !.env.example
+.coverage

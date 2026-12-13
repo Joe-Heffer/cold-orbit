@@ -21,7 +21,7 @@ Full CLI reference in `docs/cli-and-tooling.md`.
 ```bash
 uv sync
 uv run pytest
-uv run ruff check src tests
+uv run ruff check src tests scripts
 uv run cold-orbit playtest --quick 0.25 --no-heldout --no-replays --out runs/scratch
 uv run python scripts/build_web.py
 ```

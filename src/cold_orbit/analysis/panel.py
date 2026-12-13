@@ -18,6 +18,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean
+from typing import Any
 
 from ..config import Config
 from .batch import run_batch
@@ -180,8 +181,8 @@ def _ladder_table(cells: list[Cell]) -> list[str]:
     for p in players:
         row = []
         for m in maps:
-            c = next((c for c in cells if _mapname(c) == m and (c.crew + ("" if c.guard == "ai" else f" vs {c.guard}")) == p), None)
-            row.append("" if c is None else f"{c.win_rate:.0%} ({c.n})")
+            hit = next((c for c in cells if _mapname(c) == m and (c.crew + ("" if c.guard == "ai" else f" vs {c.guard}")) == p), None)
+            row.append("" if hit is None else f"{hit.win_rate:.0%} ({hit.n})")
         L.append(f"| `{p}` | " + " | ".join(row) + " |")
     return L
 
@@ -249,9 +250,9 @@ def panel_measures(cells: list[Cell]) -> list[str]:
     L.append("| Crew choice | Uses a game | Share of uses that helped a crew outcome |")
     L.append("|---|---|---|")
     for k, label in CREW_CHOICES.items():
-        u = uses.get(k, 0)
-        share = f"{contrib.get(k, 0) / u:.0%}" if u and k in contrib else ""
-        L.append(f"| {label} | {u / len(games):.2f} | {share} |")
+        n_uses = uses.get(k, 0)
+        share = f"{contrib.get(k, 0) / n_uses:.0%}" if n_uses and k in contrib else ""
+        L.append(f"| {label} | {n_uses / len(games):.2f} | {share} |")
     L.append("")
     return L
 
@@ -318,14 +319,15 @@ def decide(
     v = th["verdict"]
     hard: list[tuple[bool, str]] = []
     prev_by = {c.name: c for c in prev_cells}
-    aims_to_lower_wins = bool(target) and target.split(":")[0] in ("too-easy",)
+    aims_to_lower_wins = target is not None and target.split(":")[0] in ("too-easy",)
 
     new = [(k, f["rank"]) for k, f in cf.items() if k not in pf and f["rank"] > v["max_new_rank"]]
     hard.append((not new, "no new finding above rank " + f"{v['max_new_rank']:.2f}" + (": " + ", ".join(f"`{k}` {r:.2f}" for k, r in new) if new else "")))
 
     # `advance` only walks to the goal: it is the floor a skill gap is measured from,
     # so its losses are reported but never block KEEP.
-    drops, floor_drops = [], []
+    drops: list[Any] = []
+    floor_drops: list[Any] = []
     for c in cur_cells:
         p = prev_by.get(c.name)
         if p is None or c.heldout:

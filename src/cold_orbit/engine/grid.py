@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from functools import lru_cache
 
 Pos = tuple[int, int]
@@ -84,3 +85,8 @@ def square_block(p: Pos, size: int) -> tuple[int, int, int, int]:
     x0 = (p[0] // size) * size
     y0 = (p[1] // size) * size
     return (x0, y0, x0 + size - 1, y0 + size - 1)
+
+
+def to_pos(seq: Sequence[int]) -> Pos:
+    """An (x, y) pair from a decoded list or tuple."""
+    return (seq[0], seq[1])

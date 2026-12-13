@@ -19,6 +19,7 @@ docker run --rm -it -v "$PWD:/work" ghcr.io/joe-heffer/cold-orbit playtest --qui
 | `cold-orbit report replays/` | Build a report from replay files, for example a folder of human playtests. |
 | `cold-orbit feedback pull [--report]` / `cold-orbit feedback report [PATHS] [--since DATE] [--build SHA]` | Collect feedback players sent from the browser build (GitHub issues, with replays attached) into `playtests/inbox/`, and write `feedback.md`: ratings, human planning time, answers grouped by claim, replays to watch. See [`feedback-loop.md`](feedback-loop.md). |
 | `cold-orbit compare RUN_A RUN_B` | Side-by-side metrics, config differences and trick shares. |
+| `cold-orbit replay info FILE` | Print a replay's map, policies, seed, config, turn count and outcome. |
 | `cold-orbit replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. |
 | `cold-orbit replay verify FILE` | Re-run a replay and check every event matches. |
 | `cold-orbit check-map [MAP]` | Validate and draw a map. |
@@ -43,7 +44,7 @@ Type `help` at the prompt. Each unit has two actions to place on three beats, fo
 Every player and bot sees only its side's `SideView`.
 
 * **Crew policies:** `random`, `advance` (walk to the goal), `novice` (greedy with few candidates), `greedy` (one-turn lookahead against sampled guard positions), `lookahead` (greedy that also plays one follow-up turn, to see delayed payoffs), `beam` (beam search over the crew's joint plan), `hunter:<event kind>` (greedy that tries to use one trick as often as it can).
-* **Crew planner styles** (append after a colon, e.g. `greedy:cautious`): `cautious`, `aggressive`, `saboteur` (likes environment changes), `rusher` (ignores kills).
+* **Crew planner styles** (append after a colon, e.g. `greedy:cautious`): `balanced`, `cautious`, `aggressive`, `saboteur` (likes environment changes), `rusher` (ignores kills), `looter` (prioritises side jobs).
 * **Guard policies:** `ai` (scripted), `ai:alert` (longer memory, faster follow-up shot), `random`.
 
 ## Automated playtesting and analysis
@@ -84,6 +85,7 @@ Maps are TOML files with an ASCII layout; see `maps/repossession.toml`.
 * `#` wall, `.` floor, `_` low wall
 * `+` sealable door, `W` window
 * `~` coolant pipe, `V` gravity switch, `P` power panel, `K` door control, `C` drill console
+* `$` salvage cache, `T` transmitter point
 * `o` crate, `*` ice-dust canister
 
 Rooms are flood-filled from one seed square each. In play, `^` marks a wall blown open by a breach charge and `X` a breach to space. `cold-orbit check-map` validates a map and draws it.
