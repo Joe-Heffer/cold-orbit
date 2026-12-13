@@ -66,7 +66,7 @@ Campaign bots decide whether to start an engagement from the campaign view only:
 * **M5** Repairs cost `repair_price` per hull point; fuel costs the station's `fuel_price` per unit, with drift (M3) and reputation (F4).
 * **M6** An outfitter sells grenades, slow grenades, decoys, breach charges and flashbangs (tactical F1; leader only) (`kits`: price, most a crew member can carry, the ability a role needs to carry it) and escape items (`item_price`, one per crew member).
 * **M7** Every `wage_days` days, each living crew member is paid `wage`, in flight or docked.
-* **M8** The campaign is lost if debt passes `debt_limit`, or if the ship is docked where it cannot afford fuel to reach any other station and has no job to do there.
+* **M8** If cash debt passes `debt_limit`, the creditor takes it over (U10). The campaign is lost if the ship is docked where it cannot afford fuel to reach any other station and has no job to do there.
 * **M9** A shipyard fits the upgrades it lists: more hull, fuel or cargo, a faster drive, an evade bonus for E4, or protection from a strain (R3). Some upgrades are a later tier of another and need it fitted first (R6).
 
 In the browser, docked services can also be reached by walking the station's colony base (`bases.toml`, a station's `base` in `system.toml`). This is presentation only: each place opens the same dock panel and changes none of the rules above.
@@ -119,20 +119,21 @@ The base tank holds `fuel_max` = 60 and the ship starts full (T4, M1), so the fi
 
 ## Chrome and debt (U)
 
-Augments are what the setting calls chrome: bionic and neural upgrades, almost always bought on credit. What each one does in a mission is tactical rule U1 to U4 ([`resolution-rules.md`](resolution-rules.md#augments)). Numbers are in `rules.toml` (`augments`, `augment_slots`, `loan_*`); which clinic fits what is each station's `augments` list in `system.toml`.
+Augments are what the setting calls chrome: bionic and neural upgrades, almost always bought on credit. Cash debt past the limit also ends up with a creditor (U10). What each one does in a mission is tactical rule U1 to U4 ([`resolution-rules.md`](resolution-rules.md#augments)). Numbers are in `rules.toml` (`augments`, `augment_slots`, `loan_*`, `debt_*`); which clinic fits what is each station's `augments` list in `system.toml`.
 
 * **U5** A station with a `clinic` fits the augments it lists, at the augment's `price` moved by reputation (F4). A crew member carries at most `augment_slots` augments, one of each, for good: they cannot be removed or sold. A dead crew member's augments are lost, and a new hire in the post (C6) has none.
 * **U6** Instead of paying, the player can finance an augment through the station's faction: nothing is paid now and the faction is owed the price plus `loan_fee`. The faction lends only at reputation `loan_rep` or above, and never beyond `loan_cap` owed in all. Each faction keeps one balance.
 * **U7** Every `loan_days` days from the first loan, the lender collects an instalment of `loan_instalment` (or what is left) from credits, wherever the ship is, docked or in flight. The player can also repay any amount early at any station that will deal with them. A paid-off loan is closed; the next loan starts a new schedule.
-* **U8** If credits are below the instalment, it is missed: the balance grows by `loan_missed_fee` of itself and reputation with the lender falls by `loan_missed_rep`. Enough misses take a faction below `hostile_rep` (F3: gunships) and then `dock_rep` (F2: no docking). Faction loans are separate from cash debt (M8), and owing a faction never ends the campaign by itself.
+* **U8** If credits are below the instalment, it is missed: the balance grows by `loan_missed_fee` of itself and reputation with the lender falls by `loan_missed_rep`. Enough misses take a faction below `hostile_rep` (F3: gunships) and then `dock_rep` (F2: no docking). Faction loans are separate from cash debt (M8) until the creditor takes it over (U10), and owing a faction never ends the campaign by itself.
 * **U9** After `loan_repossess` misses in a row the lender's collectors take back the last augment it financed that a living crew member still carries, wherever the ship is. The wearer is wounded (C5), its price (without the fee) comes off the balance, and the count of misses starts again. With nothing left to take back, the debt just grows.
+* **U10** When wages take cash debt past `debt_limit`, the `debt_creditor` faction clears it: credits go to 0 and the debt plus `debt_fee` of it is added to what the crew owe that faction, starting a schedule (U7) if none is running. The creditor ignores `loan_cap` and needs no reputation. From then on it is a loan like any other (U7 to U9), with nothing financed to take back. Without a `debt_creditor`, cash debt past the limit loses the campaign.
 
 ## The arc (Q)
 
 * **Q1** The story is a list of jobs (`arc.toml`), each offered at one station once the previous one is done. It stays on offer until taken and has no deadline.
 * **Q2** Winning the current arc job moves the story on.
 * **Q3** Losing an arc job puts it back on offer.
-* **Q4** Finishing the last arc job wins the campaign. It is lost if the whole crew is dead, the hull breaks, debt passes the limit, the ship is stranded (M8), or `max_days` pass.
+* **Q4** Finishing the last arc job wins the campaign. It is lost if the whole crew is dead, the hull breaks, the ship is stranded (M8), or `max_days` pass.
 
 ## Orbital survey and exploration (S)
 

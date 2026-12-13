@@ -559,3 +559,22 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Runs compared: `playtest --quick 0.25 --no-heldout --no-replays` on the commit before (3703763) vs this change, same panel and seeds.
 * Result: win rate 76.1% → 91.2% on the tuning maps; turns 12.0 → 8.4; timeouts 0.124 → 0.021; crew dead a game 1.67 → 1.18; dead share 0.257 → 0.187; swings 1.09 → 0.30. Every cell gained or held; the rusher crew gained most (+40 to +60 points, intervals clear of zero), since it reached the drill but often died or ran out of time on the way back. Findings 3 → 3 (rank 0.56 → 0.57). Verdict INCONCLUSIVE (no target finding), no regression gate failed. Turn limits barely move, because `min_turns` (18) sets most of them.
 * Decision: keep. Missions are now noticeably easier for the bots; side jobs must be done before the drill. Next: if missions feel too easy in human playtests, tighten `min_turns` or `turn_slack` rather than bring back the walk.
+
+## 2026-12-13: the creditor takes over cash debt (campaign rules M8, U10)
+
+* Change: `config/campaign/rules.toml` & `campaign/config.py`: new `debt_creditor = "inner"` and `debt_fee = 0.25`. When wages take cash debt past `debt_limit` (1,000 cr), the Compact clears it, credits go to 0, and the debt plus a quarter is added to the crew's Compact loan, beyond `loan_cap`. From then on U7 to U9 apply: instalments, missed fees, lost reputation, then gunships and refused docking. `debt_creditor` unset restores the old loss. New event `debt_taken_over` (`campaign/chrome.py`, called from `travel.tick`). Scenario tests in `tests/test_campaign_chrome.py`.
+* Why: designer question. Losing the campaign the moment debt passed the limit turned a bad run into a death spiral and taxed long legs to the outer system hardest. The aim is to make going broke a change of state, not an ending. It also matches the setting: the *Kittiwake* already runs on a Compact credit line (`characters.md`).
+* Runs compared: `campaign-sim --campaigns 60 --seed 0`, all four bots, greedy crew, on the commit before (923e4f9) vs this change.
+* Result (wins, mean arc stage, median days, campaigns docked at Saturn; losses to bankruptcy → losses to out of time):
+
+  | Bot | Wins | Arc stage | Median days | Saturn | Bankrupt | Out of time |
+  |---|---|---|---|---|---|---|
+  | Mercenary | 1 → 1 | 1.78 → 1.78 | 372 → 384 | 25 → 25 | 5 → 0 | 14 → 17 |
+  | Prospector | 0 → 0 | 1.37 → 1.37 | 275 → 302 | 22 → 22 | 11 → 0 | 3 → 9 |
+  | Cautious | 0 → 0 | 1.93 → 1.93 | 252 → 253 | 26 → 26 | 17 → 0 | 0 → 15 |
+  | Trader | 0 → 0 | 1.82 → 1.82 | 352 → 354 | 23 → 23 | 4 → 0 | 6 → 10 |
+
+  * All 37 bankruptcies are gone. 28 of those campaigns now run to `max_days`, 8 end stranded later on, and 1 ends with the hull worn through. No campaign that did not go bankrupt changed.
+  * The bankrupt campaigns flew the same legs and missions before and after (two gained one leg or one mission). Their bots had already stalled: they were waiting at a station while wages ran, which is how the debt built up. For the bots, debt was a symptom of the stall, not its cause, and lifting the loss only makes the stall longer.
+  * Debt compounds without limit while a bot waits: a 10% miss fee every 20 days took the Compact balance to 16,000 to 44,000 cr in 24 of the 28 campaigns that ran out of time. A human facing that number has no way back, and the Compact turns hostile within about four misses.
+* Decision: keep. The rule does what it was meant to, with no change to wins, arc stage or reach. The bots cannot say whether it is more fun, because none of them plays a broke ship any differently. Next, as separate rounds: (1) find why the cautious and trader bots stall at a station (most cautious stalls follow two missions), since that is what kills those campaigns; (2) cap the U8 miss fee or the creditor balance, or offer the creditor's own jobs as a way to work the debt off; (3) stranding (M8) is now the commonest money loss and could get the same treatment (a tow on credit).

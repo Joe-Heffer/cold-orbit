@@ -2420,7 +2420,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     return `<div class="sp-log">${items.map((e) => `<div class="ev ${logClass(e)}"><span class="d">${e.day}</span> ${esc(e.text)}</div>`).join("")}</div>`;
   }
   function logClass(e) {
-    if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused", "loan_instalment_missed", "augment_repossessed"].includes(e.kind)) return "bad";
+    if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused", "loan_instalment_missed", "augment_repossessed", "debt_taken_over"].includes(e.kind)) return "bad";
     if (["contract_paid", "arc_advanced", "crew_healed", "crew_hired", "crew_veteran"].includes(e.kind)) return "good";
     if (e.kind === "encounter" || e.kind === "battle_started") return "info";
     return "";

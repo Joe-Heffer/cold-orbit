@@ -1,5 +1,6 @@
-"""Chrome and debt (rules U5 to U9): clinics fit augments, bought outright or on credit
+"""Chrome and debt (rules U5 to U10): clinics fit augments, bought outright or on credit
 from the station's faction, and the lender collects instalments wherever the ship is.
+Cash debt past `debt_limit` passes to the creditor faction as a loan (U10).
 
 What an augment does in a mission is tactical rule U1 to U4 (`engine/`); here it is
 only a name on a crew member, a price and a loan.
@@ -122,6 +123,31 @@ def apply_repay(ctx: Ctx, a: Repay) -> None:
     ctx.emit(CK.REPAID, f"Paid the {short} {n} cr. {left}", faction=a.faction, amount=n, balance=loan.balance)
     if loan.balance <= 0:
         del s.loans[a.faction]
+
+
+def take_over_debt(ctx: Ctx, cause: int | None) -> None:
+    """M8, U10: the creditor clears the cash debt and adds it, plus `debt_fee`, to what
+    the crew owe it. The loan follows U7 to U9 like any other, beyond `loan_cap`."""
+    s, cc = ctx.s, ctx.cc
+    r = cc.rules
+    fac = r.debt_creditor
+    cash = -s.credits
+    owed = math.ceil(cash * (1.0 + r.debt_fee) - 1e-9)
+    s.credits = 0
+    loan = s.loans.get(fac)
+    if loan is None or loan.balance <= 0:
+        loan = s.loans[fac] = Loan(0, s.day + r.loan_days)
+    loan.balance += owed
+    ctx.stat("debt_taken_over", owed)
+    ctx.emit(
+        CK.DEBT_TAKEN_OVER,
+        f"The {cc.factions[fac].short} cleared {cash} cr of debts and added {owed} cr to your credit line: {loan.balance} cr owed.",
+        caused_by=cause,
+        faction=fac,
+        cleared=cash,
+        amount=owed,
+        balance=loan.balance,
+    )
 
 
 def collect_loans(ctx: Ctx, cause: int | None) -> None:

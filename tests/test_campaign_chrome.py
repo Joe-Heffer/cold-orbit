@@ -1,8 +1,10 @@
-"""Chrome and debt (campaign rules U5 to U9): clinics, financing, instalments, repossession."""
+"""Chrome and debt (campaign rules U5 to U10): clinics, financing, instalments, repossession,
+and the creditor taking over cash debt."""
 
 from __future__ import annotations
 
 import json
+import math
 
 import pytest
 
@@ -20,7 +22,7 @@ from cold_orbit.campaign.actions import (
 from cold_orbit.campaign.apply import apply, new_campaign, validate
 from cold_orbit.campaign.chrome import augment_price, finance_amount
 from cold_orbit.campaign.config import load_campaign
-from cold_orbit.campaign.state import CampaignState
+from cold_orbit.campaign.state import CampaignState, Loan
 from cold_orbit.campaign.view import make_view, static_info
 
 
@@ -175,3 +177,46 @@ def test_view_save_and_actions_round_trip(cc):
     assert CampaignState.from_dict(d).to_dict() == s.to_dict()
     for a in (Augment("eng", "air_tank", True), Repay("inner", 50)):
         assert action_from_dict(action_to_dict(a)) == a
+
+
+# ----- U10: the creditor takes over cash debt --------------------------------------------
+def test_u10_cash_debt_past_the_limit_passes_to_the_creditor(cc):
+    r = cc.rules
+    s, _ = new_campaign(cc, 0)
+    s.credits = -r.debt_limit
+    s.next_wage_day = s.day + 1
+    s2, evs = apply(s, Wait(1), cc)
+    assert s2.outcome is None, "going broke no longer ends the campaign"
+    cleared = r.debt_limit + r.wage * len(s.living())
+    owed = math.ceil(cleared * (1 + r.debt_fee) - 1e-9)
+    assert s2.credits == 0
+    assert s2.loans[r.debt_creditor].balance == owed
+    assert s2.loans[r.debt_creditor].due_day == s2.day + r.loan_days
+    ev = next(e for e in evs if e.kind.value == "debt_taken_over")
+    wages = next(e for e in evs if e.kind.value == "wages_paid")
+    assert wages.id in ev.caused_by and ev.data["cleared"] == cleared
+
+
+def test_u10_creditor_debt_ignores_the_cap_and_adds_to_an_existing_loan(cc):
+    r = cc.rules
+    s, _ = new_campaign(cc, 0)
+    s.loans[r.debt_creditor] = Loan(r.loan_cap, s.day + 5)
+    s.credits = -r.debt_limit
+    s.next_wage_day = s.day + 1
+    s2, _ = apply(s, Wait(1), cc)
+    loan = s2.loans[r.debt_creditor]
+    assert loan.balance > r.loan_cap
+    assert loan.due_day == s.day + 5, "the existing schedule stands"
+
+
+def test_u10_misses_on_creditor_debt_cost_reputation_but_not_the_campaign(cc):
+    r = cc.rules
+    s, _ = new_campaign(cc, 0)
+    s.credits = -r.debt_limit
+    s.next_wage_day = s.day + 1
+    rep0 = s.rep[r.debt_creditor]
+    s2, evs = apply(s, Wait(r.loan_days * 3), cc)
+    assert s2.outcome is None
+    assert "loan_instalment_missed" in kinds(evs)
+    assert "augment_repossessed" not in kinds(evs), "nothing financed to take back"
+    assert s2.rep[r.debt_creditor] < rep0

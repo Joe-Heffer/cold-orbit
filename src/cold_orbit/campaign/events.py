@@ -33,6 +33,7 @@ class CK(StrEnum):
     LOAN_MISSED = "loan_instalment_missed"
     REPAID = "loan_repaid"
     REPOSSESSED = "augment_repossessed"
+    DEBT_TAKEN_OVER = "debt_taken_over"
     TRADED = "traded"
     REFUELLED = "refuelled"
     REPAIRED = "repaired"

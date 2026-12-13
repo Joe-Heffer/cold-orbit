@@ -176,7 +176,7 @@ class CampaignRules(Strict):
     repair_price: int = Field(ge=0, description="M5: credits per hull point")
     wage_days: int = Field(gt=0, description="M7: days between wages")
     wage: int = Field(ge=0, description="M7: credits per living crew member per payday")
-    debt_limit: int = Field(ge=0, description="M8: debt beyond which the campaign is lost")
+    debt_limit: int = Field(ge=0, description="M8: cash debt beyond which the creditor takes it over (U10)")
     medbay_price: int = Field(ge=0, description="C5: credits to treat one wounded crew member")
     heal_days: int = Field(gt=0, description="C5: days a wound takes to heal on its own")
     hire_price: int = Field(ge=0, description="C6: credits to hire a replacement for a dead crew member")
@@ -199,6 +199,8 @@ class CampaignRules(Strict):
     loan_missed_fee: float = Field(0.1, ge=0, description="U8: a missed instalment adds this share of the balance")
     loan_missed_rep: int = Field(8, ge=0, description="U8: reputation lost with the lender per missed instalment")
     loan_repossess: int = Field(3, ge=1, description="U9: missed instalments in a row before the lender takes chrome back")
+    debt_creditor: str | None = Field(None, description="U10: faction that takes over cash debt past debt_limit; None loses the campaign instead")
+    debt_fee: float = Field(0.25, ge=0, description="U10: the creditor adds this share of the cash debt it takes over")
     contracts_per_station: int = Field(ge=0, description="J1")
     contract_period: int = Field(gt=0, description="J1: days between new offers at a station")
     contract_days: int = Field(gt=0, description="J2: days to finish a contract, on top of the cruise time")
@@ -496,6 +498,8 @@ class CampaignConfig(Strict):
         for bid, b in self.bodies.items():
             if b.parent is not None and b.parent not in self.bodies:
                 raise ValueError(f"body {bid}: unknown parent {b.parent}")
+        if r.debt_creditor is not None and r.debt_creditor not in self.factions:
+            raise ValueError(f"debt_creditor: unknown faction {r.debt_creditor}")
         for sid, s in self.stations.items():
             if s.body not in self.bodies:
                 raise ValueError(f"station {sid}: unknown body {s.body}")

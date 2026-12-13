@@ -258,13 +258,14 @@ def test_cargo_space_and_credits_limit_buying(cc):
     assert validate(s, Buy("ice", 1), cc)
 
 
-def test_wages_are_paid_and_debt_loses(cc):
+def test_wages_are_paid_and_debt_loses_without_a_creditor(cc):
     s = start(cc)
     s2, evs = apply(s, Wait(cc.rules.wage_days), cc)
     assert s2.credits == s.credits - cc.rules.wage * 4
     assert "wages_paid" in kinds(evs)
     s.credits = -cc.rules.debt_limit
-    s3, _ = apply(s, Wait(cc.rules.wage_days), cc)
+    no_creditor = cc.model_copy(update={"rules": cc.rules.model_copy(update={"debt_creditor": None})})
+    s3, _ = apply(s, Wait(cc.rules.wage_days), no_creditor)
     assert s3.outcome == "campaign_loss"
 
 
