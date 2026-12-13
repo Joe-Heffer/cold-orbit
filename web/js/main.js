@@ -1049,12 +1049,24 @@ function cleanPlan() {
 }
 
 // ---- scene ----------------------------------------------------------------------------
+// Lookups that depend only on the briefing, built once per mission rather than every frame.
+let infoMaps = { info: null };
+function sceneMaps(info) {
+  if (infoMaps.info !== info) {
+    infoMaps = {
+      info,
+      doorAt: new Map(Object.entries(info.doors).map(([id, p]) => [key(p), id])),
+      pipeAt: new Map(Object.entries(info.pipes || {}).map(([id, p]) => [key(p), id])),
+      windowAt: new Map(Object.entries(info.windows || {}).map(([id, p]) => [key(p), id])),
+    };
+  }
+  return infoMaps;
+}
+
 function baseScene(view) {
+  const { doorAt, pipeAt, windowAt } = sceneMaps(S.info);
   return {
-    info: S.info, view,
-    doorAt: new Map(Object.entries(S.info.doors).map(([id, p]) => [key(p), id])),
-    pipeAt: new Map(Object.entries(S.info.pipes || {}).map(([id, p]) => [key(p), id])),
-    windowAt: new Map(Object.entries(S.info.windows || {}).map(([id, p]) => [key(p), id])),
+    info: S.info, view, doorAt, pipeAt, windowAt,
     marks: new Map(), paths: [], lines: [], badges: [], ghosts: [], units: [], objects: [], lastKnown: [],
     showLabels: S.showLabels, hoverKey: S.hover ? key(S.hover) : null,
   };
