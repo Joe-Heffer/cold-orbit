@@ -146,6 +146,6 @@ After a salvage job in the belt went sour and a Free Ports factor put a quiet pr
 
 ## How this connects to the manifest & replacements
 
-1. **Canonical defaults:** On the crew manifest (`web/js/manifest.js`), starting with the default names (**Oriel Kane**, **Ines Varga**, **Dag Morrow**, **Mika Sorel**) should show their canonical one-line bio drawn from this bible.
-2. **Renamed / randomised crew:** If the player renames or randomises a slot, or hires a replacement after a death (`config/campaign/rules.toml` `[crew_names]`), the bio pool in `web/js/portrait.js` can draw from **role-matched** backgrounds (or the shared spacer pool) so a hired gunner still feels like a gunner.
+1. **Canonical defaults:** On the crew manifest (`web/js/manifest.js`), the default names (**Oriel Kane**, **Ines Varga**, **Dag Morrow**, **Mika Sorel**) show their canonical one-line bio from this bible (`CANON_BIOS` in `web/js/portrait.js`).
+2. **Renamed / randomised crew:** If the player renames or randomises a slot, or hires a replacement after a death (`config/campaign/rules.toml` `[crew_names]`), the bio is drawn from **role-matched** backgrounds (`ROLE_BIOS`) and the shared spacer pool (`BIOS`), so a hired gunner still feels like a gunner. The player may also write their own line (up to 120 characters).
 3. **Voices:** Voice barks are keyed by **role** (`engineer`, `gunner`, `scout`, `leader`) in `web/audio/voice/manifest.json`, so the voice design stays consistent whether the player keeps the default names or invents their own.

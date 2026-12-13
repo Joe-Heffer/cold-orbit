@@ -32,6 +32,22 @@ export function lookFromSeed(n) {
   if (look.gear === 4 && look.hair === 7) look.gear = 0; // a hood hides the headset
   return look;
 }
+// The parts of a look the manifest lets the player step through, in order, with a name for
+// each value. `values` lists only the values that draw differently (a few indices repeat).
+const named = (names) => names.map((name, v) => ({ v, name }));
+export const LOOK_PARTS = [
+  { key: "face", label: "Face", options: named(["Oval", "Square", "Long", "Broad"]) },
+  { key: "skin", label: "Skin", options: SKIN.map((c, v) => ({ v, name: `Tone ${v + 1}`, swatch: c })) },
+  { key: "hair", label: "Hair", options: named(["Shaved", "Crop", "Side part", "Long", "Bun", "Crest", "Curls", "Hood", "Bald", "Undercut"]) },
+  { key: "hairc", label: "Colour", options: ["Black", "Dark brown", "Brown", "Light brown", "Blond", "Red", "Silver", "Dyed blue"].map((name, v) => ({ v, name, swatch: HAIR[v] })) },
+  { key: "eyes", label: "Eyes", options: named(["Steady", "Narrow", "Wide", "Heavy-lidded"]) },
+  { key: "mouth", label: "Mouth", options: named(["Set", "Smile", "Tight", "Smirk"]) },
+  { key: "mark", label: "Mark", options: named(["None", "Scar", "Freckles", "Tattoo", "Patch"]) },
+  { key: "gear", label: "Gear", options: named(["None", "Headset", "Eyepiece", "Shoulder lamp"]) },
+];
+// Where a look sits among a part's options (values with no option of their own draw as the first).
+export const partIndex = (part, look) => Math.max(0, part.options.findIndex((o) => o.v === look[part.key]));
+
 export const defaultLook = (name) => lookFromSeed(hashText(name) % 100000);
 export const lookOf = (m) => (m.look && Object.keys(m.look).length ? m.look : defaultLook(m.name));
 
@@ -56,7 +72,47 @@ export const BIOS = [
   "Owes the ship’s last owner a favour, and means to repay it.",
   "Talks to the ship. Insists the ship answers.",
 ];
-export const bioFor = (name) => BIOS[hashText(`bio:${name}`) % BIOS.length];
+// The starting four keep the lines from their character bible (docs/characters.md).
+export const CANON_BIOS = {
+  "Oriel Kane": "Audited salvage claims for a Compact insurer at Tycho, then bought the Kittiwake on a loan nobody asks about.",
+  "Ines Varga": "Kept Ring Union drill rigs alive around Enceladus until the lockout. Still owes for the eye.",
+  "Dag Morrow": "Refused to breach a strikers’ habitat on Phobos. Took the discharge and three years of chrome debt.",
+  "Mika Sorel": "Born in transit, raised in Ceres Hollow. Hears a boot step two rooms over and lives longer for it.",
+};
+// Lines that suit one post, so a renamed or hired gunner still reads as a gunner.
+export const ROLE_BIOS = {
+  engineer: [
+    "Rewired a Titan scrubber stack with a hairpin and a prayer. Both held.",
+    "Apprenticed on a Vesta drydock; can hear a failing pump through two decks.",
+    "Kept a dead colony’s reactor warm for a winter, alone, on rations.",
+    "Union card revoked, tools kept. Considers that a fair trade.",
+  ],
+  gunner: [
+    "Range champion at Phobos three years running. Stopped counting after that.",
+    "Rode shotgun on Belt ore convoys; knows how pirates think.",
+    "Learnt to bank shots in a Ganymede habitat with very hard walls.",
+    "Calm under fire, loud everywhere else.",
+  ],
+  scout: [
+    "Ran messages through Ceres service ducts as a child. Still prefers ducts.",
+    "Former survey diver on Europa; at home in the dark and the cold.",
+    "Can read a deck plan from the hum of its air handlers.",
+    "Moves like nobody is watching, because nobody usually is.",
+  ],
+  leader: [
+    "Ran a Belt salvage crew of nine. Brought eight home and remembers the ninth.",
+    "Talked a hostage release through on Io with nothing but a timetable.",
+    "Ex-Compact logistics officer: thinks in beats, margins and exits.",
+    "Has talked more crews out of fights than into them, and is proud of it.",
+  ],
+};
+export const BIO_MAX = 120; // the campaign keeps at most this many characters
+export const biosFor = (role) => [...(ROLE_BIOS[role] || []), ...BIOS];
+export function bioFor(name, role) {
+  if (CANON_BIOS[name]) return CANON_BIOS[name];
+  const pool = biosFor(role);
+  return pool[hashText(`bio:${name}`) % pool.length];
+}
 
 // A fresh name in the game’s voice: a given name and a surname from the role name pools.
 export function randomName(pools, taken = [], rnd = Math.random) {
