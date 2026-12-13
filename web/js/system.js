@@ -494,7 +494,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         return;
       }
       const evs = out.events || [];
-      const notes = evs.filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "crew_wounded", "crew_killed"].includes(e.kind));
+      const notes = evs.filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "gate_opened", "crew_wounded", "crew_killed"].includes(e.kind));
       if (notes.length) flash(notes.map((e) => e.text).join(" "));
       const sideEl = $("space-side");
       const editingSide = sideEl && sideEl.contains(document.activeElement) && document.activeElement.matches("input, select, textarea");
@@ -597,7 +597,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
         }
       }
       const evs = out.events || [];
-      const notes = evs.filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "crew_wounded", "crew_killed"].includes(e.kind));
+      const notes = evs.filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "gate_opened", "crew_wounded", "crew_killed"].includes(e.kind));
       if (notes.length) flash(notes.map((e) => e.text).join(" "));
     })();
     m.syncing = job;
@@ -1952,7 +1952,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const ended = (action.type === "BattleOrder" || action.type === "Yield") && !out.view.battle;
     const moving = action.type === "Travel" || ((action.type === "Choose" || ended) && before.transit) || (action.type === "Debrief" && before.transit);
     if (moving) animateFlight(before, out, action);
-    else if (action.type === "Wait" && out.view.day > before.day && !reduced()) animateWait(before, out);
+    else if ((action.type === "Wait" || action.type === "Jump") && out.view.day > before.day && !reduced()) animateWait(before, out);
     else { take(out); afterAct(out); }
   }
   function animateWait(before, out) {
@@ -1972,6 +1972,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     switch (action.type) {
       case "Travel": return sfx.campaign(action.throttle === "burn" ? "ignition_burn" : "ignition");
       case "Undock": return sfx.campaign("ignition");
+      case "Jump": return sfx.campaign("ignition_burn");
       case "Dock": return sfx.campaign("arrive");
       case "Buy": sfx.campaign("buy"); return void setTimeout(() => sfx.campaign("load"), 140);
       case "Sell": return sfx.campaign("sell");
@@ -2014,7 +2015,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     if (v.battle) return showBattle(out);
     if (v.mission) return showMission(out);
     syncBase();
-    const notes = (out.events || []).filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "crew_wounded", "crew_killed"].includes(e.kind));
+    const notes = (out.events || []).filter((e) => ["crew_healed", "contract_expired", "dock_refused", "arc_advanced", "gate_opened", "crew_wounded", "crew_killed"].includes(e.kind));
     if (C.report) { showReport(C.report, out); C.report = null; }
     else if (notes.length) flash(notes.map((e) => e.text).join(" "));
   }
@@ -2393,12 +2394,28 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     }
     if (d.repair_price !== undefined) h += `<div class="row"><span>Repairs ${d.repair_price} cr a point</span><button ${sh.hull >= sh.hull_max ? "disabled" : ""} data-act='${JSON.stringify({ type: "Repair", amount: null })}'>Repair (${d.repair_all} cr)</button></div>`;
     if (d.fuel_price !== undefined) h += `<div class="row"><span>Fuel ${d.fuel_price} cr a unit</span><button ${sh.fuel >= sh.fuel_max ? "disabled" : ""} data-act='${JSON.stringify({ type: "Refuel", amount: null })}'>Fill up (${d.fill_cost} cr)</button></div>`;
+    h += gatesBlock(d);
     if (d.upgrades) {
       h += `<h3>Shipyard</h3>`;
       for (const u of d.upgrades) {
         const label = u.owned ? "Fitted" : u.locked ? `Needs ${esc(C.info.upgrades[u.requires].name)}` : `${u.cost} cr`;
         h += `<div class="row"><span><b>${esc(u.name)}</b> <span class="small muted">${esc(u.text)}</span></span><button ${u.owned || u.locked || u.cost > v.credits ? "disabled" : ""} data-act='${JSON.stringify({ type: "Upgrade", upgrade: u.id })}'>${label}</button></div>`;
       }
+    }
+    return h;
+  }
+
+  // G2, G4: the jump gates at this station, open or shut.
+  function gatesBlock(d) {
+    if (!d.gates || !d.gates.length) return "";
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    let h = `<h3>Jump gates</h3>`;
+    for (const g of d.gates) {
+      const info = C.info.gates && C.info.gates[g.id];
+      const what = g.open ? `${g.days} days · ${g.fuel} fuel · ${g.toll} cr toll` : `Shut until ${esc(g.opens_with || "the story moves on")} is won`;
+      const why = g.open && g.blocked ? ` title="${esc(g.blocked)}"` : "";
+      h += `<div class="row"><span><b>${esc(cap(g.name))}</b> to ${esc(g.dest_name)} <span class="small muted">${what}${info && info.text ? `. ${esc(info.text)}` : ""}</span></span>`;
+      h += `<button class="primary" ${g.open && !g.blocked ? "" : "disabled"}${why} data-act='${JSON.stringify({ type: "Jump", gate: g.id })}'>${g.open ? "Jump" : "Shut"}</button></div>`;
     }
     return h;
   }
@@ -2495,7 +2512,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   }
   function logClass(e) {
     if (["crew_killed", "crew_wounded", "contract_failed", "contract_expired", "dock_refused", "loan_instalment_missed", "augment_repossessed", "debt_taken_over", "debt_skipped"].includes(e.kind)) return "bad";
-    if (["contract_paid", "arc_advanced", "crew_healed", "crew_hired", "crew_veteran"].includes(e.kind)) return "good";
+    if (["contract_paid", "arc_advanced", "gate_opened", "crew_healed", "crew_hired", "crew_veteran"].includes(e.kind)) return "good";
     if (e.kind === "encounter" || e.kind === "battle_started") return "info";
     return "";
   }

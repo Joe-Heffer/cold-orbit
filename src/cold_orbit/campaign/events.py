@@ -11,6 +11,8 @@ class CK(StrEnum):
     STARTED = "campaign_started"
     DEPARTED = "departed"
     UNDOCKED = "undocked"
+    JUMPED = "gate_jumped"
+    GATE_OPENED = "gate_opened"
     ARRIVED = "arrived"
     DOCK_REFUSED = "dock_refused"
     ENCOUNTER = "encounter"

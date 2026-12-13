@@ -29,6 +29,7 @@ from .context import Ctx, credits, mission_seed, over, rep
 from .contracts import advance_arc, refresh_offers
 from .events import CK
 from .explore import _maybe_record_chart, discover_lead, sell_charts, set_site_state
+from .gates import far_end, is_open, toll
 from .rng import roll
 from .state import CampaignState, Mission
 from .travel import apply_outcome, fly, plot
@@ -347,4 +348,8 @@ def check_stranded(ctx: Ctx) -> None:
             continue
         if plot(s, dest, "cruise", cc)["fuel"] <= fuel:
             return
+    for gid, g in cc.gates.items():  # G2: an open gate is a way out too
+        if here in g.ends and is_open(s, cc, gid) and g.fuel <= fuel and toll(s, cc, gid, here) <= budget:
+            if not eco.docking_refused(s, cc, far_end(cc, gid, here)):
+                return
     over(ctx, "campaign_loss", f"stranded at {st.name} with no fuel and no money", None)

@@ -28,6 +28,7 @@ from .actions import (
     FlyStep,
     Heal,
     Hire,
+    Jump,
     Launch,
     Orbit,
     Outfit,
@@ -62,6 +63,7 @@ from .explore import (
     survey,
     world_sites,
 )
+from .gates import jump, jump_blocked
 from .state import CampaignState, CrewMember, Ship
 from .station import (
     apply_debrief,
@@ -290,6 +292,11 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
         return []
 
     match a:
+        case Jump():
+            if a.gate not in cc.gates:
+                return [f"unknown gate {a.gate!r}"]
+            why = jump_blocked(s, cc, a.gate)
+            return [why] if why else []
         case Travel():
             if a.dest not in cc.stations:
                 return [f"unknown destination {a.dest!r}"]
@@ -474,6 +481,8 @@ def apply(state: CampaignState, a: Action, cc: CampaignConfig) -> tuple[Campaign
     match a:
         case Travel():
             depart(ctx, a)
+        case Jump():
+            jump(ctx, a.gate, tick)
         case Undock():
             undock(ctx)
         case FlyStep():

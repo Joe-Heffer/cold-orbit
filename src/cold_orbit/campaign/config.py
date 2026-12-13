@@ -285,6 +285,19 @@ class Station(Strict):
         return self
 
 
+class Gate(Strict):
+    """G1 to G4: a jump gate linking two stations, shut until the arc opens it."""
+
+    name: str
+    ends: tuple[str, str] = Field(description="G1: the two stations it links, either way")
+    opens_after: int = Field(0, ge=0, description="G1: arc stages won before it opens")
+    days: int = Field(ge=1, description="G2: days a transit takes")
+    fuel: int = Field(0, ge=0, description="G2: fuel a transit burns")
+    toll: int = Field(0, ge=0, description="G2: credits a transit costs, moved by reputation")
+    text: str = ""
+    opened: str = ""  # G1: the news when it opens
+
+
 BASE_PANELS = ("ship", "market", "jobs", "crew", "chrome", "bar")
 
 
@@ -552,6 +565,7 @@ class CampaignConfig(Strict):
     start_crew: tuple[StartCrew, ...] = ()  # from the tactical config
     bodies: dict[str, Body]
     stations: dict[str, Station]
+    gates: dict[str, Gate] = {}  # G1 to G4
     factions: dict[str, Faction]
     goods: dict[str, Good]
     encounters: dict[str, Encounter]
@@ -623,6 +637,11 @@ class CampaignConfig(Strict):
                 for svc in s.services:
                     if SERVICE_PANEL[svc] not in panels:
                         raise ValueError(f"station {sid}: base {s.base} has nowhere to use {svc}")
+        for gid, g in self.gates.items():
+            if g.ends[0] == g.ends[1] or any(e not in self.stations for e in g.ends):
+                raise ValueError(f"gate {gid}: ends must be two different stations")
+            if g.opens_after > len(self.arc):
+                raise ValueError(f"gate {gid}: opens_after is past the last arc stage")
         for eid, e in self.encounters.items():
             if set(e.regions) - set(REGIONS):
                 raise ValueError(f"encounter {eid}: unknown region")
