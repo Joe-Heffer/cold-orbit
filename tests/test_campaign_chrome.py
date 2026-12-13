@@ -209,6 +209,26 @@ def test_u10_creditor_debt_ignores_the_cap_and_adds_to_an_existing_loan(cc):
     assert loan.due_day == s.day + 5, "the existing schedule stands"
 
 
+def test_u8_missed_fees_stop_at_the_cap(cc):
+    r = cc.rules
+    s, _ = new_campaign(cc, 0)
+    s.credits = 0
+    s.loans["inner"] = Loan(r.loan_missed_cap - 10, s.day + 1)
+    s2, evs = apply(s, Wait(1), cc)
+    assert s2.loans["inner"].balance == r.loan_missed_cap, "the fee is cut to reach the cap exactly"
+    s3, evs = apply(s2, Wait(r.loan_days), cc)
+    missed = [e for e in evs if e.kind.value == "loan_instalment_missed"]
+    assert missed and missed[0].data["fee"] == 0
+    assert s3.loans["inner"].balance == r.loan_missed_cap
+    assert s3.rep["inner"] < s2.rep["inner"], "a miss still costs reputation"
+    s4 = s.clone()
+    s4.loans["inner"] = Loan(r.loan_missed_cap + 500, s.day + 1)
+    s5, _ = apply(s4, Wait(1), cc)
+    assert s5.loans["inner"].balance == r.loan_missed_cap + 500, (
+        "no fee above the cap, and nothing taken off"
+    )
+
+
 def test_u10_misses_on_creditor_debt_cost_reputation_but_not_the_campaign(cc):
     r = cc.rules
     s, _ = new_campaign(cc, 0)

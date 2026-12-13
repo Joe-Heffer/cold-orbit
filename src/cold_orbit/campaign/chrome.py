@@ -180,12 +180,12 @@ def collect_loans(ctx: Ctx, cause: int | None) -> None:
                 del s.loans[fac]
             continue
         loan.missed += 1
-        fee = math.ceil(loan.balance * r.loan_missed_fee - 1e-9)
+        fee = min(math.ceil(loan.balance * r.loan_missed_fee - 1e-9), max(0, r.loan_missed_cap - loan.balance))
         loan.balance += fee
         ctx.stat("loan_missed")
         ev = ctx.emit(
             CK.LOAN_MISSED,
-            f"Missed a {short} instalment: {fee} cr added, {loan.balance} cr owed.",
+            f"Missed a {short} instalment: {fee} cr added, {loan.balance} cr owed." if fee else f"Missed a {short} instalment: {loan.balance} cr owed.",
             caused_by=cause,
             faction=fac,
             fee=fee,

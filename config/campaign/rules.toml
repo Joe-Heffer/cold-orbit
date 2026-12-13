@@ -91,6 +91,7 @@ loan_cap = 3000          # U6: most owed to one faction
 loan_days = 20           # U7: days between instalments
 loan_instalment = 150    # U7: credits collected each time
 loan_missed_fee = 0.1    # U8: a missed instalment adds 10% of the balance
+loan_missed_cap = 3000   # U8: but never takes the balance above this
 loan_missed_rep = 8      # U8: reputation lost with the lender per miss
 loan_repossess = 3       # U9: misses in a row before the lender takes chrome back
 debt_creditor = "inner"  # U10: the Compact credit line takes over cash debt past debt_limit

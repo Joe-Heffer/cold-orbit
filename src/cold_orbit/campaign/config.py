@@ -197,6 +197,7 @@ class CampaignRules(Strict):
     loan_days: int = Field(20, gt=0, description="U7: days between instalments")
     loan_instalment: int = Field(150, gt=0, description="U7: credits collected each instalment")
     loan_missed_fee: float = Field(0.1, ge=0, description="U8: a missed instalment adds this share of the balance")
+    loan_missed_cap: int = Field(3000, ge=0, description="U8: a missed-instalment fee never takes a balance above this")
     loan_missed_rep: int = Field(8, ge=0, description="U8: reputation lost with the lender per missed instalment")
     loan_repossess: int = Field(3, ge=1, description="U9: missed instalments in a row before the lender takes chrome back")
     debt_creditor: str | None = Field(None, description="U10: faction that takes over cash debt past debt_limit; None loses the campaign instead")
