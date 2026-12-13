@@ -28,12 +28,13 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 
 * M1. Paths are fixed at plan time. A mover stops at the last square it reached if the next square is blocked.
 * M2. Two or more units entering the same empty square on the same sub-step are all blocked and stay where they were. Each emits a bump noise.
-* M3. Two units swapping squares on the same sub-step are both blocked.
+* M3. Two units swapping squares on the same sub-step are both blocked, unless they are on the same side (M9).
 * M4. A unit may enter a square that another unit leaves on the same sub-step. Resolved to a fixed point: if the leader is blocked, the follower is too.
 * M5. Rotations of three or more units, each moving into the next one’s square, all succeed.
 * M6. Moving into a square occupied by a unit that is not leaving blocks the mover (including enemies the mover could not see). Bump noise.
 * M7. A door sealed in phase 1 blocks movement in phase 2 of the same beat. A door opened in phase 1 can be passed in phase 2.
 * M8. A unit that runs onto ice loses the rest of its path and slides one further square in the same direction, as an extra sub-step, subject to M2 to M6. Sneaking and crawling (B2) cross ice without sliding, so a crew can pick its way through ice while running guards are caught by it. A unit in mag boots does not slide (U1). With stances switched off every move counts as a run.
+* M9. **Allies do not block movement.** Units of the same side swap squares freely (M3). A unit whose next square holds an ally that is not stepping on that sub-step walks through it in the same sub-step, landing on the first square of its path beyond that holds no such ally (a row of allies is crossed at once); the landing is then resolved under M2 to M6. A unit cannot finish its path on an ally: if the last square of its path, or the landing after a pass, cannot be reached, it stops on the square it started the sub-step from. Stopping for an ally makes no bump noise; the `blocked` event has reason `ally`. Two allies entering the same empty square are still both blocked (M2), and drift, venting and shoves (P1 to P8) are unchanged. Squares passed through count towards run noise (B4) but not overwatch (W1) or ice (M8). Switch: `ally_pass`.
 
 ## Doors, switches and power
 

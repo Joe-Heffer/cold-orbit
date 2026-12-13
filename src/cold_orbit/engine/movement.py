@@ -13,19 +13,30 @@ from .stance import set_stance
 from .state import GAIT_STANCE, MAG_BOOTS, GameState
 
 
+def _allies(a, b) -> bool:
+    return a.side is not None and a.side == b.side
+
+
 def resolve_steps(
-    s: GameState, intents: dict[str, Pos], breach_ok: frozenset[str] | set[str] = frozenset()
+    s: GameState,
+    intents: dict[str, Pos],
+    breach_ok: frozenset[str] | set[str] = frozenset(),
+    via: dict[str, Pos] | None = None,
+    ally_swap: bool = False,
 ) -> tuple[set[str], dict[str, tuple[str, str | None]]]:
     """Resolve one simultaneous sub-step.
 
     `intents` maps entity id to the square it tries to enter. Returns the ids
     that moved and, for the rest, (reason, blocking entity id or None).
     Non-solid entities (grenades, decoys) only collide with the map.
+    `via` gives the square an entity passing allies (M9) takes its last step from;
+    with `ally_swap`, units of the same side may swap squares (M3).
     """
     ents = s.entities
+    via = via or {}
     blocked: dict[str, tuple[str, str | None]] = {}
     for u in sorted(intents):
-        if not s.can_step(ents[u].pos, intents[u], allow_breach=u in breach_ok):
+        if not s.can_step(via.get(u, ents[u].pos), intents[u], allow_breach=u in breach_ok):
             blocked[u] = ("wall", None)
     solid = sorted(u for u in intents if ents[u].solid)
 
@@ -47,6 +58,8 @@ def resolve_steps(
             continue
         v = at.get(intents[u])
         if v is not None and v != u and intents.get(v) == ents[u].pos and v not in blocked:
+            if ally_swap and _allies(ents[u], ents[v]):
+                continue
             blocked[u] = ("swap", v)
             blocked[v] = ("swap", u)
 
@@ -67,6 +80,50 @@ def resolve_steps(
             changed = True
     moved = {u for u in intents if u not in blocked}
     return moved, blocked
+
+
+def _still_ally(s: GameState, occ: dict[Pos, str], intents: dict[str, Pos], e, p: Pos) -> str | None:
+    """The ally of `e` standing on `p` and not stepping this sub-step, if any."""
+    o = occ.get(p)
+    if o is None or o == e.id or o in intents:
+        return None
+    return o if _allies(e, s.entities[o]) else None
+
+
+def _pass_allies(
+    s: GameState,
+    walkers: dict[str, deque[Pos]],
+    intents: dict[str, Pos],
+    hops: dict[str, int],
+    via: dict[str, Pos],
+    ally_stop: dict[str, tuple[str, str | None]],
+) -> None:
+    """M9: a walker whose next square holds an ally that is not stepping this sub-step
+    passes through it in the same sub-step, onto the first square beyond that holds no
+    such ally. It cannot finish its path on an ally: then it stops where it is."""
+    occ = s.occupancy()
+    for u in sorted(intents):
+        e = s.entities[u]
+        if not e.solid:
+            continue
+        q = walkers[u]
+        i = 0
+        prev = e.pos
+        while (o := _still_ally(s, occ, intents, e, q[i])) is not None:
+            if not s.can_step(prev, q[i]):
+                break  # resolve_steps reports the wall
+            if i + 1 >= len(q):
+                ally_stop[u] = ("ally", o)
+                break
+            prev = q[i]
+            i += 1
+        if u in ally_stop or i == 0:
+            continue
+        hops[u] = i
+        via[u] = prev
+        intents[u] = q[i]
+    for u in ally_stop:
+        intents.pop(u, None)
 
 
 def phase_move(ctx: Ctx) -> None:
@@ -116,10 +173,21 @@ def phase_move(ctx: Ctx) -> None:
         intents = {u: q[0] for u, q in walkers.items() if q}
         if not intents:
             break
-        moved, blocked = resolve_steps(s, intents, breach_ok=set(slide_from) & set(intents))
+        hops: dict[str, int] = {}
+        via: dict[str, Pos] = {}
+        ally_stop: dict[str, tuple[str, str | None]] = {}
+        if r.ally_pass:
+            _pass_allies(s, walkers, intents, hops, via, ally_stop)
+        moved, blocked = resolve_steps(
+            s, intents, breach_ok=set(slide_from) & set(intents), via=via, ally_swap=r.ally_pass
+        )
+        blocked.update(ally_stop)
         for u in sorted(moved):
             e = s.entities[u]
-            old = e.pos
+            old = via.get(u, e.pos)
+            for _ in range(hops.get(u, 0)):
+                trail[u].append(walkers[u].popleft())
+                acts[u] += 1
             e.pos = intents[u]
             trail[u].append(e.pos)
             walkers[u].popleft()
@@ -154,8 +222,12 @@ def phase_move(ctx: Ctx) -> None:
                 ctx.noise(e.pos, "run", side, mev)
         if u in bumped:
             reason, who, at = bumped[u]
-            if reason in ("wall",) and u not in slide_from:
+            if reason == "wall" and u not in slide_from:
                 ctx.emit(EK.BLOCKED, actor=u, pos=at, reason=reason)
+                continue
+            if reason == "ally":
+                # M9: a unit that cannot finish on an ally's square stops without a bump.
+                ctx.emit(EK.BLOCKED, actor=u, target=who, pos=at, reason=reason)
                 continue
             bev = ctx.emit(EK.BLOCKED, actor=u, target=who, pos=at, reason=reason)
             if at not in s.dust:
