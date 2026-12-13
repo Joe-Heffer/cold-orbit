@@ -140,10 +140,13 @@ def new_game(
     return state, events
 
 
-def crew_extracted(state: GameState) -> bool:
+def crew_extracted(state: GameState, extraction: bool = True) -> bool:
+    """O2: the crew have done what wins. Without `extraction`, completing the objective is enough."""
     alive = state.units(CREW)
     if not alive or not state.objective_done:
         return False
+    if not extraction:
+        return True
     room = state.map.rooms[state.map.extraction_room]
     return all(u.pos in room for u in alive)
 
@@ -158,7 +161,9 @@ def check_turn_end(state: GameState, cfg: Config) -> tuple[str, str] | None:
     r = check_beat_end(state)
     if r:
         return r
-    if crew_extracted(state):
+    if crew_extracted(state, cfg.rules.extraction):
+        if not cfg.rules.extraction:
+            return ("crew_win", "objective complete")
         return ("crew_win", "objective complete and crew extracted")
     if state.turn >= (state.turn_limit or cfg.rules.max_turns):
         # Say which half of O2 was missing, so a player knows what they left undone.

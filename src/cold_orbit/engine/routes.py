@@ -26,8 +26,9 @@ def _distances(state: GameState, starts: Iterable[Pos]) -> dict[Pos, int]:
     return dist
 
 
-def route_length(state: GameState) -> int | None:
-    """Squares from the nearest crew member to a square next to the drill console, then on to the dock.
+def route_length(state: GameState, extraction: bool = True) -> int | None:
+    """Squares from the nearest crew member to a square next to the drill console, then (with
+    `extraction`) on to the dock.
 
     None when the map has no drill or one of the legs cannot be walked."""
     drill = state.map.consoles.get("drill")
@@ -40,6 +41,8 @@ def route_length(state: GameState) -> int | None:
     legs_in = [first[p] for p in beside if p in first]
     if not legs_in:
         return None
+    if not extraction:
+        return min(legs_in)
     second = _distances(state, beside)
     legs_out = [second[p] for p in dock if p in second]
     if not legs_out:
@@ -51,14 +54,14 @@ def turn_limit(state: GameState, cfg: Config, env: dict[str, Any] | None = None)
     """O7: the turns a mission allows, never more than `max_turns` and (unless the
     environment sets its own clock) never fewer than `min_turns`.
 
-    The allowance is the walk to the drill and on to the dock at `turn_pace` squares a turn, plus
+    The allowance is the walk to the drill (and on to the dock, with `extraction`) at `turn_pace` squares a turn, plus
     `turn_slack` turns for fighting, waiting and detours. `env["turn_limit"]` replaces that figure
     (still capped by `max_turns`), so a contract or a world can set its own clock."""
     r = cfg.rules
     wanted = (env or {}).get("turn_limit")
     if wanted is not None:
         return max(1, min(r.max_turns, int(wanted)))  # a set clock is only capped, not floored
-    route = route_length(state)
+    route = route_length(state, r.extraction)
     if route is None:
         return r.max_turns
     wanted = math.ceil(route / r.turn_pace) + r.turn_slack
