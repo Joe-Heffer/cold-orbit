@@ -257,6 +257,8 @@ class CampaignCLI:
             c, b = t["cruise"], t["burn"]
             st = self.cc.stations[dest]
             flag = " (refuses docking)" if c["refused"] else ""
+            if c["affordable"] and not c["way_out"]:
+                flag += " (one-way: no fuel or money to leave)"
             self.out(
                 f"  {dest:<9} {st.name:<22} {c['au']:>5.2f} AU  cruise {c['days']:>3} d {c['fuel']:>3} fuel"
                 f"  burn {b['days']:>3} d {b['fuel']:>3} fuel  risk {c['expected_encounters']:.1f}{flag}"

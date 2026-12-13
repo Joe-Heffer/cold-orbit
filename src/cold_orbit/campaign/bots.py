@@ -30,6 +30,7 @@ ENGAGE_HULL_FLOOR = 0.4  # below this share of hull a bot will not start a fight
 ENGAGE_HULL_FLOOR_PENALTY = 0.6
 ENGAGE_NOISE = 0.05
 GATE_MARGIN_DAYS = 5  # G2: a gate route must save this many days over the cruise
+HOP_GAIN = 0.75  # a fuel stop is worth a hop if it is this share of our distance to the goal, or less
 
 
 class CampaignBot:
@@ -82,7 +83,7 @@ class CampaignBot:
         for o in d["offers"]:
             if len(v["jobs"]) >= 3:
                 break
-            if o["arc"] or (self.style != "cautious" and self._reachable(v, routes, o)):
+            if o["arc"] or (self._works(v) and self._reachable(v, routes, o)):
                 return {"type": "Take", "contract": o["id"]}
         if self.style == "trader" and "market" in svc:
             a = self.trade(v, d)
@@ -117,6 +118,11 @@ class CampaignBot:
             return a
         return self.travel(v, routes, here)
 
+    def _works(self, v) -> bool:
+        """Takes ordinary contracts: every style but the cautious, which works only when
+        short of its reserve (to pay for fuel or a gate toll on the way to the arc)."""
+        return self.style != "cautious" or v["credits"] < self.reserve
+
     def _goals(self, v) -> list[str]:
         goals = [j["site"] for j in sorted(v["jobs"], key=lambda j: (not j["arc"], j["deadline"]))]
         if v["arc"] and not v["arc"]["held"]:
@@ -137,9 +143,12 @@ class CampaignBot:
                 return {"type": "Upgrade", "upgrade": u["id"]}
         return None
 
-    def _safe(self, r, v) -> bool:
-        """R5: a leg the bot will fly: not fatal, and leaving a margin of hull."""
-        return not r.get("strain_fatal") and r.get("strain_hull", 0) <= v["ship"]["hull"] - 20
+    def _safe(self, r, v, one_way_ok: bool = False) -> bool:
+        """R5, M8: a leg the bot will fly: not fatal, leaving a margin of hull, and not one-way.
+        `one_way_ok` skips the last test, for an offer whose pay the preview cannot count yet."""
+        if r.get("strain_fatal") or r.get("strain_hull", 0) > v["ship"]["hull"] - 20:
+            return False
+        return one_way_ok or r.get("way_out", True)
 
     def _prep_prospector(self, v, d, svc) -> dict[str, Any] | None:
         ship = v["ship"]
@@ -241,7 +250,7 @@ class CampaignBot:
         return {"type": "Travel", "dest": r["dest"], "throttle": "cruise"}
 
     def _reachable(self, v, routes, o) -> bool:
-        r = [x for x in routes if x["dest"] == o["site"] and x["affordable"] and not x["refused"] and self._safe(x, v)]
+        r = [x for x in routes if x["dest"] == o["site"] and x["affordable"] and not x["refused"] and self._safe(x, v, one_way_ok=True)]
         return any(x["arrive"] <= o["deadline"] for x in r) or (o["site"] == v["station"])
 
     def _engage_score(self, v, en) -> float:
@@ -391,12 +400,15 @@ class CampaignBot:
                 if cruise and (job is None or cruise["arrive"] <= job["deadline"]):
                     return {"type": "Travel", "dest": g, "throttle": "cruise"}
                 return {"type": "Travel", "dest": opts[-1]["dest"], "throttle": opts[-1]["throttle"]}
-            # Not enough fuel to go straight there: hop to the nearest fuel stop.
+            # No safe course straight there (short of fuel, or it would be one-way):
+            # hop to the fuel stop nearest the goal, if that brings the ship closer.
+            goal = self._pos(v, routes, g)
             stops = [r for r in ok if r["throttle"] == "cruise" and "fuel" in self.info["stations"][r["dest"]]["services"]]
+            stops = [r for r in stops if self._dist(r["to"], goal) <= HOP_GAIN * self._dist(v["position"], goal)]
             if stops:
-                hop = min(stops, key=lambda r: self._dist(r["to"], self._pos(v, routes, g)))
+                hop = min(stops, key=lambda r: self._dist(r["to"], goal))
                 return {"type": "Travel", "dest": hop["dest"], "throttle": "cruise"}
-        if self.style != "cautious":
+        if self._works(v):
             stops = [r for r in ok if r["throttle"] == "cruise" and "contracts" in self.info["stations"][r["dest"]]["services"]]
             if stops:
                 r = self.rng.choice(sorted(stops, key=lambda r: r["days"])[:3])
@@ -412,7 +424,8 @@ class CampaignBot:
         if g not in cruise:
             return None
         speed = v["ship"]["speed"]["cruise"]
-        direct = cruise[g]["days"]
+        # A direct cruise that is unsafe or one-way does not count: any gate route beats it.
+        direct = cruise[g]["days"] if self._safe(cruise[g], v) and cruise[g]["affordable"] else 10**9
         best = None
         for gid in v["gates_open"]:
             a, b = gates[gid]["ends"]

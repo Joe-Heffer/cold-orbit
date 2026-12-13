@@ -333,9 +333,17 @@ def check_stranded(ctx: Ctx) -> None:
     """M8: docked, unable to buy enough fuel to reach any station, and no job here."""
     s, cc = ctx.s, ctx.cc
     here = s.here
-    st = cc.stations[here]
     if any(c.site == here for c in s.jobs) or any(c.site == here for c in s.offers.get(here, [])):
         return
+    if not has_way_out(s, cc, here):
+        over(ctx, "campaign_loss", f"stranded at {cc.stations[here].name} with no fuel and no money", None)
+
+
+def has_way_out(s: CampaignState, cc: CampaignConfig, here: str) -> bool:
+    """M8 without the job exemption: docked at `here`, can the ship buy (or already
+    hold) the fuel to cruise to another station that will take it, or pay for an open gate?
+    Pure: the course preview asks it of a hypothetical arrival (view.routes)."""
+    st = cc.stations[here]
     budget = s.credits
     if "market" in st.services and not eco.docking_refused(s, cc, here):
         budget += sum(eco.sell_price(s, cc, here, g) * n for g, n in s.cargo.items() if g in st.goods)
@@ -347,9 +355,9 @@ def check_stranded(ctx: Ctx) -> None:
         if dest == here or eco.docking_refused(s, cc, dest):
             continue
         if plot(s, dest, "cruise", cc)["fuel"] <= fuel:
-            return
+            return True
     for gid, g in cc.gates.items():  # G2: an open gate is a way out too
         if here in g.ends and is_open(s, cc, gid) and g.fuel <= fuel and toll(s, cc, gid, here) <= budget:
             if not eco.docking_refused(s, cc, far_end(cc, gid, here)):
-                return
-    over(ctx, "campaign_loss", f"stranded at {st.name} with no fuel and no money", None)
+                return True
+    return False

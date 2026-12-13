@@ -754,3 +754,33 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Result, trader → with gates: wins 0/60 → 12/60, mean arc stage 1.90 → 2.35, Saturn reached 42% → 62% (day 314 → 248), missions per campaign 8.4 → 15.7, strandings at the Long Patience 19 → 2, whole-crew wipes 8 → 21, median final credits 189 → 2,129.
 * Reading: the gates do what they are for. The largest single change is fewer strandings at the Long Patience, which suggests the gain comes mostly from the return from Titan to the derelict in the belt (not checked leg by leg). Jupiter arrivals move less than Saturn's: the share reaching Jupiter is unchanged and the median first dock comes 24 days earlier for the mercenary (111 → 87) and 9 for the trader (115 → 106). Campaigns that used to stall now live long enough to fight more missions, so whole-crew wipes rise; that is the next limit on wins, not a cost of the gate. Win counts are small and within noise for the mercenary (about ±6 points at 60 campaigns); the trader gain is well outside it.
 * Decision: keep, as a designer request. Next, as separate rounds: (1) with Saturn reached by gate, rad shielding Mk II and the fission reactors at Callisto and Titan protect less of the trip, so check whether they are still worth buying; (2) the prospector and cautious bots were not run.
+
+## 2026-12-13: courses warn of a one-way trip, and bots stop flying them (campaign preview M8a)
+
+* Change: no rule values. Every course in `campaign/view.py` `routes()` now carries `way_out`, `arrive_fuel` and `arrive_credits`. These come from the M8 stranding check run at the destination (`campaign/station.py` `has_way_out`, now shared with `check_stranded`), using the fuel left after the leg and its strains, and the credits left after wages on the way plus the pay of jobs held there. The browser course card and the terminal route list warn of a one-way trip but do not block it; the browser was checked in Chromium with a save at Titan holding The Long Patience. Bot policy (`campaign/bots.py`):
+  * Bots do not fly one-way courses.
+  * They take a gate when the direct cruise is unsafe.
+  * They hop to a fuel stop only if it is at most `HOP_GAIN` (0.75) of their distance to the goal.
+  * The cautious bot takes ordinary contracts while below its reserve.
+  * Offers skip the way-out test, since their pay counts only once held.
+  * Scenario tests in `tests/test_campaign_way_out.py`.
+* Why: the stall named as the next step in the debt rounds. Re-diagnosed after the gates: the cautious bot no longer stalled, it stranded. It cruised from Titan to the Long Patience on a full tank, arrived with 0 fuel, won the job and was lost, or it arrived at Titan too broke to buy fuel or pay the gate toll. A human gets no warning of either trap.
+* Runs compared: `campaign-sim --campaigns 60 --seed 0 --crew greedy`, all four bots, on the commit before (632c3e2) vs this change.
+* Result (base → new):
+
+  | Bot | Wins | Arc stage | Median days | Strandings | Crew dead | Out of time |
+  |---|---|---|---|---|---|---|
+  | Mercenary | 4 → 6 | 1.98 → 2.00 | 252 → 255 | 32 → 18 | 21 → 25 | 2 → 6 |
+  | Trader | 19 → 18 | 2.58 → 2.57 | 446 → 456 | 5 → 3 | 20 → 22 | 16 → 17 |
+  | Cautious | 3 → 46 | 2.78 → 3.53 | 140 → 190 | 51 → 3 | 6 → 10 | 0 → 0 |
+  | Prospector | 3 → 5 | 1.65 → 1.75 | 200 → 206 | 10 → 7 | 39 → 39 | 4 → 6 |
+
+  * Cautious strandings at the Long Patience (30) and Titan Port (20) are gone. The cautious bot now wins 77% of campaigns, by far the best of the four.
+  * Mercenary strandings at the Long Patience fall 18 → 8 but do not vanish. This was not traced; likely causes are encounter or battle fuel spent after setting out, or the mercenary's launch rule. Bankruptcies after a skip rise 2 → 5.
+  * The trader barely changes; its losses are crew deaths and running out of time.
+  * Cost of the preview: about 10% more sim time a campaign for the mercenary, 2% for the prospector (the cautious runs are longer, not slower per day).
+* Decision: keep. Stranding is no longer the main way campaigns end; crew deaths are, for every bot but the cautious. Open questions:
+  1. A careful player who watches fuel and money and fights only the story jobs now wins three times in four. A human playtest should say whether the story is too easy once the trap is visible. If so, tighten the arc rather than hide the warning.
+  2. Trace the mercenary's remaining Long Patience strandings.
+  3. Crew wipes (25 to 39 per 60 campaigns) are the next limit on wins.
+  4. Still open from the gates round: whether rad shielding Mk II and the reactors are worth buying.
