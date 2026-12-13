@@ -9,6 +9,7 @@ import { codexNote, loreLine, openCodex, setShipName } from "./codex.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
 import { loadScenes, mountScenes, sceneHtml } from "./scene.js";
 import { ROLE_NAME } from "./plan.js";
+import { setShipSource } from "./shippreview.js";
 import { $, esc, storage } from "./util.js";
 import { guideBtn, guideLink } from "./guide.js";
 import { touchGestures } from "./touch.js";
@@ -83,6 +84,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     colony: false, point: null, baseInfo: null, landedAt: null, resumeBase: false,
     world: null, hoverCraft: null, // W5, W6: other craft, the station board and the news
   };
+  // The ship preview (web/js/shippreview.js) reads her current state from the campaign view.
+  setShipSource(() => {
+    const sh = C.view && C.view.ship;
+    return sh && { ...sh, upgrades: sh.upgrades.map((u) => (C.info.upgrades[u] || {}).name || u) };
+  });
   const keys = new Set();
   // Keys are held unshifted: with Shift (hard burn) W arrives as "W" but may be released
   // as "w" after Shift, which would otherwise leave the thrust key stuck down.
@@ -2383,7 +2389,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
 
   function shipTab() {
     const v = C.view, d = v.dock, sh = v.ship;
-    let h = `<div><b>${esc(sh.name)}</b> · hull ${sh.hull}/${sh.hull_max} · fuel ${sh.fuel}/${sh.fuel_max} · cargo ${sh.cargo_max} · cruise ${sh.speed.cruise.toFixed(2)} AU a day</div>`;
+    let h = `<div class="row"><span><b>${esc(sh.name)}</b> · hull ${sh.hull}/${sh.hull_max} · fuel ${sh.fuel}/${sh.fuel_max} · cargo ${sh.cargo_max} · cruise ${sh.speed.cruise.toFixed(2)} AU a day</span><button data-ship-preview title="Look her over in 3D">View ship</button></div>`;
     if (sh.upgrades.length) h += `<div class="small muted">Fitted: ${sh.upgrades.map((u) => esc(C.info.upgrades[u].name)).join(", ")}</div>`;
     const cover = sh.strain_cover || {};
     const strainNames = (pred) => Object.entries(cover).filter(([, m]) => pred(m)).map(([id]) => esc(C.info.strains[id].name)).join(", ");
