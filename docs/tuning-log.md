@@ -784,3 +784,11 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
   2. Trace the mercenary's remaining Long Patience strandings.
   3. Crew wipes (25 to 39 per 60 campaigns) are the next limit on wins.
   4. Still open from the gates round: whether rad shielding Mk II and the reactors are worth buying.
+
+## 2026-12-13: does each environment pairing in the brief pay off? (issue #152)
+
+* Change: observation only. New scenario tests with replays, one per pairing in the design brief’s environment table (`tests/test_env_combos.py`); results tabulated under Environment combinations in `docs/resolution-rules.md`.
+* Why: nobody had confirmed that each pairing pays off when set up on purpose, or what it costs.
+* Runs compared: scripted plans from a fresh start, default rules with the scenario-test baseline (shots always hit, 2-HP units), each against a control without the setup. The guard bot (`ai`) plans the guard side where its reaction matters.
+* Result: seven of eleven pairings pay off for 2 beats and 2 or 3 AP. Gravity off + venting pays off only in a narrow case (the air must run out mid-pull, with the guard near the edge of `vent_reach`). Coolant + shove does not combine: ice only slides runners (M8), so a shoved guard stops after one square. Power cut + torches and coolant + heat have no mechanic. Side finding: the guard bot never moves out of a venting room, even with an open side room to run to, so the trapping test scripts the guard’s escape.
+* Decision: no rule change. Candidates for later rounds, one at a time: let a shove slide on ice; teach the guard bot to flee vacuum; decide whether torches and heat stay in the brief.

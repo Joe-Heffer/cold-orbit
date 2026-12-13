@@ -50,6 +50,20 @@ def scenario(
 ) -> tuple[GameState, Config]:
     """Crew are capital letters E G S L (engineer, gunner, scout, leader), with ids
     e, g, s, l. Guards are digits 1-9 with ids g1..g9. Other characters follow the map key."""
+    state, c, _source = scenario_with_source(layout, rules, circuits, cfg, seed)
+    return state, c
+
+
+def scenario_with_source(
+    layout: str,
+    rules: dict | None = None,
+    circuits: dict | None = None,
+    cfg: Config | None = None,
+    seed: int = 0,
+) -> tuple[GameState, Config, str]:
+    """As `scenario`, and also return the map source, so a replay can rebuild the start.
+    Crew are capital letters E G S L (engineer, gunner, scout, leader), with ids
+    e, g, s, l. Guards are digits 1-9 with ids g1..g9. Other characters follow the map key."""
     rows = [r for r in layout.strip("\n").split("\n")]
     rows = [r.strip() for r in rows]
     crew = []
@@ -85,7 +99,8 @@ def scenario(
         lines.append(f"console = [{console[0]}, {console[1]}]")
     for gid, p in guards:
         lines += ["[[guards]]", f'id = "{gid}"', f"pos = [{p[0]}, {p[1]}]"]
-    smap = parse_map("\n".join(lines) + "\n")
+    source = "\n".join(lines) + "\n"
+    smap = parse_map(source)
     base = cfg or default_config()
     data = base.model_dump()
     data["crew"] = [
@@ -104,7 +119,7 @@ def scenario(
     data["rules"] = {**data["rules"], "accuracy": False, **(rules or {})}
     c = Config.model_validate(data)
     state, _ = new_game(smap, c, seed)
-    return state, c
+    return state, c, source
 
 
 def run(state: GameState, cfg: Config, crew: Plan | None = None, guard: Plan | None = None):
