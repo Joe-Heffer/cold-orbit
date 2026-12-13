@@ -2,23 +2,29 @@
 # the craft, station boards, visiting crews and news below are worked out from the campaign
 # seed and the day, change no state and no rule, and never touch encounters (E1 to E3).
 #
+# Each lane class has a fleet of named craft. A craft starts at a port picked by the ports'
+# weights and flies voyage after voyage: it picks its next port among the lanes out of the one
+# it is in, lays over, and flies a straight intercept course (as T2). Its crew are in port
+# between voyages.
+#
 # Lanes join every pair of stations that sell fuel. A lane's weight is the two stations'
 # `traffic` weights (system.toml, default 1) times a class's `same_faction` factor when both
 # stations belong to one faction, divided by (gap + distance_scale) ^ distance_power, where
 # gap is the difference in AU between the two stations' heliocentric orbits.
 
 [traffic]
-epoch_days = 4            # W2: departures are scheduled in blocks of this many days
+warmup_days = 90          # W2: the fleets start flying this many days before the campaign does
+layover_min = 2           # W2, W4: days a craft spends in port between voyages, at least
+layover_max = 6           # W2, W4: and at most
 lookahead_days = 40       # W5: how far ahead the page is sent flights to draw
 board_days = 3            # W5: a station board lists arrivals and departures this many days either side
-layover_days = 3          # W4: days a craft's crew spend in port either side of a flight
 news_days = 6             # W6: days of news kept
 news_max = 14             # W6: most news items shown
 chatter_au = 0.3          # W6: craft within this many AU of the ship in flight call it up
 market_news_min = 0.12    # W6: a price move this large (as a share) makes the news
 distance_scale = 0.3      # W1: lane weight falloff, AU
 distance_power = 1.5      # W1: lane weight falloff, exponent
-speed_spread = 0.3        # W2: each craft flies at its class speed times 0.85 to 1.15
+speed_spread = 0.3        # W2: each voyage flies at its class speed times 0.85 to 1.15
 crowd_max = 4             # W4: most visiting crew shown in a colony base
 independent = "Independent"
 independent_colour = "#9aa3b2"
@@ -71,7 +77,7 @@ market_down = "{good} down {pct}% at {station}."
 name = "Bulk freighter"
 prefix = "MV"
 speed = 0.09
-per_epoch = 4
+fleet = 22
 goods = ["ice", "ore", "parts", "medicine"]
 glyph = "box"
 size = 1.2
@@ -81,7 +87,7 @@ news_arrive = "Freighter {ship} docked at {dest} from {origin} with {cargo}."
 name = "Ore hauler"
 prefix = "OH"
 speed = 0.06
-per_epoch = 2
+fleet = 12
 goods = ["ore", "ice"]
 glyph = "box"
 size = 1.4
@@ -90,7 +96,7 @@ size = 1.4
 name = "Passenger liner"
 prefix = "SS"
 speed = 0.2
-per_epoch = 1
+fleet = 5
 needs = ["medbay", "hire"]
 cargo = "passengers"
 glyph = "diamond"
@@ -102,7 +108,7 @@ news_depart = "Liner {ship} left {origin} for {dest}."
 name = "Courier"
 prefix = "CV"
 speed = 0.3
-per_epoch = 2
+fleet = 8
 cargo = "mail and data"
 glyph = "dart"
 size = 0.8
@@ -111,7 +117,7 @@ size = 0.8
 name = "Patrol cutter"
 prefix = "PC"
 speed = 0.24
-per_epoch = 2
+fleet = 10
 same_faction_only = true
 cargo = "patrol duty"
 glyph = "dart"

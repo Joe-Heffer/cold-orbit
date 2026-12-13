@@ -18,8 +18,9 @@ from .orbits import dist, intercept, lerp, station_position
 from .rng import pick, roll
 from .state import CampaignState
 
-# Epoch schedules are cached per config and seed: the page asks for the same epochs again
-# and again as the clock runs. Each entry keeps its config alive, so `id(cc)` stays unique.
+# Lanes, names and each craft's voyages are cached per config and seed: the page asks for the
+# same days again and again as the clock runs, and a craft's voyages are only ever extended.
+# Each entry keeps its config alive, so `id(cc)` stays unique.
 _CACHE: dict[tuple, tuple[CampaignConfig, Any]] = {}
 _CACHE_MAX = 4096
 
@@ -42,17 +43,6 @@ def _root_orbit(cc: CampaignConfig, body: str) -> float:
     while b.parent is not None and cc.bodies[b.parent].orbit > 0:
         b = cc.bodies[b.parent]
     return b.orbit
-
-
-def _reach(cc: CampaignConfig, body: str) -> float:
-    """The farthest the body gets from the Sun, in AU."""
-    out = 0.0
-    b = cc.bodies[body]
-    while True:
-        out += b.orbit * (1.0 + b.eccentricity)
-        if b.parent is None:
-            return out
-        b = cc.bodies[b.parent]
 
 
 def _faction_name(cc: CampaignConfig, t: Traffic, faction: str | None) -> str:
@@ -91,13 +81,6 @@ def lanes(cc: CampaignConfig, cls: str) -> tuple[list[tuple[str, str]], list[flo
     return _cached(cc, ("lanes", cls), make)
 
 
-def _max_leg(cc: CampaignConfig, c: TrafficClass) -> int:
-    """W2: an upper bound on any leg's days for this class, so a query knows how far back to look."""
-    reach = max((_reach(cc, cc.stations[p].body) for p in _ports(cc)), default=0.0)
-    slowest = c.speed * (1.0 - cc.traffic.speed_spread / 2)
-    return math.ceil(2.0 * reach / slowest) + cc.rules.min_leg_days + 1
-
-
 def _cargo(cc: CampaignConfig, c: TrafficClass, origin: str, dest: str) -> str:
     """W2: the class's fixed cargo, or the good with the best price margin from origin to dest."""
     if c.cargo or not c.goods:
@@ -107,64 +90,114 @@ def _cargo(cc: CampaignConfig, c: TrafficClass, origin: str, dest: str) -> str:
     return cc.goods[best].name.lower()
 
 
-def _hull_name(t: Traffic, c: TrafficClass, seed: int, *keys: object) -> str:
-    first = pick(seed, list(t.hull_first), None, "traffic-name", *keys, 0)
-    second = pick(seed, list(t.hull_second), None, "traffic-name", *keys, 1)
-    return f"{c.prefix} {first} {second}".strip()
+def _hulls(cc: CampaignConfig) -> list[tuple[str, str]]:
+    """W2, W3: every named craft as (class, hull id): lane fleets first, then local craft."""
+    t = cc.traffic
+    out = [(cls, f"{cls}-{h}") for cls, c in t.classes.items() if c.kind == "lane" for h in range(c.fleet)]
+    out += [
+        (cls, f"{cls}-{sid}-{i}")
+        for sid in _ports(cc)
+        for cls, c in t.classes.items()
+        if c.kind == "local"
+        for i in range(c.per_station)
+    ]
+    return out
 
 
-def _epoch(cc: CampaignConfig, seed: int, cls: str, epoch: int) -> list[dict[str, Any]]:
-    """W2: the flights a class launches in one epoch."""
+def _names(cc: CampaignConfig, seed: int) -> dict[str, str]:
+    """W2: a different name for every craft, while the word lists last."""
 
     def make():
         t = cc.traffic
-        c = t.classes[cls]
-        ls, ws = lanes(cc, cls)
-        if not ls:
-            return []
-        out = []
-        for i in range(c.per_epoch):
-            origin, dest = pick(seed, ls, ws, "traffic", cls, epoch, i, "lane")
-            depart = epoch * t.epoch_days + int(roll(seed, "traffic", cls, epoch, i, "day") * t.epoch_days)
-            speed = c.speed * (1.0 + (roll(seed, "traffic", cls, epoch, i, "speed") - 0.5) * t.speed_spread)
-            start = station_position(cc, origin, depart)
-            days, target, _ = intercept(cc, start, dest, depart, speed)
-            faction = cc.stations[origin].faction
-            out.append(
-                {
-                    "id": f"{cls}-{epoch}-{i}",
-                    "name": _hull_name(t, c, seed, cls, epoch, i),
-                    "cls": cls,
-                    "faction": faction,
-                    "origin": origin,
-                    "dest": dest,
-                    "depart": depart,
-                    "arrive": depart + days,
-                    "from": [start[0], start[1]],
-                    "to": [target[0], target[1]],
-                    "cargo": _cargo(cc, c, origin, dest),
-                }
-            )
+        words = sorted(((a, b) for a in t.hull_first for b in t.hull_second), key=lambda w: roll(seed, "traffic-name", *w))
+        return {
+            hid: f"{t.classes[cls].prefix} {words[i % len(words)][0]} {words[i % len(words)][1]}".strip()
+            for i, (cls, hid) in enumerate(_hulls(cc))
+        }
+
+    return _cached(cc, ("names", seed), make)
+
+
+def _routes(cc: CampaignConfig, cls: str) -> dict[str, tuple[list[str], list[float]]]:
+    """W1: the lanes out of each port for a class."""
+
+    def make():
+        out: dict[str, tuple[list[str], list[float]]] = {}
+        for (a, b), w in zip(*lanes(cc, cls), strict=True):
+            dests, ws = out.setdefault(a, ([], []))
+            dests.append(b)
+            ws.append(w)
         return out
 
-    return _cached(cc, ("epoch", seed, cls, epoch), make)
+    return _cached(cc, ("routes", cls), make)
+
+
+def _voyages(cc: CampaignConfig, seed: int, cls: str, h: int, until: float) -> dict[str, Any]:
+    """W2: one craft's voyages in order, extended until one departs after `until`.
+
+    A craft starts `warmup_days` before the campaign at a port picked by the weight of the
+    lanes out of it. Each voyage picks a lane out of the port it is in, lays over between
+    `layover_min` and `layover_max` days and flies a straight intercept course (as T2)."""
+    t = cc.traffic
+    c = t.classes[cls]
+    hid = f"{cls}-{h}"
+    routes = _routes(cc, cls)
+
+    def make():
+        homes = sorted(routes)
+        if not homes:
+            return {"list": [], "home": None, "port": None, "free": 0, "done": True}
+        home = pick(seed, homes, [sum(routes[p][1]) for p in homes], "traffic-home", hid)
+        return {"list": [], "home": home, "port": home, "free": cc.rules.start_day - t.warmup_days, "done": False}
+
+    st = _cached(cc, ("voyages", seed, hid), make)
+    vs = st["list"]
+    while not st["done"] and (not vs or vs[-1]["depart"] <= until):
+        k = len(vs)
+        port = st["port"]
+        dests, ws = routes.get(port, ([], []))
+        if not dests:
+            st["done"] = True
+            break
+        dest = pick(seed, dests, ws, "traffic", hid, k, "lane")
+        span = t.layover_max - t.layover_min + 1
+        depart = st["free"] + t.layover_min + int(roll(seed, "traffic", hid, k, "layover") * span)
+        speed = c.speed * (1.0 + (roll(seed, "traffic", hid, k, "speed") - 0.5) * t.speed_spread)
+        start = station_position(cc, port, depart)
+        days, target, _ = intercept(cc, start, dest, depart, speed)
+        vs.append(
+            {
+                "id": f"{hid}-{k}",
+                "hull": hid,
+                "name": _names(cc, seed)[hid],
+                "cls": cls,
+                "faction": cc.stations[st["home"]].faction,
+                "origin": port,
+                "dest": dest,
+                "depart": depart,
+                "arrive": depart + days,
+                "from": [start[0], start[1]],
+                "to": [target[0], target[1]],
+                "cargo": _cargo(cc, c, port, dest),
+            }
+        )
+        st["port"], st["free"] = dest, depart + days
+    return st
+
+
+def _fleets(cc: CampaignConfig) -> list[tuple[str, int]]:
+    return [(cls, h) for cls, c in cc.traffic.classes.items() if c.kind == "lane" for h in range(c.fleet)]
 
 
 def flights_between(cc: CampaignConfig, seed: int, d0: float, d1: float) -> list[dict[str, Any]]:
-    """W2: every flight in the air at some time in [d0, d1], oldest departure first."""
-    t = cc.traffic
-    if t is None:
+    """W2: every voyage in the air at some time in [d0, d1], earliest departure first."""
+    if cc.traffic is None:
         return []
     out = []
-    for cls, c in t.classes.items():
-        if c.kind != "lane" or c.per_epoch == 0:
-            continue
-        first = math.floor((d0 - _cached(cc, ("maxleg", cls), lambda c=c: _max_leg(cc, c))) / t.epoch_days)
-        last = math.floor(d1 / t.epoch_days)
-        for e in range(first, last + 1):
-            for f in _epoch(cc, seed, cls, e):
-                if f["depart"] <= d1 and f["arrive"] >= d0:
-                    out.append(f)
+    for cls, h in _fleets(cc):
+        for f in _voyages(cc, seed, cls, h, d1)["list"]:
+            if f["depart"] <= d1 and f["arrive"] >= d0:
+                out.append(f)
     out.sort(key=lambda f: (f["depart"], f["id"]))
     return out
 
@@ -193,7 +226,7 @@ def locals_for(cc: CampaignConfig, seed: int) -> list[dict[str, Any]]:
                     out.append(
                         {
                             "id": f"{cls}-{sid}-{i}",
-                            "name": _hull_name(t, c, seed, cls, sid, i),
+                            "name": _names(cc, seed)[f"{cls}-{sid}-{i}"],
                             "cls": cls,
                             "faction": st.faction,
                             "station": sid,
@@ -243,37 +276,43 @@ def station_board(cc: CampaignConfig, seed: int, station: str, day: int) -> dict
 
 
 def docked_crew(cc: CampaignConfig, seed: int, station: str, day: int) -> list[dict[str, Any]]:
-    """W4: crew of craft in port on the day (arrived within `layover_days`, or leaving within it)."""
+    """W4: crews of craft in port at the station on the day, between one voyage and the next.
+    A craft keeps its crew member from voyage to voyage."""
     t = cc.traffic
     if t is None or t.crowd_max == 0:
         return []
-    lay = t.layover_days
-    seen, out = set(), []
-    for f in flights_between(cc, seed, day - lay, day + lay):
-        c = t.classes[f["cls"]]
-        if not c.visits or f["id"] in seen:
+    out = []
+    for cls, h in _fleets(cc):
+        if not t.classes[cls].visits:
             continue
-        if f["dest"] == station and day - lay <= f["arrive"] <= day:
-            lines, leaves = t.arriving_lines, f["arrive"] + lay
-        elif f["origin"] == station and day <= f["depart"] <= day + lay:
-            lines, leaves = t.leaving_lines, f["depart"]
-        else:
+        st = _voyages(cc, seed, cls, h, day)
+        vs = st["list"]
+        # the voyage after the stay holding `day`: the first that departs after it
+        k = next((i for i, f in enumerate(vs) if f["depart"] > day), None)
+        if k is None:
             continue
-        seen.add(f["id"])
-        k = ("traffic-crew", f["id"])
-        first = pick(seed, list(t.crew_first), None, *k, "first")
-        last = pick(seed, list(t.crew_last), None, *k, "last")
-        role = pick(seed, list(t.crew_roles), None, *k, "role")
-        i = int(roll(seed, *k, "line") * len(lines))
+        nxt = vs[k]
+        prev = vs[k - 1] if k > 0 else None
+        if nxt["origin"] != station or (prev is not None and prev["arrive"] > day):
+            continue
+        arrived = prev["arrive"] if prev else cc.rules.start_day - t.warmup_days
+        leaving = (nxt["depart"] - day) <= (day - arrived)
+        f, lines = (nxt, t.leaving_lines) if leaving or prev is None else (prev, t.arriving_lines)
+        key = ("traffic-crew", st["home"], f["hull"])
+        first = pick(seed, list(t.crew_first), None, *key, "first")
+        last = pick(seed, list(t.crew_last), None, *key, "last")
+        role = pick(seed, list(t.crew_roles), None, *key, "role")
+        i = int(roll(seed, "traffic-line", f["id"]) * len(lines))
         said = [lines[(i + j) % len(lines)] for j in range(min(2, len(lines)))]
         out.append(
             {
-                "id": f["id"],
+                "id": f["hull"],
                 "name": f"{first} {last}",
                 "role": role,
                 "ship": f["name"],
                 "faction": f["faction"],
-                "leaves": leaves,
+                "arrived": max(arrived, cc.rules.start_day),
+                "leaves": nxt["depart"],
                 "lines": [_fmt(cc, line, f, station) for line in said],
             }
         )

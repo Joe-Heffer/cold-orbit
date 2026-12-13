@@ -331,7 +331,7 @@ class TrafficClass(Strict):
     kind: Literal["lane", "local"] = "lane"  # W2 flies between stations, W3 circles one
     prefix: str = ""
     speed: float = Field(0.1, gt=0, description="W2: AU a day")
-    per_epoch: int = Field(0, ge=0, description="W2: departures per epoch")
+    fleet: int = Field(0, ge=0, description="W2: named craft of this class flying voyage after voyage")
     per_station: int = Field(0, ge=0, description="W3: craft circling each station's body")
     period_s: tuple[float, float] = (12.0, 30.0)  # W3: seconds a lap on the page
     goods: tuple[str, ...] = ()  # W2: what it may carry, chosen by price margin
@@ -350,10 +350,11 @@ class TrafficClass(Strict):
 class Traffic(Strict):
     """W1 to W6: the world traffic (docs/campaign-rules.md). Presentation only."""
 
-    epoch_days: int = Field(4, gt=0)
+    warmup_days: int = Field(90, ge=0)
+    layover_min: int = Field(1, ge=0)
+    layover_max: int = Field(4, ge=0)
     lookahead_days: int = Field(40, ge=0)
     board_days: int = Field(3, ge=0)
-    layover_days: int = Field(2, ge=0)
     news_days: int = Field(6, ge=0)
     news_max: int = Field(14, ge=0)
     chatter_au: float = Field(0.3, ge=0)
@@ -378,6 +379,8 @@ class Traffic(Strict):
 
     @model_validator(mode="after")
     def _classes(self) -> Traffic:
+        if self.layover_min > self.layover_max:
+            raise ValueError("traffic: layover_min is above layover_max")
         for cid, c in self.classes.items():
             bad = set(c.needs) - set(SERVICES)
             if bad:

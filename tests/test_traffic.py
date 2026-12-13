@@ -83,20 +83,45 @@ def test_board_agrees_with_the_flights(cc):
     assert board["arrivals"] or board["departures"]
 
 
+def test_each_craft_flies_voyage_after_voyage_from_where_it_docked(cc):
+    t = cc.traffic
+    names = {}
+    for cls, h in T._fleets(cc):
+        vs = T._voyages(cc, 6, cls, h, 200)["list"]
+        assert vs and vs[-1]["depart"] > 200
+        for a, b in zip(vs, vs[1:], strict=False):
+            assert b["origin"] == a["dest"]
+            assert t.layover_min <= b["depart"] - a["arrive"] <= t.layover_max
+        names[vs[0]["name"]] = names.get(vs[0]["name"], 0) + 1
+    assert all(n == 1 for n in names.values())
+
+
 def test_visiting_crews_are_in_port_on_the_day(cc):
     t = cc.traffic
     seen = 0
     for day in range(0, 60, 3):
-        for p in T.docked_crew(cc, 9, "tycho", day):
+        crowd = T.docked_crew(cc, 9, "tycho", day)
+        assert len(crowd) <= t.crowd_max
+        for p in crowd:
             seen += 1
-            f = next(f for f in T.flights_between(cc, 9, day - t.layover_days, day + t.layover_days) if f["id"] == p["id"])
-            arrived = f["dest"] == "tycho" and day - t.layover_days <= f["arrive"] <= day
-            leaving = f["origin"] == "tycho" and day <= f["depart"] <= day + t.layover_days
-            assert arrived or leaving
-            assert t.classes[f["cls"]].visits
+            assert p["arrived"] <= day < p["leaves"]
+            hull = next(x for x in T._fleets(cc) if f"{x[0]}-{x[1]}" == p["id"])
+            vs = T._voyages(cc, 9, *hull, day)["list"]
+            assert not any(f["depart"] <= day < f["arrive"] for f in vs)  # not in flight
+            nxt = next(f for f in vs if f["depart"] > day)
+            assert nxt["origin"] == "tycho" and nxt["depart"] == p["leaves"]
+            assert t.classes[hull[0]].visits
             assert all("{" not in line for line in p["lines"])
-        assert len(T.docked_crew(cc, 9, "tycho", day)) <= t.crowd_max
     assert seen
+
+
+def test_a_crew_member_stays_with_their_craft(cc):
+    who = {}
+    for day in range(0, 120):
+        for st in ("tycho", "gateway", "phobos"):
+            for p in T.docked_crew(cc, 13, st, day):
+                assert who.setdefault(p["id"], p["name"]) == p["name"]
+    assert who
 
 
 def test_base_has_a_crowd_and_people_know_how_to_wander(cc):
