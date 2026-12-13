@@ -624,3 +624,18 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Verdict: REVERT (`novice` drop, new findings, confusion).
 * Reading: the `novice` drop holds at 20 games a cell, so it is not noise; the stronger planners stay within noise of the baseline. The map now rewards skill, which is the aim of the target, but the gates treat the weakest planner’s loss as a regression. The ally bumps point at the two one-square doors in and out of the quarters.
 * Decision: revert; Repossession is unchanged. Options: accept C9 as a deliberate difficulty step for weak play (would need the gates to treat `novice` like `advance`, or a designer override); or widen the quarters entry (a second door from the corridor into the quarters) to cut bumping and help `novice`, and rerun at `--quick 0.5`.
+
+## 2026-12-13: Repossession C9 with a second door into the quarters (map only, reverted)
+
+* Target: `skill-gap:Repossession:ai`. Layout C9 (entry above) plus a second door from the corridor into the quarters, to cut ally bumps at the single doorway and help `novice`.
+* Screening (`simulate --no-measure`, seeds 0 to 29, `advance` / `novice` / `greedy` / `lookahead`; base 100 / 97 / 90 / 80, C9 0 / 73 / 83 / 77):
+  * D11, door at (11, 5): 40 / 83 / 87 / 87.
+  * D12, door at (12, 5): 100 / 77 / 90 / 90. It reopens a near-straight walk to the drill room door (13, 3); dropped.
+* Runs compared: `playtest --quick 0.5 --no-replays`, `runs/r4-base` vs `runs/r5-D11`, `--target skill-gap:Repossession:ai` (held-out map not inspected).
+* Result, Repossession cells: `advance` 100% → 40% (not gated), `novice` 87% → 77%, `greedy` 93% → 80%, `greedy:cautious` 85% → 95%, `greedy:aggressive` 80% → 75%, `greedy:saboteur` 65% → 90%, `greedy:rusher` 35% → 40%, `lookahead` 80% → 95%, `greedy vs ai:alert` 90% → 85%, `beam` 100% → 100%. No paired drop has its interval below zero. Target gone (0.28 → 0.00), along with `too-easy` for `greedy`, two `flat`, one `dragging`, two `self-harm` and the `advance` dead-time finding. Held-out map 67% → 67%; confusion 3.64 → 3.56 and every headline measure within its limit.
+* Verdict: REVERT, on new findings above rank 0.20 alone:
+  * `confusing:repossession-advance` 0.27: 3.9 ally bumps a game for the walking floor.
+  * `dragging:repossession-lookahead` 0.25: 5.7 turns played after the estimated result passes 85% (the baseline already had this finding for `greedy` at 10.3 turns, `greedy vs ai:alert` 9.4 and `greedy:cautious` 6.3).
+  * `flat:repossession-greedy_saboteur` 0.204: 0.40 swings a game (baseline `greedy` 0.33).
+* Reading: D11 is the first layout to pass every win-rate and headline gate. Two of the blocking findings are the same symptoms the baseline Repossession already shows in other cells, moved to new cells as win rates shifted; the third is a confusion finding on the `advance` cell, which the win-drop gate already exempts.
+* Decision: revert under the gates; Repossession is unchanged. D11 is the candidate layout: `maps/repossession.toml` with the drill room door moved from (16, 5) to (13, 3), a door at (11, 5), the low wall at (11, 3) removed and low walls at (7, 4), (11, 1) and (14, 2). Keeping it needs a designer call, or a new-finding gate that counts only findings whose check was not already firing on the same map.
