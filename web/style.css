@@ -191,6 +191,10 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 @keyframes banner-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.85); } }
 #banner h2 { margin: 0 0 6px; font-size: 26px; letter-spacing: .06em; }
 #banner p { margin: 0 0 14px; color: var(--muted); }
+#banner .roll-call { list-style: none; margin: 0 auto 14px; padding: 0; display: grid; gap: 6px; text-align: left; width: max-content; max-width: 100%; }
+#banner .roll-call li { display: flex; align-items: center; gap: 10px; }
+#banner .roll-call li.dead b { color: #ff8a80; }
+#banner .roll-call .portrait { border-radius: 6px; flex: none; }
 
 #coach { position: fixed; z-index: 9; max-width: 340px; background: #13213d; border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 40px rgba(0,0,0,.6); font-size: 13.5px; }
 #coach .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; align-items: center; }

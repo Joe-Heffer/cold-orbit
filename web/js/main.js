@@ -872,6 +872,16 @@ function drawTimeline() {
   $("problems").innerHTML = general.map(esc).join("<br>") + (cells.size ? `${general.length ? "<br>" : ""}${cells.size} planned action${cells.size > 1 ? "s" : ""} won’t work (orange in the timeline; hover for why). A unit with a problem does nothing.` : "");
 }
 
+// C4: who came back, by name, on the campaign's end-of-mission banner.
+const ROLL_STATUS = { ok: "came back", wounded: "came back wounded" };
+function rollCallHtml() {
+  const rows = S.view.units.filter((u) => S.campaign.crew[u.id]).map((u) => {
+    const who = S.campaign.crew[u.id], st = alive(u) ? u.status : "dead";
+    return `<li class="${st}">${portraitHtml({ ...who, role: u.role, status: st }, 28)}<span><b>${esc(who.name)}</b> <span class="muted">${ROLL_STATUS[st] || "did not come back"}</span></span></li>`;
+  });
+  return rows.length ? `<ul class="roll-call" aria-label="Crew">${rows.join("")}</ul>` : "";
+}
+
 // A crew member's short name: the campaign name if there is one, else the role.
 function unitName(id) {
   const who = S.campaign && S.campaign.crew[id];
@@ -966,9 +976,11 @@ function drawHud() {
     $("banner").className = S.view.outcome;
     if (S.campaign) {
       $("banner").innerHTML = sceneHtml(win ? "outcome.win" : "outcome.fail") + `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
+        + rollCallHtml()
         + `<button class="primary" id="to-ship">Return to the ship ▶</button> <button id="fb-end" class="alpha-cta">Give feedback</button> <button id="dl">Download replay</button>`
         + `<p class="alpha-nudge">Alpha playtest — your replay attaches automatically. Two minutes of feedback helps tune the next build.</p>`;
       $("to-ship").onclick = returnToShip;
+      paintAll($("banner"));
     } else {
       $("banner").innerHTML = sceneHtml(win ? "outcome.win" : "outcome.fail") + `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
         + `<button class="primary" id="again">Play again</button> <button id="next-seed">New station layout seed</button> <button id="fb-end" class="alpha-cta">Give feedback</button> <button id="dl">Download replay</button>`
