@@ -236,6 +236,26 @@ These apply only when a campaign starts the mission (see [`campaign-rules.md`](c
 * C3. Dead members are never placed. Guards and every other rule are unchanged.
 * C4. When the mission ends, the debrief reads each crew unit's status (a unit that is gone counts as dead), remaining kit and escape item. Replays keep the roster, so `replay verify` re-runs them.
 
+## Environment combinations
+
+A check that each pairing in the “Should combine with” column of the environment table in [`design-brief.md`](design-brief.md) pays off when the crew set it up on purpose. Each runs from a fresh start with default rules (shots always hit, 2-HP units, as in every scenario test), using only planned actions, and has a control run without the setup. Tests and replays: `tests/test_env_combos.py` (set `COLD_ORBIT_COMBO_REPLAYS=DIR` to save the replays). Setup counts the beats from the crew’s first to last setup action, the AP those actions cost and the crew who took part; payoff is the beat it lands, counted from beat 1 of turn 1.
+
+| Pairing | Setup (beats, AP, crew) | Payoff | Control without the setup | Verdict |
+|---|---|---|---|---|
+| Gravity off + shove | 2, 2, engineer and leader | Guard drifts into the far wall and is wounded on beat 4 | Guard moves one square, unhurt | Pays off |
+| Gravity off + grenade | 2, 2, engineer and gunner | Grenade flies to a guard 10 squares off (twice `throw_range`) and wounds it on beat 2 | Grenade goes off 5 squares short | Pays off |
+| Gravity off + window broken | 2, 3, engineer and gunner | Guard ejected on beat 3 | Air runs out with the guard a square from the breach; it lives | Narrow: needs the guard near the edge of `vent_reach` in a room that drains within about two beats; otherwise gravity changes nothing |
+| Window broken + door sealed (protecting) | 2, 2, gunner | Guard suffocates on beat 6; crew keep their air | Whole station vents; crew and guard all die | Pays off; the door is what makes venting usable |
+| Door sealed + trapping | 2, 3, engineer and gunner | Guard cannot reach the side room and suffocates on beat 5 | Scripted guard runs to the side room, shuts it and lives | Pays off against a scripted guard only: the guard bot never flees vacuum |
+| Power cut + decoy | 2, 2, engineer and scout | Guard bot follows the decoy for two turns and fires no shot | Power cut alone: it walks to the crew’s last known squares and shoots them. Decoy alone: it still sees the crew and shoots them | Pays off |
+| Power cut + torches | none | none | | No torch mechanic |
+| Coolant pipe broken + shove | 2, 2, gunner and leader | None: a guard shoved onto ice moves one square and stops | | Does not combine: ice slides runners only (M8) |
+| Coolant pipe broken + heat | none | none | | No heat mechanic; ice never melts (C1) |
+| Ice dust + spark | 2, 2, gunner | One ignition on beat 2 kills the guard in sight and wounds one round the corner | Second guard untouched | Pays off |
+| Ice dust + grenade | 2, 2, gunner | Grenade short of both guards ignites the cloud; both wounded on beat 2 | Grenade alone hurts neither | Pays off |
+
+Every working pairing costs two beats and two or three AP, with the payoff landing between beat 2 and beat 6. None costs far more than it returns, but three rows of the brief have no working mechanic (torches, heat, shove onto ice); see the open questions below.
+
 ## Open questions for playtest
 
 * Turn limit (O7): whether `turn_pace` 3 and `turn_slack` 10 leave a human enough time on a long map and whether the warning from 6 turns left is early enough; watch out-of-time losses and the `timeouts` finding per map. `min_turns` is 18 so a short map still leaves room for a firefight (hollow-vault: 18; it was 15, and a playtest lost on time one turn after the last guard fell).
@@ -244,6 +264,7 @@ These apply only when a campaign starts the mission (see [`campaign-rules.md`](c
 * Cover (K1 to K5): pins made firefights stall (a 1-HP guard took nine covered hits in a Hollow Vault playtest), so a pinned-down unit is now wounded through cover; watch whether cover is now too weak, whether flanking is readable on the plan screen, and whether a wounded unit that is pinned (0 AP for a turn) is too harsh. Grenades cannot be lobbed over a low wall (K5); X-COM players may expect it.
 * Whether V2’s pull under gravity makes venting dominant; watch usage and win-rate share.
 * V5 harshness.
+* Environment pairings the brief promises but the rules lack (see Environment combinations): shoving onto ice does nothing extra, and there are no torches or heat. Whether to add them (for example, a shoved unit slides on ice as a runner does) is a rule change for its own round.
 * Flashbangs (F1 to F7): whether 2 beats of stun is too strong (a stunned room is close to a free kill), and whether line of effect is readable on the plan screen. Crew bots throw flashbangs (`storm_candidates`), while guard bots never do yet.
 * Breach charges (X1 to X7): whether a hull breach that cannot be sealed is too strong against guard rooms, and whether one charge per mission is right.
 * Augments (U1 to U4): whether mag boots make cutting gravity and breaking pipes a crew-only weapon (guards have none), whether one-way sight through smoke (U3) is readable on the plan screen, and whether a fourth square on beat 1 lets a unit cross an overwatch lane too cheaply. Crew bots never plan the extra reflex square.
