@@ -12,6 +12,7 @@ import { initVoice } from "./voice.js";
 import { Trauma, Bursts, approach, reducedMotion } from "./feel.js";
 import { initSpace, SAVE_KEY } from "./system.js";
 import { initFeedback } from "./feedback.js";
+import { initAlpha } from "./alpha.js";
 import { openManifest } from "./manifest.js";
 import { playIntro } from "./intro.js";
 import { initVista } from "./vista.js";
@@ -965,11 +966,13 @@ function drawHud() {
     $("banner").className = S.view.outcome;
     if (S.campaign) {
       $("banner").innerHTML = sceneHtml(win ? "outcome.win" : "outcome.fail") + `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
-        + `<button class="primary" id="to-ship">Return to the ship ▶</button> <button id="fb-end">Give feedback</button> <button id="dl">Download replay</button>`;
+        + `<button class="primary" id="to-ship">Return to the ship ▶</button> <button id="fb-end" class="alpha-cta">Give feedback</button> <button id="dl">Download replay</button>`
+        + `<p class="alpha-nudge">Alpha playtest — your replay attaches automatically. Two minutes of feedback helps tune the next build.</p>`;
       $("to-ship").onclick = returnToShip;
     } else {
       $("banner").innerHTML = sceneHtml(win ? "outcome.win" : "outcome.fail") + `<h2>${win ? "MISSION COMPLETE" : "MISSION FAILED"}</h2><p>${esc(S.view.outcome_reason || "")}</p>`
-        + `<button class="primary" id="again">Play again</button> <button id="next-seed">New station layout seed</button> <button id="fb-end">Give feedback</button> <button id="dl">Download replay</button>`;
+        + `<button class="primary" id="again">Play again</button> <button id="next-seed">New station layout seed</button> <button id="fb-end" class="alpha-cta">Give feedback</button> <button id="dl">Download replay</button>`
+        + `<p class="alpha-nudge">Alpha playtest — your replay attaches automatically. Two minutes of feedback helps tune the next build.</p>`;
       $("again").onclick = () => newGame();
       $("next-seed").onclick = () => { $("seed").value = (+$("seed").value || 0) + 1; newGame(); };
     }
@@ -1832,9 +1835,12 @@ function clockResume() {
   if (clock.since !== null) { clock.paused += performance.now() - clock.since; clock.since = null; }
 }
 function planSeconds() { clockResume(); return Math.max(0, (performance.now() - clock.t0 - clock.paused) / 1000); }
+function resumePlanningClock() {
+  if (!S.pb && !feedback.isOpen() && !alpha.isOpen()) clockResume();
+}
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) clockPause();
-  else if (!S.pb && !$("feedback").open) clockResume();
+  else resumePlanningClock();
 });
 
 async function endTurn() {
@@ -2027,6 +2033,7 @@ const space = initSpace({
   ui: (kind) => sfx.ui(kind),
   onExit: () => { S.campaign = null; newGame().catch((e) => setStatus(String(e))); },
   onNew: () => { space.close(); newCampaign().catch((e) => { setStatus(String(e)); showTitle(); }); },
+  onFeedback: () => feedback.open(),
   audio: { music, sfx, ambience },
 });
 async function returnToShip() {
@@ -2050,6 +2057,9 @@ async function feedbackContext() {
     const v = space.state.view || {};
     return { mode: "campaign", campaign_day: v.day, replay: null, campaign_save: savedCampaign() };
   }
+  if (!S.view) {
+    return { mode: "title", replay: null, campaign_save: savedCampaign() };
+  }
   let replay = null;
   try { replay = JSON.parse(await call("replay_json")); } catch { replay = null; }
   const v = S.view || {};
@@ -2062,9 +2072,21 @@ async function feedbackContext() {
     replay, campaign_save: S.campaign ? savedCampaign() : null,
   };
 }
-const feedback = initFeedback({ callJson, context: feedbackContext, onOpen: clockPause, onClose: () => { if (!S.pb) clockResume(); } });
-$("fb-btn").onclick = () => feedback.open();
+const alpha = initAlpha({
+  onFeedback: () => feedback.open(),
+  onOpen: () => { closeDrawers(); clockPause(); },
+  onClose: resumePlanningClock,
+});
+const feedback = initFeedback({
+  callJson,
+  context: feedbackContext,
+  onOpen: clockPause,
+  onClose: resumePlanningClock,
+  onAbout: () => alpha.open(),
+});
 $("sp-feedback").onclick = () => feedback.open();
+$("top-fb-btn").onclick = () => { closeDrawers(); feedback.open(); };
+$("t-feedback").onclick = () => feedback.open();
 
 initGuide();
 const coach = initCoach();
@@ -2162,4 +2184,4 @@ ready.then((maps) => {
 });
 
 // for automated checks
-window.__cold_orbit = { S, setScrub, get scenes() { return sceneState(); }, codex: openCodex, shipPreview: openShipPreview, vista, intro: playIntro, loading, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };
+window.__cold_orbit = { S, setScrub, get scenes() { return sceneState(); }, codex: openCodex, shipPreview: openShipPreview, vista, intro: playIntro, loading, alpha, feedback, sprites, voice, space, music, sfx, ambience, get cam() { return cam; }, feel: { trauma, bursts, state: FEEL } };

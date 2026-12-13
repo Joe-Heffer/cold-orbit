@@ -24,7 +24,7 @@ const KIT_NAME = { grenades: "grenade", slow_grenades: "slow grenade", decoys: "
 const ITEMS = ["breach_seal", "tether", "smoke", "medical_foam"];
 const REGION_COLOUR = { open: "rgba(120,170,255,.75)", belt: "rgba(255,190,90,.9)" };
 
-export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = () => {}, audio = {} }) {
+export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeedback = () => {}, ui = () => {}, audio = {} }) {
   const newRun = () => (onNew ? onNew() : start(true));
   // Music scenes, the ship's ambience and the campaign cues (docs/campaign-audio.md). All optional.
   const music = audio.music || { setScene() {} };
@@ -290,7 +290,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   const W = () => innerWidth, H = () => innerHeight;
   const sideW = () => (innerWidth > 900 ? 360 : 0);
   // the part of the screen the map shows, clear of the top bar and the side panel
-  const mapBox = () => [10, 56, W() - sideW() - 10, sideW() ? H() - 10 : H() * 0.54 - 20];
+  const topH = () => ($("space-top") && $("space-top").offsetHeight) || 48;
+  const mapBox = () => [10, topH() + 8, W() - sideW() - 10, sideW() ? H() - 10 : H() * 0.54 - 20];
   const viewCentre = () => [(W() - sideW()) / 2, (H() + 50) / 2];
   function centre() { const [vx, vy] = viewCentre(); return [vx + C.panX, vy + C.panY]; }
   const LOG_S = 0.25;
@@ -2527,7 +2528,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   // ---- dialogs ------------------------------------------------------------------------------
   function dialog(html, buttons) {
     const d = $("space-dialog");
-    d.innerHTML = html + `<div class="row end">${buttons.map((b, i) => `<button data-i="${i}" class="${b.primary ? "primary" : ""}" ${b.disabled ? "disabled" : ""} title="${esc(b.title || "")}">${b.label}</button>`).join("")}</div>`;
+    d.innerHTML = html + `<div class="row end">${buttons.map((b, i) => `<button data-i="${i}" class="${[b.primary ? "primary" : "", b.cls || ""].filter(Boolean).join(" ")}" ${b.disabled ? "disabled" : ""} title="${esc(b.title || "")}">${b.label}</button>`).join("")}</div>`;
     d.querySelectorAll("[data-i]").forEach((el) => (el.onclick = () => { const b = buttons[+el.dataset.i]; if (b.keep) return b.run(); d.close(); b.run && b.run(); }));
     if (!d.open) d.showModal();
     paintAll(d);
@@ -2668,8 +2669,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
     const win = v.outcome === "campaign_win";
     const arcDone = C.log.filter((e) => e.kind === "arc_advanced").map((e) => `<p class="outcome">${esc(e.text)}</p>`).join("");
     dialog(
-      `${sceneHtml(win ? "campaign.win" : "campaign.lose")}<div class="k">Day ${v.day}</div><h2>${win ? "CAMPAIGN WON" : "CAMPAIGN LOST"}</h2><p>${esc(v.outcome_reason || "")}</p>${win ? arcDone : ""}`,
-      [{ label: "New campaign", primary: true, run: newRun }, { label: "Skirmish", run: exit }],
+      `${sceneHtml(win ? "campaign.win" : "campaign.lose")}<div class="k">Day ${v.day}</div><h2>${win ? "CAMPAIGN WON" : "CAMPAIGN LOST"}</h2><p>${esc(v.outcome_reason || "")}</p>${win ? arcDone : ""}<p class="alpha-nudge">Alpha playtest — tell us how the campaign felt (takes about two minutes).</p>`,
+      [{ label: "New campaign", primary: true, run: newRun }, { label: "Give feedback", cls: "alpha-cta", keep: true, run: onFeedback }, { label: "Skirmish", run: exit }],
     );
   }
   let flashTimer = null;

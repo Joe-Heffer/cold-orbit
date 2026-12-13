@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
 from urllib.parse import unquote
 
 import pytest
 
+from cold_orbit import __version__, web_api
 from cold_orbit import feedback as fb
-from cold_orbit import web_api
 from cold_orbit.analysis import feedback as fa
 from cold_orbit.config import DEFAULT_CONFIG_PATH
 
@@ -196,3 +197,22 @@ def test_ship_fights_question_is_campaign_only():
     modes = {q["key"]: q["modes"] for q in json.loads(web_api.feedback_questions())["questions"]}
     assert set(modes["engagement"]) == {"campaign", "campaign-mission"}
     assert modes["side_job"] == []  # side jobs happen in skirmish missions too
+
+
+def test_title_screen_feedback_round_trip():
+    title_bundle = bundle(context={"mode": "title"}, answers={"other": "Looking forward to trying the alpha."})
+    out = fb.issue_url("owner/repo", title_bundle, "file.json")
+    assert "Playtest: title" in out["title"]
+    back = fb.parse_issue(out["body"])
+    assert back["context"] == {"mode": "title"}
+    assert back["answers"] == {"other": "Looking forward to trying the alpha."}
+
+
+def test_build_web_reports_version_and_build():
+    spec = importlib.util.spec_from_file_location("build_web", ROOT / "scripts" / "build_web.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.version_id() == __version__
+    assert mod.build_id()
+

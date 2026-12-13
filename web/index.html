@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cold Orbit</title>
+<title>Cold Orbit — Alpha Playtest</title>
 <meta name="theme-color" content="#070b18">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -20,6 +20,7 @@
 <header id="top">
   <div id="top-left" class="hud-pill">
     <span class="brand">COLD ORBIT</span>
+    <button id="alpha-btn" class="alpha-chip" type="button" data-alpha-open title="Alpha playtest build — click for what to expect and how you can help"><span class="alpha-dot" aria-hidden="true"></span>ALPHA</button>
     <button id="menu-btn" aria-expanded="false" aria-controls="menu-drawer" title="Mission settings, audio and options">☰ Menu</button>
     <button id="help-btn" class="icon" title="How to play (?)">?</button>
     <span id="status" role="status">Starting…</span>
@@ -38,6 +39,7 @@
     <button id="labels" class="icon" title="Show door names">ID</button>
     <button id="withdraw" title="End this campaign mission now: crew in the dock get away, anyone outside is left behind" hidden>Withdraw</button>
     <button id="fullscreen" class="icon" data-fullscreen title="Full screen" aria-pressed="false" hidden>⛶</button>
+    <button id="top-fb-btn" class="alpha-cta" type="button" title="Alpha playtest feedback: tell us what worked, what confused you, or bugs">Feedback</button>
     <button id="log-btn" aria-expanded="false" aria-controls="log-drawer" title="Show combat log">Log<span id="log-badge" hidden></span></button>
   </div>
 </header>
@@ -65,8 +67,10 @@
     </div>
   </div>
   <div class="drawer-section">
+    <div class="drawer-title">Alpha Playtest <span class="alpha-ver" data-build-label></span></div>
     <div class="drawer-row">
-      <button id="fb-btn" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>
+      <button id="fb-btn" class="alpha-cta" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>
+      <button id="alpha-menu-btn" type="button" data-alpha-open title="What to expect in this alpha and how you can help">About alpha</button>
       <button id="install-btn" data-install title="Install Cold Orbit on this device, to play it full screen from the home screen" hidden>Install game</button>
     </div>
   </div>
@@ -124,10 +128,12 @@
 
 <div id="banner" hidden></div>
 <dialog id="feedback" aria-label="Feedback"></dialog>
+<dialog id="alpha-dialog" aria-labelledby="alpha-title"></dialog>
 <div id="coach" hidden></div>
 <div id="loading" role="status" aria-live="polite">
   <div class="loading-shell">
     <div class="loading-brand">COLD ORBIT</div>
+    <div class="loading-alpha"><span class="alpha-dot" aria-hidden="true"></span>ALPHA PLAYTEST <span class="alpha-ver" data-build-label></span></div>
     <div class="orbit-loader" role="img" aria-label="Loading">
       <div class="ol-planet"></div>
       <div class="ol-plane"><div class="ol-ring"></div><div class="ol-arm"><div class="ol-moon"></div></div></div>
@@ -147,6 +153,7 @@
     <div class="loading-status">
       <div class="loading-bar" aria-hidden="true"><span id="loading-fill"></span></div>
       <div id="loading-text">Tuning orbital receiver…</div>
+      <div class="loading-note">Early mechanics sandbox · provisional rules, balance &amp; stand-in art</div>
     </div>
   </div>
 </div>
@@ -154,8 +161,20 @@
 <div id="title" hidden>
   <canvas id="vista" aria-hidden="true"></canvas>
   <div class="title-inner">
+    <button id="t-alpha-badge" class="alpha-pill" type="button" data-alpha-open title="About this alpha playtest and how you can help">
+      <span class="alpha-dot" aria-hidden="true"></span>
+      <span>ALPHA TEST</span>
+      <span class="alpha-ver" data-build-label></span>
+    </button>
     <h1 class="title-mark" data-text="COLD ORBIT">COLD ORBIT</h1>
     <p class="title-tag">You own a small ship and the debts that came with her. Fly the Solar System, take the jobs nobody else will, and bring your crew home.</p>
+    <aside class="title-alpha" aria-label="Alpha playtest notice">
+      <p class="ta-text"><b>Early alpha sandbox.</b> Rules, balance and stand-in art are in flux, and browser saves may reset between builds. Play a mission and tell us what worked, confused you or broke.</p>
+      <div class="ta-actions">
+        <button id="t-alpha-help" type="button" data-alpha-open>How you can help</button>
+        <button id="t-feedback" type="button" class="alpha-cta">Send feedback</button>
+      </div>
+    </aside>
     <div class="title-menu">
       <button id="t-continue" hidden>Continue campaign</button>
       <button id="t-new">New campaign</button>
@@ -170,6 +189,10 @@
     <p id="t-error" class="small" role="alert" hidden></p>
     <p id="t-saved" class="small muted" hidden>Your campaign is saved in this browser.</p>
   </div>
+  <button class="title-build" type="button" data-alpha-open title="Build details and how you can help">
+    <span>PRE-RELEASE BUILD</span>
+    <span data-build-label>alpha</span>
+  </button>
 </div>
 
 <div id="intro" hidden aria-live="polite">
@@ -335,6 +358,7 @@
   </div>
   <header id="space-top">
     <span class="brand">COLD ORBIT</span>
+    <button id="sp-alpha" class="alpha-chip" type="button" data-alpha-open title="Alpha playtest build — click for what to expect and how you can help"><span class="alpha-dot" aria-hidden="true"></span>ALPHA</button>
     <span id="sp-stats"></span>
     <span class="sep"></span>
     <button id="sp-music" class="icon" title="Music on/off (P)" aria-pressed="true">♪</button>
@@ -343,7 +367,7 @@
     <span class="sep"></span>
     <button id="sp-help">How it works</button>
     <button id="sp-codex" title="Illustrated notes on the worlds, factions and dangers you have found">Codex</button>
-    <button id="sp-feedback" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>
+    <button id="sp-feedback" class="alpha-cta" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>
     <button id="sp-new">New campaign</button>
     <button id="sp-skirmish" title="Leave the campaign (it is saved) for a single mission">Skirmish</button>
   </header>
