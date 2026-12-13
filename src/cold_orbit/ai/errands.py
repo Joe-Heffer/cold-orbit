@@ -27,10 +27,10 @@ from .paths import distance_field, goal_squares, path_to
 
 @dataclass(frozen=True, slots=True)
 class Errand:
-    """Set `feature` to `value` (a switch), or plant a charge on `wall`."""
+    """Set `feature` to `value` (a switch), or plant a charge on `wall` (feature left empty)."""
 
-    feature: str | None = None
-    value: str | None = None
+    feature: str = ""
+    value: str = ""
     wall: Pos | None = None
 
     @property
