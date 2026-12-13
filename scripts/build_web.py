@@ -32,6 +32,14 @@ def wanted(path: Path) -> bool:
     return not any(rel == s or rel.startswith(s + "/") for s in SKIP)
 
 
+def version_id() -> str:
+    """The package version from pyproject.toml, shown alongside the build id."""
+    try:
+        return str(tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"])
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        return ""
+
+
 def build_id() -> str:
     """The commit the page was built from, so feedback can say which build was played."""
     try:
@@ -101,6 +109,7 @@ def main() -> None:
         "maps": [f"data/{m}" for m in maps],
         "campaign": campaign,
         "scenes": "data/scenes.json",
+        "version": version_id(),
         "build": build_id(),
     }
     (WEB / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
