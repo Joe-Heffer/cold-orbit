@@ -7,6 +7,7 @@ from pathlib import Path
 
 from cold_orbit import web_api
 from cold_orbit.config import DEFAULT_CONFIG_PATH
+from cold_orbit.engine.vision import refresh_knowledge
 
 ROOT = DEFAULT_CONFIG_PATH.parents[1]
 MAP = (ROOT / "maps" / "repossession.toml").read_text()
@@ -549,3 +550,66 @@ def test_resolve_flags_a_crew_shot_the_guard_dodged():
     assert moved and moved[0]["data"].get("dodged") is True
     still = shot_events({"g1": (None, None, None)})
     assert still and "dodged" not in still[0]["data"]
+
+
+def test_project_shows_what_a_vent_moves_and_harms():
+    s = session()
+    s.state.entities["gun"].pos = (1, 4)
+    windows = dict(s.state.windows)
+    plan = {"gun": [{"type": "Shoot", "aim": [0, 3]}, None, None]}
+    assert s.validate(plan) == []
+    proj = s.project(plan)
+    json.dumps(proj)
+    b1, b2 = proj["beats"][0], proj["beats"][1]
+    assert b1["venting"], "breaking the window opens the dock to vacuum"
+    assert any(m["id"] == "crate1" and m["cause"] == "vent" for m in b1["movers"])
+    assert {"id": "gun", "kind": "ejected"}.items() <= next(h for h in b1["harm"] if h["id"] == "gun").items()
+    assert b1["crew"]["gun"]["ejected"]
+    assert any(h["id"] == "crate1" and h["kind"] == "ejected" for h in b2["harm"])
+    assert any("spaced" in line for line in b1["summary"])
+    # Nothing was committed, and no guard the crew cannot see shows up.
+    assert s.state.windows == windows
+    assert s.state.entities["crate1"].pos == (3, 4)
+    unseen = {u.id for u in s.state.units("guard")} - {
+        e["id"] for e in s.view_dict()["entities"] if e["kind"] == "unit" and e["side"] == "guard"
+    }
+    for b in proj["beats"]:
+        assert not unseen & ({m["id"] for m in b["movers"]} | {h["id"] for h in b["harm"]})
+
+
+def test_project_shows_a_gravity_cut_and_the_drift_it_causes():
+    s = session()
+    s.state.entities["eng"].pos = (11, 9)
+    sco = s.state.entities["sco"]
+    plan = {
+        "eng": [{"type": "Interact", "feature": "gravity", "value": "off"}, None, None],
+        "sco": [None, {"type": "Move", "path": [[sco.pos[0], sco.pos[1] - 1]]}, None],
+    }
+    assert s.validate(plan) == []
+    proj = s.project(plan)
+    assert proj["beats"][0]["gravity"] is False
+    assert "Gravity off" in proj["beats"][0]["summary"]
+    assert any(b["crew"]["sco"]["drift_path"] for b in proj["beats"][1:])
+    assert s.state.gravity is True
+
+
+def test_project_shows_squares_a_power_cut_darkens():
+    s = session()
+    s.state.entities["eng"].pos = (9, 4)
+    proj = s.project({"eng": [{"type": "Interact", "feature": "power:main", "value": "off"}, None, None]})
+    b1, b2 = proj["beats"][0], proj["beats"][1]
+    assert b1["darkened"] and b1["power"] == {"main": False}
+    assert "Power main off" in b1["summary"] and "Power main off" not in b2["summary"]
+    assert s.state.power["main"] is True
+
+
+def test_project_gives_planned_shots_their_hit_chance():
+    s = session()
+    s.state.entities["g1"].pos = (2, 7)
+    refresh_knowledge(s.state, s.cfg.rules)
+    gun = s.state.entities["gun"]
+    proj = s.project({"gun": [{"type": "Shoot", "aim": [2, 7]}, None, None]})
+    shot = proj["beats"][0]["shots"][0]
+    assert shot["target"] == "g1"
+    want = s.preview_shot("gun", list(gun.pos), [2, 7], allow_lean=True)["chance"]
+    assert shot["chance"] == round(want, 4)

@@ -786,7 +786,7 @@ function drawTimeline() {
   if (!S.pb && !S.view.outcome) {
     const pb = scrub > 0 && S.proj && S.proj.beats ? S.proj.beats[scrub - 1] : null;
     const summary = scrub === 0
-      ? "Step through Beats 1 → 3 to preview moves, drifts, blasts & sight ([ / ])"
+      ? "Step through Beats 1 → 3 to preview moves, drifts, vents, blasts, lights & sight ([ / ])"
       : pb && pb.summary && pb.summary.length
         ? pb.summary.join(" · ")
         : `Beat ${scrub} projected positions`;
@@ -795,7 +795,7 @@ function drawTimeline() {
     h += `<button class="scrub-btn${scrub === 0 ? " on" : ""}" data-s="0" title="Live positions now">Now</button>`;
     for (let b = 1; b <= n; b++) {
       const bp = S.proj && S.proj.beats ? S.proj.beats[b - 1] : null;
-      const hasEvent = bp && ((bp.detonations && bp.detonations.length) || (bp.bonds && bp.bonds.length));
+      const hasEvent = bp && ["detonations", "bonds", "movers", "harm"].some((k) => bp[k] && bp[k].length);
       h += `<button class="scrub-btn${scrub === b ? " on" : ""}${hasEvent ? " hot" : ""}" data-s="${b}" title="Projected state after Beat ${b} ([ / ])">B${b}</button>`;
     }
     h += `<button class="scrub-play${S.scrubTimer !== null ? " on" : ""}" title="${S.scrubTimer !== null ? "Stop preview" : "Preview Beats 1 → 3"}">${S.scrubTimer !== null ? "⏸" : "▶"}</button>`;
@@ -1121,6 +1121,10 @@ function planningScene() {
     for (const p of pb.opened_sight || []) {
       mark(p, "rgba(79,195,247,.20)", "rgba(128,222,234,.52)", 1.2);
     }
+    // Environment the plan changes: squares losing air, squares the plan puts in the dark.
+    for (const p of pb.venting || []) mark(p, "rgba(224,247,250,.14)", "rgba(178,235,242,.45)", 1);
+    for (const p of pb.vented || []) mark(p, "rgba(236,239,241,.22)", "rgba(236,239,241,.7)", 1.2);
+    for (const p of pb.darkened || []) mark(p, "rgba(5,10,25,.45)", "rgba(92,107,192,.55)", 1);
     for (const h of pb.holes || []) {
       mark(h, "rgba(255,171,64,.36)", "#ffab40", 2);
       sc.badges.push({ pos: h, text: "✸ OPEN", colour: "#ffab40", ink: "#1a0d00", z: 48 });
@@ -1168,7 +1172,21 @@ function planningScene() {
     for (const sh of pb.shots || []) {
       const pts = sh.bounce ? [sh.from, sh.bounce, sh.end] : sh.lean ? [sh.from, sh.lean, sh.end] : [sh.from, sh.end];
       sc.lines.push({ pts, colour: "#ff6b6b", width: 3, dash: [6, 4], endMark: true });
-      sc.badges.push({ pos: sh.end, text: `⌖ B${pb.beat}`, colour: "#ff8a80", z: 32 });
+      const pct = sh.chance != null ? `${Math.round(sh.chance * 100)}% ` : "";
+      sc.badges.push({ pos: sh.end, text: `⌖ ${pct}B${pb.beat}`, colour: "#ff8a80", z: 32 });
+    }
+    // Things the plan's vents, gravity cuts and ice move (seen guards, crates, canisters).
+    for (const m of pb.movers || []) {
+      const pts = [m.from, ...m.path];
+      const col = m.cause === "vent" ? "#b2ebf2" : "#4fc3f7";
+      if (pts.length >= 2) sc.paths.push({ pts, colour: col, width: 2.6, dash: [5, 4], arrow: true });
+      const tag = { vent: "VENT", drift: "DRIFT", ice: "ICE SLIDE", shove: "SHOVED" }[m.cause] || "MOVED";
+      if (!m.ejected) sc.badges.push({ pos: m.pos, text: tag, colour: col, ink: "#051524", z: 52 });
+    }
+    for (const h of pb.harm || []) {
+      const spaced = h.kind === "ejected";
+      const text = spaced ? "✖ SPACED" : h.kind === "vacuum" ? "✖ VACUUM" : `AIR ${h.remaining}`;
+      sc.badges.push({ pos: h.pos, text, colour: spaced || h.kind === "vacuum" ? "#ff5252" : "#ffb74d", ink: spaced ? "#fff" : "#1a0d00", z: 80 });
     }
     for (const b of pb.bonds || []) {
       const a = pb.crew && pb.crew[b.actor];
