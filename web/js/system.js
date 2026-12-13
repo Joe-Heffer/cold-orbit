@@ -54,7 +54,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, ui = (
   // Screen pixels per unit of the map's log scale, relative to the original layout. Raising it
   // spreads the bodies, moons and stations further apart at every zoom level without changing
   // their drawn sizes, the zoom thresholds for labels or any rule.
-  const MAP_SCALE = 2.5;
+  const MAP_SCALE = 3.5;
   const ZOOM_MIN = 0.36 / MAP_SCALE;
   const ZOOM_MAX = 18;
   const DEFAULT_SPEED = 1 / 24; // 1 day every 24 seconds (1 game hour a second)
