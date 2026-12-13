@@ -95,7 +95,7 @@ In the browser, docked services can also be reached by walking the station's col
 
 ## Reach (R)
 
-The crew start in the Earth–Luna system, and the rest of the Solar System is open from day 0, but far places wear an unprepared ship down. Each region beyond the inner system has a strain, and the ship upgrades that cancel the strains are sold at shipyards further and further out, so the ship is fitted out step by step on the way to Saturn and beyond. Numbers are in `[strains.*]` and `[upgrades.*]` in `rules.toml`; which shipyard sells what is each station’s `upgrades` in `system.toml`. The code is `strains_at` (`orbits.py`), `strain_day` and `strain_preview` (`economy.py`) and `strain` (`travel.py`).
+The crew start in the Earth–Luna system, and the rest of the Solar System is open from day 0, but far places wear an unprepared ship down. Jump gates (G) shortcut the crossing to Jupiter and Saturn once the story opens them, but strains still apply around the outer planets themselves. Each region beyond the inner system has a strain, and the ship upgrades that cancel the strains are sold at shipyards further and further out, so the ship is fitted out step by step on the way to Saturn and beyond. Numbers are in `[strains.*]` and `[upgrades.*]` in `rules.toml`; which shipyard sells what is each station’s `upgrades` in `system.toml`. The code is `strains_at` (`orbits.py`), `strain_day` and `strain_preview` (`economy.py`) and `strain` (`travel.py`).
 
 * **R1** A strain is the cost of a day spent in a region. Its region is any combination of: closer to the Sun than `inside_au`, at or beyond `outside_au` from the Sun, and within `radius_au` of the body `near_body` (moon distances are the stretched ones of T1). A point must pass every test given.
 * **R2** At the end of every day spent outside a dock (autopilot or manual flight, local orbit, or days lost to an encounter), each strain whose region holds the ship’s position that day costs `hull_per_day` hull and `fuel_per_day` fuel. A docked ship is sheltered. Strains stack.
@@ -116,6 +116,24 @@ Starting strains (all provisional):
 | Cosmic rays | beyond 15 AU | 2 hull | Rad shielding Mk I | Rad shielding Mk II |
 
 The base tank holds `fuel_max` = 60 and the ship starts full (T4, M1), so the first legs fit the tank but the outer planets do not: a straight leg from Tycho to Drill 9 costs about 50 fuel before the outer cold takes its share. Longer range comes from Drop tanks Mk I to III, which add 60, 60 and 80 (Gateway and Phobos, Phobos and Vesta, Callisto) and more speed from Tuned drive Mk II (Vesta, Titan).
+
+## Jump gates (G)
+
+The outer planets are a long way off without warp technology: at cruise, Jupiter is about a month from Earth and Saturn two, before the strains take their share (R). The machine minds left jump gates from Gateway Ring to the outer planets, and they open them as the story moves on. A gate is a shortcut, never a wall: the slow way round stays open from day 0. Gates are `[gates.*]` in `system.toml`; the code is `campaign/gates.py`.
+
+* **G1** A gate links two stations (`ends`) both ways. It is shut until `opens_after` arc stages have been won (Q2); winning that stage announces it (`gate_opened`).
+* **G2** Docked at either end of an open gate, `Jump(gate)` pays the gate's `fuel` and its `toll` (moved by reputation with the station the ship leaves, F4), spends `days` days and docks at the other end. Those days tick as usual (T5: wages, healing, loans, Q4), but the ship is inside the gate, so no strain (R2) and no encounter (E1) reaches it.
+* **G3** A jump is refused if this station will not deal with the ship, if the far end would refuse it (F2), or if the ship is short of the fuel or the toll. An open gate the ship can afford counts as a way out for the stranding check (M8).
+* **G4** The dock view lists the gates at the station, open or shut, with what a jump costs today and the story job that opens a shut one.
+
+Starting gates (all provisional):
+
+| Gate | Ends | Opens after | Days | Fuel | Toll |
+|---|---|---|---|---|---|
+| Jovian | Gateway Ring, Callisto Ice Works | Cold Ledger | 3 | 6 | 300 cr |
+| Saturnian | Gateway Ring, Titan Port | Static on the Line | 4 | 8 | 400 cr |
+
+Campaign bots use a gate, or fly to its near end, when that route beats the cruise to their goal by at least `GATE_MARGIN_DAYS` (bot policy in `campaign/bots.py`, not a rule).
 
 ## Chrome and debt (U)
 

@@ -780,3 +780,28 @@ text = "A mining station in Saturn's rings."
 services = ["fuel"]
 fuel_price = 3.0
 maps = ["repossession"]
+
+# Jump gates (rules G1 to G4): pre-Singularity links from Gateway Ring to the
+# outer planets. The machine minds keep them shut until the story has gone far
+# enough (`opens_after` = arc stages won). The slow way round is always open.
+# All numbers provisional.
+
+[gates.jovian]
+name = "the Jovian gate"
+ends = ["gateway", "callisto"]
+opens_after = 1          # after Cold Ledger
+days = 3                 # G2
+fuel = 6
+toll = 300
+text = "A dark ring off Gateway's spin axis. The minds built it and have kept it shut for as long as anyone has kept records."
+opened = "Gateway Ring traffic control reports the Jovian gate lit for the first time in living memory. Nobody asked the minds why, and they have not said. Callisto is three days away."
+
+[gates.saturnian]
+name = "the Saturnian gate"
+ends = ["gateway", "titan"]
+opens_after = 2          # after Static on the Line
+days = 4
+fuel = 8
+toll = 400
+text = "The second dark ring at Gateway, older than the first. Its far mouth is said to hang over Titan."
+opened = "The Saturnian gate at Gateway Ring has woken, the day after the Ganymede relay went quiet. The minds that run it still say nothing. Titan is four days away."

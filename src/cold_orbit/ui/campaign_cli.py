@@ -22,6 +22,7 @@ HELP = """Commands (docked unless noted):
   status                      ship, crew, money and reputation
   map                         every station: distance, days and fuel at cruise and burn
   go STATION [burn]           fly there (cruise unless 'burn')
+  jump GATE                   take an open jump gate from this station
   choose N                    pick choice N in an encounter (in flight)
   market | buy GOOD N | sell GOOD N
   fuel [N] | repair [N]       fill up (or buy N)
@@ -118,6 +119,9 @@ class CampaignCLI:
             self.routes()
         elif c == "go":
             self.act({"type": "Travel", "dest": self.station_id(w[1]), "throttle": "burn" if "burn" in w[2:] else "cruise"})
+            self.status()
+        elif c == "jump":
+            self.act({"type": "Jump", "gate": w[1]})
             self.status()
         elif c == "orbit":
             self.act({"type": "Orbit", "body": self.body_id(w[1]), "throttle": "burn" if "burn" in w[2:] else "cruise"})
@@ -240,6 +244,9 @@ class CampaignCLI:
             self.out(f"Story ({a['stage'] + 1}/{a['of']}): {a['title']}, {where}.")
         if v["station"]:
             self.out(f"Services: {', '.join(v['dock']['services']) or 'none'}")
+            for g in v["dock"].get("gates", []):
+                cost = f"{g['days']} d, {g['fuel']} fuel, {g['toll']} cr" if g["open"] else f"shut until {g['opens_with']} is won"
+                self.out(f"Gate {g['id']}: {g['name']} to {g['dest_name']} ({cost})")
 
     def routes(self) -> None:
         rs = routes(self.state, self.cc)

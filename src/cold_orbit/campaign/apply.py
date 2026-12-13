@@ -28,6 +28,7 @@ from .actions import (
     FlyStep,
     Heal,
     Hire,
+    Jump,
     Launch,
     Orbit,
     Outfit,
@@ -62,6 +63,7 @@ from .explore import (
     survey,
     world_sites,
 )
+from .gates import jump, jump_blocked
 from .state import CampaignState, CrewMember, Ship
 from .station import (
     apply_debrief,
@@ -481,6 +483,11 @@ def _validate_docked(s: CampaignState, a: Action, cc: CampaignConfig, station_id
     match a:
         case Travel():
             return _validate_travel(s, a, cc, docked_at=station_id)
+        case Jump():
+            if a.gate not in cc.gates:
+                return [f"unknown gate {a.gate!r}"]
+            why = jump_blocked(s, cc, a.gate)
+            return [why] if why else []
         case Buy() | Sell() | SellCharts() | BuyLead():
             return _validate_market(s, a, cc, station_id, eco.docking_refused(s, cc, station_id))
         case Refuel() | Repair() | Upgrade() | BuyProbe():
@@ -538,6 +545,8 @@ def apply(state: CampaignState, a: Action, cc: CampaignConfig) -> tuple[Campaign
     match a:
         case Travel():
             depart(ctx, a)
+        case Jump():
+            jump(ctx, a.gate, tick)
         case Undock():
             undock(ctx)
         case FlyStep():

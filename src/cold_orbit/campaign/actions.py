@@ -13,6 +13,13 @@ class Travel:
 
 
 @dataclass(frozen=True)
+class Jump:
+    """G2: take an open jump gate from this station to the station at its other end."""
+
+    gate: str
+
+
+@dataclass(frozen=True)
 class Choose:
     choice: int
 
@@ -199,6 +206,7 @@ ACTIONS = {
     c.__name__: c
     for c in (
         Travel,
+        Jump,
         Choose,
         BattleOrder,
         Yield,
@@ -231,6 +239,7 @@ ACTIONS = {
 }
 Action = (
     Travel
+    | Jump
     | Choose
     | BattleOrder
     | Yield

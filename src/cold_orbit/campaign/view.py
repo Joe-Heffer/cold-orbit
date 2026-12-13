@@ -13,6 +13,7 @@ from .battle import battle_view, player_ratings
 from .chrome import augment_price, finance_amount, finance_blocked, skip_blocked
 from .config import KITS, CampaignConfig
 from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
+from .gates import dock_gates, gate_info, is_open
 from .orbits import orbital_elements, position, strains_at
 from .state import CampaignState, Contract
 from .traffic import class_info
@@ -94,6 +95,7 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
         "bodies": bodies_at(cc, 0),
         "upgrades": {k: u.model_dump() for k, u in r.upgrades.items()},
         "strains": {k: x.model_dump() for k, x in r.strains.items()},  # R1, R5
+        "gates": gate_info(cc),  # G4
         "traffic": class_info(cc),  # W1: how the page draws other craft
         "augments": {k: a.model_dump() for k, a in r.augments.items()},
         "augment_slots": r.augment_slots,
@@ -220,6 +222,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
         "next_wage_day": s.next_wage_day,
         "wage_bill": r.wage * len(s.living()),
         "arc": None,
+        "gates_open": [g for g in cc.gates if is_open(s, cc, g)],  # G1
         "bodies": [{"id": b["id"], "pos": b["pos"]} for b in bodies_at(cc, s.day)],
     }
     if s.arc_stage < len(cc.arc):
@@ -332,6 +335,7 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
         "refused": refused,
         "offers": [_contract(c, cc) for c in s.offers.get(here, [])],
         "launchable": [c.id for c in s.jobs if c.site == here],
+        "gates": dock_gates(s, cc),  # G2, G4
     }
     if refused:
         return d
