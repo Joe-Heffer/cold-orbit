@@ -322,7 +322,7 @@ function intentAt(p) {
     }
     case "charge": {
       const c = chargeInfo(S.sel, S.beat, p);
-      if (!c) return null;
+      if (!c) return chargeWalkIntent(p);
       const when = chargeBlows(S.beat).text;
       const hurt = chargeVictims(c.blast, S.beat);
       const later = chargeBlows(S.beat).idx === null;
@@ -346,6 +346,50 @@ function intentAt(p) {
   return null;
 }
 
+// X1 made easy: a wall one move away. The click plans the walk on this beat and the
+// plant on the next, in one undo step.
+function chargeWalk(p) {
+  const o = optsNow();
+  return o && o.charge_walks ? o.charge_walks.find((c) => same(c.wall, p)) : null;
+}
+function chargeWalkBlocker() {
+  const n = S.info.rules.beats, slots = S.plan[S.sel];
+  if (S.beat + 1 >= n) return "the plant would fall past the last beat. Start the walk on an earlier beat";
+  if (slots[S.beat + 1] && slots[S.beat + 1].type !== "Wait") return `beat ${S.beat + 2} already has an action. Clear it, or start the walk on another beat`;
+  const free = apLeft(S.sel) + (slots[S.beat] && slots[S.beat].type !== "Wait" ? 1 : 0);
+  if (free < 2) return "walking there and planting takes 2 actions";
+  return null;
+}
+function withSlots(uid, slots, fn) {
+  const saved = S.plan[uid];
+  S.plan[uid] = slots;
+  try { return fn(); } finally { S.plan[uid] = saved; }
+}
+function chargeWalkIntent(p) {
+  const c = chargeWalk(p);
+  if (!c) return null;
+  const why = chargeWalkBlocker();
+  const what = c.hull
+    ? `<b style="color:#ff8a80">Hull wall</b>: opens ${roomName(c.room)} to space.`
+    : `Opens a way into <b>${roomName(c.into)}</b>.`;
+  if (why) return { kind: "none", text: `<b>Breach charge</b> at ${key(p)}: ${why}.` };
+  const plant = S.beat + 1;
+  const slots = S.plan[S.sel].slice();
+  slots[S.beat] = { type: "Move", path: c.path };
+  slots[plant] = { type: "PlantCharge", wall: c.wall };
+  const hurt = withSlots(S.sel, slots, () => chargeVictims(c.blast, plant));
+  const later = chargeBlows(plant).idx === null;
+  const spare = apLeft(S.sel) + (S.plan[S.sel][S.beat] && S.plan[S.sel][S.beat].type !== "Wait" ? 1 : 0) - 2;
+  const warn = !hurt.length ? ""
+    : !later && hurt.includes(S.sel) && spare <= 0 ? ` <b style="color:#ff8a80">⚠ ${nameList(hurt)} will be in the blast with no action left to step away: start the walk on beat ${S.info.rules.beats - 1} instead, so it blows next turn.</b>`
+    : later ? ` <b style="color:#ffcc80">${nameList(hurt)} must move away on beat 1 next turn.</b>`
+    : ` <b style="color:#ff8a80">⚠ ${nameList(hurt)} will be in the blast: plan a move away on beat ${chargeBlows(plant).idx + 1}.</b>`;
+  return {
+    kind: "chargeWalk", wall: c.wall, path: c.path, stand: c.stand, info: c, hurt, plant,
+    text: `<b>Breach charge</b>: walk to ${key(c.stand)} on beat ${S.beat + 1}, plant on beat ${plant + 1}, blows on ${chargeBlows(plant).text}. ${what}${warn}`,
+  };
+}
+
 function applyIntent(it) {
   if (!it) return;
   switch (it.kind) {
@@ -366,6 +410,7 @@ function applyIntent(it) {
     case "tag": place({ type: "Tag", target: it.target }); return;
     case "item": place({ type: "UseItem", aim: it.aim }); return;
     case "charge": place({ type: "PlantCharge", wall: it.wall }); return;
+    case "chargeWalk": placeChargeWalk(it); return;
   }
 }
 
@@ -388,6 +433,29 @@ function place(action) {
   const next = S.plan[S.sel].findIndex((a, i) => i > S.beat && !a);
   if (next >= 0 && apLeft(S.sel) > 0) S.beat = next;
   S.tool = null; S.step = null;
+  planChanged();
+  coachEvent("placed");
+}
+
+function placeChargeWalk(it) {
+  if (!S.sel) return;
+  pushUndo();
+  const slots = S.plan[S.sel];
+  slots[S.beat] = { type: "Move", path: it.path };
+  slots[it.plant] = { type: "PlantCharge", wall: it.wall };
+  const now = performance.now();
+  bursts.spawn({ pos: it.wall, colour: ROLE_COLOUR[unitById(S.sel).role] });
+  FEEL.hop = { uid: S.sel, at: now };
+  FEEL.just = { key: `${S.sel}:${it.plant}`, at: now };
+  sfx.ui("place");
+  const next = slots.findIndex((a, i) => i > it.plant && !a);
+  if (next >= 0 && apLeft(S.sel) > 0) S.beat = next;
+  S.tool = null; S.step = null;
+  if (it.hurt.length && chargeBlows(it.plant).idx !== null) {
+    setStatus(next >= 0 && apLeft(S.sel) > 0
+      ? `Charge set for ${chargeBlows(it.plant).text}. Now move ${nameList(it.hurt)} out of the blast on beat ${S.beat + 1}.`
+      : `Charge set, but ${nameList(it.hurt)} will be in the blast and has no action left to step away.`);
+  }
   planChanged();
   coachEvent("placed");
 }
@@ -518,7 +586,7 @@ function drawPrompt(u, planning) {
     decoy: `Click a square up to ${r.decoy_range} away.`,
     shove: "Click a square next to you, or pick a direction.",
     tag: "Click a guard in sight.",
-    charge: "Click a marked wall straight next to you (not diagonal). It blows on the next beat, so plan a move away.",
+    charge: "Click a marked wall. Bright ✸ walls are next to you; dim ones are a short walk away, and the click plans the walk and the plant together. It blows on the next beat, so plan a move away.",
     item: u.item === "breach_seal" ? "Click a window next to you to seal it." : u.item === "smoke" ? "Click a square for smoke." : "Click yourself or an adjacent ally.",
   }[S.tool];
   if (text) pr.textContent = text;
@@ -540,7 +608,12 @@ function drawPrompt(u, planning) {
   } else if (S.tool === "charge") {
     getOpts().then((o) => {
       if (S.tool !== "charge") return;
-      if (!o.charges.length) { pr.textContent = "No plain wall straight next to you here. Move beside one on an earlier beat first."; return; }
+      if (!o.charges.length) {
+        pr.textContent = (o.charge_walks || []).length
+          ? "No wall straight next to you. Click a dim ✸ wall to walk up to it and plant on the next beat."
+          : "No plain wall within one move. Move closer to one on an earlier beat first.";
+        return;
+      }
       // Wall blocks stand up off the floor, so offer each wall as a button too; hovering one previews it.
       const row = document.createElement("div");
       row.className = "choices";
@@ -1187,6 +1260,8 @@ function planningScene() {
         const side = [2 * c.wall[0] - at[0], 2 * c.wall[1] - at[1]];
         if (!c.hull) mark(side, "rgba(255,170,60,.12)", "rgba(255,170,60,.5)", 1);
       }
+      if (o && o.charge_walks) for (const c of o.charge_walks)
+        sc.badges.push({ pos: c.wall, text: c.hull ? "✸ hull" : "✸", colour: c.hull ? "rgba(255,138,128,.45)" : "rgba(255,171,64,.45)", ink: "#1a0d00", z: 44 });
     } else if (["throw", "slow", "flash", "decoy"].includes(tool)) {
       const r = tool === "decoy" ? S.info.rules.decoy_range : S.info.rules.throw_range;
       for (const p of squaresWithin(at, r)) if (S.view.grid[p[1]][p[0]] !== "#") mark(p, "rgba(255,170,60,.06)", null);
@@ -1242,6 +1317,18 @@ function planningScene() {
       sc.paths.push({ pts: [at, it.wall, ...(c.hull ? [] : [beyond])], colour: c.hull ? "#ff6b6b" : "#ffab40", width: 3, dash: [4, 4], arrow: !c.hull });
       const det = chargeBlows(S.beat).idx;
       for (const v of it.hurt) sc.badges.push({ pos: det === null ? atFor(v, S.info.rules.beats) : crewPositionsAt(det)[v], text: det === null ? "move away next turn" : "⚠ in blast", colour: det === null ? "#ffcc80" : "#ff5252", ink: det === null ? "#1a1000" : "#fff", z: 52 });
+    } else if (it.kind === "chargeWalk") {
+      const c = it.info;
+      for (const p of c.blast) mark(p, c.hull ? "rgba(255,70,70,.28)" : "rgba(255,140,40,.28)", c.hull ? "rgba(255,90,90,.85)" : "rgba(255,140,40,.8)", 1.5);
+      sc.paths.push({ pts: [at, ...it.path], colour: "#ffffff", width: 3, dash: [6, 5], arrow: true });
+      sc.ghosts.push({ pos: it.stand, colour: "#ffffff", text: `${S.beat + 1}`, alpha: 0.8 });
+      sc.objects.push({ kind: "charge", pos: it.wall, alpha: 0.85 });
+      sc.badges.push({ pos: it.wall, text: `✸${it.plant + 1} → ${chargeBlows(it.plant).text}`, colour: "#ffab40", ink: "#1a0d00", z: 64 });
+      const det = chargeBlows(it.plant).idx;
+      for (const v of it.hurt) {
+        const pos = v === S.sel ? it.stand : det === null ? atFor(v, S.info.rules.beats) : crewPositionsAt(det)[v];
+        sc.badges.push({ pos, text: det === null ? "move away next turn" : "⚠ in blast", colour: det === null ? "#ffcc80" : "#ff5252", ink: det === null ? "#1a1000" : "#fff", z: 52 });
+      }
     } else if (["flash", "throw", "slow"].includes(it.kind) && it.pv && it.pv.blocked) {
       sc.badges.push({ pos: at, text: "✕ BLOCKED: no throw line", colour: "#ff5252", ink: "#fff", z: 58 });
     } else if (it.kind === "flash" && it.pv) {

@@ -266,6 +266,25 @@ def test_preview_shot_leans_round_a_corner():
     assert pv_lean["stop"] is None
 
 
+def test_breach_charge_walk_up_options():
+    """X1 in the page: walls one run move away come with the walk to them, and the
+    walk plus the plant validate as a plan."""
+    s = session()
+    eng = next(u for u in s.view_dict()["units"] if u["role"] == "engineer")
+    o = s.options(eng["id"], [3, 10])  # a planned spot, three squares short of the airlock wall
+    near = {tuple(c["wall"]) for c in o["charges"]}
+    walks = {tuple(c["wall"]): c for c in o["charge_walks"]}
+    assert walks and not near & set(walks)
+    move_range = s.cfg.rules.move_range
+    assert all(0 < len(c["path"]) <= move_range and c["path"][-1] == c["stand"] for c in walks.values())
+    inner = walks[(6, 10)]
+    assert inner["stand"] == [5, 10] and inner["into"] == "airlock"
+    here = s.options(eng["id"])
+    walk = here["charge_walks"][0]
+    plan = {eng["id"]: [{"type": "Move", "path": walk["path"]}, {"type": "PlantCharge", "wall": walk["wall"]}, None]}
+    assert s.validate(plan) == []
+
+
 def test_wall_breach_and_charge_events_visible_out_of_sight():
     """X7: wall breaches are structural and loud, so playback shows them even out of direct sight."""
     from cold_orbit.engine.events import EK, Event, describe
