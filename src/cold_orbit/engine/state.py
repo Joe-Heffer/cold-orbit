@@ -214,6 +214,7 @@ class CrewStart:
     sealed: bool = False  # V6: vacuum-rated chassis (frame or salvaged bionic)
     flashbangs: int | None = None  # F1
     name: str = ""  # presentation only
+    weapon: str | None = None  # E3: None takes the role's weapon
 
     def to_dict(self) -> dict[str, Any]:
         d = {f: getattr(self, f) for f in self.__slots__}
@@ -259,6 +260,7 @@ class Entity:
     flash: bool = False  # F1: this grenade is a flashbang
     stunned: int = 0  # F4: beats of stun left, counting the current beat (0: not stunned)
     exposed: bool = False  # K4: pinned last turn; a covered hit this turn wounds
+    weapon: str | None = None  # E3: the gun a unit carries (None: its role's)
 
     def clone(self) -> Entity:
         return Entity(
@@ -292,6 +294,7 @@ class Entity:
             self.flash,
             self.stunned,
             self.exposed,
+            self.weapon,
         )
 
     def walks(self, gravity: bool) -> bool:

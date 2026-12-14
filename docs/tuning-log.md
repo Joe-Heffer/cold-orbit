@@ -828,6 +828,22 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
   * Cost: about four times the sim time of `greedy` (2 minutes against 30 seconds for the 300 games on 4 workers).
 * Decision: keep as a separate policy. Balance numbers still come from `greedy`; use `planner` (or add it to the round panel in a later round) when a change concerns gravity, power or charges. Open questions: why power cuts never pay off (a gap in the scoring, or darkness that is too weak), and whether the panel should switch to `planner` once its cost is acceptable.
 
+## 2026-12-14: kit belongs to whoever carries it (loadouts, round 1)
+
+* Change: new rules E1 and E2. Kit abilities (`grenade`, `slow_grenade`, `decoy`, `breach_charge`, `flashbang`) leave the role lists in `config/default.toml`; `has_ability` grants them to any unit carrying that kit. Each crew member’s kit must fit `kit_capacity = 4`, with `[rules.kit_size]` (a breach charge 2, anything else 1). A `[[crew]]` entry may give its own counts. The campaign outfitter (M6) drops `kits.*.ability` and checks the capacity instead.
+* Why: the designer asked for each character’s loadout to be customisable. Role gating made that impossible for anything but the escape item.
+* Runs compared: `playtest --quick 0.25 --no-heldout` on the base commit (`runs/loadout-base`) against this change (`runs/loadout-r1`), same seeds.
+* Result: every cell identical (win rates, measures and findings); only the config hash differs. The default loadouts fit the capacity (engineer 2, gunner 3, scout 2, leader 2), and no guard role carried kit it could not already use.
+* Decision: keep. A gunner who bought a sixth grenade before this change keeps it (capacity is checked when kit is bought, not when a mission starts).
+
+## 2026-12-14: weapons (loadouts, round 2)
+
+* Change: new rule E3. `[weapons.*]` in `config/default.toml` (carbine, shotgun, marksman rifle, sidearm) set a unit’s shot range, accuracy curve and shot noise; a value left out is the `[rules]` one, so the carbine is the old gun. Each role carries `weapon = "carbine"` by default; a `[[crew]]` entry may name another. Shot and banked-shot events carry `weapon`. The guard and crew bots read each unit’s own range. New variant `config/loadouts-mixed.toml` (engineer and leader with shotguns, gunner with a marksman rifle, scout with a sidearm and 2 grenades).
+* Why: the designer asked for each character’s loadout, weapons included, to be customisable. Every unit fired the same gun.
+* Runs compared: `playtest --quick 0.25 --no-heldout`, same seeds: this change with default loadouts (`runs/loadout-r2`) against round 1 (`runs/loadout-r1`); then `loadouts-mixed.toml` (`runs/loadout-mixed`) against `runs/loadout-r2`.
+* Result: with default loadouts every cell is identical. With the mixed loadout the bots do a little worse: win rate 0.911 → 0.871, turns 9.3 → 11.9, timeouts 0.002 → 0.018, swings 0.30 → 0.45; no cell loses 10% with its interval below zero. Cold Storage, the map with the longest sight lines, loses most (greedy 93 → 87%, rusher 90 → 70%). The bots plan shots by range only, so a shotgun leader walks into lanes a carbine would have covered from further back.
+* Decision: keep the weapons with default loadouts unchanged. The mixed numbers are a first look, not a balance claim: the bots do not choose weapons or play to their strengths. Open questions: whether the shotgun’s 5-square range is too short for the maps’ room sizes; whether the sidearm’s quiet shot (noise 5) is worth its range in stealth play; and a crew bot that picks its loadout per map.
+
 ## 2026-12-14: deeper ship engagements, new craft and battle theatre (campaign rules B1 to B14)
 
 * Change:

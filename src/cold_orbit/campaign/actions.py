@@ -72,9 +72,31 @@ class Hire:
 
 @dataclass(frozen=True)
 class Outfit:
-    crew: str
-    kit: str  # grenades | slow_grenades | decoys | charges | flashbangs | item:<escape item>
+    """M6: buy kit, an escape item or a weapon. `crew` None (or "") puts it in the locker (C10);
+    a weapon bought for a crew member sends the one they carried to the locker."""
+
+    crew: str | None
+    kit: str  # grenades | slow_grenades | decoys | charges | flashbangs | item:<escape item> | weapon:<weapon>
     qty: int = 1
+
+
+@dataclass(frozen=True)
+class Equip:
+    """C10: set one crew member's whole loadout from what they carry and the ship's locker.
+    `kit` gives every kit count; leaving a count out keeps it as it is."""
+
+    crew: str
+    weapon: str | None = None  # None keeps the weapon carried
+    item: str | None = None  # an escape item id, or "" for none; None keeps the item carried
+    kit: dict[str, int] | None = None
+
+
+@dataclass(frozen=True)
+class EquipAll:
+    """C10: several `Equip`s at once, drawing on the locker and on what each of these crew
+    members gives up, so two of them can swap weapons. Each entry: {crew, weapon, item, kit}."""
+
+    loadouts: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -218,6 +240,8 @@ ACTIONS = {
         Heal,
         Hire,
         Outfit,
+        Equip,
+        EquipAll,
         Upgrade,
         Augment,
         Repay,
@@ -251,6 +275,8 @@ Action = (
     | Heal
     | Hire
     | Outfit
+    | Equip
+    | EquipAll
     | Upgrade
     | Augment
     | Repay

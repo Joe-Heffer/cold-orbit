@@ -28,6 +28,7 @@ class CK(StrEnum):
     HEALED = "crew_healed"
     HIRED = "crew_hired"
     OUTFITTED = "crew_outfitted"
+    EQUIPPED = "crew_equipped"  # C10
     UPGRADED = "ship_upgraded"
     AUGMENTED = "crew_augmented"
     VETERAN = "crew_veteran"

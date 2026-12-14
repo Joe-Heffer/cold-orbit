@@ -25,8 +25,23 @@ from .vision import refresh_knowledge
 
 
 def default_crew(cfg: Config) -> list[CrewStart]:
-    """The crew a mission starts with outside a campaign: the config's crew, unhurt, with role kit."""
-    return [CrewStart(m.id, m.role, m.item, augments=tuple(m.augments)) for m in cfg.crew]
+    """The crew a mission starts with outside a campaign: the config's crew, unhurt, with
+    the loadout each `[[crew]]` entry gives (E1) or its role's kit."""
+    return [
+        CrewStart(
+            m.id,
+            m.role,
+            m.item,
+            grenades=m.grenades,
+            slow_grenades=m.slow_grenades,
+            decoys=m.decoys,
+            charges=m.charges,
+            augments=tuple(m.augments),
+            flashbangs=m.flashbangs,
+            weapon=m.weapon,
+        )
+        for m in cfg.crew
+    ]
 
 
 def new_game(
@@ -66,6 +81,7 @@ def new_game(
             max_hp=role.hp,
             augments=tuple(m.augments),
             sealed=m.sealed,
+            weapon=m.weapon or role.weapon,
         )
     use_frames = bool(env.get("frames"))
     for g in smap.guard_spawns:
@@ -89,6 +105,7 @@ def new_game(
             patrol=g.patrol,
             hp=grole.hp,
             max_hp=grole.hp,
+            weapon=grole.weapon,
         )
     for oid, kind, pos in smap.objects:
         ents[oid] = Entity(oid, kind, pos)

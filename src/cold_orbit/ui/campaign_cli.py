@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from ..campaign.actions import action_from_dict
 from ..campaign.apply import CampaignError, apply, new_campaign
@@ -29,7 +30,11 @@ HELP = """Commands (docked unless noted):
   market | buy GOOD N | sell GOOD N
   fuel [N] | repair [N]       fill up (or buy N)
   heal CREW | hire CREW       medbay, or replace a dead crew member
-  outfit CREW KIT [N]         KIT: grenades, slow_grenades, decoys, charges, flashbangs, item:<escape item>
+  outfit CREW|locker KIT [N]  KIT: grenades, slow_grenades, decoys, charges, flashbangs,
+                              item:<escape item>, weapon:<weapon>; 'locker' stows it on the ship
+  equip CREW THING...         from the locker, any time (also before a waiting mission): e.g.
+                              equip sco weapon:shotgun item:smoke grenades=2 decoys=0 (item:none drops it)
+  loadout                     every crew member's weapon, item and kit, and the locker
   upgrade ID                  shipyard
   clinic                      augments on offer here, cash and financed prices
   chrome CREW AUGMENT [credit]  fit an augment (pay cash, or on the faction's credit)
@@ -45,6 +50,25 @@ HELP = """Commands (docked unless noted):
   wait [DAYS]
   save FILE | quit
 In a mission, typing quit withdraws: crew in the dock get away, the rest are left behind."""
+
+
+def equip_action(crew: str, words: list[str]) -> dict[str, Any]:
+    """`equip sco weapon:shotgun item:smoke grenades=2` as an Equip action (C10)."""
+    a: dict[str, Any] = {"type": "Equip", "crew": crew}
+    kit: dict[str, int] = {}
+    for tok in words:
+        if tok.startswith("weapon:"):
+            a["weapon"] = tok[7:]
+        elif tok.startswith("item:"):
+            a["item"] = "" if tok[5:] in ("", "none") else tok[5:]
+        elif "=" in tok:
+            k, _, n = tok.partition("=")
+            kit[k] = int(n)
+        else:
+            raise ValueError(f"equip: what is {tok!r}? Use weapon:ID, item:ID or KIT=N")
+    if kit:
+        a["kit"] = kit
+    return a
 
 
 class CampaignCLI:
@@ -168,7 +192,11 @@ class CampaignCLI:
         elif c in ("heal", "hire"):
             self.act({"type": c.title(), "crew": w[1]})
         elif c == "outfit":
-            self.act({"type": "Outfit", "crew": w[1], "kit": w[2], "qty": n(3, 1)})
+            self.act({"type": "Outfit", "crew": None if w[1] == "locker" else w[1], "kit": w[2], "qty": n(3, 1)})
+        elif c == "equip":
+            self.act(equip_action(w[1], w[2:]))
+        elif c == "loadout":
+            self.loadout()
         elif c == "upgrade":
             self.act({"type": "Upgrade", "upgrade": w[1]})
         elif c == "clinic":
@@ -193,6 +221,17 @@ class CampaignCLI:
             self.out(f"  Saved to {w[1]}.")
         else:
             self.out("  Unknown command. Type help.")
+
+    def loadout(self) -> None:
+        v = make_view(self.state, self.cc)
+        weapons = self.cc.weapons
+        for m in v["crew"]:
+            if m["status"] == "dead":
+                continue
+            kit = ", ".join(f"{k}={n}" for k, n in m["kit"].items() if n) or "no kit"
+            item = m["item"] or "no escape item"
+            self.out(f"  {m['id']} {m['name']}: {weapons[m['weapon']]['name'].lower()}, {item}, {kit}")
+        self.out("  Locker: " + (", ".join(f"{k} {n}" for k, n in v["locker"].items()) or "empty"))
 
     def station_id(self, tok: str) -> str:
         tok = tok.lower()

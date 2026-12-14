@@ -53,14 +53,14 @@ Harm is applied at the end of the phase in which it is dealt. A unit killed in a
 * S5. Fog and darkness block sight, not shots. You can fire blind into fog.
 * S6. A banked shot names a wall square to bounce off; the line reflects once off that wall face and continues with S1. Only the gunner may bank.
 * S7. Hitting a window breaks it. Hitting a pipe breaks it. Hitting an ice-dust canister releases it.
-* S8. Every shot creates loud noise at the shooter’s square.
+* S8. Every shot creates loud noise at the shooter’s square, heard as far as the shooter’s weapon’s `noise` (E3).
 
 ## Accuracy
 
 Added because a shot at a still, visible, uncovered unit always wounded, so firefights felt automatic. This is the only randomness in the rules. Rolls come from a hidden seed, so the same state and plans still give the same result and replays re-run exactly. Switch: `accuracy` in `[rules]`.
 
 * A1. When a shot’s line reaches a unit, the shot rolls to hit. Windows, pipes, canisters, doors, walls and objects are hit without a roll. Blasts, collisions, ignition and vacuum never roll.
-* A2. Hit chance is `aim_base` − `aim_falloff` × max(0, d − `aim_short_range`) + role `aim_offset`, where d is the squares the shot has travelled (a banked shot counts both legs). Add `aim_bonus` for an aimed shot (A4); take off `overwatch_penalty` for an overwatch shot; take off `cover_penalty` when the target is in cover (K1 to K3), or add `flank_bonus` when flanking an uncovered target. The result is clamped to [`aim_min`, `aim_max`].
+* A2. Hit chance is `aim_base` − `aim_falloff` × max(0, d − `aim_short_range`) + role `aim_offset` (the first three are the shooter’s weapon’s, E3), where d is the squares the shot has travelled (a banked shot counts both legs). Add `aim_bonus` for an aimed shot (A4); take off `overwatch_penalty` for an overwatch shot; take off `cover_penalty` when the target is in cover (K1 to K3), or add `flank_bonus` when flanking an uncovered target. The result is clamped to [`aim_min`, `aim_max`].
 * A3. A miss passes through the unit and carries on along the line to its aim square, so it can hit what lies behind (S1, S7). Each unit it reaches rolls separately.
 * A4. Aim costs 1 AP and names no target. The unit’s next Shoot, Bank or Overwatch later in the same turn adds `aim_bonus`, if the unit stands on the square where it aimed. Any other AP action first drops the aim, and it does not carry into the next turn.
 * A5. A shot that hits then applies cover as before (K1 to K4): pin or wound. Cover lowers the hit chance by `cover_penalty`, while flanking an uncovered target adds `flank_bonus` (A2).
@@ -139,9 +139,9 @@ Added so units can trade speed for stealth and protection: stand and run, crouch
 
 ## Breach charges
 
-Added at the designer’s request: the engineer can blow a hole in a wall. Config: `charges` per role (engineer 1), `charge_fuse`, and the ability `breach_charge`.
+Added at the designer’s request: the engineer can blow a hole in a wall. Config: `charges` per role (engineer 1) and `charge_fuse`. Anyone carrying a charge may plant it (E2).
 
-* X1. `PlantCharge(wall)` costs 1 AP and needs the `breach_charge` ability and a charge left. The target is a plain wall square (`#`, not a door, window, pipe, console or low wall) straight next to the unit, not diagonal, that is not already blown open or carrying a charge. Validated against the side’s view.
+* X1. `PlantCharge(wall)` costs 1 AP and needs a charge left. The target is a plain wall square (`#`, not a door, window, pipe, console or low wall) straight next to the unit, not diagonal, that is not already blown open or carrying a charge. Validated against the side’s view.
 * X2. The charge is planted in phase 1 and sits on the wall square. It is never shoved, pulled by venting or moved by drift.
 * X3. It blows in phase 6, `charge_fuse` beats after the beat it was planted (default 1, so a charge planted on beat 3 blows on beat 1 of the next turn). It blows even if the planter is dead.
 * X4. When it blows, the wall square becomes a hole first, then a blast of `blast_radius` centred on that square hits both sides of the wall as G3 (prone units next to it are pinned, B7; windows, pipes and canisters break; dust ignites). A grenade blast or another charge that reaches a planted charge sets it off at once. The blast is loud (`blast` noise, heard from the air beside it).
@@ -151,9 +151,9 @@ Added at the designer’s request: the engineer can blow a hole in a wall. Confi
 
 ## Flashbangs
 
-Added at the designer’s request so a crew can storm a defended room, as in Counter-Strike: stun the occupants, then go through the door before they recover. Switch: `flashbang` in `[rules]`. Config: `flash_radius`, `flash_beats`, `flashbangs` per role (leader 2) and the ability `flashbang`.
+Added at the designer’s request so a crew can storm a defended room, as in Counter-Strike: stun the occupants, then go through the door before they recover. Switch: `flashbang` in `[rules]`. Config: `flash_radius`, `flash_beats` and `flashbangs` per role (leader 2). Anyone carrying a flashbang may throw it (E2).
 
-* F1. `Throw(aim, flash)` costs 1 AP and needs the `flashbang` ability and a flashbang left. It cannot also be slow. Range is `throw_range`. It flies and lands as a grenade (G1) and is an object until it goes off (G4). It goes off in phase 6 of the beat it is thrown.
+* F1. `Throw(aim, flash)` costs 1 AP and needs a flashbang left. It cannot also be slow. Range is `throw_range`. It flies and lands as a grenade (G1) and is an object until it goes off (G4). It goes off in phase 6 of the beat it is thrown.
 * F2. It stuns every living unit within `flash_radius` (default 2) of where it goes off with line of effect (G3’s test), on either side, the thrower included. Walls, closed doors and door jambs stop it, so the stack waits round the corner of the doorway, not in it.
 * F3. It does no harm, breaks nothing, ignites nothing and sets nothing off. A grenade blast or breach charge that reaches it sets it off at once (G3, X4). It makes `flash` noise, heard through air only (I3).
 * F4. A stunned unit is stunned for the rest of the beat and the next `flash_beats` beats (default 2), carrying into the next turn when needed: an exception to T3. Its planned actions on those beats are dropped (a `stun_dropped` event for each), so it fires no shot or overwatch, and its aim is lost (A4). A second flash restarts the count if that runs longer; stuns do not add up. A unit stunned at the end of a turn shows how many beats of the next turn it will lose.
@@ -234,12 +234,28 @@ A defence mission is the enemy boarding the crew's own ship. The campaign starts
 * O8. **Defence.** The console `C` is the ship's helm instead of a drill. Only guards (the boarders) can work it: a guard next to it spends 1 AP on Interact `start` in phase 1, which emits `helm_taken` and makes `drill` noise. The crew cannot work it. At the end of each turn, in this order: all crew dead loses (as O2); a boarder has taken the helm loses; every boarder down wins; reaching the turn limit wins. A boarder killed in the beat it takes the helm still takes it (as O1). The turn limit is `defend_turns`, or the environment's `turn_limit`, and is not capped by `max_turns` or floored by `min_turns`, since the clock is the crew's way to win. O1, O2 and O7's route measure do not apply; side jobs work as usual if the map has any.
 * O9. **Boarders.** In a defence mission a guard next to the helm takes it before anything else except sealing a breach or fleeing a venting room. A guard with no crew in sight runs for the helm by the shortest walk, opening any closed door on the way (1 AP an Interact `open`), instead of chasing clues or walking a patrol. With crew in sight, each archetype fights as usual.
 
+## Loadout
+
+Added at the designer’s request so the player can choose what each crew member takes into a mission. Config: `kit_capacity` and `[rules.kit_size]` in `[rules]`, `[weapons.*]`, and a role’s `weapon`; a `[[crew]]` entry may give its own `weapon` and kit counts.
+
+* E1. Each crew member carries a loadout: grenades, slow grenades, decoys, breach charges and flashbangs, plus one escape item. The kit must fit in `kit_capacity` (default 4), where each piece takes its `kit_size` (a breach charge 2, anything else 1). Each role has a default loadout (its counts in `[roles.*]`), which a `[[crew]]` entry or a campaign roster can replace. The engine trusts the loadout it is given: capacity is checked where the loadout is chosen (config load, campaign outfitter, skirmish setup), not in the middle of a mission.
+* E2. Kit is not tied to a role. Anyone carrying a grenade, slow grenade, decoy, breach charge or flashbang may use it (G1, X1, F1, decoy placement); a unit with none left cannot. A role keeps only its signature abilities: control (engineer), bank shot (gunner), listen and tag (scout), command and heist cues (leader), and a sealed frame. Guards follow the same rule, so a guard role throws grenades only if it carries some.
+
+* E3. Each unit carries one weapon (`[weapons.*]`), its role’s `weapon` unless its loadout names another. A weapon sets the shot range (S1, the length of an overwatch lane W1 and of a banked shot S6), the accuracy curve (`aim_base`, `aim_short_range`, `aim_falloff`, A2) and how far a shot is heard (`noise`, S8). A value the weapon leaves out is the `[rules]` one, so the carbine, which sets none, is the rules’ own gun. Weapons belong to the body, not the side: guards carry their role’s weapon and follow the same rules (`tests/test_properties.py`). A seen enemy’s weapon is visible. Starting weapons (all provisional):
+
+  | Weapon | Range | `aim_base` | `aim_short_range` | `aim_falloff` | Noise |
+  |---|---|---|---|---|---|
+  | Carbine | 10 | 0.85 | 3 | 0.06 | 10 |
+  | Shotgun | 5 | 0.95 | 2 | 0.15 | 12 |
+  | Marksman rifle | 14 | 0.75 | 6 | 0.03 | 12 |
+  | Sidearm | 7 | 0.80 | 3 | 0.08 | 5 |
+
 ## Starting from a campaign roster
 
-These apply only when a campaign starts the mission (see [`campaign-rules.md`](campaign-rules.md)). A mission started any other way uses the config's crew, unhurt, with their role's kit.
+These apply only when a campaign starts the mission (see [`campaign-rules.md`](campaign-rules.md)). A mission started any other way uses the config's crew, unhurt, with the loadout each `[[crew]]` entry gives or their role's kit (E1), or, in the browser, the loadout chosen on the skirmish setup screen.
 
 * C1. The mission's crew is the roster members sent (C3 in the campaign rules), each in their own post, taking the map's crew spawns in order.
-* C2. A member sent wounded starts wounded (`wounded_ap`, a second hit kills). Grenades, slow grenades, flashbangs, decoys, breach charges, the escape item, augments (U1 to U4) and any `sealed` chassis (V6, S10) are what the roster carries, not the role's defaults.
+* C2. A member sent wounded starts wounded (`wounded_ap`, a second hit kills). The weapon (E3), grenades, slow grenades, flashbangs, decoys, breach charges, the escape item, augments (U1 to U4) and any `sealed` chassis (V6, S10) are what the roster carries, not the role's defaults.
 * C3. Dead members are never placed. Guards and every other rule are unchanged.
 * C4. When the mission ends, the debrief reads each crew unit's status (a unit that is gone counts as dead), remaining kit and escape item. Replays keep the roster, so `replay verify` re-runs them.
 

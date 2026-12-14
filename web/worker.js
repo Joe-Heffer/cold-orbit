@@ -86,8 +86,10 @@ onmessage = async ({ data: { id, fn, args } }) => {
   try {
     let result;
     if (fn === "start") {
-      const [mapName, seed] = args;
-      result = api.start(texts.maps[mapName], texts.config, seed);
+      const [mapName, seed, crew] = args;
+      result = api.start(texts.maps[mapName], texts.config, seed, crew || "");
+    } else if (fn === "loadout_options") {
+      result = api.loadout_options(texts.config);
     } else {
       result = api[fn](...args);
     }

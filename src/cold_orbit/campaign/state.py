@@ -31,6 +31,7 @@ class CrewMember:
     look: dict[str, int] = field(default_factory=dict)  # portrait parameters: presentation only
     bio: str = ""  # background line: presentation only
     augments: list[str] = field(default_factory=list)  # U5: fitted for good; lost with the wearer
+    weapon: str | None = None  # E3: None (an old save) takes the role's
 
     def start(self) -> CrewStart:
         return CrewStart(
@@ -46,6 +47,7 @@ class CrewMember:
             sealed=self.sealed,
             flashbangs=self.flashbangs,
             name=self.name,
+            weapon=self.weapon,
         )
 
     @property
@@ -232,6 +234,7 @@ class CampaignState:
     stats: dict[str, int] = field(default_factory=dict)  # counters for analysis
     loans: dict[str, Loan] = field(default_factory=dict)  # U6: by lending faction
     skipped: bool = False  # U11: the crew skipped out on the creditor; it covers no more debt
+    locker: dict[str, int] = field(default_factory=dict)  # C10: kit, "weapon:<id>" and "item:<id>" on the ship
 
     # Narrowing accessors: each asserts the phase invariant the caller relies on,
     # so type checkers see a non-optional value (and a broken invariant fails loudly).

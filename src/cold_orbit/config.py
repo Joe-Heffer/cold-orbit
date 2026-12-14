@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
@@ -35,6 +36,20 @@ SYNC_CUES = ("breach_and_clear", "pin_and_flank", "mark_and_bank")
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+# E1: kit a unit carries into a mission, in the order loadouts list it.
+KIT_FIELDS = ("grenades", "slow_grenades", "decoys", "charges", "flashbangs")
+
+
+class KitSize(Strict):
+    """E1: room each piece of kit takes in a unit's kit capacity."""
+
+    grenades: int = Field(1, ge=0)
+    slow_grenades: int = Field(1, ge=0)
+    decoys: int = Field(1, ge=0)
+    charges: int = Field(2, ge=0)
+    flashbangs: int = Field(1, ge=0)
 
 
 class Rules(Strict):
@@ -132,6 +147,13 @@ class Rules(Strict):
     )
 
 
+    kit_capacity: int = Field(4, ge=0, description="E1: room for kit each crew member has in a loadout")
+    kit_size: KitSize = Field(default_factory=KitSize, description="E1: room each piece of kit takes")
+
+    def kit_load(self, kit: Mapping[str, int | None]) -> int:
+        """E1: room the kit in `kit` (counts by KIT_FIELDS name; None counts as 0) takes."""
+        return sum(getattr(self.kit_size, k) * int(kit.get(k) or 0) for k in KIT_FIELDS)
+
     @model_validator(mode="after")
     def _gaits(self) -> Rules:
         if not (self.crawl_range <= self.sneak_range <= self.move_range):
@@ -139,8 +161,22 @@ class Rules(Strict):
         return self
 
 
+class Weapon(Strict):
+    """E3: a gun. A field left out takes the `[rules]` value, so a variant config that
+    changes `shot_range` or the accuracy curve changes every weapon that does not set it."""
+
+    name: str = ""
+    shot_range: int | None = Field(None, ge=1, description="E3: squares a shot may travel (rules: shot_range)")
+    aim_base: float | None = Field(None, ge=0, le=1, description="E3: hit chance up to aim_short_range (rules: aim_base)")
+    aim_short_range: int | None = Field(None, ge=0, description="E3: squares before the hit chance falls (rules: aim_short_range)")
+    aim_falloff: float | None = Field(None, ge=0, le=1, description="E3: hit chance lost per square beyond (rules: aim_falloff)")
+    noise: int | None = Field(None, ge=0, description="E3: hearing radius of a shot (rules: noise.shot)")
+    text: str = ""
+
+
 class Role(Strict):
     abilities: tuple[str, ...] = ()
+    weapon: str = Field("carbine", description="E3: the weapon this role carries by default")
     hp: int = Field(2, ge=1, description="H1: hits a unit of this role can take before dying")
     aim_offset: float = Field(0.0, ge=-1.0, le=1.0, description="A2: accuracy modifier for shots fired by this role")
     grenades: int = 0
@@ -162,12 +198,20 @@ class CrewMember(Strict):
     role: str
     item: Literal["breach_seal", "tether", "smoke", "medical_foam"] | None = None
     augments: tuple[Literal["mag_boots", "air_tank", "optic_link", "wired_reflexes"], ...] = ()
+    weapon: str | None = None  # E3: None takes the role's weapon
+    # E1: a loadout; None takes the role's count.
+    grenades: int | None = Field(None, ge=0)
+    slow_grenades: int | None = Field(None, ge=0)
+    decoys: int | None = Field(None, ge=0)
+    charges: int | None = Field(None, ge=0)
+    flashbangs: int | None = Field(None, ge=0)
 
 
 class Config(Strict):
     name: str = "default"
     rules: Rules = Field(default_factory=Rules)
     roles: dict[str, Role]
+    weapons: dict[str, Weapon] = Field(default_factory=lambda: {"carbine": Weapon(name="Carbine")})
     crew: tuple[CrewMember, ...]
     guard_role: str = "guard"
     transmitter_job: str | None = Field(
@@ -187,7 +231,22 @@ class Config(Strict):
             raise ValueError("crew ids must be unique")
         if self.transmitter_job is not None and self.transmitter_job not in ids:
             raise ValueError("transmitter_job must name a crew id")
+        for name, r in self.roles.items():
+            if r.weapon not in self.weapons:
+                raise ValueError(f"role {name!r} has unknown weapon {r.weapon!r}")
+        for m in self.crew:
+            if m.weapon is not None and m.weapon not in self.weapons:
+                raise ValueError(f"crew {m.id!r} has unknown weapon {m.weapon!r}")
+        for m in self.crew:
+            load = self.rules.kit_load(self.crew_kit(m))
+            if load > self.rules.kit_capacity:
+                raise ValueError(f"crew {m.id!r} carries kit of size {load}, over kit_capacity {self.rules.kit_capacity}")
         return self
+
+    def crew_kit(self, m: CrewMember) -> dict[str, int]:
+        """E1: the kit `m` starts with: its own counts, or its role's where it gives none."""
+        role = self.roles[m.role]
+        return {k: getattr(role, k) if getattr(m, k) is None else getattr(m, k) for k in KIT_FIELDS}
 
     def hash(self) -> str:
         return config_hash(self)

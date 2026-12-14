@@ -14,6 +14,7 @@ import { initSpace, SAVE_KEY } from "./system.js";
 import { initFeedback } from "./feedback.js";
 import { initAlpha } from "./alpha.js";
 import { openManifest } from "./manifest.js";
+import { openLoadout } from "./loadout.js";
 import { playIntro } from "./intro.js";
 import { initVista } from "./vista.js";
 import { ask } from "./ask.js";
@@ -64,6 +65,9 @@ const bursts = new Bursts();
 const FEEL = { hop: null, selAt: 0, denyAt: -1e9, just: null, hoverDraw: null, panTarget: null, lastNow: 0 };
 
 const unitById = (uid) => unitByIdOf(S, uid);
+// E3: the selected unit's weapon sets how far it can shoot.
+const selRange = () => unitById(S.sel)?.shot_range ?? S.info.rules.shot_range;
+const selWeaponName = () => { const w = unitById(S.sel)?.weapon; return w && S.info.weapons?.[w] ? S.info.weapons[w].name : ""; };
 const livingUnits = () => livingUnitsOf(S);
 const guardsInSight = () => guardsInSightOf(S);
 const atFor = (uid, idx) => atForOf(S, uid, idx);
@@ -293,7 +297,7 @@ function intentAt(p) {
       return { kind: "move", path, gait, iceAt, text: `${verb} here ${beatTxt}` + (gait === "run" && path.length >= r.run_threshold ? " (running is loud)" : "") + iceNote };
     }
     case "shoot": case "watch": {
-      if (cheb(at, p) === 0 || cheb(at, p) > r.shot_range) return null;
+      if (cheb(at, p) === 0 || cheb(at, p) > selRange()) return null;
       const pv = preview("shot", S.sel, at, p, null, S.beat, true);
       let what = "";
       const pct = (c) => `${Math.round(100 * c)}%`;
@@ -325,7 +329,7 @@ function intentAt(p) {
     }
     case "bank2": {
       const b = S.step;
-      if (!b || same(p, b) || cheb(at, b) + cheb(b, p) > r.shot_range) return null;
+      if (!b || same(p, b) || cheb(at, b) + cheb(b, p) > selRange()) return null;
       return { kind: "bank", bounce: b, aim: p, pv: preview("shot", S.sel, at, p, b, S.beat, false), text: `Bank shot via ${key(b)}` };
     }
     case "throw": case "slow": case "flash": {
@@ -610,7 +614,7 @@ function drawPrompt(u, planning) {
   };
   const text = {
     move: "Pick a gait above, then click a lit square to move.",
-    shoot: `Click a square up to ${r.shot_range} away. Hover to see hit odds.`,
+    shoot: `Click a square up to ${selRange()} away${selWeaponName() ? ` (${selWeaponName()})` : ""}. Hover to see hit odds.`,
     watch: "Click a square to cover the line to it for this beat.",
     bank: "Click a highlighted wall square to bounce off.",
     bank2: "Now click the square to aim at.",
@@ -761,6 +765,8 @@ function drawCrew() {
     if (ok && u.tether) tags.push(`<span class="tag info" title="Tethered against vacuum pull">Tether</span>`);
     if (ok && u.stunned) tags.push(`<span class="tag danger" title="Stunned by a flashbang: does nothing on beats 1 to ${u.stunned} of this turn">Stunned ${u.stunned}</span>`);
     const kit = [];
+    const wpn = u.weapon && S.info.weapons?.[u.weapon];
+    if (wpn) kit.push(`${wpn.name} (${u.shot_range ?? wpn.shot_range})`);  // E3
     if (u.grenades) kit.push(`${u.grenades} grenade${u.grenades > 1 ? "s" : ""}`);
     if (u.slow_grenades) kit.push(`${u.slow_grenades} slow`);
     if (u.flashbangs) kit.push(`${u.flashbangs} flashbang${u.flashbangs > 1 ? "s" : ""}`);
@@ -1846,7 +1852,45 @@ window.addEventListener("keyup", (ev) => { if (ev.key === "Shift") S.shift = fal
 window.addEventListener("blur", () => { S.shift = false; });
 
 // ---- turn flow --------------------------------------------------------------------------
-async function newGame() {
+// Skirmish loadouts (E1 to E3): the last one chosen, kept between visits.
+const LOADOUT_KEY = "cold-orbit-skirmish-loadout";
+function savedLoadout() {
+  try { return JSON.parse(storage.get(LOADOUT_KEY) || "null"); } catch { return null; }
+}
+// Opens the loadout screen; resolves with the loadout to play, or null if the player backs out.
+async function pickSkirmishLoadout() {
+  const o = await callJson("loadout_options");
+  const saved = savedLoadout() || [];
+  const crew = o.crew.map((c) => {
+    const s = saved.find((x) => x.id === c.id);
+    const ok = s && o.weapons[s.weapon] && (s.item === null || o.items.includes(s.item));
+    return { ...c, name: ROLE_NAME[c.role], ...(ok ? { weapon: s.weapon, item: s.item, kit: { ...c.kit, ...s.kit } } : {}) };
+  });
+  const out = await openLoadout({
+    title: "Skirmish",
+    subtitle: `Pick each crew member's weapon, escape item and kit (up to ${o.kit_capacity}; a breach charge takes ${o.kit_size.charges}).`,
+    goLabel: "Start ▶",
+    crew,
+    defaults: Object.fromEntries(o.crew.map((c) => [c.id, { weapon: c.weapon, item: c.item, kit: c.kit }])),
+    weapons: o.weapons,
+    items: o.items,
+    kitSize: o.kit_size,
+    capacity: o.kit_capacity,
+    stock: null,
+  });
+  if (out) storage.set(LOADOUT_KEY, JSON.stringify(out));
+  return out;
+}
+
+// `pick`: show the loadout screen first (New game); otherwise replay the last loadout.
+async function newGame({ pick = false } = {}) {
+  let loadout = savedLoadout();
+  if (pick) {
+    const chosen = await pickSkirmishLoadout();
+    if (!chosen && !S.info) loadout = savedLoadout(); // backing out before any game: start anyway
+    else if (!chosen) return;
+    else loadout = chosen;
+  }
   S.busy = true;
   loading.show("Starting a game…");
   setStatus("Starting a game…");
@@ -1854,7 +1898,7 @@ async function newGame() {
   $("log-badge").hidden = true;
   Object.assign(S, { pb: null, lastPb: null, problems: [], opts: new Map(), previews: new Map(), reach: new Map(), tool: null, step: null });
   $("playback").hidden = true;
-  const out = await callJson("start", $("map").value, Number($("seed").value) || 0);
+  const out = await callJson("start", $("map").value, Number($("seed").value) || 0, loadout ? JSON.stringify(loadout) : "");
   S.campaign = null;
   begin(out);
 }
@@ -2192,7 +2236,7 @@ $("withdraw").onclick = async () => {
 $("menu-btn").onclick = toggleMenuDrawer;
 $("log-btn").onclick = toggleLogDrawer;
 $("log-close").onclick = closeDrawers;
-$("new").onclick = () => { closeDrawers(); newGame().catch((e) => setStatus(String(e))); };
+$("new").onclick = () => { closeDrawers(); newGame({ pick: true }).catch((e) => setStatus(String(e))); };
 $("campaign-btn").onclick = () => { closeDrawers(); space.start().catch((e) => setStatus(String(e))); };
 $("help-btn").onclick = () => { closeDrawers(); $("help").showModal(); $("help").scrollTop = 0; };
 $("fb-btn").onclick = () => { closeDrawers(); feedback.open(); };
@@ -2259,7 +2303,7 @@ $("t-intro").onclick = async () => {
   await prologue();
   $("t-intro").focus();
 };
-$("t-skirmish").onclick = () => leaveTitle(() => { music.setScene("mission"); return newGame(); });
+$("t-skirmish").onclick = () => leaveTitle(() => { music.setScene("mission"); return newGame({ pick: true }); });
 $("t-help").onclick = () => $("space-help").showModal();
 $("t-codex").onclick = () => openCodex();
 loadScenes();

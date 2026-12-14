@@ -690,3 +690,24 @@ def test_project_gives_planned_shots_their_hit_chance():
     assert shot["target"] == "g1"
     want = s.preview_shot("gun", list(gun.pos), [2, 7], allow_lean=True)["chance"]
     assert shot["chance"] == round(want, 4)
+
+
+def test_skirmish_loadout_options_and_start_with_a_loadout():
+    """E1 to E3: the skirmish loadout screen's options, and a game started with its choice."""
+    import pytest
+
+    o = json.loads(web_api.loadout_options(CFG))
+    assert [c["id"] for c in o["crew"]] == ["eng", "gun", "sco", "lea"]
+    assert o["kit_capacity"] == 4 and set(o["weapons"]) >= {"carbine", "shotgun", "marksman", "sidearm"}
+    pick = [{"id": "sco", "weapon": "shotgun", "item": None, "kit": {"decoys": 0, "grenades": 3}}]
+    out = json.loads(web_api.start(MAP, CFG, 0, json.dumps(pick)))
+    sco = next(u for u in out["view"]["units"] if u["id"] == "sco")
+    assert (sco["weapon"], sco["shot_range"], sco["grenades"], sco["decoys"], sco["item"]) == ("shotgun", 5, 3, 0, None)
+    assert "grenade" in sco["abilities"] and "decoy" not in sco["abilities"]
+    gun = next(u for u in out["view"]["units"] if u["id"] == "gun")
+    assert gun["weapon"] == "carbine" and gun["grenades"] == 1, "crew left out keep their defaults"
+    assert out["info"]["weapons"]["shotgun"]["shot_range"] == 5
+    with pytest.raises(ValueError, match="capacity"):
+        web_api.start(MAP, CFG, 0, json.dumps([{"id": "eng", "kit": {"charges": 2, "grenades": 1}}]))
+    with pytest.raises(ValueError, match="weapon"):
+        web_api.start(MAP, CFG, 0, json.dumps([{"id": "eng", "weapon": "raygun"}]))

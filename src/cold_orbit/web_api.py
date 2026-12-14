@@ -17,8 +17,8 @@ from . import replay
 from .ai.options import reachable
 from .ai.paths import path_to
 from .ai.policy import make_policy
-from .config import Config
-from .engine.abilities import BOND_ABILITIES
+from .config import ITEMS, KIT_FIELDS, Config
+from .engine.abilities import BOND_ABILITIES, abilities_of
 from .engine.actions import (
     Plan,
     charge_requirement,
@@ -62,6 +62,7 @@ from .engine.state import (
 )
 from .engine.view import SideView, make_view
 from .engine.vision import visible_tiles
+from .engine.weapons import gun, gun_of, shot_range, weapon_catalogue, weapon_id
 from .game import GameRecord, TurnRecord
 from .ui.eventlog import dodged_shot_ids, side_text, visible_to
 from .ui.render import tile_glyph, unit_glyph
@@ -168,7 +169,7 @@ class Session:
             "consoles": {k: {"kind": c.kind, "pos": _pos(c.pos)} for k, c in m.consoles.items()},
             "circuits": sorted(m.circuits),
             "crew_roles": {
-                u.id: {"role": u.role, "abilities": list(self.cfg.roles[u.role].abilities)}
+                u.id: {"role": u.role, "abilities": abilities_of(u, self.cfg)}
                 for u in self.state.units(CREW, alive=False)
                 if u.role is not None
             },
@@ -206,6 +207,9 @@ class Session:
                 "sight_range": r.sight_range,
                 "max_turns": r.max_turns,
             },
+            "weapons": weapon_catalogue(self.cfg),  # E3
+            "kit_capacity": r.kit_capacity,  # E1
+            "kit_size": r.kit_size.model_dump(),
             "conditions": ["enemy_seen", "noise_in_area", "ally_wounded"],
             "sync_cues": [
                 {
@@ -293,7 +297,9 @@ class Session:
                     "suit_air": max(0, self.cfg.rules.suit_air - u.vacuum_beats),
                     "suit_air_max": self.cfg.rules.suit_air,
                     "drifting": list(u.vel) if u.vel != (0, 0) else None,
-                    "abilities": list(self.cfg.roles[u.role].abilities) if u.role else [],
+                    "abilities": abilities_of(u, self.cfg) if u.role else [],
+                    "weapon": weapon_id(u, self.cfg),  # E3
+                    "shot_range": shot_range(u, self.cfg),
                 }
             )
         doors = {d: {"pos": _pos(p), "open": s.doors[d] if p in vis else None} for d, p in m.doors.items()}
@@ -349,15 +355,16 @@ class Session:
     def options(self, uid: str, at: list[int] | None = None) -> dict[str, Any]:
         """What the unit can aim at from `at` (default: where it stands now)."""
         v = make_view(self.state, CREW, self.cfg)
-        s, r = v.state, self.cfg.rules
+        s = v.state
         e = s.entities[uid]
         here = to_pos(at) if at else e.pos
         parent = reachable(v, here)
         moves = {f"{p[0]},{p[1]}": [_pos(q) for q in path_to(parent, p)] for p in parent if p != here}
+        reach = shot_range(e, self.cfg)  # E3
         banks = [
             _pos(p)
             for p in s.map.all_positions()
-            if cheb(here, p) <= r.shot_range and s.blocks_effect(p) and s.map.char(p) != "+"
+            if cheb(here, p) <= reach and s.blocks_effect(p) and s.map.char(p) != "+"
         ]
         interacts: list[dict[str, Any]] = []
         blocked: list[dict[str, Any]] = []
@@ -383,7 +390,7 @@ class Session:
                     blocked.append({"feature": f, "value": val, "reason": why})
         allies = [u.id for u in s.units(CREW) if u.id != uid]
         charges = []
-        if e.charges and e.role is not None and "breach_charge" in self.cfg.roles[e.role].abilities:
+        if e.charges:
             for d in DIRS4:
                 w = add(here, d)
                 if charge_requirement(s, w, here) is None:
@@ -432,14 +439,15 @@ class Session:
         if uid in s.entities:
             s.entities[uid].pos = to_pos(at)
         here, a = to_pos(at), to_pos(aim)
+        g = gun_of(s.entities[uid], self.cfg) if uid in s.entities else gun(self.cfg, None)  # E3
         lean = None
         if bounce:
             segs = bank_segments(s, here, to_pos(bounce), a) or [(here, to_pos(bounce))]
         else:
             if allow_lean and r.lean and uid in s.entities:
-                lean = lean_origin(s, s.entities[uid], a, r.shot_range, r.stance)
+                lean = lean_origin(s, s.entities[uid], a, g.shot_range, r.stance)
             segs = [(lean or here, a)]
-        squares, stop = trace_line(s, uid, segs, r.shot_range, screens=r.stance)
+        squares, stop = trace_line(s, uid, segs, g.shot_range, screens=r.stance)
         cover = cover_for(s, r, segs, squares) if stop and stop[0] == "unit" else None
         target = s.entities.get(stop[1]) if cover is not None and stop else None
         wounds_through = target is not None and pinned_down(target)  # K4: cover saves a unit once
@@ -455,12 +463,12 @@ class Session:
             "pinned_down": wounds_through,  # ...unless it is already pinned down: then it is wounded
             "flanked": flanked,
             # A2, A5: hit chance at the first unit on the line, plain and after Aim (A4).
-            "chance": hit_chance(r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset)
+            "chance": hit_chance(r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset, gun=g)
             if reached
             else None,
             "aimed_chance": hit_chance(
                 r, len(squares), aimed=True, covered=cover is not None, heavy=heavy_cover(s, r, cover),
-                flanked=flanked, role_offset=offset
+                flanked=flanked, role_offset=offset, gun=g
             )
             if reached
             else None,
@@ -514,7 +522,7 @@ class Session:
         """X1 for the planner: plain walls this unit could walk up to in one run move and
         then charge on its next action. Each wall keeps the shortest walk; walls it can
         already reach from `here` (`skip`) are left out."""
-        if not e.charges or "breach_charge" not in self.cfg.roles[e.role].abilities:
+        if not e.charges:
             return []
         best: dict[tuple[int, int], tuple[list, tuple, tuple]] = {}
         for stand in parent:
@@ -884,10 +892,58 @@ def _need() -> Session:
     return _session
 
 
-def start(map_text: str, cfg_text: str, seed: int = 0) -> str:
+def start(map_text: str, cfg_text: str, seed: int = 0, crew_json: str = "") -> str:
+    """A skirmish. `crew_json` (optional) is the skirmish loadout screen's choice:
+    [{id, weapon, item, kit: {grenades, ...}}] for the config's crew (E1 to E3)."""
     global _session
-    _session = Session(map_text, cfg_text, int(seed))
+    cfg = _parse_config(cfg_text)
+    crew = skirmish_crew(cfg, json.loads(crew_json)) if crew_json else None
+    _session = Session(map_text, cfg_text, int(seed), crew_start=crew)
     return _dumps({"info": _session.info(), "view": _session.view_dict()})
+
+
+def loadout_options(cfg_text: str) -> str:
+    """What the skirmish loadout screen offers: the config's crew with their default
+    loadouts, the weapons, the escape items and the kit capacity (E1 to E3)."""
+    cfg = _parse_config(cfg_text)
+    crew = [
+        {
+            "id": m.id,
+            "role": m.role,
+            "weapon": m.weapon or cfg.roles[m.role].weapon,
+            "item": m.item,
+            "kit": cfg.crew_kit(m),
+        }
+        for m in cfg.crew
+    ]
+    return _dumps({
+        "crew": crew,
+        "weapons": weapon_catalogue(cfg),
+        "items": list(ITEMS),
+        "kit_size": cfg.rules.kit_size.model_dump(),
+        "kit_capacity": cfg.rules.kit_capacity,
+    })
+
+
+def skirmish_crew(cfg: Config, picks: list[dict[str, Any]]) -> list[CrewStart]:
+    """The config's crew with the loadouts picked for them; refuses one that breaks E1 or E3."""
+    by_id = {p.get("id"): p for p in picks}
+    out = []
+    for m in cfg.crew:
+        p = by_id.get(m.id) or {}
+        kit: dict[str, int] = {**cfg.crew_kit(m), **{k: int(v) for k, v in (p.get("kit") or {}).items() if k in KIT_FIELDS}}
+        if any(n < 0 for n in kit.values()):
+            raise ValueError(f"{m.id}: kit cannot be negative")
+        if cfg.rules.kit_load(kit) > cfg.rules.kit_capacity:
+            raise ValueError(f"{m.id}: kit over capacity {cfg.rules.kit_capacity}")
+        weapon = p.get("weapon") or m.weapon or cfg.roles[m.role].weapon
+        if weapon not in cfg.weapons:
+            raise ValueError(f"{m.id}: unknown weapon {weapon!r}")
+        item = p["item"] if "item" in p else m.item
+        if item is not None and item not in ITEMS:
+            raise ValueError(f"{m.id}: unknown escape item {item!r}")
+        out.append(CrewStart(m.id, m.role, item, augments=tuple(m.augments), weapon=weapon, **kit))  # type: ignore[arg-type]
+    return out
 
 
 def view() -> str:

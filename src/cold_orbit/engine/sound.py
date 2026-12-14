@@ -82,8 +82,8 @@ def deliver_noises(ctx: Ctx) -> None:
         side: bool(listening) and any(u.id in listening for u in units_by_side[side])
         for side in SIDES
     }
-    for pos, kind, src_side, cause in ctx.noises:
-        radius = r.noise.get(kind, 5)
+    for pos, kind, src_side, cause, loud in ctx.noises:
+        radius = r.noise.get(kind, 5) if loud is None else loud
         nid = ctx.emit(EK.NOISE, pos=pos, caused_by=(cause,), noise=kind, side=src_side)
         any_listener = any(has_listener[side] for side in SIDES if side != src_side)
         far = int(radius * r.listen_multiplier) if any_listener else radius

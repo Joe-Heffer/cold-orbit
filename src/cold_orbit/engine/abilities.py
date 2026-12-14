@@ -44,9 +44,31 @@ def ability_for(action: Any) -> str | None:
     return REQUIRED.get(name)
 
 
+# E2: kit abilities follow what a unit carries, not its role. Anyone holding the kit
+# may use it; the role lists only its signature abilities.
+KIT_ABILITIES: dict[str, str] = {
+    "grenade": "grenades",
+    "slow_grenade": "slow_grenades",
+    "decoy": "decoys",
+    "breach_charge": "charges",
+    "flashbang": "flashbangs",
+}
+
+
 def has_ability(entity: Any, ability: str, cfg: Config) -> bool:
+    stock = KIT_ABILITIES.get(ability)
+    if stock is not None:
+        return int(getattr(entity, stock, 0) or 0) > 0
     role = cfg.roles.get(entity.role or "")
     return role is not None and ability in role.abilities
+
+
+def abilities_of(entity: Any, cfg: Config) -> list[str]:
+    """The role's signature abilities plus the kit abilities this unit carries now."""
+    role = cfg.roles.get(entity.role or "")
+    out = [a for a in (role.abilities if role else ()) if a not in KIT_ABILITIES]
+    out += [a for a, k in KIT_ABILITIES.items() if int(getattr(entity, k, 0) or 0) > 0]
+    return out
 
 
 @dataclass(frozen=True)

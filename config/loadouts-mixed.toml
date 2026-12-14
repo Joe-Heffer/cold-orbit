@@ -1,0 +1,29 @@
+# A mixed-loadout variant for comparing weapons and free kit (rules E1 to E3) against
+# default.toml on fixed seeds. Crew lists replace the whole [[crew]] array.
+extends = "default.toml"
+
+[[crew]]
+id = "eng"
+role = "engineer"
+item = "breach_seal"
+weapon = "shotgun"
+
+[[crew]]
+id = "gun"
+role = "gunner"
+item = "tether"
+weapon = "marksman"
+
+[[crew]]
+id = "sco"
+role = "scout"
+item = "smoke"
+weapon = "sidearm"
+decoys = 2
+grenades = 2
+
+[[crew]]
+id = "lea"
+role = "leader"
+item = "medical_foam"
+weapon = "shotgun"

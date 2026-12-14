@@ -305,7 +305,7 @@ def test_validate_docked_service_rejections(cc):
     assert validate(s, Outfit("nobody", "grenades"), cc) == ["no such crew member"]
     assert validate(s, Outfit(s.crew[0].id, "item:raygun"), cc) == ["unknown escape item 'raygun'"]
     assert any("already carries" in m for m in validate(s, Outfit(s.crew[0].id, "item:tether"), cc))
-    assert any("cannot use" in m for m in validate(s, Outfit(s.crew[0].id, "flashbangs"), cc))
+    assert any("no room" in m for m in validate(s, Outfit(s.crew[0].id, "flashbangs", qty=3), cc))  # E1
     leader = next(m for m in s.crew if m.role == "leader")
     assert any("carries at most" in m for m in validate(s, Outfit(leader.id, "flashbangs", qty=99), cc))
     assert validate(s, Outfit(s.crew[0].id, "weird_kit"), cc) == ["unknown kit 'weird_kit'"]

@@ -43,6 +43,7 @@ from ..engine.physics import aimed_throw
 from ..engine.stance import screen_square, unit_sees_unit
 from ..engine.state import CREW, DOOR, GameState
 from ..engine.view import SideView
+from ..engine.weapons import gun_of
 from .options import reachable
 from .paths import distance_field, find_path, goal_squares, path_to
 
@@ -77,7 +78,7 @@ class GuardAI:
             if ap <= 0:
                 out[g.id] = tuple(slots)
                 continue
-            in_sight = [c for c in crew if cheb(g.pos, c.pos) <= r.shot_range and unit_sees_unit(s, g, c, r)]
+            in_sight = [c for c in crew if cheb(g.pos, c.pos) <= gun_of(g, self.cfg).shot_range and unit_sees_unit(s, g, c, r)]
             venting = _venting(s, g.pos)
             my_room = s.map.room_of.get(g.pos)
             door = next(
@@ -118,7 +119,7 @@ class GuardAI:
         beats = r.beats
         if in_sight:
             t = min(in_sight, key=lambda c: (r.cover and covered(s, g.pos, c.pos) is not None, cheb(g.pos, c.pos), c.id))
-            if r.accuracy and ap > 1 and cheb(g.pos, t.pos) > r.aim_short_range:
+            if r.accuracy and ap > 1 and cheb(g.pos, t.pos) > gun_of(g, self.cfg).aim_short_range:
                 slots[0] = Aim()
                 slots[1] = Shoot(t.pos)
                 return
@@ -138,7 +139,7 @@ class GuardAI:
             if path:
                 slots[0] = Move(tuple(path))
                 claimed.add(path[-1])
-            if ap > 1 and cheb(path[-1] if path else g.pos, t.pos) <= r.shot_range:
+            if ap > 1 and cheb(path[-1] if path else g.pos, t.pos) <= gun_of(g, self.cfg).shot_range:
                 slots[1] = Shoot(t.pos)
         else:
             clue = _clue(view, g.pos, 6 if self.alert else 3)
@@ -163,7 +164,7 @@ class GuardAI:
         s, r = view.state, self.cfg.rules
         if in_sight:
             t = min(in_sight, key=lambda c: (r.cover and covered(s, g.pos, c.pos) is not None, cheb(g.pos, c.pos), c.id))
-            lane = _overwatch_aim(s, g.pos, t.pos, r.shot_range)
+            lane = _overwatch_aim(s, g.pos, t.pos, gun_of(g, self.cfg).shot_range)
             if r.overwatch and lane is not None:
                 # Lock down the lane on beat 1 (catches movers); punish standing still on beat 2.
                 slots[0] = Overwatch(lane)
@@ -177,9 +178,9 @@ class GuardAI:
         target = min(crew, key=lambda c: (cheb(g.pos, c.pos), c.id)).pos if crew else _clue(view, g.pos, 6 if self.alert else 4)
         if target is not None:
             path = find_path(s, g.pos, target, near=True)
-            watch_sq = _vantage_target(s, g.pos, path, target, r.shot_range)
+            watch_sq = _vantage_target(s, g.pos, path, target, gun_of(g, self.cfg).shot_range)
             if r.overwatch and watch_sq is not None:
-                lane = _overwatch_aim(s, g.pos, watch_sq, r.shot_range)
+                lane = _overwatch_aim(s, g.pos, watch_sq, gun_of(g, self.cfg).shot_range)
                 if lane is not None:
                     slots[0] = Overwatch(lane)
                     if ap > 1:
@@ -191,8 +192,8 @@ class GuardAI:
                 at = p1[-1]
                 claimed.add(at)
                 if ap > 1 and r.overwatch:
-                    watch_sq = _vantage_target(s, at, path[len(p1) :], target, r.shot_range)
-                    lane = _overwatch_aim(s, at, watch_sq, r.shot_range) if watch_sq is not None else None
+                    watch_sq = _vantage_target(s, at, path[len(p1) :], target, gun_of(g, self.cfg).shot_range)
+                    lane = _overwatch_aim(s, at, watch_sq, gun_of(g, self.cfg).shot_range) if watch_sq is not None else None
                     if lane is not None:
                         slots[1] = Overwatch(lane)
                         return
@@ -210,8 +211,7 @@ class GuardAI:
     ) -> None:
         """Breacher: rushes aggressively when alerted and flushes cover with a grenade."""
         s, r = view.state, self.cfg.rules
-        role_cfg = self.cfg.roles.get(g.role or self.cfg.guard_role)
-        can_throw = role_cfg is not None and "grenade" in role_cfg.abilities and g.grenades > 0
+        can_throw = g.grenades > 0
         if in_sight:
             t = min(in_sight, key=lambda c: (cheb(g.pos, c.pos), c.id))
             dist = cheb(g.pos, t.pos)
@@ -227,12 +227,12 @@ class GuardAI:
                             slots[1] = Move(tuple(path), "run")
                             claimed.add(path[-1])
                     return
-            if dist > r.aim_short_range:
+            if dist > gun_of(g, self.cfg).aim_short_range:
                 path = _avoid(find_path(s, g.pos, t.pos, near=True)[: r.move_range], claimed)
                 if path:
                     slots[0] = Move(tuple(path), "run")
                     claimed.add(path[-1])
-                    if ap > 1 and cheb(path[-1], t.pos) <= r.shot_range:
+                    if ap > 1 and cheb(path[-1], t.pos) <= gun_of(g, self.cfg).shot_range:
                         slots[1] = Shoot(t.pos)
                     return
             slots[0] = Shoot(t.pos)
@@ -251,7 +251,7 @@ class GuardAI:
                 slots[0] = Move(tuple(p1), "run")
                 at = p1[-1]
                 if ap > 1:
-                    if cheb(at, t.pos) <= r.aim_short_range:
+                    if cheb(at, t.pos) <= gun_of(g, self.cfg).aim_short_range:
                         slots[1] = Shoot(t.pos)
                         claimed.add(at)
                     else:
@@ -259,14 +259,14 @@ class GuardAI:
                         if p2:
                             slots[1] = Move(tuple(p2), "run")
                             claimed.add(p2[-1])
-                        elif cheb(at, t.pos) <= r.shot_range:
+                        elif cheb(at, t.pos) <= gun_of(g, self.cfg).shot_range:
                             slots[1] = Shoot(t.pos)
                             claimed.add(at)
                         else:
                             claimed.add(at)
                 else:
                     claimed.add(at)
-            elif ap > 0 and cheb(g.pos, t.pos) <= r.shot_range:
+            elif ap > 0 and cheb(g.pos, t.pos) <= gun_of(g, self.cfg).shot_range:
                 slots[0] = Shoot(t.pos)
             return
         clue = _clue(view, g.pos, 6 if self.alert else 5)

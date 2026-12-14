@@ -30,6 +30,7 @@ from .contracts import advance_arc, refresh_offers
 from .events import CK
 from .explore import _maybe_record_chart, discover_lead, sell_charts, set_site_state
 from .gates import far_end, is_open, toll
+from .loadout import take_outfit
 from .rng import roll
 from .state import CampaignState, Mission
 from .travel import apply_outcome, fly, plot
@@ -58,7 +59,9 @@ def repair_amount(s: CampaignState, a: Repair, cc: CampaignConfig) -> int:
 
 def outfit_price(s: CampaignState, a: Outfit, cc: CampaignConfig) -> int:
     if a.kit.startswith("item:"):
-        return eco.scaled(s, cc, s.here, cc.rules.item_price)
+        return eco.scaled(s, cc, s.here, cc.rules.item_price * max(0, a.qty))
+    if a.kit.startswith("weapon:") and a.kit[7:] in cc.rules.weapon_prices:
+        return eco.scaled(s, cc, s.here, cc.rules.weapon_prices[a.kit[7:]] * max(0, a.qty))
     if a.kit in KITS:
         return eco.scaled(s, cc, s.here, cc.rules.kits[a.kit].price * max(0, a.qty))
     return 0
@@ -113,6 +116,7 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
             old = m.name
             m.name, m.status, m.heal_day, m.item, m.missions = name, "ok", None, None, 0
             m.sealed = False
+            m.weapon = cc.rules.hire_weapon or cc.role_weapon.get(m.role)  # C6
             m.look, m.bio, m.augments = {}, "", []
             forget_wearer(s, m.id)
             m.grenades = m.slow_grenades = m.decoys = m.charges = m.flashbangs = 0
@@ -126,17 +130,15 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
                 cost=cost,
             )
         case Outfit():
-            m = s.member(a.crew)
             cost = outfit_price(s, a, cc)
-            if a.kit.startswith("item:"):
-                m.item = a.kit[5:]
-                what = a.kit[5:].replace("_", " ")
-            else:
-                setattr(m, a.kit, getattr(m, a.kit) + a.qty)
-                what = f"{a.qty} {a.kit.replace('_', ' ')}"
+            what = take_outfit(s, a, cc)
             s.credits -= cost
             ctx.stat("spent:kit", cost)
-            ctx.emit(CK.OUTFITTED, f"{m.name} takes {what} for {cost} cr.", crew=m.id, kit=a.kit, qty=a.qty, cost=cost)
+            if a.crew:
+                m = s.member(a.crew)
+                ctx.emit(CK.OUTFITTED, f"{m.name} takes {what} for {cost} cr.", crew=m.id, kit=a.kit, qty=a.qty, cost=cost)
+            else:
+                ctx.emit(CK.OUTFITTED, f"Stowed {what} in the locker for {cost} cr.", crew=None, kit=a.kit, qty=a.qty, cost=cost)
         case Upgrade():
             u = cc.rules.upgrades[a.upgrade]
             s.ship.upgrades.append(a.upgrade)

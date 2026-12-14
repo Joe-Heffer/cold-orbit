@@ -248,3 +248,22 @@ def test_crew_guard_symmetry_noticing_an_emptied_cache(data):
     assert noticed(ev1) == noticed(ev2) != []
     assert suspicion(r1.knowledge["guard"]) == suspicion(r2.knowledge["crew"])
     assert suspicion(r1.knowledge["crew"]) == suspicion(r2.knowledge["guard"]) == {}
+
+
+@SETTINGS
+@given(st.data(), st.sampled_from(["shotgun", "marksman", "sidearm"]))
+def test_crew_guard_symmetry_with_weapons(data, weapon):
+    """E3: a weapon belongs to the body. Both bodies carry the same gun; only ownership differs."""
+    rules = {"accuracy": True, "aim_min": 0.5, "aim_max": 0.5}
+    s1, cfg = scenario(SYM.replace("A", "E").replace("B", "1"), rules=rules, seed=3)
+    s2, _ = scenario(SYM.replace("A", "1").replace("B", "E"), rules=rules, seed=3)
+    for s in (s1, s2):
+        for u in ("e", "g1"):
+            s.entities[u].weapon = weapon
+            s.entities[u].hp = s.entities[u].max_hp = 2
+    pa = data.draw(plans(s1, "crew"))["e"]
+    pb = data.draw(plans(s1, "guard"))["g1"]
+    r1, _ = run(s1, cfg, {"e": pa}, {"g1": pb})
+    r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
+    assert (r1.entities["e"].pos, r1.entities["e"].status) == (r2.entities["g1"].pos, r2.entities["g1"].status)
+    assert (r1.entities["g1"].pos, r1.entities["g1"].status) == (r2.entities["e"].pos, r2.entities["e"].status)

@@ -49,6 +49,7 @@ veteran_missions = 2     # C9: missions survived to earn veteran standing
 veteran_check_bonus = 0.10  # C9, E4: extra chance on role checks for a fit veteran
 veteran_station_bonus = 1   # C9, B5: extra ship-station rating for a fit veteran
 item_price = 70          # M6
+hire_weapon = "sidearm"  # C6: a new hire brings a sidearm
 contracts_per_station = 2   # J1
 contract_period = 20        # J1
 contract_days = 40          # J2
@@ -112,30 +113,30 @@ open = 0.10
 belt = 0.30
 faction = 0.18
 
-[kits.grenades]          # M6
+[weapon_prices]          # M6: weapons an outfitter sells (tactical E3); the carbine is not sold
+shotgun = 220
+marksman = 320
+sidearm = 90
+
+[kits.grenades]          # M6: anyone may carry any kit, within kit_capacity (tactical E1)
 price = 60
 max = 3
-ability = "grenade"
 
 [kits.slow_grenades]
 price = 50
 max = 3
-ability = "slow_grenade"
 
 [kits.decoys]
 price = 30
 max = 3
-ability = "decoy"
 
 [kits.charges]
 price = 90
 max = 2
-ability = "breach_charge"
 
 [kits.flashbangs]        # F1: stun a room before storming it
 price = 40
 max = 3
-ability = "flashbang"
 
 [upgrades.plating]       # M9
 name = "Ablative plating"
