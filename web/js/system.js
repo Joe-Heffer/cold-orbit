@@ -14,6 +14,7 @@ import { $, esc, storage } from "./util.js";
 import { guideBtn, guideLink } from "./guide.js";
 import { touchGestures } from "./touch.js";
 import { initTraffic } from "./traffic.js";
+import { drawShipBadge, initBattleUi } from "./battle.js";
 import { reducedMotion } from "./feel.js";
 
 export const SAVE_KEY = "cold-orbit.campaign.v1";
@@ -43,12 +44,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   };
   function syncAudio(flying = false) {
     const v = C.view;
+    const inBattle = Boolean(v && v.battle);
     const sid = !flying && v && v.station;
     const place = placeOf(sid);
-    music.setScene(sceneOf(sid, place));
+    music.setScene(inBattle ? "extraction" : sceneOf(sid, place));
     const sh = v && v.ship;
     ambience.set({
-      active: C.open, place, flying: flying || !!(v && !v.station), burning: flying === "burn",
+      active: C.open, place, flying: flying || !!(v && !v.station), burning: flying === "burn" || inBattle,
       ...(sh ? { hull: sh.hull / sh.hull_max, fuel: sh.fuel / sh.fuel_max } : {}),
     });
   }
@@ -2129,17 +2131,31 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   async function act(action) {
     if (C.ticking) await C.ticking;
     if (C.busy || C.anim) return;
+    if (action.type !== "BattleOrder" && action.type !== "Yield" && battleUi.isBusy()) return;
     C.busy = true;
     const before = C.view;
     let out;
     try { out = await callJson("campaign_act", JSON.stringify(action)); }
     finally { C.busy = false; }
-    if (out.error) { flash(out.error, true); return; }
+    if (out.error) {
+      flash(out.error, true);
+      if (C.view && C.view.battle) battleUi.show(null);
+      return;
+    }
     cueFor(action);
-    const ended = (action.type === "BattleOrder" || action.type === "Yield") && !out.view.battle;
-    const moving = action.type === "Travel" || ((action.type === "Choose" || ended) && before.transit) || (action.type === "Debrief" && before.transit);
+    if (action.type === "BattleOrder" || action.type === "Yield") {
+      battleUi.resolve(before, out, action, () => finishBattle(before, out, action));
+      return;
+    }
+    const moving = action.type === "Travel" || (action.type === "Choose" && before.transit) || (action.type === "Debrief" && before.transit);
     if (moving) animateFlight(before, out, action);
     else if ((action.type === "Wait" || action.type === "Jump") && out.view.day > before.day && !reduced()) animateWait(before, out);
+    else { take(out); afterAct(out); }
+  }
+  function finishBattle(before, out, action) {
+    const ended = !out.view.battle;
+    const moving = ended && before.transit && !out.view.outcome && !out.view.mission;
+    if (moving) animateFlight(before, out, action);
     else { take(out); afterAct(out); }
   }
   function animateWait(before, out) {
@@ -2705,21 +2721,40 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   }
 
   // ---- dialogs ------------------------------------------------------------------------------
+  const battleUi = initBattleUi({
+    dialogEl: $("space-dialog"),
+    sfx,
+    onCommit: (a) => act(a),
+    onYield: (a) => act(a),
+    getContext: () => C,
+  });
   function dialog(html, buttons) {
     const d = $("space-dialog");
+    if (d.classList.contains("battle-mode")) battleUi.close();
     d.innerHTML = html + `<div class="row end">${buttons.map((b, i) => `<button data-i="${i}" class="${[b.primary ? "primary" : "", b.cls || ""].filter(Boolean).join(" ")}" ${b.disabled ? "disabled" : ""} title="${esc(b.title || "")}">${b.label}</button>`).join("")}</div>`;
     d.querySelectorAll("[data-i]").forEach((el) => (el.onclick = () => { const b = buttons[+el.dataset.i]; if (b.keep) return b.run(); d.close(); b.run && b.run(); }));
     if (!d.open) d.showModal();
     paintAll(d);
     mountScenes(d);
+    d.querySelectorAll("[data-ship-badge]").forEach((cv) => drawShipBadge(cv, cv.dataset.shipBadge, cv.dataset.shipAccent));
   }
   function showEncounter(out) {
     const e = C.view.encounter;
     sfx.campaign("sting", e.id);
     codexNote(`encounter:${e.id}`);
     const recent = (out.events || []).filter((x) => x.kind === "choice_made" && x.data.outcome).map((x) => `<p class="outcome">${esc(x.text)}</p>`).join("");
+    const fightChoice = e.choices.find((c) => c.engagement);
+    const en = fightChoice && fightChoice.engagement;
+    const scanHtml = en ? (() => {
+      const bands = C.info.battle_bands || ["Grapple", "Close", "Medium", "Long"];
+      const pref = en.preferred[0] === en.preferred[1]
+        ? bands[en.preferred[0]]
+        : `${bands[en.preferred[0]]}–${bands[en.preferred[1]]}`;
+      const r = C.view.ship.ratings || {};
+      return `<div class="enc-scan"><canvas class="enc-ship" width="120" height="56" data-ship-badge="${esc(en.silhouette || "gunship")}" data-ship-accent="${esc(en.accent || "#ff7a5c")}"></canvas><div class="enc-scan-info"><b>Scanner contact: ${esc(en.name)}</b><div>Hull <b>${en.hull}</b> · Helm <b>${en.helm}</b> (yours ${r.helm ?? "?"}) · Guns <b>${en.guns}</b> (yours ${r.guns ?? "?"})</div><div class="muted">Preferred range: ${esc(pref)}</div></div></div>`;
+    })() : "";
     dialog(
-      `${sceneHtml(`encounter.${e.id}`)}${recent}<div class="k">${e.region === "faction" && e.faction ? esc(C.info.factions[e.faction].name) + " space" : e.region === "belt" ? "The belt" : "Open space"} · day ${C.view.day}</div><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p>`,
+      `${sceneHtml(`encounter.${e.id}`)}${recent}<div class="k">${e.region === "faction" && e.faction ? esc(C.info.factions[e.faction].name) + " space" : e.region === "belt" ? "The belt" : "Open space"} · day ${C.view.day}</div><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p>${scanHtml}`,
       e.choices.map((c, i) => ({
         label: `${esc(c.label)}${c.chance !== null ? ` <span class="pct">${Math.round(c.chance * 100)}%</span>` : ""}${c.boards ? " <span class='pct'>boarding</span>" : ""}`,
         disabled: !!c.blocked, title: c.blocked || "", primary: false,
@@ -2728,93 +2763,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     );
     $("space-dialog").oncancel = (ev) => ev.preventDefault();
   }
-  // B1 to B12: one round of a ship engagement. The plan is picked here and sent as one
-  // BattleOrder; every number shown comes from the view, so the page invents no rule.
-  const MANOEUVRE = { close: "Close", hold: "Hold", break: "Break away" };
-  const ORDER = { fire: "Fire", jam: "Jam", brace: "Brace", vent: "Vent" };
-  const STATION = { helm: "Helm", guns: "Guns", engines: "Engines", sensors: "Sensors" };
-  function battleCue(out) {
-    const evs = out.events || [];
-    if (evs.some((e) => e.kind === "battle_started")) return sfx.campaign("sting", "raiders");
-    if (evs.some((e) => e.kind === "battle_scram")) return sfx.campaign("battle_scram");
-    if (evs.some((e) => e.kind === "battle_shot" && e.data.hit)) return sfx.campaign("battle_hit");
-    if (evs.some((e) => e.kind === "battle_shot")) return sfx.campaign("battle_fire");
-  }
-  function showBattle(out) {
-    const b = C.view.battle;
-    if (out) battleCue(out);
-    const pick = C.battlePick && C.battlePick.round === b.round ? C.battlePick : { round: b.round, m: "hold", o: "fire" };
-    if (b.scram) { pick.m = "hold"; pick.o = "vent"; }
-    C.battlePick = pick;
-    const c = b.heat_costs;
-    const noFuel = C.view.ship.fuel < c.burn_fuel;
-    if (pick.o === "vent" || noFuel) pick.m = "hold";
-    const n = b.bands.length;
-    const shift = { close: -1, hold: 0, break: 1 }[pick.m];
-    const next = Math.max(0, b.range + shift); // if they hold
-    const bandName = (i) => (i >= n ? "Clear" : b.bands[i]);
-    const pct = (x) => `${Math.round(x * 100)}%`;
-    const clampP = (x) => Math.min(1, Math.max(0, x));
-    // Heat after this plan (B7), before a scram.
-    let heat = b.heat + (pick.m !== "hold" ? c.burn : 0) + (pick.o === "fire" ? c.fire : pick.o === "jam" ? c.jam : 0) - (pick.o === "vent" ? c.vent : 0);
-    heat = Math.max(0, heat - c.passive);
-    // Their shot at the new range, adjusted by your order (B6).
-    let theirs = next > 0 && next < n ? b.their_hit[next] : 0;
-    if (pick.o === "jam") theirs -= b.your_jam;
-    if (pick.o === "vent") theirs += b.vent_exposure;
-    theirs = clampP(theirs);
-    const dmgIn = next > 0 && next < n ? Math.ceil(b.damage[next] * (pick.o === "brace" ? b.brace : 1)) : 0;
-    const mine = next > 0 && next < n ? b.your_hit[next] : 0;
-    const bar = (val, max, cls, mark) => `<div class="bt-bar ${cls}"><i style="width:${Math.min(100, (100 * val) / max)}%"></i>${mark ? `<s style="left:${Math.min(100, (100 * mark) / max)}%"></s>` : ""}</div>`;
-    const e = b.enemy;
-    const theirHeat = e.heat !== null ? `${e.heat}/${b.heat_max}` : e.heat_band;
-    const track = b.bands.concat(["Clear"]).map((name, i) => {
-      const cls = [i === b.range ? "here" : "", i >= e.preferred[0] && i <= e.preferred[1] ? "want" : "", i === next && shift ? "next" : ""].join(" ");
-      return `<span class="${cls}">${esc(name)}</span>`;
-    }).join("");
-    const vetBonus = C.info.veteran ? C.info.veteran.station_bonus : 1;
-    const stations = Object.entries(b.stations).map(([st, x]) => {
-      const tip = `${ROLE_NAME[x.role] || x.role}${x.veteran ? ` · veteran +${vetBonus}` : ""}`;
-      return `<span class="chip ${x.rating ? (x.veteran ? "good" : "") : "off"}" title="${esc(tip)}">${STATION[st]} ${x.rating}${x.veteran ? " ★" : ""}</span>`;
-    }).join("");
-    const recent = (out && out.events || []).filter((x) => x.kind === "choice_made" && x.data.outcome).map((x) => `<p class="outcome">${esc(x.text)}</p>`).join("");
-    const log = b.log.slice(-4).map((l) => `<div>${esc(l)}</div>`).join("");
-    const lastSeen = e.last_order ? ` · last order: ${ORDER[e.last_order]}` : e.last_manoeuvre ? ` · last move: ${MANOEUVRE[e.last_manoeuvre]}` : "";
-    const mBtn = (k) => {
-      const off = b.scram || noFuel || pick.o === "vent" ? k !== "hold" : false;
-      return `<button data-man="${k}" class="${pick.m === k ? "on" : ""}" ${off ? "disabled" : ""}>${MANOEUVRE[k]}<span class="pct">${bandName(Math.max(0, b.range + { close: -1, hold: 0, break: 1 }[k]))}</span></button>`;
-    };
-    const oNote = { fire: next > 0 && next < n ? `${pct(mine)} · ${b.damage[next]} dmg` : "no shot", jam: `their shot −${pct(b.your_jam)}`, brace: "half damage", vent: `−${c.vent} heat, no burn` };
-    const oBtn = (k) => `<button data-ord="${k}" class="${pick.o === k ? "on" : ""}" ${b.scram && k !== "vent" ? "disabled" : ""}>${ORDER[k]}<span class="pct">${oNote[k]}</span></button>`;
-    const hot = heat > b.heat_max;
-    dialog(
-      `${sceneHtml("battle", { cls: "slim" })}${recent}<div class="k">Engagement · round ${b.round + 1} of ${b.max_rounds} · day ${C.view.day}</div><h2>${esc(b.name)}</h2>`
-      + (b.round === 0 ? `<p class="small">${esc(b.text)}</p>` : "")
-      + `<div class="bt-track">${track}</div>`
-      + `<div class="bt-sides"><div><b>${esc(C.view.ship.name)}</b> <span class="small muted">helm ${b.helm}</span>`
-      + `<div class="small">Hull ${b.hull}/${b.hull_max}</div>${bar(b.hull, b.hull_max, "hull")}`
-      + `<div class="small">Heat ${b.heat}/${b.heat_max}${b.scram ? " <b class='bad'>SCRAM</b>" : ""}</div>${bar(b.heat, b.heat_max + 2, "heat", b.heat_max)}`
-      + `<div class="bt-stations">${stations}</div></div>`
-      + `<div><b>Them</b> <span class="small muted">helm ${b.their_helm}</span>`
-      + `<div class="small">Hull ${e.hull}/${e.hull_max}</div>${bar(e.hull, e.hull_max, "hull them")}`
-      + `<div class="small">Heat ${theirHeat}${e.scram ? " <b class='bad'>SCRAM</b>" : ""}${b.sensed ? "" : " <span class='muted'>(no fit scout)</span>"}</div>${e.heat !== null ? bar(e.heat, b.heat_max + 2, "heat", b.heat_max) : ""}`
-      + `<div class="small muted">${b.round ? lastSeen.slice(3) : ""}</div></div></div>`
-      + (log ? `<div class="bt-log small">${log}</div>` : "")
-      + `<div class="k">Manoeuvre</div><div class="bt-row">${["close", "hold", "break"].map(mBtn).join("")}</div>`
-      + `<div class="k">Order</div><div class="bt-row">${["fire", "jam", "brace", "vent"].map(oBtn).join("")}</div>`
-      + `<p class="small bt-plan">If they hold: range ${esc(bandName(next))}. `
-      + (next === 0 ? "They grapple: boarding action. " : next >= n ? "You are clear. " : `Their shot ${pct(theirs)} for ${dmgIn}. `)
-      + `Your heat ${heat}/${b.heat_max}${hot ? " <b class='bad'>Scram: hull damage, then hold and vent</b>" : ""}.</p>`,
-      [
-        { label: "Commit orders", primary: true, run: () => act({ type: "BattleOrder", manoeuvre: pick.m, order: pick.o }) },
-        { label: `Yield <span class="pct">${esc(b.outcomes.surrender)}</span>`, run: () => act({ type: "Yield" }) },
-      ],
-    );
-    const d = $("space-dialog");
-    d.oncancel = (ev) => ev.preventDefault();
-    d.querySelectorAll("[data-man]").forEach((el) => (el.onclick = () => { pick.m = el.dataset.man; showBattle(null); }));
-    d.querySelectorAll("[data-ord]").forEach((el) => (el.onclick = () => { pick.o = el.dataset.ord; showBattle(null); }));
-  }
+  function showBattle(out) { battleUi.show(out); }
   function showMission(out) {
     const m = C.view.mission;
     codexNote(`map:${m.map}`);
@@ -2874,6 +2823,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   }
   // Leaving for a mission or the skirmish: the mission tracks return and the ship falls quiet.
   function close() {
+    battleUi.close();
     C.resumeBase = C.colony;
     leaveBase(false);
     $("space").hidden = true; C.open = false; keys.clear(); tip(null); $("space-course").hidden = true;
@@ -2886,6 +2836,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   }
   function exit() { close(); onExit(); }
   async function start(fresh = false, identity = null) {
+    battleUi.close();
     open();
     setStatus("Loading the campaign…");
     const saved = !fresh && storage.get(SAVE_KEY);
