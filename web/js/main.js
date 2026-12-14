@@ -927,6 +927,13 @@ function sideJobsHtml(env) {
   return parts.length ? `<span class="side">Optional: ${parts.join(" · ")}</span>` : "";
 }
 
+// O8: in a defence mission the clock is on the crew's side: say how long they still have to hold.
+function defenceClock(remaining) {
+  if (remaining > 3) return null;
+  if (remaining <= 1) return { tier: 1, text: "Final turn: hold the helm and you have won" };
+  return { tier: 1, text: `Hold ${remaining} more turns` };
+}
+
 // O7: the late-turn warning. Tier 1 is amber, 2 is red, 3 is the final turn.
 function clockWarning(remaining, drillDone, outside) {
   if (remaining > 6 || (drillDone && outside === 0)) return null;
@@ -947,7 +954,10 @@ function drawTop() {
   const extraction = !!S.info.rules.extraction;
   const dockCount = done ? ` (${inDock}/${live.length})` : "";
   const side = sideJobsHtml(v.env);
-  const steps = extraction
+  const defend = !!v.env.defend;
+  const steps = defend
+    ? `<span class="step now" title="Boarders are on your ship. You win if every boarder is down, or if none of them has worked the helm by the end of the last turn.">Hold the helm: keep the boarders off it</span>`
+    : extraction
     ? `<span class="step ${done ? "done" : "now"}">1 Start the drill</span> · <span class="step ${done ? "now" : ""}">2 Everyone to the dock${dockCount}</span>`
     : `<span class="step ${done ? "done" : "now"}">Start the drill</span>`;
   $("objective").innerHTML = steps + guideBtn("guide-goal", "the goal and side jobs") + side;
@@ -959,14 +969,15 @@ function drawTop() {
   const outside = extraction ? live.length - inDock : 0;
   const guards = v.enemy_roster.length;
   const dockChip = extraction ? ` · Dock <b>${inDock}</b>/${live.length}` : "";
-  $("turn").innerHTML = `Turn <b>${t}</b>${limit ? `/${limit}` : ""}${dockChip} · <b>${guards}</b> guard${guards === 1 ? "" : "s"}`;
-  $("turn").title = extraction ? "Turn, crew in the dock, and guards left." : "Turn and guards left.";
-  const warn = clockWarning(remaining, done, outside);
+  const foe = defend ? "boarder" : "guard";
+  $("turn").innerHTML = `Turn <b>${t}</b>${limit ? `/${limit}` : ""}${dockChip} · <b>${guards}</b> ${foe}${guards === 1 ? "" : "s"}`;
+  $("turn").title = defend ? "Turn and boarders left. Hold the helm to the last turn, or down every boarder." : extraction ? "Turn, crew in the dock, and guards left." : "Turn and guards left.";
+  const warn = defend ? defenceClock(remaining) : clockWarning(remaining, done, outside);
   $("turn").className = "chip" + (warn ? (warn.tier >= 2 ? " late critical" : " late") : "");
   if (warn && warn.tier > (S.clockTier || 0) && !v.outcome) setStatus(warn.text);
   S.clockTier = warn ? warn.tier : 0;
   const alerts = [];
-  if (warn && !v.outcome) alerts.push(`<span class="env-pill clock${warn.tier >= 2 ? " danger" : ""}" title="${extraction ? `The mission is lost unless the drill is started and every survivor is in the dock by the end of turn ${limit}.` : `The mission is lost unless the drill is started by the end of turn ${limit}.`}">${esc(warn.text)}</span>`);
+  if (warn && !v.outcome) alerts.push(`<span class="env-pill clock${warn.tier >= 2 ? " danger" : ""}" title="${defend ? `The crew win if no boarder has taken the helm by the end of turn ${limit}.` : extraction ? `The mission is lost unless the drill is started and every survivor is in the dock by the end of turn ${limit}.` : `The mission is lost unless the drill is started by the end of turn ${limit}.`}">${esc(warn.text)}</span>`);
   const venting = Object.values(v.env.windows || {}).some((w) => w.state === "broken")
     || (v.env.holes || []).some((h) => h.hull);
   if (venting) alerts.push(`<span class="env-pill danger" title="At least one room is open to space">⚠ Vacuum venting</span>`);
@@ -1018,6 +1029,7 @@ function drawHud() {
 function logClass(e) {
   const crew = new Set(S.view.units.map((u) => u.id));
   if (e.kind === "wounded" || e.kind === "killed" || e.kind === "vacuum" || e.kind === "ejected") return crew.has(e.target) ? "bad" : "good";
+  if (e.kind === "helm_taken") return "bad";
   if (e.kind === "objective" || e.kind === "loot_taken" || e.kind === "transmitter_planted" || e.kind === "bond_sync") return "good";
   if (["heard", "spotted", "cache_noticed", "overwatch_fired", "window_broken", "pipe_broken", "ignited", "sync_ordered"].includes(e.kind)) return "info";
   return "";
@@ -2045,8 +2057,9 @@ function turnNotices(beats = []) {
       if (e.kind === "objective" && S.info.rules.extraction) coach.notice("objective");
     }
   }
-  if (guardsInSight().length) coach.notice("guard");
   const env = S.view.env;
+  if (env.defend) coach.notice("defend");
+  if (guardsInSight().length) coach.notice("guard");
   if (Object.values(env.windows || {}).some((w) => w.state && w.state !== "broken")
     || Object.values(env.pipes || {}).some((p) => p.broken === false)) coach.notice("hazard");
   coach.flush();

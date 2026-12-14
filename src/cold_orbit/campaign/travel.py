@@ -508,6 +508,8 @@ def apply_outcome(
         env: dict[str, Any] = {}
         if o.board_frames:
             env["frames"] = True
+        if o.board_defend:
+            env["defend"] = True  # O8: the crew hold their own helm against the boarders
         if enc is not None and enc.body is not None and enc.body in cc.bodies:
             env = {**cc.bodies[enc.body].tactical_env, **env}
         s.mission = Mission(
@@ -528,7 +530,14 @@ def apply_outcome(
             env=env,
         )
         ctx.stat("boardings")
-        ctx.emit(CK.LAUNCHED, "Boarding action.", caused_by=cause, map=o.board, guards=o.board_guards)
+        ctx.emit(
+            CK.LAUNCHED,
+            "Repel boarders." if o.board_defend else "Boarding action.",
+            caused_by=cause,
+            map=o.board,
+            guards=o.board_guards,
+            defend=o.board_defend,
+        )
     elif o.battle:
         from .battle import start_battle
 

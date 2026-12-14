@@ -173,6 +173,14 @@ def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
                 tiles |= set(s.map.rooms[room]) & set(s.dust)
             if tiles:
                 ctx.sparks.append((frozenset(tiles), ev))
+    elif feature == "drill" and s.defend:
+        # O8: a boarder at the helm wins the mission for the guards at the end of the turn.
+        if s.helm_taken:
+            return
+        s.helm_taken = True
+        pos = s.map.consoles["drill"].pos
+        ev = ctx.emit(EK.HELM_TAKEN, actor=actor, pos=pos, caused_by=causes)
+        ctx.noise(pos, "drill", e.side, ev)
     elif feature == "drill":
         if s.objective_done:
             return

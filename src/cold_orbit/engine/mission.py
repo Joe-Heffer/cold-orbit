@@ -115,6 +115,7 @@ def new_game(
         seed=seed,
         exterior=str(env.get("exterior", "vacuum")),
         dark_exterior=bool(env.get("dark_exterior", False)),
+        defend=bool(env.get("defend", False)),
     )
     refresh_knowledge(state, cfg.rules)
     state.turn_limit = turn_limit(state, cfg, env)
@@ -161,6 +162,8 @@ def check_turn_end(state: GameState, cfg: Config) -> tuple[str, str] | None:
     r = check_beat_end(state)
     if r:
         return r
+    if state.defend:
+        return check_defence_end(state, cfg)
     if crew_extracted(state, cfg.rules.extraction):
         if not cfg.rules.extraction:
             return ("crew_win", "objective complete")
@@ -171,6 +174,19 @@ def check_turn_end(state: GameState, cfg: Config) -> tuple[str, str] | None:
         if not state.objective_done:
             return ("guard_win", "out of time: the objective console was never started")
         return ("guard_win", "out of time: not every survivor got back to the dock")
+    return None
+
+
+def check_defence_end(state: GameState, cfg: Config) -> tuple[str, str] | None:
+    """O8: a defence mission ends when a boarder has taken the helm, every boarder is down,
+    or the crew have held out for the turn limit, checked in that order."""
+    if state.helm_taken:
+        return ("guard_win", "the boarders took the helm")
+    if not state.units(GUARD):
+        return ("crew_win", "boarders repelled")
+    limit = state.turn_limit or cfg.rules.defend_turns
+    if state.turn >= limit:
+        return ("crew_win", "held the helm until the boarders gave up")
     return None
 
 

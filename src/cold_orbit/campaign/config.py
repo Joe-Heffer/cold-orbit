@@ -462,6 +462,7 @@ class Outcome(Strict):
     board: str | None = None  # E7: a tactical map to launch
     board_guards: str = "ai"
     board_frames: bool = False  # S10: replace human guard roles with sealed security frames
+    board_defend: bool = False  # E7, O8: the enemy boards the player's ship: the crew defend the helm
     reward: Outcome | None = None  # E7: applied if the boarding mission is won
     next_delve: str | None = None  # S7: follow-up delve stage card
     battle: str | None = None  # B1: a ship profile to fight an engagement with

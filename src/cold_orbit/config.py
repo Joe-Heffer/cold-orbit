@@ -112,6 +112,7 @@ class Rules(Strict):
     min_turns: int = Field(18, ge=1, description="O7: the fewest turns a mission allows")
     turn_pace: float = Field(3.0, gt=0, description="O7: squares of route the crew cover in a turn")
     turn_slack: int = Field(10, ge=0, description="O7: turns on top of the walk, for fighting and detours")
+    defend_turns: int = Field(12, ge=1, description="O8: turns the crew must hold the helm in a defence mission")
     noise: dict[str, int] = Field(
         default_factory=lambda: {
             "run": 5,

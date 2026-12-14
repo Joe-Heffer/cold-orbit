@@ -211,7 +211,35 @@ def test_grapple_starts_a_boarding_mission(cc, rolls):
     s = engaged(cc, range=1)
     s2, evs = apply(s, order("close", "brace"), cc)
     assert ended(evs) == "board"
-    assert s2.mission is not None and s2.mission.map == "derelict" and s2.mission.title == cc.ships["raider_tugs"].name
+    assert s2.mission is not None and s2.mission.title == cc.ships["raider_tugs"].name
+    # O8: the tugs grapple the player's ship, so the crew defend the Kittiwake.
+    assert s2.mission.map == "kittiwake" and s2.mission.env.get("defend") is True
+
+
+def test_grappling_a_gunship_stays_an_offensive_boarding(cc):
+    o = cc.ships["gunship"].board
+    assert o.board == "derelict" and not o.board_defend
+
+
+def test_only_boardings_of_the_players_ship_are_defensive(cc):
+    """O8: exactly the outcomes where the enemy comes aboard the Kittiwake play as defence."""
+    outcomes = [(f"ship:{k}", sp.board) for k, sp in cc.ships.items()]
+    for k, enc in cc.encounters.items():
+        for ch in enc.choices:
+            for name in ("success", "failure"):
+                o = getattr(ch, name, None)
+                if o is not None:
+                    outcomes.append((f"{k}:{ch.label}:{name}", o))
+    defend = sorted(where for where, o in outcomes if o.board and o.board_defend)
+    assert defend == sorted(
+        [
+            "ship:raider_tugs",
+            "raiders:Let them dock, then take their ship:success",
+            "beacon:Look closer first:failure",
+            "boarders:Repel boarders:success",
+        ]
+    )
+    assert all(o.board == "kittiwake" for where, o in outcomes if o.board and o.board_defend)
 
 
 def test_the_enemy_breaks_off_after_max_rounds(cc, rolls):

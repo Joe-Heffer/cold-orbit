@@ -278,6 +278,16 @@ def _interact_mission_console(state: GameState, e: Any, feature: str, value: str
     if feature == "drill":
         if value != "start":
             return "drill takes start"
+        if state.defend:
+            # O8: in a defence mission the console is the helm, and only boarders work it.
+            if e.side == "crew":
+                return "the crew hold the helm: keep the boarders off it"
+            c = m.consoles.get("drill")
+            if c is None:
+                return "no helm on this map"
+            if state.helm_taken:
+                return "the helm is already taken"
+            return None if cheb(at, c.pos) <= 1 else "must stand next to the helm"
         if e.side != "crew":
             return "only the crew can start the drill"
         c = m.consoles.get("drill")

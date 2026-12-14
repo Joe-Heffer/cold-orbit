@@ -25,6 +25,7 @@ export const NOTICES = {
   guard: { at: "mission-hud", guide: "guide-stance", text: "<b>Guard in sight.</b> With a mouse, hover over it to see the red squares it could walk to this beat. If you can see it, it may see you: <b>Sneak</b> or <b>Crawl</b> to stay low, and crouch behind low walls to stay hidden from that side." },
   wounded: { at: "crew", guide: "guide-shooting", text: "<b>Wounded.</b> A wounded crew member has <b>1 action</b> a turn and dies to the next hit. Pull them back, or heal them with med foam if anyone carries it." },
   objective: { at: "objective", guide: "guide-goal", text: "<b>The drill is running.</b> On this job the mission ends once every survivor is back in the dock. The objective chip counts who is in." },
+  defend: { at: "objective", guide: "guide-goal", text: "<b>You have been boarded.</b> This is your own ship. The boarders are making for the <b>helm</b>: if one of them works it, they have the ship. Down every boarder, or keep them off the helm until the last turn. Closed doors only slow them down." },
   hazard: { at: "mission-hud", guide: "guide-station", text: "<b>The station is a weapon.</b> You can see a window or a coolant pipe. Shoot a window to vent the room into space; burst a pipe for fog and ice. Keep your own crew clear." },
 };
 

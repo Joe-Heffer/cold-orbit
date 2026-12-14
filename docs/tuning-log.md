@@ -15,6 +15,14 @@ Template:
 * Decision:
 ```
 
+## 2026-12-14: defence missions when the enemy boards the player's ship (O8, O9, E7)
+
+* Change: new rules O8 (defence: the crew hold the helm, boarders win by working it) and O9 (boarders run for the helm and open doors on the way); `config/default.toml` `defend_turns = 12` (new); new campaign map `maps/kittiwake.toml`; `board_defend = true` on four boarding outcomes in `config/campaign/battle.toml` and `encounters.toml`. Scenario tests in `tests/test_defence.py`.
+* Why: being boarded played exactly like boarding someone else (an attack on the derelict map), which did not match the encounter text and gave the player no defensive missions.
+* Runs compared: no panel comparison. Defence only applies on `kittiwake`, which is not in the tuning panel, and every change is behind the `defend` flag, so panel maps play as before. Spot check on `kittiwake` with `env = {"defend": true}`, seeds 0 to 9 (greedy crew) and 0 to 19 (random crew).
+* Result: greedy crew v `ai`: 10/10 crew wins (9 boarders repelled, 1 held to the clock), mean 4.6 turns. Random crew v `ai`: 11/20 crew wins, 6 helm taken, 3 crew eliminated, mean 10.5 turns. Boarders do reach and take the helm when the crew do not stop them. `campaign-sim --campaigns 12 --seed 1` (greedy): campaign win rate 8% before and after; 8 defence missions came up, all won (4 to 13 turns, 2 crew deaths in all).
+* Decision: kept as a first version. The greedy crew finds defence easy (four crew on a short front against four boarders); next round, measure in `campaign-sim` and with human play before touching `defend_turns`, the boarders' numbers or the map.
+
 ## 2026-12-13: measuring dodged shots under simultaneous resolution (S2, W1 to W5)
 
 * Change: observation and tooling only, no rule changed. `analysis/metrics.py` `dodged_shots` counts plain and banked shots aimed at a square that an enemy of the shooter walked off in the same beat, split by shooter side, with overwatch shots fired and hit alongside. `round.md` gives a dodge line in the panel-wide measures. Scenario test in `tests/test_tactical_combat.py`.

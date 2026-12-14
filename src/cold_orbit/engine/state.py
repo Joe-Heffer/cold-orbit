@@ -484,6 +484,8 @@ class GameState:
     exterior: str = "vacuum"  # S10: vacuum | dust | fog (inward breach atmosphere)
     dark_exterior: bool = False  # S10: >15 AU outer dark (no exterior ambient light)
     turn_limit: int = 0  # O7: turns this mission allows (0: not set, use rules.max_turns; 0 there means no limit)
+    defend: bool = False  # O8: a defence mission: the crew hold the helm (the C console) against boarders
+    helm_taken: bool = False  # O8: a boarder has worked the helm
 
     # ----- copying -------------------------------------------------------
     def clone(self) -> GameState:
@@ -514,6 +516,8 @@ class GameState:
             exterior=self.exterior,
             dark_exterior=self.dark_exterior,
             turn_limit=self.turn_limit,
+            defend=self.defend,
+            helm_taken=self.helm_taken,
         )
 
     # ----- cache keys ----------------------------------------------------

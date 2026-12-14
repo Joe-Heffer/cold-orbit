@@ -58,6 +58,10 @@ def turn_limit(state: GameState, cfg: Config, env: dict[str, Any] | None = None)
     `turn_slack` turns for fighting, waiting and detours. `env["turn_limit"]` replaces that figure
     (still capped by `max_turns`), so a contract or a world can set its own clock."""
     r = cfg.rules
+    if state.defend:
+        # O8: a defence mission always has a clock: the turns the crew must hold the helm.
+        wanted = (env or {}).get("turn_limit")
+        return max(1, int(wanted)) if wanted is not None else r.defend_turns
     if r.max_turns == 0:
         return 0  # no limit: missions end only by extraction or the loss of the crew
     wanted = (env or {}).get("turn_limit")

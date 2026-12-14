@@ -22,7 +22,7 @@ flee_below = 0.3
 wander = 0.1
 win = { text = "The lead tug's reactor shielding fails and both break off. You sweep up what they dumped.", credits = 220, cargo = { parts = 3 } }
 escape = { text = "They fall behind. Tugs were never built to chase." }
-board = { text = "Grapples bite. Their boarding party is coming through the airlock and your crew are waiting.", board = "derelict", board_guards = "ai", reward = { text = "Their ship is yours to strip.", credits = 600, cargo = { parts = 6 } } }
+board = { text = "Grapples bite. Their boarding party is coming through the airlock and your crew are waiting.", board = "kittiwake", board_defend = true, board_guards = "ai", reward = { text = "Their ship is yours to strip.", credits = 600, cargo = { parts = 6 } } }
 standoff = { text = "Their tanks are running dry. They peel away to look for an easier hold." }
 surrender = { text = "You cut your drive and open the hold. They take what they can carry.", lose_cargo = 0.5, credits = -150 }
 

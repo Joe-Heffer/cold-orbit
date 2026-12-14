@@ -11,6 +11,10 @@ Three readable archetypes (falling back to Patroller for legacy `guard` roles):
   flushes covered targets with a grenade when safe, and presses close-range
   follow-ups instead of stopping to aim.
 
+In a defence mission (O8) the guards are boarders: a guard next to the helm
+takes it, and a guard with no crew in sight runs for the helm (opening closed
+doors on the way) instead of chasing clues or walking its patrol.
+
 Every guard still seals containment doors beside a breach and flees venting
 rooms first.
 """
@@ -18,6 +22,7 @@ rooms first.
 from __future__ import annotations
 
 import random
+from collections import deque
 
 from ..config import Config
 from ..engine.actions import (
@@ -33,10 +38,10 @@ from ..engine.actions import (
     unit_ap,
 )
 from ..engine.cover import covered
-from ..engine.grid import Pos, cheb, line
+from ..engine.grid import DIRS8, Pos, add, cheb, line
 from ..engine.physics import aimed_throw
 from ..engine.stance import screen_square, unit_sees_unit
-from ..engine.state import CREW, GameState
+from ..engine.state import CREW, DOOR, GameState
 from ..engine.view import SideView
 from .options import reachable
 from .paths import distance_field, find_path, goal_squares, path_to
@@ -91,6 +96,12 @@ class GuardAI:
                 if away:
                     slots[0] = Move(tuple(away))
                     claimed.add(away[-1])
+            elif _beside_helm(s, g.pos):
+                # O8: a boarder next to the helm takes it; that wins the mission at the end of the turn.
+                slots[0] = Interact("drill", "start")
+            elif s.defend and not in_sight and "drill" in s.map.consoles:
+                # O8: boarders do not hunt for the crew; with nobody to shoot they make for the helm.
+                self._advance_on_helm(s, g, ap, slots, claimed)
             else:
                 role = g.role or self.cfg.guard_role
                 if role == "suppressor":
@@ -275,6 +286,36 @@ class GuardAI:
             if step:
                 slots[0] = Move(tuple(step))
 
+    def _advance_on_helm(self, s: GameState, g, ap: int, slots: list, claimed: set[Pos]) -> None:
+        """O8: run for the helm, opening any closed door on the way, so sealing the bridge
+        only slows the boarders down."""
+        path = _helm_route(s, g.pos)
+        opened: set[Pos] = set()
+        at = g.pos
+        used = 0
+        for beat in range(len(slots)):
+            if used >= ap or not path:
+                break
+            nxt = path[0]
+            if s.char(nxt) == DOOR and not s.doors[s.map.door_at[nxt]] and nxt not in opened:
+                slots[beat] = Interact(s.map.door_at[nxt], "open")
+                opened.add(nxt)
+            else:
+                seg: list[Pos] = []
+                for p in path[: self.cfg.rules.move_range]:
+                    if s.char(p) == DOOR and not s.doors[s.map.door_at[p]] and p not in opened:
+                        break
+                    seg.append(p)
+                seg = _avoid(seg, claimed)
+                if not seg:
+                    break
+                slots[beat] = Move(tuple(seg))
+                path = path[len(seg) :]
+                at = seg[-1]
+            used += 1
+        if at != g.pos:
+            claimed.add(at)
+
     def _patrol(self, s: GameState, g) -> list[Pos]:
         if not g.patrol:
             return []
@@ -284,6 +325,40 @@ class GuardAI:
             self.patrol_index[g.id] = i
         path = find_path(s, g.pos, g.patrol[i])
         return path[: max(1, self.cfg.rules.run_threshold - 1)]
+
+
+def _helm_route(s: GameState, start: Pos) -> list[Pos]:
+    """O8: the shortest walk from `start` to a square beside the helm, treating closed doors as
+    open (a boarder opens them on the way). Empty when there is no way at all."""
+    helm = s.map.consoles["drill"].pos
+
+    def open_(p: Pos) -> bool:
+        return s.char(p) == DOOR or not s.blocks_move(p)
+
+    def step(a: Pos, b: Pos) -> bool:
+        if not open_(b):
+            return False
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        return not (dx and dy) or (open_((a[0] + dx, a[1])) and open_((a[0], a[1] + dy)))
+
+    parent: dict[Pos, Pos | None] = {start: None}
+    q = deque([start])
+    while q:
+        c = q.popleft()
+        if cheb(c, helm) <= 1 and c != start:
+            return path_to(parent, c)
+        for d in DIRS8:
+            n = add(c, d)
+            if n not in parent and step(c, n):
+                parent[n] = c
+                q.append(n)
+    return []
+
+
+def _beside_helm(s: GameState, p: Pos) -> bool:
+    """O8: whether a guard at `p` can work the helm in a defence mission."""
+    c = s.map.consoles.get("drill")
+    return s.defend and not s.helm_taken and c is not None and cheb(p, c.pos) <= 1
 
 
 def _low_wall_facing(s: GameState, g, threat: Pos) -> bool:

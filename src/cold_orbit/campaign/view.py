@@ -299,6 +299,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             "contract": m.contract,
             "site": m.site,
             "boarding": m.contract is None,
+            "defend": bool((m.env or {}).get("defend")),  # O8: the enemy boarded the player's ship
             "crew": [c.to_dict() for c in m.crew],
         }
     if s.station is not None:
