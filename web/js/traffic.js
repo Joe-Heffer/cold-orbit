@@ -12,6 +12,7 @@ const TICKER_MS = 7000;    // each news item shows this long in the map ticker
 export function initTraffic(m) {
   // `m` is what system.js lends: { g, info, world, zoom, reduced, body, bodyScreen, bodyRadius, courseScreen, centre, mapBox, drawLabel }
   const drawn = []; // [{x, y, craft}] as last drawn, for picking
+  let tickerCache = { key: "", text: "" };
 
   const factionColour = (f) => {
     const info = m.info();
@@ -83,13 +84,22 @@ export function initTraffic(m) {
     if (!w) return;
     const calm = m.reduced();
     const z = m.zoom();
+    const [vw, vh] = m.viewport ? m.viewport() : [innerWidth, innerHeight];
     // W2: flights between stations
-    for (const f of w.flights || []) {
+    const flights = w.flights || [];
+    for (let fi = 0; fi < flights.length; fi++) {
+      const f = flights[fi];
       if (day < f.depart || day > f.arrive) continue;
-      const p = flightScreen(f, day);
       const span = Math.max(1, f.arrive - f.depart);
-      const ahead = flightScreen(f, Math.min(f.arrive, day + span * 0.01 + 0.01));
-      const behind = flightScreen(f, Math.max(f.depart, day - 0.05));
+      const ends = m.courseEnds ? m.courseEnds(f.from, f.to, f.depart, f.origin, f.dest, f.arrive) : null;
+      const ptAt = (d) => {
+        const k = Math.min(1, Math.max(0, (d - f.depart) / span));
+        return ends ? m.coursePoint(f.from, f.to, k, ends) : m.courseScreen(f.from, f.to, k, f.depart, d, f.origin, f.dest, f.arrive);
+      };
+      const p = ptAt(day);
+      if (p[0] < -120 || p[1] < -120 || p[0] > vw + 120 || p[1] > vh + 120) continue;
+      const ahead = ptAt(Math.min(f.arrive, day + span * 0.01 + 0.01));
+      const behind = ptAt(Math.max(f.depart, day - 0.05));
       const dx = ahead[0] - behind[0], dy = ahead[1] - behind[1];
       const heading = Math.hypot(dx, dy) > 1e-6 ? Math.atan2(dy, dx) : 0;
       // fade in as it leaves port and out as it arrives, so craft do not pop
@@ -101,11 +111,12 @@ export function initTraffic(m) {
         g.save();
         g.strokeStyle = colourOf(f);
         g.lineWidth = 1;
-        for (let i = 0; i < steps; i++) {
-          const a = flightScreen(f, t0 + (day - t0) * (i / steps));
-          const b = flightScreen(f, t0 + (day - t0) * ((i + 1) / steps));
-          g.globalAlpha = alpha * 0.4 * ((i + 1) / steps);
-          g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        let prev = ptAt(t0);
+        for (let i = 1; i <= steps; i++) {
+          const next = i === steps ? p : ptAt(t0 + (day - t0) * (i / steps));
+          g.globalAlpha = alpha * 0.4 * (i / steps);
+          g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(next[0], next[1]); g.stroke();
+          prev = next;
         }
         g.restore();
       }
@@ -117,9 +128,12 @@ export function initTraffic(m) {
     // W3: local craft circling a port's body, once zoomed in enough to see them apart
     if (z >= 0.6) {
       const alpha = Math.min(1, (z - 0.6) * 2.5) * 0.85;
-      for (const c of w.locals || []) {
+      const locals = w.locals || [];
+      for (let li = 0; li < locals.length; li++) {
+        const c = locals[li];
         const q = localScreen(c, day, now);
         if (!q) continue;
+        if (q.p[0] < -40 || q.p[1] < -40 || q.p[0] > vw + 40 || q.p[1] > vh + 40) continue;
         drawCraft(g, c, q.p, q.heading, alpha, false);
         drawn.push({ x: q.p[0], y: q.p[1], craft: c });
       }
@@ -200,8 +214,15 @@ export function initTraffic(m) {
     const maxW = Math.max(120, x1 - x0 - 40);
     g.save();
     g.font = "500 11.5px system-ui, sans-serif";
-    let text = `Day ${n.day} · ${n.text}`;
-    while (text.length > 8 && g.measureText(text).width > maxW) text = `${text.slice(0, -2)}…`;
+    const tkey = `${i}|${n.day}|${n.text}|${Math.round(maxW)}`;
+    let text;
+    if (tickerCache.key === tkey) {
+      text = tickerCache.text;
+    } else {
+      text = `Day ${n.day} · ${n.text}`;
+      while (text.length > 8 && g.measureText(text).width > maxW) text = `${text.slice(0, -2)}…`;
+      tickerCache = { key: tkey, text };
+    }
     g.globalAlpha = 0.85 * k;
     g.fillStyle = factionColour(n.faction);
     g.beginPath(); g.arc(x0 + 14, ty - 4, 3, 0, TAU); g.fill();

@@ -15,16 +15,88 @@ const GUARD_BODY = "#e5484d";
 const ROOM_TINTS = ["#4a5566", "#4d5a58", "#55505f", "#4f5866", "#5a5550", "#4b5a66", "#565a4c", "#5b4f58"];
 
 const TALL = new Set(["#", "+", "W", "X", "=", "~"]);
+const TALL_OR_DETAIL = new Set(["#", "+", "W", "X", "=", "~", "'", "C", "V", "P", "K", "_", "^", "$", "T"]);
 
 let stars = null;
+const shadeCache = new Map();
+const infoCache = new WeakMap();
+const orderCache = new Map();
+const bgGradCache = new WeakMap();
+const labelWidthCache = new Map();
+const glowSpriteCache = new Map();
+const itemPool = [];
+const activeItems = [];
+const ITEM_TILE = 0, ITEM_PUFF = 1, ITEM_OBJECT = 2, ITEM_LAST_KNOWN = 3, ITEM_GHOST = 4, ITEM_UNIT = 5;
+const cmpItems = (a, b) => a.d - b.d || a.p - b.p;
+
+function pushItem(n, d, p, kind, x, y, ref) {
+  let it = itemPool[n];
+  if (!it) {
+    it = { d: 0, p: 0, kind: 0, x: 0, y: 0, ref: null };
+    itemPool[n] = it;
+  }
+  it.d = d; it.p = p; it.kind = kind; it.x = x; it.y = y; it.ref = ref;
+  activeItems[n] = it;
+  return n + 1;
+}
+
+function getInfoMeta(info) {
+  let meta = infoCache.get(info);
+  if (!meta) {
+    const roomIndex = new Map();
+    const rooms = info.rooms || [];
+    for (let i = 0; i < rooms.length; i++) roomIndex.set(rooms[i], i);
+    meta = { roomIndex, wallH: [null, null, null, null] };
+    infoCache.set(info, meta);
+  }
+  return meta;
+}
+
+function tileOrder(cam, w, h) {
+  const key = `${w}x${h}x${cam.rot & 3}`;
+  let ord = orderCache.get(key);
+  if (!ord) {
+    ord = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) ord.push([x, y, cam.depth(x, y)]);
+    ord.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+    if (orderCache.size >= 32) orderCache.clear();
+    orderCache.set(key, ord);
+  }
+  return ord;
+}
+
+function glowSprite(col, alphaHex) {
+  const key = `${col}|${alphaHex}`;
+  let c = glowSpriteCache.get(key);
+  if (!c) {
+    const sz = 64, half = 32;
+    c = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(sz, sz) : document.createElement("canvas");
+    c.width = sz; c.height = sz;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(half, half, 1, half, half, half);
+    grad.addColorStop(0, col + alphaHex);
+    grad.addColorStop(1, col + "00");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, sz, sz);
+    if (glowSpriteCache.size >= 64) glowSpriteCache.clear();
+    glowSpriteCache.set(key, c);
+  }
+  return c;
+}
 
 function shade(hex, f) {
   f = Math.max(-0.95, Math.min(0.95, f));
+  const key = `${hex}|${f}`;
+  let out = shadeCache.get(key);
+  if (out !== undefined) return out;
   const n = parseInt(hex.slice(1), 16);
   let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
   if (f < 0) { r *= 1 + f; g *= 1 + f; b *= 1 + f; }
   else { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
-  return `rgb(${r | 0},${g | 0},${b | 0})`;
+  out = `rgb(${r | 0},${g | 0},${b | 0})`;
+  if (shadeCache.size >= 2048) shadeCache.clear();
+  shadeCache.set(key, out);
+  return out;
 }
 
 function poly(ctx, pts) {
@@ -35,10 +107,15 @@ function poly(ctx, pts) {
 }
 
 function background(ctx, w, h, t) {
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, "#070b18");
-  g.addColorStop(1, "#111a30");
-  ctx.fillStyle = g;
+  let bg = bgGradCache.get(ctx);
+  if (!bg || bg.h !== h) {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#070b18");
+    g.addColorStop(1, "#111a30");
+    bg = { h, g };
+    bgGradCache.set(ctx, bg);
+  }
+  ctx.fillStyle = bg.g;
   ctx.fillRect(0, 0, w, h);
   if (!stars || stars.w !== w || stars.h !== h) {
     stars = { w, h, list: [] };
@@ -46,10 +123,12 @@ function background(ctx, w, h, t) {
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < (w * h) / 2600; i++) stars.list.push([rnd() * w, rnd() * h, rnd() * 1.4 + 0.2, rnd() * 6]);
   }
-  for (const [x, y, r, ph] of stars.list) {
-    ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + ph);
-    ctx.fillStyle = "#cfe3ff";
-    ctx.fillRect(x, y, r, r);
+  ctx.fillStyle = "#cfe3ff";
+  const list = stars.list;
+  for (let i = 0; i < list.length; i++) {
+    const st = list[i];
+    ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + st[3]);
+    ctx.fillRect(st[0], st[1], st[2], st[2]);
   }
   ctx.globalAlpha = 1;
 }
@@ -81,13 +160,29 @@ function wallHeight(scene, cam, x, y) {
   // Cut-away: a wall with open floor behind it (towards the back of the screen) is drawn low,
   // so it never hides a room. Walls at the back of rooms stay full height.
   const { info } = scene;
-  const [rx, ry] = cam.rotate(x, y);
-  for (const [dx, dy] of [[-1, 0], [0, -1], [-1, -1]]) {
-    const [bx, by] = cam.unrotate(rx + dx, ry + dy);
-    if (bx < 0 || by < 0 || bx >= info.width || by >= info.height) continue;
-    if (info.room_grid[by][bx]) return LOW_WALL_H;
+  const rot = cam.rot & 3;
+  const meta = getInfoMeta(info);
+  let table = meta.wallH[rot];
+  if (!table) {
+    const w = info.width, h = info.height;
+    table = new Uint8Array(w * h);
+    for (let ty = 0; ty < h; ty++) {
+      for (let tx = 0; tx < w; tx++) {
+        const [rx, ry] = cam.rotate(tx, ty);
+        let val = WALL_H;
+        for (const [dx, dy] of [[-1, 0], [0, -1], [-1, -1]]) {
+          const [bx, by] = cam.unrotate(rx + dx, ry + dy);
+          if (bx >= 0 && by >= 0 && bx < w && by < h && info.room_grid[by][bx]) {
+            val = LOW_WALL_H;
+            break;
+          }
+        }
+        table[ty * w + tx] = val;
+      }
+    }
+    meta.wallH[rot] = table;
   }
-  return WALL_H;
+  return table[y * info.width + x];
 }
 
 // Which way a door, window or low wall runs: 0 along x (walls at x - 1 and x + 1), 1 along y.
@@ -100,11 +195,12 @@ function runsAlong(scene, x, y) {
 }
 
 function floorColour(scene, x, y) {
-  const room = scene.info.room_grid[y][x];
+  const { info } = scene;
+  const room = info.room_grid[y][x];
   if (!room) return "#3a4150";
-  if (room === scene.info.extraction_room) return "#2f5d63";
-  const i = scene.info.rooms.indexOf(room);
-  return ROOM_TINTS[(i < 0 ? 0 : i) % ROOM_TINTS.length];
+  if (room === info.extraction_room) return "#2f5d63";
+  const i = getInfoMeta(info).roomIndex.get(room);
+  return ROOM_TINTS[(i === undefined ? 0 : i) % ROOM_TINTS.length];
 }
 
 function drawFloor(ctx, cam, scene, x, y) {
@@ -133,12 +229,12 @@ function drawFloor(ctx, cam, scene, x, y) {
     ctx.clip();
     ctx.strokeStyle = seen ? "rgba(120,230,230,.22)" : "rgba(120,230,230,.08)";
     ctx.lineWidth = 3 * cam.zoom;
+    ctx.beginPath();
     for (let k = -2; k <= 2; k++) {
-      ctx.beginPath();
       ctx.moveTo(d[3][0] + k * 12 * cam.zoom, d[3][1] + 20 * cam.zoom);
       ctx.lineTo(d[0][0] + k * 12 * cam.zoom, d[0][1] + 20 * cam.zoom);
-      ctx.stroke();
     }
+    ctx.stroke();
     ctx.restore();
   }
   if (g === "^") {               // X5: blown wall: scorched floor and rubble
@@ -189,7 +285,14 @@ function label(ctx, x, y, text, colour, size, bg) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   if (bg) {
-    const w = ctx.measureText(text).width + size * 0.8;
+    const k = `${size}|${text}`;
+    let tw = labelWidthCache.get(k);
+    if (tw === undefined) {
+      tw = ctx.measureText(text).width;
+      if (labelWidthCache.size >= 1024) labelWidthCache.clear();
+      labelWidthCache.set(k, tw);
+    }
+    const w = tw + size * 0.8;
     ctx.fillStyle = bg;
     roundRect(ctx, x - w / 2, y - size * 0.72, w, size * 1.44, size * 0.4);
     ctx.fill();
@@ -346,13 +449,8 @@ function drawTile(ctx, cam, scene, x, y, t) {
     }
     if (seen || g === "C") {
       const [cx, cy] = cam.toScreen(x, y, 14);
-      const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, 26 * s);
-      glow.addColorStop(0, col + "aa");
-      glow.addColorStop(1, col + "00");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 26 * s, 0, Math.PI * 2);
-      ctx.fill();
+      const gr = 26 * s;
+      ctx.drawImage(glowSprite(col, "aa"), cx - gr, cy - gr, gr * 2, gr * 2);
     }
     if (g === "C" && !done) {
       // objective beacon
@@ -397,13 +495,8 @@ function drawObject(ctx, cam, scene, o, t) {
     const col = o.colour || "#5fd3e6";
     blockAt(ctx, cam, x, y, 0.4, 18, shade("#6b7588", dim), shade("#4a5263", dim), shade("#3b4150", dim));
     const [cx, cy] = cam.toScreen(x, y, 26);
-    const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, 20 * s);
-    glow.addColorStop(0, col + "cc");
-    glow.addColorStop(1, col + "00");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 20 * s, 0, Math.PI * 2);
-    ctx.fill();
+    const gr = 20 * s;
+    ctx.drawImage(glowSprite(col, "cc"), cx - gr, cy - gr, gr * 2, gr * 2);
     ctx.fillStyle = col;
     ctx.fillRect(cx - 7 * s, cy - 5 * s, 14 * s, 8 * s);
   } else if (o.kind === "crate") {
@@ -795,12 +888,14 @@ export function draw(ctx, cam, scene, w, h, t) {
   }
 
   // order squares back to front
-  const order = [];
-  for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) order.push([x, y, cam.depth(x, y)]);
-  order.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+  const order = tileOrder(cam, info.width, info.height);
 
   // 1. floors
-  for (const [x, y] of order) if (!TALL.has(view.grid[y][x]) || view.grid[y][x] === "X") drawFloor(ctx, cam, scene, x, y);
+  for (let i = 0; i < order.length; i++) {
+    const [x, y] = order[i];
+    const g = view.grid[y][x];
+    if (!TALL.has(g) || g === "X") drawFloor(ctx, cam, scene, x, y);
+  }
 
   // 2. floor overlays: noise, marks, plan paths
   for (const m of view.markers) {
@@ -816,7 +911,9 @@ export function draw(ctx, cam, scene, w, h, t) {
     label(ctx, cx, cy, `${m.noise}?`, "#2a1800", 10 * Math.max(1, cam.zoom), `rgba(255,190,70,${fresh ? 0.9 : 0.5})`);
   }
   for (const [k, m] of scene.marks) {
-    const [x, y] = k.split(",").map(Number);
+    let x, y;
+    if (m.x !== undefined) { x = m.x; y = m.y; }
+    else { const c = k.indexOf(","); x = +k.slice(0, c); y = +k.slice(c + 1); }
     markSquare(ctx, cam, x, y, m.fill, m.stroke, m.lw || 2);
   }
   for (const p of scene.paths) {
@@ -826,20 +923,46 @@ export function draw(ctx, cam, scene, w, h, t) {
   }
 
   // 3. tall things back to front
-  const items = [];
-  for (const [x, y, d] of order) {
+  let nItems = 0;
+  for (let i = 0; i < order.length; i++) {
+    const [x, y, d] = order[i];
     const g = view.grid[y][x];
-    if (TALL.has(g) || "'CVPK_^$T".includes(g)) items.push([d, 0, () => drawTile(ctx, cam, scene, x, y, t)]);
+    if (TALL_OR_DETAIL.has(g)) nItems = pushItem(nItems, d, 0, ITEM_TILE, x, y, null);
     if (view.visible[y][x] === "1" && (g === "%" || g === ",")) {
-      items.push([d + 0.4, 2, () => puffs(ctx, cam, x, y, g === "%" ? "rgba(230,240,255,.28)" : "rgba(210,180,130,.30)", t)]);
+      nItems = pushItem(nItems, d + 0.4, 2, ITEM_PUFF, x, y, g === "%" ? "rgba(230,240,255,.28)" : "rgba(210,180,130,.30)");
     }
   }
-  for (const o of scene.objects) items.push([cam.depth(o.pos[0], o.pos[1]) + 0.1, 1, () => drawObject(ctx, cam, scene, o, t)]);
-  for (const lk of scene.lastKnown) items.push([cam.depth(lk.pos[0], lk.pos[1]) + 0.15, 1, () => drawLastKnown(ctx, cam, lk, view.turn)]);
-  for (const g of scene.ghosts) items.push([cam.depth(g.pos[0], g.pos[1]) + 0.18, 1, () => drawGhost(ctx, cam, g, t)]);
-  for (const u of scene.units) items.push([cam.depth(u.pos[0], u.pos[1]) + 0.2, 1, () => drawUnit(ctx, cam, scene, u, t)]);
-  items.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  for (const [, , f] of items) f();
+  for (let i = 0; i < scene.objects.length; i++) {
+    const o = scene.objects[i];
+    nItems = pushItem(nItems, cam.depth(o.pos[0], o.pos[1]) + 0.1, 1, ITEM_OBJECT, 0, 0, o);
+  }
+  for (let i = 0; i < scene.lastKnown.length; i++) {
+    const lk = scene.lastKnown[i];
+    nItems = pushItem(nItems, cam.depth(lk.pos[0], lk.pos[1]) + 0.15, 1, ITEM_LAST_KNOWN, 0, 0, lk);
+  }
+  for (let i = 0; i < scene.ghosts.length; i++) {
+    const g = scene.ghosts[i];
+    nItems = pushItem(nItems, cam.depth(g.pos[0], g.pos[1]) + 0.18, 1, ITEM_GHOST, 0, 0, g);
+  }
+  for (let i = 0; i < scene.units.length; i++) {
+    const u = scene.units[i];
+    nItems = pushItem(nItems, cam.depth(u.pos[0], u.pos[1]) + 0.2, 1, ITEM_UNIT, 0, 0, u);
+  }
+  activeItems.length = nItems;
+  activeItems.sort(cmpItems);
+  for (let i = 0; i < nItems; i++) {
+    const it = activeItems[i];
+    switch (it.kind) {
+      case ITEM_TILE: drawTile(ctx, cam, scene, it.x, it.y, t); break;
+      case ITEM_PUFF: puffs(ctx, cam, it.x, it.y, it.ref, t); break;
+      case ITEM_OBJECT: drawObject(ctx, cam, scene, it.ref, t); break;
+      case ITEM_LAST_KNOWN: drawLastKnown(ctx, cam, it.ref, view.turn); break;
+      case ITEM_GHOST: drawGhost(ctx, cam, it.ref, t); break;
+      case ITEM_UNIT: drawUnit(ctx, cam, scene, it.ref, t); break;
+    }
+    it.ref = null;
+  }
+  activeItems.length = 0;
 
   // 4. lines in the air: shots, overwatch lanes, throws
   for (const l of scene.lines) {

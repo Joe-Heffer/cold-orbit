@@ -12,7 +12,7 @@
 
 import { reducedMotion } from "./feel.js";
 
-const PH_W = 640, PH_H = 274; // placeholder layer size (21:9, the painted art is 1280 × 548)
+const PH_W = 480, PH_H = 206; // placeholder layer size (21:9, painted art is 1280 × 548)
 const PH_DEPTHS = [0, 0.25, 0.55, 1]; // sky, far, mid, near
 const SHIFT = 16; // largest layer shift in pixels at depth 1, for a 350-pixel-wide scene
 
@@ -66,6 +66,17 @@ export function mountScenes(root = document) {
   prune();
 }
 
+let ro = null;
+function sizeObserver() {
+  if (ro || typeof ResizeObserver === "undefined") return ro;
+  ro = new ResizeObserver((entries) => {
+    for (const en of entries) {
+      if (en.contentRect.width > 0) en.target._w = en.contentRect.width;
+    }
+  });
+  return ro;
+}
+
 function build(el) {
   const id = el.dataset.scene;
   el.querySelectorAll(".scene-layer").forEach((l) => l.remove());
@@ -80,17 +91,24 @@ function build(el) {
     el.dataset.kind = "placeholder";
   }
   const cap = el.querySelector(".scene-cap");
+  const layerRefs = [];
   for (const l of layers) {
     const d = document.createElement("div");
     d.className = "scene-layer";
     d.style.backgroundImage = `url("${l.url}")`;
     d.dataset.depth = l.depth;
     el.insertBefore(d, cap);
+    layerRefs.push({ node: d, k: +l.depth, s: (1 + 0.06 * +l.depth).toFixed(3) });
   }
+  el._layers = layerRefs;
+  el._w = el.clientWidth || 350;
+  el._ph = (id.length * 0.61) % 6.28;
   el.dataset.built = id;
   if (!mounted.has(el)) {
     mounted.add(el);
     observer().observe(el);
+    const sObs = sizeObserver();
+    if (sObs) sObs.observe(el);
   }
   place(el, performance.now());
 }
@@ -99,13 +117,14 @@ function forget(el) {
   mounted.delete(el);
   visible.delete(el);
   if (io) io.unobserve(el);
+  if (ro) ro.unobserve(el);
 }
 function prune() { for (const el of mounted) if (!el.isConnected) forget(el); }
 
 // What is on screen, for automated checks (window.__cold_orbit.scenes).
 export function sceneState() {
   prune();
-  return [...mounted].map((el) => ({ id: el.dataset.scene, kind: el.dataset.kind, visible: visible.has(el), layers: el.querySelectorAll(".scene-layer").length }));
+  return [...mounted].map((el) => ({ id: el.dataset.scene, kind: el.dataset.kind, visible: visible.has(el), layers: el._layers ? el._layers.length : el.querySelectorAll(".scene-layer").length }));
 }
 
 // ---- motion -----------------------------------------------------------------------------------
@@ -123,17 +142,19 @@ function observer() {
 
 function place(el, t) {
   const still = reducedMotion();
-  const w = el.clientWidth || 350;
+  const w = el._w || 350;
   const amp = SHIFT * Math.max(0.6, Math.min(2.2, w / 350));
   // A slow figure-of-eight drift, different for each scene, plus the pointer.
-  const ph = (el.dataset.scene.length * 0.61) % 6.28;
+  const ph = el._ph ?? (el.dataset.scene.length * 0.61) % 6.28;
   const dx = still ? 0 : Math.sin(t / 5200 + ph) * 0.45 + pointer.x * 0.8;
   const dy = still ? 0 : Math.sin(t / 3700 + ph * 1.7) * 0.25 + pointer.y * 0.5;
-  el.querySelectorAll(".scene-layer").forEach((l) => {
-    const k = +l.dataset.depth;
-    const s = 1 + 0.06 * k;
-    l.style.transform = `translate3d(${(-dx * amp * k).toFixed(2)}px, ${(-dy * amp * k * 0.6).toFixed(2)}px, 0) scale(${s.toFixed(3)})`;
-  });
+  const layers = el._layers;
+  if (!layers) return;
+  for (let i = 0; i < layers.length; i++) {
+    const l = layers[i];
+    const k = l.k;
+    l.node.style.transform = `translate3d(${(-dx * amp * k).toFixed(2)}px, ${(-dy * amp * k * 0.6).toFixed(2)}px, 0) scale(${l.s})`;
+  }
 }
 
 function frame(t) {
@@ -162,6 +183,10 @@ if (typeof window !== "undefined") {
     pointer.ty = Math.max(-1, Math.min(1, (ev.beta - 45) / 25));
     wake();
   }, { passive: true });
+  window.addEventListener("resize", () => {
+    if (ro) return;
+    for (const el of mounted) if (el.isConnected) el._w = el.clientWidth || 350;
+  });
   document.addEventListener("visibilitychange", wake);
 }
 
@@ -184,7 +209,7 @@ function placeholder(id, ph) {
     const g = c.getContext("2d");
     const r = rng(hash(`${id}:${layer}`));
     PAINT[layer](g, PH_W, PH_H, ph.palette, ph.motif, r, i);
-    return c.toDataURL("image/png");
+    return c.toDataURL("image/webp", 0.85);
   });
   placeholderCache.set(key, urls);
   return urls;
