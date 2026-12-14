@@ -274,6 +274,14 @@ unlock = "map:derelict"
 line = "A dead colony ship's spine corridor, boarded from the lower airlock."
 text = "Colony ships were built along a single spine, with cargo walls low enough to step over in no gravity. Forty years of silence leaves dust in the air and something in the dark that keeps the lights on."
 
+[lore.kittiwake-defence]
+section = "missions"
+title = "Kittiwake"
+scene = "map.kittiwake"
+unlock = "map:kittiwake"
+line = "Your own ship, with someone else's boots on the deck."
+text = "Boarders want the helm, not the crew: whoever works it owns the ship, the cargo and whatever is left aboard. A small freighter has two ways forward from the hold, over the bunks or through the galley, and a crew that holds the bridge long enough will see the raiders' air run low and their nerve go with it."
+
 [lore.repossession]
 section = "missions"
 title = "Repossession"

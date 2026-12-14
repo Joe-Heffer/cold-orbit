@@ -1,0 +1,58 @@
+# Kittiwake: the crew's own ship, boarded through the cargo airlock.
+# Campaign map for defence missions (rule O8): the enemy boards the player's ship.
+# Not in the tuning panel.
+# Objective (O8): hold the helm (console C on the bridge). The crew win by downing every
+# boarder or by holding out for `defend_turns`; the boarders win by working the helm.
+# Two routes run from the hold to the bridge, over the quarters and through the galley,
+# so the crew cannot cover both doors from one spot; boarders open closed doors on the way.
+#
+# Layout key as in repossession.toml, plus _ low wall. Coordinates are [x, y], [0, 0] top left.
+
+name = "Kittiwake"
+description = "Your own ship: a small bridge, quarters, galley and a cargo hold with the airlock. Four crew hold the helm against four boarders."
+width = 20
+height = 9
+extraction_room = "bridge"
+crew_spawns = [[1, 2], [3, 2], [1, 6], [3, 6]]
+
+layout = """
+####################
+#....#.P....#......#
+#....+..o...+......W
+#....#......#..._..#
+#.C..#####+##......#
+#....#......+..._..#
+#....+.._.*.#......W
+#..V.#......#......#
+####################
+"""
+
+[rooms]
+bridge = [1, 1]
+quarters = [6, 1]
+galley = [6, 5]
+hold = [14, 4]
+
+[circuits.main]
+rooms = ["bridge", "quarters", "galley", "hold"]
+console = [7, 1]
+
+[[guards]]
+id = "g1"
+role = "patroller"
+pos = [17, 2]
+
+[[guards]]
+id = "g2"
+role = "breacher"
+pos = [17, 4]
+
+[[guards]]
+id = "g3"
+role = "breacher"
+pos = [17, 6]
+
+[[guards]]
+id = "g4"
+role = "suppressor"
+pos = [14, 4]

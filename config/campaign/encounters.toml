@@ -30,7 +30,7 @@ success = { text = "They take the credits and leave. This time.", credits = -300
 
 [[encounters.raiders.choices]]
 label = "Let them dock, then take their ship"
-success = { text = "Their boarding party is coming through the airlock. Your crew are waiting.", board = "derelict", board_guards = "ai", reward = { text = "Their ship is yours to strip.", credits = 600, cargo = { parts = 6 } } }
+success = { text = "Their boarding party is coming through the airlock. Your crew are waiting.", board = "kittiwake", board_defend = true, board_guards = "ai", reward = { text = "Their ship is yours to strip.", credits = 600, cargo = { parts = 6 } } }
 
 [encounters.customs]
 title = "Inspection"
@@ -95,7 +95,7 @@ success = { text = "Someone else will come. Probably." }
 label = "Look closer first"
 check = { chance = 0.5, role = "scout", role_bonus = 0.3 }
 success = { text = "The reactor readings are fake: a trap. You slip away and sell the trap's coordinates at the next port.", credits = 120 }
-failure = { text = "It is a trap, and they are already on your hull.", board = "derelict", board_guards = "ai:alert", reward = { text = "You turn the trap on the trappers and take their stores.", credits = 400, cargo = { medicine = 4 } } }
+failure = { text = "It is a trap, and they are already on your hull.", board = "kittiwake", board_defend = true, board_guards = "ai:alert", reward = { text = "You turn the trap on the trappers and take their stores.", credits = 400, cargo = { medicine = 4 } } }
 
 [encounters.debris]
 title = "Debris field"
@@ -212,7 +212,7 @@ weight = 1
 
 [[encounters.boarders.choices]]
 label = "Repel boarders"
-success = { text = "Every crew member to the airlock.", board = "derelict", board_guards = "ai", reward = { text = "The raiders' skiff is still clamped to your hull, full of loot.", credits = 350, cargo = { ore = 6 } } }
+success = { text = "Every crew member to the helm.", board = "kittiwake", board_defend = true, board_guards = "ai", reward = { text = "The raiders' skiff is still clamped to your hull, full of loot.", credits = 350, cargo = { ore = 6 } } }
 
 [[encounters.boarders.choices]]
 label = "Vent the hold and break free"

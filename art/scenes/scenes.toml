@@ -321,6 +321,16 @@ layers = [
   { name = "near", depth = 1.0, prompt = "dark rock and a doorway edge in the foreground" },
 ]
 
+[scenes."map.kittiwake"]
+title = "Kittiwake"
+reference = "The cramped bridge of the crew's own second-hand freighter under attack: red alert lighting, the helm console glowing, a bulkhead door with sparks from a cutter on the far side."
+placeholder = { motif = "corridor", palette = ["#0a0406", "#2a0e14", "#ff5a5f", "#060203"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "a bulkhead door at the end of a short corridor, sparks from a cutter at its seam" },
+  { name = "mid", depth = 0.55, prompt = "the helm console and pilot seats in red alert light" },
+  { name = "near", depth = 1.0, prompt = "a dark door frame in the foreground" },
+]
+
 [scenes."map.relay"]
 title = "Relay"
 reference = "A long brightly lit corridor in a comms relay, a power panel halfway along, server racks behind windows, long sight lines."
