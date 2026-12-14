@@ -49,7 +49,7 @@ class Ctx:
         self.retimed: dict[tuple[str, int], int] = {}  # (unit, beat) -> COMMAND_FIRED event id
         self.hits: list[tuple[str, tuple[int, ...], Pos]] = []
         self.pins: list[tuple[str, tuple[int, ...], Pos | None]] = []  # K4: covered hits
-        self.noises: list[tuple[Pos, str, str | None, int | None]] = []
+        self.noises: list[tuple[Pos, str, str | None, int | None, int | None]] = []
         self.sparks: list[tuple[frozenset[Pos], int]] = []
         self.listening: set[str] = set()
         self.triggers: list[dict[str, Any]] = []
@@ -132,8 +132,9 @@ class Ctx:
         return self.s.causes.get(key)
 
     # ----- deferred effects ----------------------------------------------
-    def noise(self, pos: Pos, kind: str, side: str | None, cause: int | None) -> None:
-        self.noises.append((pos, kind, side, cause))
+    def noise(self, pos: Pos, kind: str, side: str | None, cause: int | None, radius: int | None = None) -> None:
+        """Queue a noise; `radius` (E3: a weapon's shot) replaces `rules.noise[kind]`."""
+        self.noises.append((pos, kind, side, cause, radius))
 
     def hit(self, target: str, causes: tuple[int | None, ...], pos: Pos, **data) -> None:
         e = self.s.entities[target]

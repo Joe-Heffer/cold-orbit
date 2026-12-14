@@ -62,6 +62,7 @@ from .engine.state import (
 )
 from .engine.view import SideView, make_view
 from .engine.vision import visible_tiles
+from .engine.weapons import gun, gun_of, shot_range, weapon_catalogue, weapon_id
 from .game import GameRecord, TurnRecord
 from .ui.eventlog import dodged_shot_ids, side_text, visible_to
 from .ui.render import tile_glyph, unit_glyph
@@ -206,6 +207,9 @@ class Session:
                 "sight_range": r.sight_range,
                 "max_turns": r.max_turns,
             },
+            "weapons": weapon_catalogue(self.cfg),  # E3
+            "kit_capacity": r.kit_capacity,  # E1
+            "kit_size": r.kit_size.model_dump(),
             "conditions": ["enemy_seen", "noise_in_area", "ally_wounded"],
             "sync_cues": [
                 {
@@ -294,6 +298,8 @@ class Session:
                     "suit_air_max": self.cfg.rules.suit_air,
                     "drifting": list(u.vel) if u.vel != (0, 0) else None,
                     "abilities": abilities_of(u, self.cfg) if u.role else [],
+                    "weapon": weapon_id(u, self.cfg),  # E3
+                    "shot_range": shot_range(u, self.cfg),
                 }
             )
         doors = {d: {"pos": _pos(p), "open": s.doors[d] if p in vis else None} for d, p in m.doors.items()}
@@ -349,15 +355,16 @@ class Session:
     def options(self, uid: str, at: list[int] | None = None) -> dict[str, Any]:
         """What the unit can aim at from `at` (default: where it stands now)."""
         v = make_view(self.state, CREW, self.cfg)
-        s, r = v.state, self.cfg.rules
+        s = v.state
         e = s.entities[uid]
         here = to_pos(at) if at else e.pos
         parent = reachable(v, here)
         moves = {f"{p[0]},{p[1]}": [_pos(q) for q in path_to(parent, p)] for p in parent if p != here}
+        reach = shot_range(e, self.cfg)  # E3
         banks = [
             _pos(p)
             for p in s.map.all_positions()
-            if cheb(here, p) <= r.shot_range and s.blocks_effect(p) and s.map.char(p) != "+"
+            if cheb(here, p) <= reach and s.blocks_effect(p) and s.map.char(p) != "+"
         ]
         interacts: list[dict[str, Any]] = []
         blocked: list[dict[str, Any]] = []
@@ -432,14 +439,15 @@ class Session:
         if uid in s.entities:
             s.entities[uid].pos = to_pos(at)
         here, a = to_pos(at), to_pos(aim)
+        g = gun_of(s.entities[uid], self.cfg) if uid in s.entities else gun(self.cfg, None)  # E3
         lean = None
         if bounce:
             segs = bank_segments(s, here, to_pos(bounce), a) or [(here, to_pos(bounce))]
         else:
             if allow_lean and r.lean and uid in s.entities:
-                lean = lean_origin(s, s.entities[uid], a, r.shot_range, r.stance)
+                lean = lean_origin(s, s.entities[uid], a, g.shot_range, r.stance)
             segs = [(lean or here, a)]
-        squares, stop = trace_line(s, uid, segs, r.shot_range, screens=r.stance)
+        squares, stop = trace_line(s, uid, segs, g.shot_range, screens=r.stance)
         cover = cover_for(s, r, segs, squares) if stop and stop[0] == "unit" else None
         target = s.entities.get(stop[1]) if cover is not None and stop else None
         wounds_through = target is not None and pinned_down(target)  # K4: cover saves a unit once
@@ -455,12 +463,12 @@ class Session:
             "pinned_down": wounds_through,  # ...unless it is already pinned down: then it is wounded
             "flanked": flanked,
             # A2, A5: hit chance at the first unit on the line, plain and after Aim (A4).
-            "chance": hit_chance(r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset)
+            "chance": hit_chance(r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset, gun=g)
             if reached
             else None,
             "aimed_chance": hit_chance(
                 r, len(squares), aimed=True, covered=cover is not None, heavy=heavy_cover(s, r, cover),
-                flanked=flanked, role_offset=offset
+                flanked=flanked, role_offset=offset, gun=g
             )
             if reached
             else None,

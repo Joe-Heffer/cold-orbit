@@ -24,6 +24,7 @@ from ..engine.grid import cheb
 from ..engine.resolve import resolve_turn
 from ..engine.state import GameState
 from ..engine.view import SideView, make_view
+from ..engine.weapons import gun_of, shot_range
 from .belief import determinise
 from .errands import Errand, apply_errands, errand_done, errand_slots, unit_errands
 from .evaluate import W, progress, score, wants_side_jobs
@@ -179,7 +180,7 @@ def storm_candidates(view: SideView, uid: str, current: tuple | None = None) -> 
         if dests:
             d = min(dests, key=lambda p: (cheb(p, t), goal.get(p, 999), p))
             move = Move(tuple(path_to(parent, d)))
-            shot = Shoot(t) if cheb(d, t) <= r.shot_range else None
+            shot = Shoot(t) if cheb(d, t) <= shot_range(u, cfg) else None
             out.append(fit([flash, move, shot]))
             out.append(fit([flash, move]))
         if later:
@@ -227,7 +228,8 @@ def unit_candidates(
     # A4: a steadied shot at a known enemy beyond short range (aim, then fire).
     r = cfg.rules
     if r.accuracy and ap >= 2 and beats >= 2:
-        far = [t for t in enemy_targets(view) if r.aim_short_range < cheb(u.pos, t) <= r.shot_range]
+        g = gun_of(u, cfg)  # E3
+        far = [t for t in enemy_targets(view) if g.aim_short_range < cheb(u.pos, t) <= g.shot_range]
         for t in sorted(far, key=lambda p: (cheb(u.pos, p), p))[:2]:
             slots = [None] * beats
             slots[0], slots[1] = Aim(), Shoot(t)

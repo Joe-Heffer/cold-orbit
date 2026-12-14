@@ -12,6 +12,7 @@ from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
 from .stance import screen_square
 from .state import CANISTER, CHARGE, CRATE, GRENADE, PRONE, UNIT, Entity
+from .weapons import gun_of, shot_range
 
 
 # ----- harm ------------------------------------------------------------
@@ -216,9 +217,12 @@ def hit_chance(
     flanked: bool = False,
     role_offset: float = 0.0,
     bond_bonus: float = 0.0,
+    gun=None,
 ) -> float:
-    """A2, A5, L6: the chance that a shot hits a unit it reaches after `travelled` squares."""
-    c = rules.aim_base - rules.aim_falloff * max(0, travelled - rules.aim_short_range) + role_offset + bond_bonus
+    """A2, A5, L6: the chance that a shot hits a unit it reaches after `travelled` squares.
+    E3: `gun` (a `weapons.Gun`) replaces the `[rules]` accuracy curve."""
+    g = gun or rules
+    c = g.aim_base - g.aim_falloff * max(0, travelled - g.aim_short_range) + role_offset + bond_bonus
     if aimed:
         c += rules.aim_bonus
     if reaction:
@@ -273,8 +277,9 @@ def _trace(
     bond = ctx.bond_buffs.get(shooter)
     bond_ev: int | None = None
     offset = role_aim_offset(ctx.cfg, s.entities.get(shooter))
+    g = gun_of(s.entities[shooter], ctx.cfg)  # E3
     while True:
-        squares, stop = trace_line(s, shooter, segments, r.shot_range, screens=r.stance, skip=frozenset(skip))
+        squares, stop = trace_line(s, shooter, segments, g.shot_range, screens=r.stance, skip=frozenset(skip))
         if stop is None or stop[0] != "unit":
             break
         tid = stop[1]
@@ -304,6 +309,7 @@ def _trace(
             flanked=r.cover and cov is None,
             role_offset=offset,
             bond_bonus=r.bond_aim_bonus if synced else 0.0,
+            gun=g,
         )
         if not first:
             first = {"chance": round(chance, 4), "first": tid}
@@ -398,9 +404,10 @@ def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list)
         w = s.entities[uid]
         if not w.alive:
             continue
-        lean = lean_origin(s, w, aim, ctx.r.shot_range, ctx.r.stance) if ctx.r.lean else None
+        reach = shot_range(w, ctx.cfg)  # E3
+        lean = lean_origin(s, w, aim, reach, ctx.r.stance) if ctx.r.lean else None
         origin = lean or w.pos
-        _, stop = trace_line(s, uid, [(origin, aim)], ctx.r.shot_range, screens=ctx.r.stance)
+        _, stop = trace_line(s, uid, [(origin, aim)], reach, screens=ctx.r.stance)
         if stop is None or stop[0] != "unit" or stop[1] not in entered:
             continue
         target = s.entities[stop[1]]
@@ -419,7 +426,7 @@ def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list)
             extra["lean"] = lean
         ctx.emit(EK.OVERWATCH_FIRED, actor=uid, target=target.id, pos=end, caused_by=(set_ev, bond_ev), event_id=ev,
                  aim=aim, **{"from": origin, "end": end}, **extra)
-        ctx.noise(w.pos, "shot", w.side, ev)
+        ctx.noise(w.pos, "shot", w.side, ev, gun_of(w, ctx.cfg).noise)
         if target.id in hit:
             stopped.add(target.id)
     return stopped
@@ -478,7 +485,7 @@ def phase_shoot(ctx: Ctx) -> None:
         lean = None
         if isinstance(act, Shoot):
             if ctx.r.lean:
-                lean = lean_origin(s, e, act.aim, ctx.r.shot_range, ctx.r.stance)
+                lean = lean_origin(s, e, act.aim, shot_range(e, ctx.cfg), ctx.r.stance)
             segs = [(lean or e.pos, act.aim)]
         else:
             segs = bank_segments(s, e.pos, act.bounce, act.aim) or [(e.pos, act.bounce)]
@@ -488,14 +495,15 @@ def phase_shoot(ctx: Ctx) -> None:
             extra["from_doorway"] = True
         if lean is not None:
             extra["lean"] = lean
+        g = gun_of(e, ctx.cfg)  # E3
         if isinstance(act, Shoot):
-            ctx.emit(EK.SHOT, actor=uid, pos=e.pos, caused_by=causes, event_id=ev, aim=act.aim, end=end, **extra)
+            ctx.emit(EK.SHOT, actor=uid, pos=e.pos, caused_by=causes, event_id=ev, aim=act.aim, end=end, weapon=g.id, **extra)
         else:
             ctx.emit(
                 EK.BANK_SHOT, actor=uid, pos=e.pos, caused_by=causes, event_id=ev,
-                aim=act.aim, bounce=act.bounce, end=end, **extra,
+                aim=act.aim, bounce=act.bounce, end=end, weapon=g.id, **extra,
             )
-        ctx.noise(e.pos, "shot", e.side, ev)
+        ctx.noise(e.pos, "shot", e.side, ev, g.noise)
     _apply_effects(ctx, effects)
     apply_hits(ctx)
 

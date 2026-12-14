@@ -13,6 +13,7 @@ from ..config import CONDITIONS, Config
 from .abilities import BOND_ABILITIES, KIT_ABILITIES, ability_for, has_ability
 from .grid import DIRS8, Pos, cheb
 from .state import CHARGE, CONSOLES, GAITS, STANCES, UNIT, WALL, WIRED_REFLEXES, GameState
+from .weapons import shot_range
 
 
 @dataclass(frozen=True)
@@ -367,15 +368,18 @@ def _validate_move(
 
 
 def _validate_combat_action(
-    state: GameState, a: Shoot | Aim | Overwatch | Bank, at: Pos, tag: str, cfg: Config, errs: list[str]
+    state: GameState, a: Shoot | Aim | Overwatch | Bank, at: Pos, tag: str, cfg: Config, errs: list[str],
+    reach: int | None = None,
 ) -> None:
+    """`reach` is the shooter's weapon range (E3); None takes `rules.shot_range`."""
     r = cfg.rules
+    reach = r.shot_range if reach is None else reach
     match a:
         case Shoot(aim=aim):
             if aim == at:
                 errs.append(f"{tag}: cannot aim at your own square")
-            elif cheb(at, aim) > r.shot_range:
-                errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
+            elif cheb(at, aim) > reach:
+                errs.append(f"{tag}: {aim} is beyond shot range {reach}")
         case Aim():
             if not r.accuracy:
                 errs.append(f"{tag}: aiming is switched off in this config")
@@ -384,13 +388,13 @@ def _validate_combat_action(
                 errs.append(f"{tag}: overwatch is switched off in this config")
             elif aim == at:
                 errs.append(f"{tag}: cannot cover your own square")
-            elif cheb(at, aim) > r.shot_range:
-                errs.append(f"{tag}: {aim} is beyond shot range {r.shot_range}")
+            elif cheb(at, aim) > reach:
+                errs.append(f"{tag}: {aim} is beyond shot range {reach}")
         case Bank(bounce=b, aim=aim):
             if not state.blocks_effect(b):
                 errs.append(f"{tag}: bounce square {b} is not a wall")
-            elif cheb(at, b) + cheb(b, aim) > r.shot_range:
-                errs.append(f"{tag}: banked shot longer than {r.shot_range}")
+            elif cheb(at, b) + cheb(b, aim) > reach:
+                errs.append(f"{tag}: banked shot longer than {reach}")
 
 
 def _validate_throw(
@@ -497,7 +501,7 @@ def _validate_unit_slots(
                 elif st not in STANCES:
                     errs.append(f"{tag}: stance must be one of {STANCES}")
             case Shoot() | Aim() | Overwatch() | Bank():
-                _validate_combat_action(state, a, at, tag, cfg, errs)
+                _validate_combat_action(state, a, at, tag, cfg, errs, shot_range(e, cfg))
             case Throw():
                 _validate_throw(a, at, tag, cfg, stock, errs)
             case Interact(feature=f, value=v):

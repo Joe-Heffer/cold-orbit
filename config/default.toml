@@ -119,9 +119,44 @@ decoys = 1
 charges = 2
 flashbangs = 1
 
+# E3: weapons. A value left out takes the [rules] one (shot_range, aim_base,
+# aim_short_range, aim_falloff, noise.shot), so the carbine is the rules' own gun and a
+# variant config that changes those numbers changes it too. All values are provisional.
+[weapons.carbine]
+name = "Carbine"
+text = "The all-rounder every role starts with."
+
+[weapons.shotgun]
+name = "Shotgun"
+shot_range = 5
+aim_base = 0.95
+aim_short_range = 2
+aim_falloff = 0.15
+noise = 12
+text = "Sure at close quarters, wild past a room's width, loud."
+
+[weapons.marksman]
+name = "Marksman rifle"
+shot_range = 14
+aim_base = 0.75
+aim_short_range = 6
+aim_falloff = 0.03
+noise = 12
+text = "Reaches the length of a hall, but clumsy up close."
+
+[weapons.sidearm]
+name = "Sidearm"
+shot_range = 7
+aim_base = 0.80
+aim_short_range = 3
+aim_falloff = 0.08
+noise = 5
+text = "Short and quiet: a shot is heard half as far."
+
 # Roles list their signature abilities. Kit (grenades, slow grenades, decoys, breach
-# charges, flashbangs) is usable by whoever carries it (E2); the counts below are each
-# role's default loadout, which a [[crew]] entry or a campaign roster can change (E1).
+# charges, flashbangs) is usable by whoever carries it (E2); the counts below and
+# `weapon` (default "carbine") are each role's default loadout, which a [[crew]] entry
+# (weapon, grenades, ...) or a campaign roster can change (E1, E3).
 [roles.engineer]
 abilities = ["control"]
 hp = 3

@@ -32,6 +32,7 @@ from ..engine.physics import aimed_throw
 from ..engine.stance import screen_square
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
+from ..engine.weapons import shot_range
 from .paths import bfs, distance_field, goal_squares, path_to, side_squares
 
 
@@ -61,6 +62,7 @@ def unit_options(
     cfg = view.cfg
     r = cfg.rules
     e = s.entities[uid]
+    reach = shot_range(e, cfg)  # E3
     opts: list = []
 
     # Moves: goal-ward, towards and away from enemies, a sidestep, and a few random ones.
@@ -101,27 +103,27 @@ def unit_options(
     # Shots at enemies and at environment features in range.
     targets = enemy_targets(view)
     for t in targets:
-        if cheb(at, t) <= r.shot_range:
+        if cheb(at, t) <= reach:
             opts.append(Shoot(t))  # B5: a unit keeping low shoots over its low wall
     for p in list(s.map.windows.values()) + list(s.map.pipes.values()):
-        if cheb(at, p) <= r.shot_range and _line_clear(s, at, p):
+        if cheb(at, p) <= reach and _line_clear(s, at, p):
             if (p in s.map.window_at and s.window_state_at(p) == "intact") or (
                 p in s.map.pipe_at and not s.pipes[s.map.pipe_at[p]]
             ):
                 opts.append(Shoot(p))
     for c in s.entities.values():
-        if c.kind == CANISTER and c.present and cheb(at, c.pos) <= r.shot_range and _line_clear(s, at, c.pos):
+        if c.kind == CANISTER and c.present and cheb(at, c.pos) <= reach and _line_clear(s, at, c.pos):
             opts.append(Shoot(c.pos))
 
     # Overwatch only when no enemy in sight can be shot directly. The evaluator's sampled
     # guards have no memory, so they patrol into covered lanes far more often than real
     # guards that have spotted the crew (round 01: 8 to 12% of planned overwatch fired).
-    in_sight = [e.pos for e in s.units(other(view.side)) if cheb(at, e.pos) <= r.shot_range and _line_clear(s, at, e.pos)]
+    in_sight = [e.pos for e in s.units(other(view.side)) if cheb(at, e.pos) <= reach and _line_clear(s, at, e.pos)]
     if r.overwatch and not in_sight:
-        opts.extend(_overwatch_options(view, at, targets))
+        opts.extend(_overwatch_options(view, at, targets, reach=reach))
 
     if has_ability(e, "bank_shot", cfg):
-        opts.extend(_bank_options(view, at, targets[:2]))
+        opts.extend(_bank_options(view, at, targets[:2], reach))
     if e.grenades and has_ability(e, "grenade", cfg):
         opts.extend(Throw(t) for t in targets if cheb(at, t) <= r.throw_range)
     if e.slow_grenades and has_ability(e, "slow_grenade", cfg):
@@ -281,26 +283,27 @@ def _stance_options(view: SideView, e, at: Pos, targets: list[Pos]) -> list:
     return out
 
 
-def _overwatch_options(view: SideView, at: Pos, targets: list[Pos], limit: int = 4) -> list:
+def _overwatch_options(view: SideView, at: Pos, targets: list[Pos], limit: int = 4, reach: int | None = None) -> list:
     """Lines worth covering: through squares next to a known enemy (where it may walk)
     and across nearby doorways, extended to full range so the lane is as long as it can be."""
     s = view.state
     r = view.cfg.rules
+    reach = r.shot_range if reach is None else reach
     lanes: list[Pos] = []
     for t in targets[:2]:
         for d in DIRS8:
             p = add(t, d)
-            if s.map.in_bounds(p) and not s.blocks_effect(p) and 0 < cheb(at, p) <= r.shot_range:
+            if s.map.in_bounds(p) and not s.blocks_effect(p) and 0 < cheb(at, p) <= reach:
                 lanes.append(p)
     for dp in s.map.doors.values():
-        if 0 < cheb(at, dp) <= r.shot_range and s.doors.get(s.map.door_at[dp], True):
+        if 0 < cheb(at, dp) <= reach and s.doors.get(s.map.door_at[dp], True):
             lanes.append(dp)
     out: list = []
     seen: set[Pos] = set()
     for p in sorted(lanes, key=lambda q: (cheb(at, q), q)):
         if not _line_clear(s, at, p):
             continue
-        aim = _extend(s, at, p, r.shot_range)
+        aim = _extend(s, at, p, reach)
         if aim in seen:
             continue
         seen.add(aim)
@@ -327,9 +330,10 @@ def _line_clear(s, a: Pos, b: Pos) -> bool:
     return all(not s.blocks_effect(p) for p in s.fire_line(a, b)[1:-1])
 
 
-def _bank_options(view: SideView, at: Pos, targets: list[Pos]) -> list:
+def _bank_options(view: SideView, at: Pos, targets: list[Pos], reach: int | None = None) -> list:
     s = view.state
     r = view.cfg.rules
+    reach = r.shot_range if reach is None else reach
     out = []
     for t in targets:
         if _line_clear(s, at, t):
@@ -340,7 +344,7 @@ def _bank_options(view: SideView, at: Pos, targets: list[Pos]) -> list:
                 w = (x, y)
                 if not s.map.in_bounds(w) or not s.blocks_effect(w):
                     continue
-                if cheb(at, w) + cheb(w, t) > r.shot_range:
+                if cheb(at, w) + cheb(w, t) > reach:
                     continue
                 segs = bank_segments(s, at, w, t)
                 if segs and _line_clear(s, segs[1][0], t) and segs[1][0] != at:
@@ -361,7 +365,7 @@ def count_unit_plans(view: SideView, uid: str) -> int:
     e = s.entities[uid]
     at = e.pos
     n = len([p for p in reachable(view, at) if p != at])
-    n += sum(1 for p in view.visible if cheb(at, p) <= r.shot_range and p != at)
+    n += sum(1 for p in view.visible if cheb(at, p) <= shot_range(e, cfg) and p != at)
     n += 8  # shoves
     opts = unit_options(view, uid, at, random.Random(0), max_moves=0, side_jobs=True)
     n += len(opts) - sum(1 for o in opts if isinstance(o, (Shoot, Overwatch, Shove)))

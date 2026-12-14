@@ -12,6 +12,7 @@ from .grid import Pos
 from .physics import aimed_throw
 from .state import CANISTER, CRATE, UNIT, GameState, Knowledge, other
 from .vision import visible_tiles
+from .weapons import shot_range
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +91,7 @@ def extract_telegraphs(state: GameState, enemy_plan: Plan | None, side: str, cfg
             if isinstance(act, Aim):
                 aimed_at = at
             elif isinstance(act, Overwatch):
-                sqs = _lane_squares(state, at, act.aim, r.shot_range)
+                sqs = _lane_squares(state, at, act.aim, shot_range(e, cfg))
                 end = sqs[-1] if sqs else act.aim
                 entry = ow_groups.get((at, end))
                 if entry is None:
@@ -100,7 +101,7 @@ def extract_telegraphs(state: GameState, enemy_plan: Plan | None, side: str, cfg
                 aimed_at = None
             elif isinstance(act, (Shoot, Bank)):
                 if aimed_at is not None and aimed_at == at:
-                    sqs = _lane_squares(state, at, act.aim, r.shot_range)
+                    sqs = _lane_squares(state, at, act.aim, shot_range(e, cfg))
                     out.append(Telegraph(uid, e.role, "aim", beat, at, act.aim, (beat,), sqs))
                 aimed_at = None
             elif isinstance(act, Move):

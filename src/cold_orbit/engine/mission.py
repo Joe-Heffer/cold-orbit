@@ -38,6 +38,7 @@ def default_crew(cfg: Config) -> list[CrewStart]:
             charges=m.charges,
             augments=tuple(m.augments),
             flashbangs=m.flashbangs,
+            weapon=m.weapon,
         )
         for m in cfg.crew
     ]
@@ -80,6 +81,7 @@ def new_game(
             max_hp=role.hp,
             augments=tuple(m.augments),
             sealed=m.sealed,
+            weapon=m.weapon or role.weapon,
         )
     use_frames = bool(env.get("frames"))
     for g in smap.guard_spawns:
@@ -103,6 +105,7 @@ def new_game(
             patrol=g.patrol,
             hp=grole.hp,
             max_hp=grole.hp,
+            weapon=grole.weapon,
         )
     for oid, kind, pos in smap.objects:
         ents[oid] = Entity(oid, kind, pos)
