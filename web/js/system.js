@@ -14,6 +14,7 @@ import { $, esc, storage } from "./util.js";
 import { guideBtn, guideLink } from "./guide.js";
 import { touchGestures } from "./touch.js";
 import { initTraffic } from "./traffic.js";
+import { reducedMotion } from "./feel.js";
 
 export const SAVE_KEY = "cold-orbit.campaign.v1";
 const WALK_KEY = "cold-orbit.walk-on-docking"; // walk the base automatically on docking (off by default)
@@ -83,7 +84,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     report: null, launchCrew: null, trail: [], burst: null,
     colony: false, point: null, baseInfo: null, landedAt: null, resumeBase: false,
     world: null, hoverCraft: null, // W5, W6: other craft, the station board and the news
+    idx: null, cardW: 0, cardH: 0, cardX: NaN, cardY: NaN,
   };
+  const EMPTY_ARR = [];
+  let frameDay = NaN;
+  const frameAu = new Map();
+  const frameScr = new Map();
+  let sysRaf = 0;
+  let bgGrad = null;
+  let cachedTopH = 48;
   // The ship preview (web/js/shippreview.js) reads her current state from the campaign view.
   setShipSource(() => {
     const sh = C.view && C.view.ship;
@@ -94,16 +103,17 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   // as "w" after Shift, which would otherwise leave the thrust key stuck down.
   const SHIFTED = { "+": "=", "_": "-" };
   const heldKey = (ev) => SHIFTED[ev.key] || (ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
-  const reduced = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-  // Three-layer parallax starfield with subtle spectral colours.
-  const STAR_COLS = ["210,225,255", "240,244,255", "255,240,210", "255,215,180"];
-  const stars = [...Array(380)].map((_, i) => {
+  const reduced = reducedMotion;
+  // Three-layer parallax starfield bucketed by spectral colour.
+  const STAR_STYLES = ["rgb(210,225,255)", "rgb(240,244,255)", "rgb(255,240,210)", "rgb(255,215,180)"];
+  const starBuckets = STAR_STYLES.map((style) => ({ style, list: [] }));
+  for (let i = 0; i < 380; i++) {
     const h1 = Math.abs((Math.sin(i * 12.9898 + 1.3) * 43758.5453) % 1);
     const h2 = Math.abs((Math.sin(i * 78.233 + 2.7) * 12543.123) % 1);
     const b = ((i * 37) % 10) / 10;
     const depth = i < 200 ? 0.03 : i < 320 ? 0.08 : 0.15;
-    return [h1, h2, b, depth, STAR_COLS[i % STAR_COLS.length]];
-  });
+    starBuckets[i % STAR_STYLES.length].list.push([h1, h2, 0.16 + b * 0.52, depth, b > 0.85 ? 2 : 1.1]);
+  }
   // Deterministic procedural asteroid belt, Jupiter Trojans and Kuiper belt particles.
   const BELT_ROCKS = [...Array(680)].map((_, i) => ({
     u: (i * 0.6180339887) % 1,
@@ -132,8 +142,37 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   }));
 
   // ---- geometry: Keplerian elliptical orbits (rule T1, mirrored for drawing) ------------
-  const body = (id) => C.info.bodies.find((b) => b.id === id);
-  const childrenOf = (id) => C.info.bodies.filter((b) => b.parent === id);
+  function indexInfo(info) {
+    const bodyById = new Map();
+    const childrenByParent = new Map();
+    const stationByBody = new Map();
+    const orbitSamples = new Map();
+    for (let i = 0; i < info.bodies.length; i++) {
+      const b = info.bodies[i];
+      bodyById.set(b.id, b);
+      if (b.parent) {
+        let list = childrenByParent.get(b.parent);
+        if (!list) { list = []; childrenByParent.set(b.parent, list); }
+        list.push(b);
+      }
+      if (b.orbit) {
+        const steps = b.parent ? 48 : b.kind === "comet" ? 160 : 96;
+        const pts = new Float64Array((steps + 1) * 2);
+        for (let k = 0; k <= steps; k++) {
+          const [dx, dy] = ellipseLocal(b, (k / steps) * Math.PI * 2);
+          pts[k * 2] = dx;
+          pts[k * 2 + 1] = dy;
+        }
+        orbitSamples.set(b.id, pts);
+      }
+    }
+    for (const [sid, s] of Object.entries(info.stations)) {
+      if (!stationByBody.has(s.body)) stationByBody.set(s.body, [sid, s]);
+    }
+    return { bodyById, childrenByParent, stationByBody, orbitSamples };
+  }
+  const body = (id) => (C.idx ? C.idx.bodyById.get(id) : C.info && C.info.bodies.find((b) => b.id === id));
+  const childrenOf = (id) => (C.idx ? C.idx.childrenByParent.get(id) || EMPTY_ARR : C.info ? C.info.bodies.filter((b) => b.parent === id) : EMPTY_ARR);
   function solveKepler(M, e) {
     const tau = Math.PI * 2;
     let m = ((M + Math.PI) % tau + tau) % tau - Math.PI;
@@ -164,11 +203,20 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     return solveKepler(M, b.eccentricity || 0);
   }
   function auPos(id, day) {
+    if (day === frameDay) {
+      const hit = frameAu.get(id);
+      if (hit) return hit;
+    }
     const b = body(id);
     const [px, py] = b.parent ? auPos(b.parent, day) : [0, 0];
-    if (!b.orbit) return [px, py];
-    const [dx, dy] = ellipseLocal(b, bodyAnomaly(b, day));
-    return [px + dx, py + dy];
+    let out;
+    if (!b.orbit) out = [px, py];
+    else {
+      const [dx, dy] = ellipseLocal(b, bodyAnomaly(b, day));
+      out = [px + dx, py + dy];
+    }
+    if (day === frameDay) frameAu.set(id, out);
+    return out;
   }
   // Heliocentric orbital velocity (AU/day) mirrored from campaign/orbits.py (rule T6).
   function bodyVelocity(id, day) {
@@ -290,7 +338,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   const W = () => innerWidth, H = () => innerHeight;
   const sideW = () => (innerWidth > 900 ? 360 : 0);
   // the part of the screen the map shows, clear of the top bar and the side panel
-  const topH = () => ($("space-top") && $("space-top").offsetHeight) || 48;
+  const topH = () => cachedTopH;
   const mapBox = () => [10, topH() + 8, W() - sideW() - 10, sideW() ? H() - 10 : H() * 0.54 - 20];
   const viewCentre = () => [(W() - sideW()) / 2, (H() + 50) / 2];
   function centre() { const [vx, vy] = viewCentre(); return [vx + C.panX, vy + C.panY]; }
@@ -319,9 +367,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     return [po[0] + dx * s, po[1] + dy * s];
   }
   function bodyScreen(id, day) {
+    if (day === frameDay) {
+      const hit = frameScr.get(id);
+      if (hit) return hit;
+    }
     const [cx, cy] = centre();
     const [ox, oy] = bodyOffset(id, day);
-    return [cx + ox, cy + oy];
+    const out = [cx + ox, cy + oy];
+    if (day === frameDay) frameScr.set(id, out);
+    return out;
   }
   // drawn radius of a body, as the body loop draws it
   const bodyRadius = (b, z = C.zoom) => b.size * 1.15 * Math.pow(z, 0.45);
@@ -336,20 +390,36 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     const a = reduced() ? -Math.PI / 4 : -(now / DOCK_ORBIT_MS) * Math.PI * 2;
     return { c, rad, a, p: [c[0] + Math.cos(a) * rad, c[1] + Math.sin(a) * rad] };
   }
-  const stationAt = (bid) => Object.entries(C.info.stations).find(([, s]) => s.body === bid);
+  const stationAt = (bid) => (C.idx ? C.idx.stationByBody.get(bid) : Object.entries(C.info.stations).find(([, s]) => s.body === bid));
   const stationScreen = (sid, day) => bodyScreen(C.info.stations[sid].body, day);
   // A course is a straight line in AU; on screen its ends are pinned to the bodies drawn.
-  function courseScreen(from, to, k, day0, dayK, origin, dest, arrive) {
-    const p = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
-    const s = toScreen(p);
+  function courseEnds(from, to, day0, origin, dest, arrive) {
     const s0 = origin ? stationScreen(origin, day0) : toScreen(from), t0 = toScreen(from);
     const s1 = dest ? stationScreen(dest, arrive) : toScreen(to), t1 = toScreen(to);
-    return [s[0] + (1 - k) * (s0[0] - t0[0]) + k * (s1[0] - t1[0]), s[1] + (1 - k) * (s0[1] - t0[1]) + k * (s1[1] - t1[1])];
+    return [s0[0] - t0[0], s0[1] - t0[1], s1[0] - t1[0], s1[1] - t1[1]];
+  }
+  function coursePoint(from, to, k, ends) {
+    const px = from[0] + (to[0] - from[0]) * k;
+    const py = from[1] + (to[1] - from[1]) * k;
+    const [cx, cy] = centre();
+    const r = Math.hypot(px, py);
+    let sx = cx, sy = cy;
+    if (r >= 1e-9) {
+      const f = R(r) / r;
+      sx = cx + px * f;
+      sy = cy + py * f;
+    }
+    const ik = 1 - k;
+    return [sx + ik * ends[0] + k * ends[2], sy + ik * ends[1] + k * ends[3]];
+  }
+  function courseScreen(from, to, k, day0, dayK, origin, dest, arrive) {
+    return coursePoint(from, to, k, courseEnds(from, to, day0, origin, dest, arrive));
   }
 
   // W1 to W6: other craft, the station board and the news (web/js/traffic.js)
   const traffic = initTraffic({
-    g, reduced, body, bodyScreen, bodyRadius, courseScreen, centre, mapBox, drawLabel,
+    g, reduced, body, bodyScreen, bodyRadius, courseScreen, courseEnds, coursePoint, centre, mapBox, drawLabel,
+    viewport: () => [W(), H()],
     info: () => C.info, world: () => C.world, zoom: () => C.zoom,
   });
 
@@ -516,11 +586,21 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   }
 
   // ---- drawing --------------------------------------------------------------------------
+  function refreshTopH() {
+    const el = $("space-top");
+    if (el && el.offsetHeight) cachedTopH = el.offsetHeight;
+  }
+  function scheduleDraw() {
+    if (C.open && !document.hidden && !sysRaf) sysRaf = requestAnimationFrame(draw);
+  }
   function resize() {
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(innerWidth * dpr);
     canvas.height = Math.round(innerHeight * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bgGrad = null;
+    C.cardW = 0; C.cardH = 0; C.cardX = NaN; C.cardY = NaN;
+    if (C.open) refreshTopH();
   }
   window.addEventListener("resize", resize);
   resize();
@@ -818,19 +898,23 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     }
   }
 
-  function drawBelts(cx, cy, day) {
+  function drawBelts(cx, cy, day, w, h) {
     // Main asteroid belt (2.1 to 3.3 AU)
     const [bi, bo] = C.info.belt;
     g.save();
     g.beginPath(); g.arc(cx, cy, R(bo), 0, Math.PI * 2); g.arc(cx, cy, R(bi), 0, Math.PI * 2, true);
     g.fillStyle = "rgba(255,190,90,.045)"; g.fill();
-    for (const rk of BELT_ROCKS) {
+    g.fillStyle = "rgb(220,192,145)";
+    for (let i = 0; i < BELT_ROCKS.length; i++) {
+      const rk = BELT_ROCKS[i];
       const a = bi + (bo - bi) * rk.u;
       const th = rk.a0 + day * rk.rate;
       const r = a * (1 - rk.ecc * rk.ecc) / (1 + rk.ecc * Math.cos(th - rk.w));
       const rr = R(r);
-      g.fillStyle = `rgba(220,192,145,${rk.alpha})`;
-      g.fillRect(cx + rr * Math.cos(th), cy + rr * Math.sin(th), rk.sz, rk.sz);
+      const px = cx + rr * Math.cos(th), py = cy + rr * Math.sin(th);
+      if (px < -4 || py < -4 || px > w + 4 || py > h + 4) continue;
+      g.globalAlpha = rk.alpha;
+      g.fillRect(px, py, rk.sz, rk.sz);
     }
     // Jupiter Trojans (L4 and L5 Lagrange clouds, 60 deg ahead and behind Jupiter)
     const jup = body("jupiter");
@@ -838,24 +922,33 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
       const jp = auPos("jupiter", day);
       const ja = Math.atan2(jp[1], jp[0]);
       const jr = Math.hypot(jp[0], jp[1]);
-      for (const tr of TROJANS) {
+      g.fillStyle = "rgb(205,180,145)";
+      for (let i = 0; i < TROJANS.length; i++) {
+        const tr = TROJANS[i];
         const th = ja + tr.side * (Math.PI / 3) + tr.da;
         const rr = R(jr + tr.dr);
-        g.fillStyle = `rgba(205,180,145,${tr.alpha})`;
-        g.fillRect(cx + rr * Math.cos(th), cy + rr * Math.sin(th), tr.sz, tr.sz);
+        const px = cx + rr * Math.cos(th), py = cy + rr * Math.sin(th);
+        if (px < -4 || py < -4 || px > w + 4 || py > h + 4) continue;
+        g.globalAlpha = tr.alpha;
+        g.fillRect(px, py, tr.sz, tr.sz);
       }
     }
     // Kuiper belt (30 to 50 AU)
     const [ki, ko] = C.info.kuiper || [30, 50];
+    g.globalAlpha = 1;
     g.beginPath(); g.arc(cx, cy, R(ko), 0, Math.PI * 2); g.arc(cx, cy, R(ki), 0, Math.PI * 2, true);
     g.fillStyle = "rgba(130,175,235,.04)"; g.fill();
-    for (const rk of KUIPER_ROCKS) {
+    g.fillStyle = "rgb(165,205,245)";
+    for (let i = 0; i < KUIPER_ROCKS.length; i++) {
+      const rk = KUIPER_ROCKS[i];
       const a = ki + (ko - ki) * rk.u;
       const th = rk.a0 + day * rk.rate;
       const r = a * (1 - rk.ecc * rk.ecc) / (1 + rk.ecc * Math.cos(th - rk.w));
       const rr = R(r);
-      g.fillStyle = `rgba(165,205,245,${rk.alpha})`;
-      g.fillRect(cx + rr * Math.cos(th), cy + rr * Math.sin(th), rk.sz, rk.sz);
+      const px = cx + rr * Math.cos(th), py = cy + rr * Math.sin(th);
+      if (px < -4 || py < -4 || px > w + 4 || py > h + 4) continue;
+      g.globalAlpha = rk.alpha;
+      g.fillRect(px, py, rk.sz, rk.sz);
     }
     g.restore();
   }
@@ -895,6 +988,36 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   }
 
   function traceEllipticalOrbit(b, day) {
+    const pts = C.idx && C.idx.orbitSamples.get(b.id);
+    if (pts) {
+      g.beginPath();
+      if (b.parent) {
+        const pOff = bodyScreen(b.parent, day);
+        const px = pOff[0], py = pOff[1];
+        const s = moonPx(b.orbit) / b.orbit;
+        for (let i = 0; i < pts.length; i += 2) {
+          const sx = px + pts[i] * s, sy = py + pts[i + 1] * s;
+          if (i === 0) g.moveTo(sx, sy);
+          else g.lineTo(sx, sy);
+        }
+      } else {
+        const [cx, cy] = centre();
+        const refBase = baseR() / LOG_REF;
+        for (let i = 0; i < pts.length; i += 2) {
+          const dx = pts[i], dy = pts[i + 1];
+          const r = Math.hypot(dx, dy);
+          let sx = cx, sy = cy;
+          if (r >= 1e-9) {
+            const k = (refBase * Math.log(1 + r / LOG_S)) / r;
+            sx = cx + dx * k; sy = cy + dy * k;
+          }
+          if (i === 0) g.moveTo(sx, sy);
+          else g.lineTo(sx, sy);
+        }
+      }
+      g.closePath();
+      return;
+    }
     const steps = b.parent ? 48 : b.kind === "comet" ? 160 : 96;
     const pOff = b.parent ? bodyScreen(b.parent, day) : null;
     const s = b.parent ? moonPx(b.orbit) / b.orbit : 0;
@@ -947,85 +1070,104 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   }
 
   function draw(now) {
-    if (!C.open) return;
-    requestAnimationFrame(draw);
+    sysRaf = 0;
+    if (!C.open || document.hidden) return;
+    scheduleDraw();
     if (!C.info || !C.view) return;
     if (C.anim && now - C.anim.start >= C.anim.ms) { const done = C.anim.done; C.anim = null; if (done) done(); }
     stepClock(now);
+    if (C.colony) return;
     const day = dayNow(now);
     stepCamera(now, day);
     const w = W(), h = H();
     g.clearRect(0, 0, w, h);
     const [cx, cy] = centre();
-    const bg = g.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 1.2);
-    bg.addColorStop(0, "#0f1730"); bg.addColorStop(0.55, "#070c1a"); bg.addColorStop(1, "#02040a");
-    g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    for (const [sx, sy, b, depth, col] of stars) {
-      const px = ((sx * w + C.panX * depth) % w + w) % w;
-      const py = ((sy * h + C.panY * depth) % h + h) % h;
-      g.fillStyle = `rgba(${col},${0.16 + b * 0.52})`;
-      const sz = b > 0.85 ? 2 : 1.1;
-      g.fillRect(px, py, sz, sz);
+    const rcx = Math.round(cx), rcy = Math.round(cy);
+    if (!bgGrad || bgGrad.w !== w || bgGrad.h !== h || bgGrad.cx !== rcx || bgGrad.cy !== rcy) {
+      const grad = g.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 1.2);
+      grad.addColorStop(0, "#0f1730"); grad.addColorStop(0.55, "#070c1a"); grad.addColorStop(1, "#02040a");
+      bgGrad = { w, h, cx: rcx, cy: rcy, grad };
     }
-
-    drawBelts(cx, cy, day);
-    drawStrains(cx, cy, day);
-
-    // elliptical orbits
-    const activeBody = C.hoverBody || (C.sel && C.info.stations[C.sel].body);
-    for (const b of C.info.bodies) {
-      if (!b.orbit) continue;
-      const hasStation = !!stationAt(b.id);
-      if (b.parent && !hasStation && C.zoom < 0.85 && activeBody !== b.id && activeBody !== b.parent) continue;
-      const hot = activeBody === b.id;
-      traceEllipticalOrbit(b, day);
-      if (hot) {
-        g.strokeStyle = hexA(b.colour, 0.72);
-        g.lineWidth = 1.6;
-      } else if (b.kind === "hulk") {
-        g.strokeStyle = "rgba(160,170,190,.16)";
-        g.lineWidth = 1;
-      } else if (b.kind === "comet") {
-        g.strokeStyle = "rgba(140,215,255,.16)";
-        g.lineWidth = 1;
-      } else if (b.kind === "dwarf") {
-        g.strokeStyle = "rgba(155,175,210,.13)";
-        g.lineWidth = 0.9;
-      } else if (b.parent) {
-        const a = clamp((C.zoom - 0.6) * 0.28, 0.08, 0.24);
-        g.strokeStyle = `rgba(150,180,225,${hasStation ? Math.max(0.16, a) : a})`;
-        g.lineWidth = 0.85;
-      } else {
-        g.strokeStyle = "rgba(145,178,230,.2)";
-        g.lineWidth = 1;
+    g.fillStyle = bgGrad.grad; g.fillRect(0, 0, w, h);
+    for (let bi = 0; bi < starBuckets.length; bi++) {
+      const bucket = starBuckets[bi];
+      g.fillStyle = bucket.style;
+      const list = bucket.list;
+      for (let si = 0; si < list.length; si++) {
+        const st = list[si];
+        const px = ((st[0] * w + C.panX * st[3]) % w + w) % w;
+        const py = ((st[1] * h + C.panY * st[3]) % h + h) % h;
+        g.globalAlpha = st[2];
+        g.fillRect(px, py, st[4], st[4]);
       }
-      g.setLineDash(b.kind === "hulk" ? [3, 5] : b.kind === "comet" ? [2, 4] : []);
-      g.stroke();
-      g.setLineDash([]);
-      if (hot && !b.parent && (b.eccentricity || 0) >= 0.06) {
-        // Mark perihelion (P) and aphelion (A) on highlighted eccentric orbits.
-        for (const [E, tag] of [[0, "P"], [Math.PI, "A"]]) {
-          const pt = toScreen(ellipseLocal(b, E));
-          g.fillStyle = hexA(b.colour, 0.9);
-          g.beginPath(); g.arc(pt[0], pt[1], 2.5, 0, Math.PI * 2); g.fill();
-          g.font = "600 9.5px system-ui, sans-serif"; g.textAlign = "left";
-          g.fillText(tag, pt[0] + 5, pt[1] + 3);
+    }
+    g.globalAlpha = 1;
+
+    frameAu.clear();
+    frameScr.clear();
+    frameDay = day;
+    try {
+      drawBelts(cx, cy, day, w, h);
+      drawStrains(cx, cy, day);
+
+      // elliptical orbits
+      const activeBody = C.hoverBody || (C.sel && C.info.stations[C.sel].body);
+      for (const b of C.info.bodies) {
+        if (!b.orbit) continue;
+        const hasStation = !!stationAt(b.id);
+        if (b.parent && !hasStation && C.zoom < 0.85 && activeBody !== b.id && activeBody !== b.parent) continue;
+        const hot = activeBody === b.id;
+        traceEllipticalOrbit(b, day);
+        if (hot) {
+          g.strokeStyle = hexA(b.colour, 0.72);
+          g.lineWidth = 1.6;
+        } else if (b.kind === "hulk") {
+          g.strokeStyle = "rgba(160,170,190,.16)";
+          g.lineWidth = 1;
+        } else if (b.kind === "comet") {
+          g.strokeStyle = "rgba(140,215,255,.16)";
+          g.lineWidth = 1;
+        } else if (b.kind === "dwarf") {
+          g.strokeStyle = "rgba(155,175,210,.13)";
+          g.lineWidth = 0.9;
+        } else if (b.parent) {
+          const a = clamp((C.zoom - 0.6) * 0.28, 0.08, 0.24);
+          g.strokeStyle = `rgba(150,180,225,${hasStation ? Math.max(0.16, a) : a})`;
+          g.lineWidth = 0.85;
+        } else {
+          g.strokeStyle = "rgba(145,178,230,.2)";
+          g.lineWidth = 1;
         }
+        g.setLineDash(b.kind === "hulk" ? [3, 5] : b.kind === "comet" ? [2, 4] : []);
+        g.stroke();
+        g.setLineDash([]);
+        if (hot && !b.parent && (b.eccentricity || 0) >= 0.06) {
+          // Mark perihelion (P) and aphelion (A) on highlighted eccentric orbits.
+          for (const [E, tag] of [[0, "P"], [Math.PI, "A"]]) {
+            const pt = toScreen(ellipseLocal(b, E));
+            g.fillStyle = hexA(b.colour, 0.9);
+            g.beginPath(); g.arc(pt[0], pt[1], 2.5, 0, Math.PI * 2); g.fill();
+            g.font = "600 9.5px system-ui, sans-serif"; g.textAlign = "left";
+            g.fillText(tag, pt[0] + 5, pt[1] + 3);
+          }
+        }
+        if (!b.parent && (b.kind === "planet" || b.kind === "comet" || hot)) drawOrbitWake(b, day);
       }
-      if (!b.parent && (b.kind === "planet" || b.kind === "comet" || hot)) drawOrbitWake(b, day);
-    }
 
-    // faction space
-    for (const [, s] of Object.entries(C.info.stations)) {
-      if (!s.faction) continue;
-      const p = bodyScreen(s.body, day), f = C.info.factions[s.faction];
+      // faction space
       const rad = 26 * Math.sqrt(C.zoom);
-      const gr = g.createRadialGradient(p[0], p[1], 2, p[0], p[1], rad);
-      gr.addColorStop(0, hexA(f.colour, 0.16)); gr.addColorStop(1, hexA(f.colour, 0));
-      g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], rad, 0, Math.PI * 2); g.fill();
-    }
+      const glowMargin = rad + 2;
+      for (const [, s] of Object.entries(C.info.stations)) {
+        if (!s.faction) continue;
+        const p = bodyScreen(s.body, day);
+        if (p[0] < -glowMargin || p[0] > w + glowMargin || p[1] < -glowMargin || p[1] > h + glowMargin) continue;
+        const f = C.info.factions[s.faction];
+        const gr = g.createRadialGradient(p[0], p[1], 2, p[0], p[1], rad);
+        gr.addColorStop(0, hexA(f.colour, 0.16)); gr.addColorStop(1, hexA(f.colour, 0));
+        g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], rad, 0, Math.PI * 2); g.fill();
+      }
 
-    traffic.draw(day, now);
+      traffic.draw(day, now);
 
     // the Sun
     const sunR = 28 * Math.pow(C.zoom, 0.45);
@@ -1051,6 +1193,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
       if (b.parent && !st && C.zoom < 0.85 && activeBody !== b.id && activeBody !== b.parent) continue;
       const p = bodyScreen(b.id, day);
       const r = b.size * 1.15 * Math.pow(C.zoom, 0.45);
+      const margin = st ? 240 : b.kind === "planet" ? 220 : 140;
+      if (p[0] < -margin || p[0] > w + margin || p[1] < -margin || p[1] > h + margin) continue;
       // Vector toward Sun for realistic sunlit hemisphere shading.
       const toSunX = cx - p[0], toSunY = cy - p[1];
       const toSunD = Math.hypot(toSunX, toSunY) || 1;
@@ -1173,12 +1317,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
         }
       }
     }
-    drawShip(day, now);
-    drawPolarOrbit(day, now);
-    drawBurst(now);
-    drawScaleBar();
-    traffic.drawTicker(now);
-    placeCard(now);
+      drawShip(day, now);
+      drawPolarOrbit(day, now);
+      drawBurst(now);
+      drawScaleBar();
+      traffic.drawTicker(now);
+      placeCard(now);
+    } finally {
+      frameDay = NaN;
+    }
   }
 
   function drawPolarOrbit(day, now) {
@@ -1411,10 +1558,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     const v = C.view;
     const t = C.anim ? C.anim.transit : v.transit;
     if (t) {
-      const pts = [];
-      for (let i = 0; i <= 40; i++) pts.push(courseScreen(t.from, t.to, i / 40, t.depart_day, 0, t.origin, t.dest, t.depart_day + t.days));
+      const endsT = courseEnds(t.from, t.to, t.depart_day, t.origin, t.dest, t.depart_day + t.days);
       g.strokeStyle = "rgba(79,195,247,.75)"; g.lineWidth = 1.6; g.setLineDash([]);
-      g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.stroke();
+      g.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const p = coursePoint(t.from, t.to, i / 40, endsT);
+        if (i) g.lineTo(p[0], p[1]);
+        else g.moveTo(p[0], p[1]);
+      }
+      g.stroke();
     }
     if ((!v.station && !v.free_flight) || !C.autopilot || C.anim) return;
     // the chosen course, or a faint preview of the one under the pointer
@@ -1424,20 +1576,21 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     const r = C.routes.find((x) => x.dest === target && x.throttle === (preview ? "cruise" : C.throttle));
     if (!r) return;
     const n = 48;
+    const endsR = courseEnds(r.from, r.to, day, v.station, r.dest, r.arrive);
     g.save();
     g.globalAlpha = preview ? 0.4 : 1;
     g.lineWidth = preview ? 1.5 : 2; g.setLineDash([6, 5]); g.lineDashOffset = -now / (C.throttle === "burn" && !preview ? 30 : 60);
-    let prev = null;
+    let prevX = 0, prevY = 0;
     for (let i = 0; i <= n; i++) {
       const k = i / n;
-      const p = courseScreen(r.from, r.to, k, day, 0, v.station, r.dest, r.arrive);
-      if (prev) {
+      const p = coursePoint(r.from, r.to, k, endsR);
+      if (i > 0) {
         const dk = v.day + k * r.days;
         const seg = r.segments.find((s) => s.day >= dk) || { region: "open", faction: null };
         g.strokeStyle = seg.region === "faction" && seg.faction ? hexA(C.info.factions[seg.faction].colour, 0.95) : REGION_COLOUR[seg.region] || REGION_COLOUR.open;
-        g.beginPath(); g.moveTo(...prev); g.lineTo(...p); g.stroke();
+        g.beginPath(); g.moveTo(prevX, prevY); g.lineTo(p[0], p[1]); g.stroke();
       }
-      prev = p;
+      prevX = p[0]; prevY = p[1];
     }
     g.setLineDash([]);
     // where the target will be when you arrive
@@ -1852,7 +2005,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     const el = $("space-course");
     const v = C.view;
     const r = C.sel && C.autopilot && v && (v.station || v.free_flight) && !v.outcome && C.routes.find((x) => x.dest === C.sel && x.throttle === C.throttle);
-    if (!r) { el.hidden = true; return; }
+    if (!r) { el.hidden = true; C.cardX = NaN; C.cardY = NaN; return; }
     const s = C.info.stations[C.sel];
     const f = s.faction ? C.info.factions[s.faction] : null;
     const regions = {};
@@ -1875,20 +2028,29 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     el.querySelectorAll("[data-throttle]").forEach((b) => (b.onclick = () => setThrottle(b.dataset.throttle)));
     el.querySelector(".engage").onclick = engage;
     C.cardFor = r;
+    C.cardW = el.offsetWidth;
+    C.cardH = el.offsetHeight;
+    C.cardX = NaN;
+    C.cardY = NaN;
   }
   function placeCard(now) {
     const el = $("space-course");
     if (el.hidden) return;
-    if (C.anim || !C.cardFor) { el.hidden = true; return; }
+    if (C.anim || !C.cardFor) { el.hidden = true; C.cardX = NaN; C.cardY = NaN; return; }
     const r = C.cardFor;
     const a = stationScreen(r.dest, r.arrive);
     const [x0, y0, x1, y1] = mapBox();
-    const w = el.offsetWidth, h = el.offsetHeight;
+    const w = C.cardW || (C.cardW = el.offsetWidth);
+    const h = C.cardH || (C.cardH = el.offsetHeight);
     let x = a[0] + 34;
     if (x + w > x1) x = a[0] - 34 - w;
     x = clamp(x, x0, Math.max(x0, x1 - w));
     const y = clamp(a[1] - h / 2, y0, Math.max(y0, y1 - h));
-    el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`;
+    const rx = Math.round(x), ry = Math.round(y);
+    if (rx !== C.cardX || ry !== C.cardY) {
+      C.cardX = rx; C.cardY = ry;
+      el.style.left = `${rx}px`; el.style.top = `${ry}px`;
+    }
     // a leader line from the arrival point to the card
     const ex = clamp(a[0], x, x + w), ey = clamp(a[1], y, y + h);
     g.strokeStyle = "rgba(79,195,247,.5)"; g.lineWidth = 1;
@@ -1942,7 +2104,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   function take(out) {
     C.view = out.view; C.routes = out.routes || []; C.log = out.log || C.log;
     if (out.world) C.world = out.world;
-    if (out.info) C.info = out.info;
+    if (out.info) {
+      C.info = out.info;
+      C.idx = indexInfo(out.info);
+    }
     if (out.save) storage.setJson(SAVE_KEY, out.save);
     if (C.view && C.view.free_flight) {
       if (!C.manual) initManualFromView();
@@ -2695,8 +2860,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   // ---- open, close, start ------------------------------------------------------------------
   function open() {
     $("space").hidden = false;
+    refreshTopH();
     C.clockLast = performance.now();
-    if (!C.open) { C.open = true; requestAnimationFrame(draw); }
+    C.open = true;
+    scheduleDraw();
     updateNavUi();
     syncAudio();
     sfx.bed(false);
@@ -2706,6 +2873,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     C.resumeBase = C.colony;
     leaveBase(false);
     $("space").hidden = true; C.open = false; keys.clear(); tip(null); $("space-course").hidden = true;
+    if (sysRaf) { cancelAnimationFrame(sysRaf); sysRaf = 0; }
+    C.cardX = NaN; C.cardY = NaN;
     C.clockFrac = 0; C.clockLast = 0; updateNavUi();
     music.setScene("mission");
     ambience.set({ active: false });
@@ -2773,6 +2942,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   $("sp-codex").onclick = () => openCodex();
   loadScenes();
   document.addEventListener("click", (ev) => { if (ev.target.closest("[data-close]")) selectDest(null); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (sysRaf) { cancelAnimationFrame(sysRaf); sysRaf = 0; }
+    } else if (C.open && !sysRaf) {
+      C.clockLast = performance.now();
+      C.lastFrame = 0;
+      scheduleDraw();
+    }
+  });
 
   return {
     start, open, close, afterMission, isOpen: () => C.open, state: C, hasSave: () => !!storage.get(SAVE_KEY),
@@ -2783,17 +2961,39 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   };
 }
 
+const COLOR_CACHE_MAX = 1024;
+const hexACache = new Map();
 function hexA(hex, a) {
+  const k = `${hex}|${a}`;
+  let out = hexACache.get(k);
+  if (out !== undefined) return out;
   const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  out = `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  if (hexACache.size >= COLOR_CACHE_MAX) hexACache.clear();
+  hexACache.set(k, out);
+  return out;
 }
+const lightenCache = new Map();
 function lighten(hex, k = 0.45) {
+  const key = `${hex}|${k}`;
+  let out = lightenCache.get(key);
+  if (out !== undefined) return out;
   const n = parseInt(hex.slice(1), 16);
   const f = (c) => Math.min(255, Math.round(c + (255 - c) * k));
-  return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  out = `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  if (lightenCache.size >= COLOR_CACHE_MAX) lightenCache.clear();
+  lightenCache.set(key, out);
+  return out;
 }
+const darkenCache = new Map();
 function darken(hex, k = 0.5) {
+  const key = `${hex}|${k}`;
+  let out = darkenCache.get(key);
+  if (out !== undefined) return out;
   const n = parseInt(hex.slice(1), 16);
   const f = (c) => Math.max(0, Math.round(c * (1 - k)));
-  return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  out = `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  if (darkenCache.size >= COLOR_CACHE_MAX) darkenCache.clear();
+  darkenCache.set(key, out);
+  return out;
 }

@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..config import Rules
+from . import vision
 from .actions import Stance
 from .context import Ctx
 from .cover import cover_dirs
@@ -43,10 +44,8 @@ def _sees_from(
     clear: bool | None = None,
 ) -> bool:
     """`clear` is the line-of-sight result from `origin`, when the caller already has it."""
-    from .vision import unit_can_see
-
     if clear is None:
-        clear = unit_can_see(state, viewer, target.pos, rules, origin=origin, keys=keys)
+        clear = vision.unit_can_see(state, viewer, target.pos, rules, origin=origin, keys=keys)
     if not clear:
         return False
     if not rules.stance:
@@ -63,24 +62,26 @@ def unit_sees_unit(
 
     `keys` (from `vision.sight_keys`) and `leans` (a dict filled with `vision.lean_origins`
     by square) save recomputing them when checking many pairs on one unchanged state."""
-    from .vision import lean_origins, sight_range, unit_can_see
-
-    direct = unit_can_see(state, viewer, target.pos, rules, keys=keys)
-    if _sees_from(state, viewer, viewer.pos, target, rules, keys, clear=direct):
-        return True
-    if not rules.lean or direct:
-        return False
-    dist = cheb(viewer.pos, target.pos)
-    if dist > sight_range(state, viewer.pos, target.pos, rules):
+    vpos = viewer.pos
+    tpos = target.pos
+    dx = vpos[0] - tpos[0]
+    dy = vpos[1] - tpos[1]
+    dist = max(dx if dx >= 0 else -dx, dy if dy >= 0 else -dy)
+    if dist > vision.sight_range(state, vpos, tpos, rules):
         return False
     if rules.stance and target.stance == PRONE and dist > rules.prone_sight_range:
         return False
+    direct = vision.unit_can_see(state, viewer, tpos, rules, keys=keys)
+    if _sees_from(state, viewer, vpos, target, rules, keys, clear=direct):
+        return True
+    if not rules.lean or direct:
+        return False
     if leans is None:
-        origins = lean_origins(state, viewer.pos)
+        origins = vision.lean_origins(state, vpos)
     else:
-        cached = leans.get(viewer.pos)
+        cached = leans.get(vpos)
         if cached is None:
-            cached = leans[viewer.pos] = lean_origins(state, viewer.pos)
+            cached = leans[vpos] = vision.lean_origins(state, vpos)
         origins = cached
     for lp in origins:
         if _sees_from(state, viewer, lp, target, rules, keys):

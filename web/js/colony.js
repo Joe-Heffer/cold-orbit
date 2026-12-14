@@ -15,8 +15,10 @@ const key = (p) => `${p[0]},${p[1]}`;
 export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = { ui() {} }, sideWidth = () => 380 }) {
   const ctx = canvas.getContext("2d");
   const K = {
-    open: false, info: null, cam: null, grid: null, units: [], npcs: [], at: null, goal: null,
-    hover: null, drag: null, dragged: false, last: 0, talk: null, pointAt: new Map(), kioskColour: new Map(),
+    open: false, info: null, infoView: null, viewStatic: null, visibleRows: null, darkRows: null,
+    gridStrings: null, objects: [], doorEntries: [], pointEntries: [], emptyMap: new Map(), emptyArr: [],
+    cam: null, grid: null, units: [], npcs: [], at: null, goal: null,
+    hover: null, drag: null, dragged: false, last: 0, raf: 0, talk: null, pointAt: new Map(), kioskColour: new Map(),
   };
   const W = () => canvas.clientWidth || innerWidth;
   const H = () => canvas.clientHeight || innerHeight;
@@ -30,16 +32,19 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     const goal = key(to);
     const prev = new Map([[key(from), null]]);
     const todo = [from];
-    while (todo.length) {
-      const p = todo.shift();
+    let head = 0;
+    while (head < todo.length) {
+      const p = todo[head++];
       if (key(p) === goal) {
         const path = [];
-        for (let q = p; q; q = prev.get(key(q))) path.unshift(q);
-        return path.slice(1);
+        for (let q = p; q; q = prev.get(key(q))) path.push(q);
+        path.pop();
+        return path.reverse();
       }
       for (const [dx, dy] of DIRS) {
         const q = [p[0] + dx, p[1] + dy];
-        if (!prev.has(key(q)) && passable(q[0], q[1])) { prev.set(key(q), p); todo.push(q); }
+        const kq = key(q);
+        if (!prev.has(kq) && passable(q[0], q[1])) { prev.set(kq, p); todo.push(q); }
       }
     }
     return null;
@@ -49,14 +54,16 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     const out = [];
     const seen = new Set([key(p)]);
     const todo = [p];
-    while (todo.length && out.length < n) {
-      const c = todo.shift();
+    let head = 0;
+    while (head < todo.length && out.length < n) {
+      const c = todo[head++];
       for (const [dx, dy] of DIRS) {
         const q = [c[0] + dx, c[1] + dy];
-        if (seen.has(key(q)) || !passable(q[0], q[1])) continue;
-        seen.add(key(q));
+        const kq = key(q);
+        if (seen.has(kq) || !passable(q[0], q[1])) continue;
+        seen.add(kq);
         todo.push(q);
-        if (!avoid.has(key(q)) && K.info.static[q[1]][q[0]] === ".") out.push(q);
+        if (!avoid.has(kq) && K.info.static[q[1]][q[0]] === ".") out.push(q);
         if (out.length >= n) break;
       }
     }
@@ -158,10 +165,19 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
   const personAt = (p) => K.npcs.find((n) => key(tileOf(n)) === key(p));
 
   // ---- open and close ---------------------------------------------------------------------
+  function scheduleLoop() {
+    if (K.open && !document.hidden && !K.raf) K.raf = requestAnimationFrame(loop);
+  }
   function open(info, crew) {
     K.info = info;
+    K.infoView = { width: info.width, height: info.height, room_grid: info.room_grid, rooms: info.rooms, extraction_room: info.extraction_room };
     K.grid = info.static.map((r) => r.split(""));
-    K.pointAt = new Map(Object.entries(info.points).map(([id, p]) => [key(p.pos), id]));
+    K.gridStrings = K.grid.map((r) => r.join(""));
+    K.visibleRows = Array.from({ length: info.height }, () => "1".repeat(info.width));
+    K.darkRows = Array.from({ length: info.height }, () => "0".repeat(info.width));
+    K.doorEntries = Object.entries(info.doors);
+    K.pointEntries = Object.entries(info.points);
+    K.pointAt = new Map(K.pointEntries.map(([id, p]) => [key(p.pos), id]));
     K.kioskColour = new Map();
     for (const o of info.objects) {
       if (o.kind !== "kiosk") continue;
@@ -172,6 +188,11 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
       }
       K.kioskColour.set(key(o.pos), best || "#55606e");
     }
+    K.objects = info.objects.map((o) => ({ ...o, colour: o.kind === "kiosk" ? K.kioskColour.get(key(o.pos)) : undefined }));
+    K.viewStatic = {
+      grid: K.gridStrings, visible: K.visibleRows, dark: K.darkRows, markers: K.emptyArr, turn: 0,
+      env: { doors: {}, windows: {}, pipes: {}, power: {}, objective_done: true },
+    };
     const spawn = info.spawn;
     const spots = [spawn, ...around(spawn, 4, new Set([key(spawn)]))];
     K.units = crew.map((m, i) => ({ ...m, pos: [...spots[i % spots.length]], path: [], moving: false, vel: null }));
@@ -180,12 +201,16 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     K.cam = new Camera(info.width, info.height);
     frame();
     canvas.hidden = false;
-    if (!K.open) { K.open = true; K.last = performance.now(); requestAnimationFrame(loop); }
+    K.open = true;
+    K.last = performance.now();
+    scheduleLoop();
   }
   function close() {
     K.open = false;
+    if (K.raf) { cancelAnimationFrame(K.raf); K.raf = 0; }
     canvas.hidden = true;
-    K.info = null;
+    K.info = null; K.infoView = null; K.viewStatic = null; K.visibleRows = null; K.darkRows = null;
+    K.gridStrings = null; K.objects = K.emptyArr; K.doorEntries = K.emptyArr; K.pointEntries = K.emptyArr;
   }
   // The crew changed (healed, hired, wounded): keep everyone where they stand.
   function refresh(crew) {
@@ -281,25 +306,40 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     }
     stepPeople(dt);
     // doors slide open while anyone is beside or in them
-    for (const [, p] of Object.entries(K.info.doors)) {
-      const near = [...K.units, ...K.npcs].some((u) => Math.abs(u.pos[0] - p[0]) + Math.abs(u.pos[1] - p[1]) < 1.6);
-      K.grid[p[1]][p[0]] = near ? "'" : "+";
+    for (const [, p] of K.doorEntries) {
+      const px = p[0], py = p[1];
+      let near = false;
+      for (let i = 0; i < K.units.length; i++) {
+        const u = K.units[i];
+        if (Math.abs(u.pos[0] - px) + Math.abs(u.pos[1] - py) < 1.6) { near = true; break; }
+      }
+      if (!near) {
+        for (let i = 0; i < K.npcs.length; i++) {
+          const n = K.npcs[i];
+          if (Math.abs(n.pos[0] - px) + Math.abs(n.pos[1] - py) < 1.6) { near = true; break; }
+        }
+      }
+      const ch = near ? "'" : "+";
+      if (K.grid[py][px] !== ch) {
+        K.grid[py][px] = ch;
+        K.gridStrings[py] = K.grid[py].join("");
+      }
     }
   }
 
   // ---- drawing ------------------------------------------------------------------------------
   function scene(t) {
-    const b = K.info;
-    const rows = (c) => Array.from({ length: b.height }, () => c.repeat(b.width));
     const marks = new Map();
-    for (const [id, p] of Object.entries(b.points)) {
-      const on = K.at === id || (K.hover && key(K.hover) === key(p.pos));
+    const badges = [];
+    const hoverKey = K.hover ? key(K.hover) : null;
+    for (let i = 0; i < K.pointEntries.length; i++) {
+      const [id, p] = K.pointEntries[i];
+      const pk = key(p.pos);
+      const on = K.at === id || hoverKey === pk;
       const a = on ? 0.5 : 0.22 + 0.1 * Math.sin(t / 400);
-      marks.set(key(p.pos), { fill: hexA(p.colour, a), stroke: hexA(p.colour, 0.9), lw: on ? 3 : 2 });
+      marks.set(pk, { x: p.pos[0], y: p.pos[1], fill: hexA(p.colour, a), stroke: hexA(p.colour, 0.9), lw: on ? 3 : 2 });
+      badges.push({ pos: p.pos, text: p.label, colour: hexA(p.colour, K.at === id ? 1 : 0.85), ink: "#0b0f18", z: 64 });
     }
-    const badges = Object.entries(b.points).map(([id, p]) => ({
-      pos: p.pos, text: p.label, colour: hexA(p.colour, K.at === id ? 1 : 0.85), ink: "#0b0f18", z: 64,
-    }));
     const units = K.units.map((u, i) => ({
       id: u.id, kind: "unit", side: "crew", role: u.role, status: u.status, pos: u.pos, glyph: "",
       moving: u.moving, vel: u.vel, selected: i === 0, label: "",
@@ -309,28 +349,25 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
       if (K.talk && K.talk.npc === n.id) {
         if (t > K.talk.until) K.talk = null;
         else badges.push({ pos: n.pos, text: `${n.name}: ${K.talk.text}`, colour: "rgba(240,244,255,.95)", ink: "#0b0f18", z: 80 });
-      } else if (K.hover && key(K.hover) === key(tileOf(n))) {
+      } else if (hoverKey && hoverKey === key(tileOf(n))) {
         badges.push({ pos: n.pos, text: n.ship ? `${n.name} · ${n.ship}` : n.name, colour: hexA(n.colour, 0.9), ink: "#0b0f18", z: 70 });
       }
     }
-    const objects = b.objects.map((o) => ({ ...o, colour: o.kind === "kiosk" ? K.kioskColour.get(key(o.pos)) : undefined }));
     const paths = [];
     const L = leader();
     if (L && L.path.length) paths.push({ pts: [L.pos, ...L.path], colour: "rgba(95,211,230,.55)", width: 3, dash: [6, 6] });
     return {
-      info: { width: b.width, height: b.height, room_grid: b.room_grid, rooms: b.rooms, extraction_room: b.extraction_room },
-      view: {
-        grid: K.grid.map((r) => r.join("")), visible: rows("1"), dark: rows("0"), markers: [], turn: 0,
-        env: { doors: {}, windows: {}, pipes: {}, power: {}, objective_done: true },
-      },
-      doorAt: new Map(), pipeAt: new Map(), windowAt: new Map(),
-      marks, paths, lines: [], badges, ghosts: [], units, objects, lastKnown: [],
-      showLabels: false, hoverKey: K.hover ? key(K.hover) : null, hover: K.hover,
+      info: K.infoView,
+      view: K.viewStatic,
+      doorAt: K.emptyMap, pipeAt: K.emptyMap, windowAt: K.emptyMap,
+      marks, paths, lines: K.emptyArr, badges, ghosts: K.emptyArr, units, objects: K.objects, lastKnown: K.emptyArr,
+      showLabels: false, hoverKey, hover: K.hover,
       hoverColour: "rgba(255,255,255,.7)",
     };
   }
   function loop(now) {
-    if (!K.open) return;
+    K.raf = 0;
+    if (!K.open || document.hidden) return;
     const dt = Math.min(0.1, (now - K.last) / 1000);
     K.last = now;
     const dpr = devicePixelRatio || 1;
@@ -342,7 +379,7 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     step(dt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw(ctx, K.cam, scene(now), w, h, now);
-    requestAnimationFrame(loop);
+    scheduleLoop();
   }
 
   // ---- input ----------------------------------------------------------------------------------
@@ -427,6 +464,14 @@ export function initColony({ canvas, onPoint, onLeave, onTalk = () => {}, sfx = 
     else if (k === "escape") { ev.preventDefault(); onLeave(); }
   });
   window.addEventListener("resize", () => { if (K.open) frame(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (K.raf) { cancelAnimationFrame(K.raf); K.raf = 0; }
+    } else if (K.open && !K.raf) {
+      K.last = performance.now();
+      scheduleLoop();
+    }
+  });
 
   return {
     open, close, refresh, walkTo, walkToPoint, rotate,

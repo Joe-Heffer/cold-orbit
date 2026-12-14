@@ -164,35 +164,44 @@ def trace_line(
     takes a shot meant for a crouched or prone unit. A shooter keeping low shoots over its wall.
     Units in `skip` were missed (A3) and the shot passes through them.
     Dust sparks are not reported here; see `_trace`. Pure: reads `s` only."""
+    solids: dict[Pos, Entity] = {}
+    for e in s.entities.values():
+        if e.solid and e.id != shooter and e.id not in skip and e.kind != CRATE:
+            prev = solids.get(e.pos)
+            if prev is None or e.id < prev.id:
+                solids[e.pos] = e
+    m = s.map
+    window_at = m.window_at
+    pipe_at = m.pipe_at
+    blocks_effect = s.blocks_effect
+    fire_line = s.fire_line
     squares: list[Pos] = []
     for a, b in segments:
-        for p in s.fire_line(a, b)[1:]:
+        for p in fire_line(a, b)[1:]:
             if len(squares) >= shot_range:
                 return squares, None
             squares.append(p)
-            if s.blocks_effect(p):
-                if p in s.map.window_at:
-                    return squares, ("window", s.map.window_at[p])
-                if p in s.map.pipe_at:
-                    return squares, ("pipe", s.map.pipe_at[p])
+            if blocks_effect(p):
+                if p in window_at:
+                    return squares, ("window", window_at[p])
+                if p in pipe_at:
+                    return squares, ("pipe", pipe_at[p])
                 return squares, ("wall", p)
-            for e in sorted(s.entities_at(p), key=lambda x: x.id):
-                if e.id == shooter or e.id in skip or not e.solid:
-                    continue
-                if e.kind == UNIT:
-                    wall = screen_square(s, e, a) if screens else None
-                    if wall is not None:
-                        if wall in squares:
-                            squares = squares[: squares.index(wall) + 1]
-                        else:
-                            squares[-1] = wall
-                        return squares, ("screen", e.id, wall)
-                    return squares, ("unit", e.id)
-                if e.kind == CANISTER:
-                    return squares, ("canister", e.id)
-                if e.kind == CRATE:
-                    continue  # waist-high box: shots pass over it (unless screening a crouched/prone unit)
-                return squares, ("object", e.id)
+            e = solids.get(p)
+            if e is None:
+                continue
+            if e.kind == UNIT:
+                wall = screen_square(s, e, a) if screens else None
+                if wall is not None:
+                    if wall in squares:
+                        squares = squares[: squares.index(wall) + 1]
+                    else:
+                        squares[-1] = wall
+                    return squares, ("screen", e.id, wall)
+                return squares, ("unit", e.id)
+            if e.kind == CANISTER:
+                return squares, ("canister", e.id)
+            return squares, ("object", e.id)
     return squares, None
 
 

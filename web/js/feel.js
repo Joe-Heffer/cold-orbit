@@ -65,6 +65,8 @@ export class Trauma {
   }
 }
 
+const EMPTY_BURSTS = [];
+
 // Short-lived feedback marks in real time (planning ripples, denied clicks).
 export class Bursts {
   constructor() { this.list = []; }
@@ -73,7 +75,14 @@ export class Bursts {
 
   // Live bursts with their age as k (0..1).
   live(now) {
-    this.list = this.list.filter((b) => now - b.born < b.dur);
+    if (!this.list.length) return EMPTY_BURSTS;
+    let write = 0;
+    for (let i = 0; i < this.list.length; i++) {
+      const b = this.list[i];
+      if (now - b.born < b.dur) this.list[write++] = b;
+    }
+    this.list.length = write;
+    if (!write) return EMPTY_BURSTS;
     return this.list.map((b) => ({ ...b, k: (now - b.born) / b.dur }));
   }
 }

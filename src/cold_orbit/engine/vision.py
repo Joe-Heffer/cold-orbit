@@ -6,9 +6,9 @@ from collections.abc import Callable
 from functools import lru_cache
 
 from ..config import Rules
+from . import stance
 from .events import EK
 from .grid import Pos, line, square_block
-from .stance import unit_sees_unit
 from .state import (
     DOOR,
     OPTIC_LINK,
@@ -54,6 +54,19 @@ def _ray_clear_static(
     return True
 
 
+@lru_cache(maxsize=512)
+def _open_and_holes(
+    smap: StaticMap,
+    doors_key: tuple[bool, ...],
+    holes_key: frozenset[Pos],
+) -> tuple[frozenset[Pos], frozenset[Pos]]:
+    open_doors = frozenset(
+        smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open
+    )
+    interior_holes = frozenset(p for p in holes_key if not smap.is_hull(p)) if holes_key else frozenset()
+    return open_doors, interior_holes
+
+
 @lru_cache(maxsize=65536)
 def _los_clear_cached(
     smap: StaticMap,
@@ -62,13 +75,44 @@ def _los_clear_cached(
     a: Pos,
     b: Pos,
 ) -> bool:
-    open_doors = frozenset(
-        smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open
-    )
-    interior_holes = frozenset(p for p in holes_key if not smap.is_hull(p)) if holes_key else frozenset()
+    open_doors, interior_holes = _open_and_holes(smap, doors_key, holes_key)
     return _ray_clear_static(smap, open_doors, interior_holes, line(a, b)) or _ray_clear_static(
         smap, open_doors, interior_holes, line(b, a)
     )
+
+
+@lru_cache(maxsize=4096)
+def _los_tiles_from(
+    smap: StaticMap,
+    doors_key: tuple[bool, ...],
+    holes_key: frozenset[Pos],
+    origin: Pos,
+    radius: int,
+) -> frozenset[Pos]:
+    open_doors, interior_holes = _open_and_holes(smap, doors_key, holes_key)
+    ox, oy = origin
+    w, h = smap.width, smap.height
+    y0 = max(0, oy - radius)
+    y1 = min(h, oy + radius + 1)
+    x0 = max(0, ox - radius)
+    x1 = min(w, ox + radius + 1)
+    out: set[Pos] = set()
+    for y in range(y0, y1):
+        dy = oy - y
+        if dy < 0:
+            dy = -dy
+        for x in range(x0, x1):
+            dx = ox - x
+            if dx < 0:
+                dx = -dx
+            p = (x, y)
+            if dx <= 1 and dy <= 1:
+                out.add(p)
+            elif _ray_clear_static(smap, open_doors, interior_holes, line(origin, p)) or _ray_clear_static(
+                smap, open_doors, interior_holes, line(p, origin)
+            ):
+                out.add(p)
+    return frozenset(out)
 
 
 def _clear(state: GameState, pts: tuple[Pos, ...]) -> bool:
@@ -336,7 +380,7 @@ def compute_visible_enemies(state: GameState, side: str, rules: Rules, keys: Sig
     watchers = observers(state, side)
     leans: dict[Pos, tuple[Pos, ...]] = {}
     for e in state.units(other(side)):
-        if any(unit_sees_unit(state, w, e, rules, keys, leans) for w in watchers):
+        if any(stance.unit_sees_unit(state, w, e, rules, keys, leans) for w in watchers):
             out.add(e.id)
     return out
 

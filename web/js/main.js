@@ -49,11 +49,14 @@ const { ready, call, callJson } = initWorker({
 // ---- state --------------------------------------------------------------------------
 const S = {
   info: null, view: null, plan: {}, history: [], sel: null, beat: 0, tool: null, step: null,
+  doorAt: new Map(), pipeAt: new Map(), windowAt: new Map(), planVersion: 0,
   opts: new Map(), previews: new Map(), reach: new Map(),
   hover: null, shift: false, problems: [], validateToken: 0, busy: false,
   pb: null, showLabels: false, log: [], gait: "run",
   scrub: 0, scrubTimer: null, proj: null, projToken: 0,
 };
+const FAST_PREVIEWS = new Map();
+let fastPreviewVer = -1;
 let cam = null;
 // Game feel (feel.js): screen shake, planning ripples, and timings of small reactions.
 const trauma = new Trauma();
@@ -157,6 +160,7 @@ function emptyPlan(resetHistory = true) {
   S.plan = {};
   for (const u of livingUnits()) S.plan[u.id] = Array(S.info.rules.beats).fill(null);
   if (resetHistory) S.history = [];
+  S.planVersion++;
 }
 
 function chargeInfo(uid, i, wall) {
@@ -184,16 +188,32 @@ function optsNow(uid = S.sel, idx = S.beat) {
   return S.opts.get(k);
 }
 function preview(kind, uid, at, aim, bounce = null, idx = S.beat, allowLean = true) {
+  if (fastPreviewVer !== S.planVersion || (!S.previews.size && FAST_PREVIEWS.size)) {
+    FAST_PREVIEWS.clear();
+    fastPreviewVer = S.planVersion;
+  }
+  const leanFlag = kind === "throw" ? false : (!bounce && !!allowLean);
+  const fk = `${idx}|${kind}|${uid}|${key(at)}|${key(aim)}|${bounce ? key(bounce) : ""}|${leanFlag ? "1" : "0"}`;
+  if (FAST_PREVIEWS.has(fk)) return FAST_PREVIEWS.get(fk);
   const pos = kind === "throw" ? null : crewPositionsAt(idx);
   const st = kind === "throw" ? null : Object.fromEntries(Object.keys(S.plan).map((u) => [u, stanceDuring(u, idx)]));
-  const leanFlag = kind === "throw" ? false : (!bounce && !!allowLean);
   const k = `${kind}|${uid}|${key(at)}|${key(aim)}|${bounce ? key(bounce) : ""}|${leanFlag ? "1" : "0"}|${pos ? JSON.stringify(pos) : ""}|${st ? JSON.stringify(st) : ""}`;
-  if (S.previews.has(k)) return S.previews.get(k);
+  if (S.previews.has(k)) {
+    const existing = S.previews.get(k);
+    if (existing !== null) FAST_PREVIEWS.set(fk, existing);
+    return existing;
+  }
   S.previews.set(k, null);
+  FAST_PREVIEWS.set(fk, null);
+  const ver = S.planVersion;
   const req = kind === "throw"
     ? callJson("preview_throw", JSON.stringify(at), JSON.stringify(aim))
     : callJson("preview_shot", uid, JSON.stringify(at), JSON.stringify(aim), JSON.stringify(bounce), JSON.stringify(pos), JSON.stringify(st), leanFlag);
-  req.then((r) => { S.previews.set(k, r); if (!S.pb) drawTimeline(); }).catch(() => {});
+  req.then((r) => {
+    S.previews.set(k, r);
+    if (fastPreviewVer === ver) FAST_PREVIEWS.set(fk, r);
+    if (!S.pb) drawTimeline();
+  }).catch(() => {});
   return null;
 }
 
@@ -1035,6 +1055,7 @@ function appendLog(turn, beats) {
 
 // ---- plan checks ----------------------------------------------------------------------
 async function planChanged() {
+  S.planVersion++;
   drawHud();
   const token = ++S.validateToken;
   const pToken = ++S.projToken;
@@ -1096,7 +1117,7 @@ function entityItems(view) {
   return { units, objects };
 }
 
-function planningScene() {
+function planningScene(hoverIntent = undefined) {
   const sc = baseScene(S.view);
   const { units, objects } = entityItems(S.view);
   const now = performance.now();
@@ -1110,7 +1131,7 @@ function planningScene() {
   sc.units = units; sc.objects = objects;
   sc.bursts = bursts.live(now);
   sc.lastKnown = S.view.last_known;
-  const mark = (p, fill, stroke, lw) => sc.marks.set(key(p), { fill, stroke, lw });
+  const mark = (p, fill, stroke, lw) => sc.marks.set(key(p), { x: p[0], y: p[1], fill, stroke, lw });
   // charges already on the walls, with when they blow
   for (const o of objects) {
     if (o.kind !== "charge" || !o.blows) continue;
@@ -1333,7 +1354,7 @@ function planningScene() {
   }
 
   // hover: what the click would do
-  const it = intentAt(S.hover);
+  const it = hoverIntent !== undefined ? hoverIntent : intentAt(S.hover);
   if (it && S.sel) {
     const at = atFor(S.sel, S.beat);
     if (it.kind === "move") {
@@ -1443,13 +1464,13 @@ function planningScene() {
   return sc;
 }
 
-function hintFor() {
+function hintFor(hoverIntent = undefined) {
   if (S.pb) {
     const b = S.pb.beats[S.pb.i];
     return `Turn ${S.pb.turn}, beat ${b.beat} of ${S.info.rules.beats}: everyone acts at once. Captions show what happened.`;
   }
   if (!S.view || S.view.outcome) return "";
-  const it = intentAt(S.hover);
+  const it = hoverIntent !== undefined ? hoverIntent : intentAt(S.hover);
   if (it) return it.text;
   const g = S.hover && guardsInSight().find((e) => same(e.pos, S.hover));
   if (g) return `Guard ${g.id.slice(1)}${g.status === "wounded" ? " (wounded)" : ""}${g.pinned ? " (pinned)" : ""}${g.stance && g.stance !== "stand" ? ` (${STANCE_NAME[g.stance]})` : ""}. Red squares: where it could walk this beat.`;
@@ -1464,6 +1485,10 @@ const canvas = $("stage");
 const ctx2d = canvas.getContext("2d");
 let lastHint = null;
 let lastBeatShown = -1;
+let mainRaf = 0;
+function scheduleMainFrame() {
+  if (!document.hidden && !mainRaf) mainRaf = requestAnimationFrame(frame);
+}
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -1505,12 +1530,15 @@ function zoomStep(factor) {
 }
 
 function frame(now) {
-  requestAnimationFrame(frame);
+  mainRaf = 0;
+  if (document.hidden) return;
+  scheduleMainFrame();
   const dt = Math.min(100, now - (FEEL.lastNow || now));
   FEEL.lastNow = now;
-  if (!S.view || !cam) return;
+  const titleEl = $("title");
+  if (!S.view || !cam || (space && space.isOpen()) || (titleEl && !titleEl.hidden)) return;
   feelCamera(dt, now);
-  let sc;
+  let sc, hoverIntent;
   if (S.pb) {
     const pb = S.pb;
     const anim = pb.anims[pb.i];
@@ -1557,7 +1585,8 @@ function frame(now) {
     sc.lastKnown = f.view.last_known.filter((l) => !sc.units.some((u) => u.id === l.id));
     sc.fx = f.fx;
   } else {
-    sc = planningScene();
+    hoverIntent = S.view.outcome ? null : intentAt(S.hover);
+    sc = planningScene(hoverIntent);
   }
   trauma.update(dt, now);
   cam.shakeX = trauma.x; cam.shakeY = trauma.y; cam.shakeRot = trauma.rot;
@@ -1565,7 +1594,7 @@ function frame(now) {
   if (!S.hover) FEEL.hoverDraw = null;
   else if (!FEEL.hoverDraw || reducedMotion()) FEEL.hoverDraw = [...S.hover];
   else FEEL.hoverDraw = [approach(FEEL.hoverDraw[0], S.hover[0], 28, dt), approach(FEEL.hoverDraw[1], S.hover[1], 28, dt)];
-  const hint = hintFor();
+  const hint = hintFor(hoverIntent);
   if (hint !== lastHint) { $("hint").innerHTML = hint; lastHint = hint; }
   draw(ctx2d, cam, sc, innerWidth, innerHeight, now);
 }
@@ -1852,6 +1881,10 @@ function syncMissionMusic(view, phase) {
 function begin(out) {
   campaignControls();
   S.info = out.info; S.view = out.view;
+  S.doorAt = new Map(Object.entries(S.info.doors).map(([id, p]) => [key(p), id]));
+  S.pipeAt = new Map(Object.entries(S.info.pipes || {}).map(([id, p]) => [key(p), id]));
+  S.windowAt = new Map(Object.entries(S.info.windows || {}).map(([id, p]) => [key(p), id]));
+  S.planVersion++;
   if (!S.view.env.objective_done && music.wanted === "extraction") music.setScene("mission");
   syncMissionMusic(S.view, "plan");
   cam = new Camera(S.info.width, S.info.height);
@@ -1882,7 +1915,11 @@ function resumePlanningClock() {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) clockPause();
-  else resumePlanningClock();
+  else {
+    resumePlanningClock();
+    FEEL.lastNow = performance.now();
+    scheduleMainFrame();
+  }
 });
 
 async function endTurn() {
@@ -2212,7 +2249,7 @@ initDevice();
 
 // ---- start --------------------------------------------------------------------------------
 resize();
-requestAnimationFrame(frame);
+scheduleMainFrame();
 ready.then((maps) => {
   const sel = $("map");
   for (const m of maps) sel.add(new Option(m.replace(/^data\//, "").replace(/\.toml$/, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), m));

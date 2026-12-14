@@ -16,35 +16,66 @@ async function fetchText(path) {
   return res.text();
 }
 
+async function fetchJson(path) {
+  return JSON.parse(await fetchText(path));
+}
+
+async function loadAssets() {
+  const manifest = await fetchJson("manifest.json");
+  if (manifest.bundle) {
+    try {
+      const b = await fetchJson(manifest.bundle);
+      return {
+        pyFiles: Object.entries(b.python),
+        config: b.config,
+        maps: b.maps,
+        campaign: b.campaign || {},
+      };
+    } catch {
+      // Fall back to individual files if the bundle is unavailable.
+    }
+  }
+  const [pyFiles, config, mapEntries, campEntries] = await Promise.all([
+    Promise.all(manifest.python.map(async (f) => [f.replace(/^py\//, ""), await fetchText(f)])),
+    fetchText(manifest.config),
+    Promise.all(manifest.maps.map(async (m) => [m, await fetchText(m)])),
+    Promise.all(Object.entries(manifest.campaign || {}).map(async ([name, path]) => [name, await fetchText(path)])),
+  ]);
+  return {
+    pyFiles,
+    config,
+    maps: Object.fromEntries(mapEntries),
+    campaign: Object.fromEntries(campEntries),
+  };
+}
+
 async function init() {
+  const assetsPromise = loadAssets();
   postMessage({ progress: "Loading Python…" });
   py = await loadPyodide();
   postMessage({ progress: "Loading pydantic…" });
   await py.loadPackage("pydantic");
   postMessage({ progress: "Loading the game engine…" });
-  const manifest = JSON.parse(await fetchText("manifest.json"));
+  const assets = await assetsPromise;
   const root = "/home/pyodide/site";
-  const files = await Promise.all(
-    manifest.python.map(async (f) => [f, await fetchText(f)])
-  );
-  for (const [f, text] of files) {
-    const dest = `${root}/${f.replace(/^py\//, "")}`;
-    py.FS.mkdirTree(dest.slice(0, dest.lastIndexOf("/")));
+  const madeDirs = new Set();
+  for (const [rel, text] of assets.pyFiles) {
+    const dest = `${root}/${rel}`;
+    const dir = dest.slice(0, dest.lastIndexOf("/"));
+    if (!madeDirs.has(dir)) {
+      madeDirs.add(dir);
+      py.FS.mkdirTree(dir);
+    }
     py.FS.writeFile(dest, text);
   }
   py.runPython(`import sys\nsys.path.insert(0, ${JSON.stringify(root)})`);
-  texts.config = await fetchText(manifest.config);
-  texts.maps = {};
-  for (const m of manifest.maps) {
-    texts.maps[m] = await fetchText(m);
-  }
-  const campaign = {};
-  for (const [name, path] of Object.entries(manifest.campaign || {})) {
-    campaign[name] = await fetchText(path);
-  }
+  texts.config = assets.config;
+  texts.maps = assets.maps;
   api = py.pyimport("cold_orbit.web_api");
-  const byName = Object.fromEntries(Object.entries(texts.maps).map(([p, t]) => [p.replace(/^.*\//, "").replace(/\.toml$/, ""), t]));
-  api.set_data(JSON.stringify({ config: texts.config, maps: byName, campaign }));
+  const byName = Object.fromEntries(
+    Object.entries(texts.maps).map(([p, t]) => [p.replace(/^.*\//, "").replace(/\.toml$/, ""), t])
+  );
+  api.set_data(JSON.stringify({ config: texts.config, maps: byName, campaign: assets.campaign }));
   postMessage({ ready: true, maps: Object.keys(texts.maps) });
 }
 

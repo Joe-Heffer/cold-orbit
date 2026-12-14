@@ -316,7 +316,11 @@ def phase_environment(ctx: Ctx) -> None:
     if s.exterior == "vacuum":
         for zone, breaches in s.air_zones():
             if zone:
-                mean = sum(pressure.get(p, 0.0) for p in zone) / len(zone)
+                try:
+                    total = sum(map(pressure.__getitem__, zone))
+                except KeyError:
+                    total = sum(pressure.get(p, 0.0) for p in zone)
+                mean = total / len(zone)
             else:
                 mean = 0.0
             if breaches:
