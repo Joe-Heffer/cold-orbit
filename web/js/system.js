@@ -54,11 +54,11 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   }
   const canvas = $("space-canvas");
   const g = canvas.getContext("2d");
-  // Screen pixels per unit of the map's log scale, relative to the original layout. Raising it
+  // Screen pixels per unit of the map's radial scale, relative to the original layout. Raising it
   // spreads the bodies, moons and stations further apart at every zoom level without changing
   // their drawn sizes, the zoom thresholds for labels or any rule.
   const MAP_SCALE = 3.5;
-  const ZOOM_MIN = 0.36 / MAP_SCALE;
+  const ZOOM_MIN = 0.15 / MAP_SCALE;
   const ZOOM_MAX = 18;
   const DEFAULT_SPEED = 1 / 24; // 1 day every 24 seconds (1 game hour a second)
   // Manual helm keeps its own warp: at one game hour a second a burn moves the ship by less
@@ -342,10 +342,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   const mapBox = () => [10, topH() + 8, W() - sideW() - 10, sideW() ? H() - 10 : H() * 0.54 - 20];
   const viewCentre = () => [(W() - sideW()) / 2, (H() + 50) / 2];
   function centre() { const [vx, vy] = viewCentre(); return [vx + C.panX, vy + C.panY]; }
-  const LOG_S = 0.25;
-  const LOG_REF = Math.log(1 + 10.0 / LOG_S);
+  // Distance from the Sun is drawn as AU^RADIAL_POWER: a true linear map would crush the inner
+  // planets into the Sun, while the old logarithm made Neptune look barely further out than
+  // Jupiter. 0.6 keeps Mercury and Venus legible and puts Neptune about eight times further
+  // out than Earth (30 times in reality). 10 AU maps to one `baseR`.
+  const RADIAL_POWER = 0.6;
+  const radialUnit = (au) => Math.pow(au / 10, RADIAL_POWER);
   function baseR(z = C.zoom) { return Math.min(W() - sideW(), H() - 60) * 0.58 * MAP_SCALE * z; }
-  const R = (au, z = C.zoom) => baseR(z) * Math.log(1 + au / LOG_S) / LOG_REF;
+  const R = (au, z = C.zoom) => baseR(z) * radialUnit(au);
   function auOffset(p, z = C.zoom) {
     const r = Math.hypot(p[0], p[1]);
     if (r < 1e-9) return [0, 0];
@@ -461,7 +465,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     C.follow = null;
     if (name === "ship") return focusShip(2.4);
     // each preset frames the same region whatever MAP_SCALE is
-    const presets = { inner: 1.85, belt: 1.2, giants: 0.92, outer: 0.62, full: 0.48 };
+    const presets = { inner: 3.2, belt: 1.78, giants: 1.11, outer: 0.44, full: 0.195 };
     C.tzoom = clamp((presets[name] || MAP_SCALE) / MAP_SCALE, ZOOM_MIN, ZOOM_MAX);
     C.tpanX = 0; C.tpanY = 0;
     if (reduced()) snapCamera(C.tzoom, C.tpanX, C.tpanY);
@@ -1002,13 +1006,13 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
         }
       } else {
         const [cx, cy] = centre();
-        const refBase = baseR() / LOG_REF;
+        const base = baseR();
         for (let i = 0; i < pts.length; i += 2) {
           const dx = pts[i], dy = pts[i + 1];
           const r = Math.hypot(dx, dy);
           let sx = cx, sy = cy;
           if (r >= 1e-9) {
-            const k = (refBase * Math.log(1 + r / LOG_S)) / r;
+            const k = (base * radialUnit(r)) / r;
             sx = cx + dx * k; sy = cy + dy * k;
           }
           if (i === 0) g.moveTo(sx, sy);
@@ -1065,7 +1069,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     g.moveTo(bx, by - 4); g.lineTo(bx, by); g.lineTo(bx + px, by); g.lineTo(bx + px, by - 4);
     g.stroke();
     g.font = "500 10.5px system-ui, sans-serif"; g.textAlign = "center"; g.fillStyle = "rgba(195,215,245,.75)";
-    g.fillText(`~${au} AU (log scale)`, bx + px / 2, by - 6);
+    g.fillText(`~${au} AU (compressed scale)`, bx + px / 2, by - 6);
     g.restore();
   }
 
