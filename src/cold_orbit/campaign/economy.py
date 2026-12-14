@@ -93,9 +93,22 @@ def evade(s: CampaignState, cc: CampaignConfig) -> float:
     return sum(u.evade for u in _upgrades(s, cc))
 
 
+def station_bonus(s: CampaignState, cc: CampaignConfig, station: str) -> int:
+    """B5: upgrade bonus for a battle station (helm, guns, engines, sensors)."""
+    if station not in ("helm", "guns", "engines", "sensors"):
+        return 0
+    return sum(int(getattr(u, station, 0)) for u in _upgrades(s, cc))
+
+
 def helm(s: CampaignState, cc: CampaignConfig) -> int:
     """B5: helm rating the ship's upgrades add in an engagement."""
-    return sum(u.helm for u in _upgrades(s, cc))
+    return station_bonus(s, cc, "helm")
+
+
+def battle_heat_max(s: CampaignState, cc: CampaignConfig) -> int:
+    """B8: maximum battle heat before scram, including radiator upgrades."""
+    base = cc.rules.battle.heat_max if cc.rules.battle else 0
+    return base + sum(u.heat_max for u in _upgrades(s, cc))
 
 
 def has_scoop(s: CampaignState, cc: CampaignConfig) -> bool:

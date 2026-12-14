@@ -29,7 +29,8 @@ class BattleOrder:
     """B3: one round of an engagement: a manoeuvre and an order."""
 
     manoeuvre: str  # close | hold | break
-    order: str  # fire | jam | brace | vent
+    order: str  # fire | lock | jam | brace | vent
+    target: str = "hull"  # hull | drives | weapons | radiators
 
 
 @dataclass(frozen=True)

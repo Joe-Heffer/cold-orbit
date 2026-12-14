@@ -15,6 +15,7 @@ from cold_orbit.campaign.actions import (
     Survey,
     Travel,
     Undock,
+    Yield,
 )
 from cold_orbit.campaign.apply import CampaignError, apply, new_campaign
 from cold_orbit.campaign.config import load_campaign
@@ -94,8 +95,16 @@ def test_skim_fuel_and_orbital_hazard_rotation() -> None:
     s.ship.fuel = 100
     # Fly to Europa (icy moon with radiation wake).
     s, _ = apply(s, Orbit("europa"), cc)
-    while s.encounter is not None:
-        s, _ = apply(s, Choose(0), cc)
+    while s.encounter is not None or s.battle is not None:
+        if s.encounter is not None:
+            choices = make_view(s, cc)["encounter"]["choices"]
+            idx = next(
+                (i for i, c in enumerate(choices) if not c["blocked"] and not c["boards"] and not c["engagement"]),
+                0,
+            )
+            s, _ = apply(s, Choose(idx), cc)
+        else:
+            s, _ = apply(s, Yield(), cc)
     assert s.orbit is not None and s.orbit.body == "europa"
 
     haz = hazard_sectors(cc, "europa", s.orbit.total_watches)

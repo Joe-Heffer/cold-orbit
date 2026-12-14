@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.0](https://github.com/Joe-Heffer/cold-orbit/compare/v0.3.0...v0.4.0) (2026-12-14)
+
+
+### Features
+
+* draw system map distances on a power-law scale ([#172](https://github.com/Joe-Heffer/cold-orbit/issues/172)) ([5043472](https://github.com/Joe-Heffer/cold-orbit/commit/5043472bcb86108e82b91afb3a48f6f5dce65441))
+* expand spaceship combat gameplay, tactical battle theatre and placeholder ship graphics ([#174](https://github.com/Joe-Heffer/cold-orbit/issues/174)) ([67ee59a](https://github.com/Joe-Heffer/cold-orbit/commit/67ee59a218141f99d8f72b4745fe0600cb4b2253))
+* play boardings of your own ship as defence ([#173](https://github.com/Joe-Heffer/cold-orbit/issues/173)) ([6b22a52](https://github.com/Joe-Heffer/cold-orbit/commit/6b22a5224fdb339daa320333a10e87b1eec1d840))
+* **web:** view and name the ship before meeting the crew ([#171](https://github.com/Joe-Heffer/cold-orbit/issues/171)) ([1cb6ef8](https://github.com/Joe-Heffer/cold-orbit/commit/1cb6ef8dca040d317be60db3b8f6b52f2374ec37))
+
+
+### Bug fixes
+
+* keep the release workflow green when the release PR has already merged ([#169](https://github.com/Joe-Heffer/cold-orbit/issues/169)) ([d50293e](https://github.com/Joe-Heffer/cold-orbit/commit/d50293e5bae276136277f03f49ae78fe1e484f6c))
+* refresh uv.lock for 0.3.0 and merge release PRs only after it ([#168](https://github.com/Joe-Heffer/cold-orbit/issues/168)) ([af0af8e](https://github.com/Joe-Heffer/cold-orbit/commit/af0af8e3b7789c44fa7cb4fe2252a46f5f4ed23d))
+* **web:** self-host three.js for ship preview and harden loading ([#167](https://github.com/Joe-Heffer/cold-orbit/issues/167)) ([a6f0445](https://github.com/Joe-Heffer/cold-orbit/commit/a6f04454ac859fa90f84848653539a9f5dbec09a))
+
+
+### Performance
+
+* optimise engine, campaign, Pyodide bridge and browser rendering ([#170](https://github.com/Joe-Heffer/cold-orbit/issues/170)) ([31dcea1](https://github.com/Joe-Heffer/cold-orbit/commit/31dcea14521e47f1061cc93b98dc32bc60573ca5))
+
 ## [0.3.0](https://github.com/Joe-Heffer/cold-orbit/compare/v0.2.0...v0.3.0) (2026-12-14)
 
 

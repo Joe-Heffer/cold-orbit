@@ -20,6 +20,11 @@ vent_at = 7
 aggression = 0.6
 flee_below = 0.3
 wander = 0.1
+lock_bias = 0.12
+preferred_target = "drives"
+silhouette = "tugs"
+accent = "#ff9f43"
+weapon_style = "laser"
 win = { text = "The lead tug's reactor shielding fails and both break off. You sweep up what they dumped.", credits = 220, cargo = { parts = 3 } }
 escape = { text = "They fall behind. Tugs were never built to chase." }
 board = { text = "Grapples bite. Their boarding party is coming through the airlock and your crew are waiting.", board = "kittiwake", board_defend = true, board_guards = "ai", reward = { text = "Their ship is yours to strip.", credits = 600, cargo = { parts = 6 } } }
@@ -40,8 +45,63 @@ vent_at = 6
 aggression = 0.8
 flee_below = 0.25
 wander = 0.05
+lock_bias = 0.35
+preferred_target = "weapons"
+silhouette = "gunship"
+accent = "#ff6b6b"
+weapon_style = "railgun"
 win = { text = "You burn out their drive and leave them drifting. They will remember.", rep = { "@faction" = -15 } }
 escape = { text = "You burn for the dark and lose them.", rep = { "@faction" = -5 } }
 board = { text = "You close under their gun and grapple. Their marines meet you at the lock.", board = "derelict", board_guards = "ai:alert", reward = { text = "You take their armoury and slip away before help arrives.", credits = 500, cargo = { parts = 4 } }, rep = { "@faction" = -20 } }
 standoff = { text = "Running low on reaction mass, the gunship logs your transponder and turns for home.", rep = { "@faction" = -5 } }
 surrender = { text = "You heave to. They strip half the hold and fine you on top.", lose_cargo = 0.5, credits = -200 }
+
+[ships.corsair]
+name = "Belt corsair"
+text = "A fast, refitted courier with bolted-on autocannons and scorched radiator fins. It wants to keep inside Medium range and bleed your systems."
+hull = 38
+helm = 3
+guns = 2
+engines = 2
+sensors = 2
+start_range = 2
+preferred = [1, 2]
+vent_at = 6
+aggression = 0.7
+flee_below = 0.25
+wander = 0.12
+lock_bias = 0.4
+preferred_target = "radiators"
+silhouette = "corsair"
+accent = "#e07bff"
+weapon_style = "autocannon"
+win = { text = "The corsair's spine splits behind the bridge. You recover her stores from the debris.", credits = 340, cargo = { medicine = 3, parts = 2 } }
+escape = { text = "You lose the corsair against the clutter of the lane." }
+board = { text = "You lock collars and blow the hatch. The corsair's crew are waiting in the hold.", board = "derelict", board_guards = "ai", reward = { text = "You clear the courier and strip her lockers.", credits = 550, cargo = { parts = 5 } } }
+standoff = { text = "Her heat alarms screaming, the corsair breaks off to find easier prey." }
+surrender = { text = "You cut thrust and dump the hold. The corsair scoops the crates and vanishes.", lose_cargo = 0.5, credits = -180 }
+
+[ships.drone_skiff]
+name = "Autonomous interceptor"
+text = "A silent machine-mind picket craft with a pale lance emitter and no transponder. It never yields and never breaks off early."
+hull = 36
+helm = 2
+guns = 2
+engines = 3
+sensors = 3
+start_range = 2
+preferred = [2, 2]
+vent_at = 7
+aggression = 0.65
+flee_below = 0.0
+wander = 0.05
+lock_bias = 0.45
+preferred_target = "drives"
+silhouette = "drone"
+accent = "#5cffd6"
+weapon_style = "lance"
+win = { text = "The picket tumbles dead. Its memory core yields unindexed orbital telemetry.", credits = 280, cargo = { parts = 4 }, lead = true }
+escape = { text = "You burn hard out of its sensor cone and drop into cold drift." }
+board = { text = "You clamp onto the hull and force the service hatch. Security frames wake inside.", board = "derelict", board_guards = "ai", board_frames = true, reward = { text = "You disarm the core and pull its salvage and navigation log.", credits = 500, cargo = { parts = 5 }, lead = true } }
+standoff = { text = "The machine mind cuts thrust abruptly and slips back into the dark." }
+surrender = { text = "You dump half your cargo as chaff and coast clear while the picket scans the drift.", lose_cargo = 0.5 }

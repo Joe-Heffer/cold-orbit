@@ -219,3 +219,44 @@ label = "Vent the hold and break free"
 check = { chance = 0.5, evade = true }
 success = { text = "The grapples tear loose with half your cargo.", lose_cargo = 0.5 }
 failure = { text = "The grapples hold; you tear free at the cost of a bay.", lose_cargo = 0.5, hull = -25 }
+
+[encounters.corsair]
+title = "Belt corsair"
+text = "A sleek, scarred courier drops out of sunward glare and paints you with a targeting radar. Her hail is brief: dump two hundred and fifty credits or run your guns."
+regions = ["belt", "open"]
+weight = 1.5
+
+[[encounters.corsair.choices]]
+label = "Engage"
+success = { text = "You bring the turret round and answer with hard burn.", battle = "corsair" }
+
+[[encounters.corsair.choices]]
+label = "Burn hard and lose her"
+check = { chance = 0.4, evade = true }
+success = { text = "You cut behind a tumbling rock and shake her track.", fuel = -8 }
+failure = { text = "Autocannon fire rakes the stern before you clear her arc.", fuel = -8, hull = -18 }
+
+[[encounters.corsair.choices]]
+label = "Wire tribute (250 cr)"
+needs_credits = 250
+success = { text = "The courier banks away without another word.", credits = -250 }
+
+[encounters.picket]
+title = "Silent picket"
+text = "Your scout catches a cold silhouette holding station along your lane: a pre-Singularity autonomous interceptor waking on passive sensors."
+regions = ["open", "belt"]
+weight = 1.0
+
+[[encounters.picket.choices]]
+label = "Fight"
+success = { text = "Its optic eye snaps onto you and its drives flare cyan.", battle = "drone_skiff" }
+
+[[encounters.picket.choices]]
+label = "Spoof IFF and slip past"
+check = { chance = 0.45, role = "scout", role_bonus = 0.3, evade = true }
+success = { text = "Your scout replays an old Compact transponder code and the picket lets you coast past." }
+failure = { text = "The spoof fails; a brief lance burn scores your plating before you pull away.", hull = -14, fuel = -5 }
+
+[[encounters.picket.choices]]
+label = "Cut drives and drift dark"
+success = { text = "Two days of cold silence until the picket moves down-orbit.", days = 2 }

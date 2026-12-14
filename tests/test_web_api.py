@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 from pathlib import Path
 
 from cold_orbit import web_api
@@ -554,6 +555,48 @@ def test_ship_preview_assets_are_self_hosted():
 
     sw = (web / "sw.js").read_text(encoding="utf-8")
     assert ".protocol" in sw
+
+
+def _glb_tri_count(path: Path) -> int:
+    data = path.read_bytes()
+    assert data[:4] == b"glTF", f"{path.name}: missing glTF header"
+    chunk_len, chunk_type = struct.unpack("<II", data[12:20])
+    assert chunk_type == 0x4E4F534A, f"{path.name}: first GLB chunk is not JSON"
+    gltf = json.loads(data[20 : 20 + chunk_len].decode("utf-8"))
+    accessors = gltf["accessors"]
+    tris = 0
+    for mesh in gltf["meshes"]:
+        for prim in mesh["primitives"]:
+            assert prim.get("mode", 4) == 4, f"{path.name}: non-triangle primitive mode"
+            if "indices" in prim:
+                tris += accessors[prim["indices"]]["count"] // 3
+            else:
+                tris += accessors[prim["attributes"]["POSITION"]]["count"] // 3
+    return tris
+
+
+def test_crew_character_models_and_sprites():
+    """All 12 sculpted low-poly crew GLBs meet their triangle budgets and are baked cleanly
+    into the browser sprite atlas alongside prone rendering support."""
+    crew_dir = ROOT / "art" / "models" / "crew"
+    atlas_json = json.loads((ROOT / "web" / "sprites" / "atlas.json").read_text(encoding="utf-8"))
+    atlas_png = (ROOT / "web" / "sprites" / "atlas.png").read_bytes()
+    assert atlas_png[:8] == b"\x89PNG\r\n\x1a\n"
+    png_w, png_h = struct.unpack(">II", atlas_png[16:24])
+    assert atlas_json["width"] == png_w and atlas_json["height"] == png_h
+
+    budgets = {"": 1800, "_prone": 1600, "_dead": 1600}
+    for role in ("engineer", "gunner", "scout", "leader"):
+        for suffix, cap in budgets.items():
+            name = f"crew_{role}{suffix}"
+            tris = _glb_tri_count(crew_dir / f"{name}.glb")
+            assert 100 <= tris <= cap, f"{name}.glb has {tris} tris (budget 100..{cap})"
+            assert atlas_json["sprites"].get(name) == {"views": 1}, f"missing sprite metadata for {name}"
+            frame = atlas_json["frames"].get(f"{name}/0")
+            assert frame is not None, f"missing frame {name}/0"
+            assert frame["w"] > 0 and frame["h"] > 0
+            assert 0 <= frame["x"] and frame["x"] + frame["w"] <= png_w
+            assert 0 <= frame["y"] and frame["y"] + frame["h"] <= png_h
 
 
 def test_resolve_flags_a_crew_shot_the_guard_dodged():

@@ -10,9 +10,7 @@ function rgb(hex, prefix = "C") {
 const full = { H: 34 };   // iso.js WALL_H
 const low = { H: 9 };     // iso.js LOW_WALL_H
 
-// ROLE_COLOUR, CREW_BODY and GUARD_BODY in render.js
-const ROLE = { engineer: "#f2a541", gunner: "#b18cff", scout: "#5fe0a0", leader: "#ffd84d" };
-const CREW = { ...rgb("#3fb6d6", "B"), ...rgb("#e0e6ec", "H"), ...rgb("#a0e6ff", "V") };
+// ROLE_COLOUR and GUARD_BODY in render.js; crew vac-suit colours live in art/crew/common.py
 const GUARD = { ...rgb("#e5484d", "B"), ...rgb("#8c2a2e", "T"), ...rgb("#3a2224", "H"), ...rgb("#ff8f6b", "V") };
 
 export const SPRITES = [
@@ -47,10 +45,11 @@ export const SPRITES = [
   { name: "grenade", model: "grenade", views: 1 },
   { name: "decoy", model: "decoy", views: 1 },
 
-  // units: one view, always facing the camera, like the procedural figures
+  // player crew: sculpted low-poly GLBs built with gabogrid (art/crew/)
   ...["engineer", "gunner", "scout", "leader"].flatMap((role) => [
-    { name: `crew_${role}`, model: "figure", params: { ...CREW, ...rgb(ROLE[role], "T") }, views: 1 },
-    { name: `crew_${role}_dead`, model: "figure_down", params: { ...CREW, ...rgb(ROLE[role], "T") }, views: 1 },
+    { name: `crew_${role}`, glb: `crew/crew_${role}.glb`, views: 1, style: "crew", scale: 0.58, rotZ: 135, mirror: false },
+    { name: `crew_${role}_prone`, glb: `crew/crew_${role}_prone.glb`, views: 1, style: "crew", scale: 0.58, rotZ: 120, mirror: false },
+    { name: `crew_${role}_dead`, glb: `crew/crew_${role}_dead.glb`, views: 1, style: "crew", scale: 0.58, rotZ: 115, mirror: false },
   ]),
   { name: "guard", model: "figure", params: GUARD, views: 1 },
   { name: "guard_dead", model: "figure_down", params: GUARD, views: 1 },

@@ -173,6 +173,10 @@ class BattleState:
     scram: bool = False  # B8: next round forced to Hold and Vent
     enemy_scram: bool = False
     vented: bool = False  # B6: vented last round (shown, and what the enemy reads)
+    locked: bool = False  # B6: player holds a target lock for the next Fire
+    enemy_locked: bool = False  # B6: enemy holds a target lock for the next Fire
+    disrupt: dict[str, int] = field(default_factory=dict)  # station -> rounds remaining
+    enemy_disrupt: dict[str, int] = field(default_factory=dict)  # station -> rounds remaining
     last: dict[str, str] = field(default_factory=dict)  # B9: last round's orders, both sides
     log: list[str] = field(default_factory=list)  # what happened, round by round
     hull_lost: int = 0  # for analysis

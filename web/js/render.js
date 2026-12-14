@@ -750,29 +750,40 @@ export function drawUnit(ctx, cam, scene, u, t) {
   let top = 56;
   if (stance === "prone") {
     top = 24;
-    const lean = -0.42;
-    ctx.save();
-    ctx.translate(cx, by - 5 * s);
-    ctx.rotate(lean);
-    ctx.fillStyle = shade(body, -0.55);
-    ctx.fillRect(4 * s, -3 * s, 12 * s, 6 * s); // legs
-    ctx.fillStyle = body;
-    roundRect(ctx, -10 * s, -5 * s, 16 * s, 10 * s, 4 * s); // torso
-    ctx.fill();
-    ctx.fillStyle = guard ? "#3a2224" : "#e8d2b8";
-    ctx.beginPath();
-    ctx.arc(-14 * s, -1 * s, 5.5 * s, 0, Math.PI * 2); // head
-    ctx.fill();
-    ctx.fillStyle = guard ? "#ff8f6b" : "rgba(160,230,255,.9)";
-    ctx.fillRect(-19 * s, -3 * s, 5 * s, 3 * s);
-    if (u.status === "wounded") {
-      ctx.strokeStyle = `rgba(255,60,60,${0.55 + 0.45 * Math.sin(t / 160)})`;
-      ctx.lineWidth = 2 * s;
-      roundRect(ctx, -21 * s, -8 * s, 39 * s, 16 * s, 6 * s);
-      ctx.stroke();
+    if (look && drawSprite(ctx, cam, `${look}_prone`, x, y, { z: bob / s })) {
+      if (u.status === "wounded") {
+        ctx.strokeStyle = `rgba(255,60,60,${0.55 + 0.45 * Math.sin(t / 160)})`;
+        ctx.lineWidth = 2 * s;
+        ctx.beginPath();
+        ctx.ellipse(cx, by - 4 * s, 18 * s, 9 * s, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (u.flash) hitFlash(ctx, cx, by - 8 * s, s, u.flash);
+    } else {
+      const lean = -0.42;
+      ctx.save();
+      ctx.translate(cx, by - 5 * s);
+      ctx.rotate(lean);
+      ctx.fillStyle = shade(body, -0.55);
+      ctx.fillRect(4 * s, -3 * s, 12 * s, 6 * s); // legs
+      ctx.fillStyle = body;
+      roundRect(ctx, -10 * s, -5 * s, 16 * s, 10 * s, 4 * s); // torso
+      ctx.fill();
+      ctx.fillStyle = guard ? "#3a2224" : "#e8d2b8";
+      ctx.beginPath();
+      ctx.arc(-14 * s, -1 * s, 5.5 * s, 0, Math.PI * 2); // head
+      ctx.fill();
+      ctx.fillStyle = guard ? "#ff8f6b" : "rgba(160,230,255,.9)";
+      ctx.fillRect(-19 * s, -3 * s, 5 * s, 3 * s);
+      if (u.status === "wounded") {
+        ctx.strokeStyle = `rgba(255,60,60,${0.55 + 0.45 * Math.sin(t / 160)})`;
+        ctx.lineWidth = 2 * s;
+        roundRect(ctx, -21 * s, -8 * s, 39 * s, 16 * s, 6 * s);
+        ctx.stroke();
+      }
+      if (u.flash) hitFlash(ctx, 0, 0, s, u.flash);
+      ctx.restore();
     }
-    if (u.flash) hitFlash(ctx, 0, 0, s, u.flash);
-    ctx.restore();
   } else {
     const f = stance === "crouch" ? 0.7 : 1;
     top = 56 * f + (f < 1 ? 4 : 0);
