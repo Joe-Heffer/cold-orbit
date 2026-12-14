@@ -13,6 +13,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..config import AUGMENTS, ITEMS, Config, default_config
+from ..engine.weapons import weapon_catalogue
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
 FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases", "lore", "traffic")
@@ -186,6 +187,8 @@ class CampaignRules(Strict):
     veteran_station_bonus: int = Field(1, ge=0, description="C9: extra ship-engagement station rating for a fit veteran")
     item_price: int = Field(ge=0, description="M6: credits for an escape item")
     kits: dict[str, Kit]
+    weapon_prices: dict[str, int] = Field(default_factory=dict, description="M6: credits for each weapon an outfitter sells")
+    hire_weapon: str | None = Field(None, description="C6: the weapon a new hire brings (None: their role's)")
     upgrades: dict[str, Upgrade] = {}
     strains: dict[str, Strain] = {}  # R1 to R5
     augments: dict[str, AugmentSpec] = {}
@@ -536,6 +539,7 @@ class StartCrew(Strict):
     decoys: int = 0
     charges: int = 0
     flashbangs: int = 0
+    weapon: str | None = None  # E3: None takes the role's
 
 
 class SiteArchetype(Strict):
@@ -564,6 +568,8 @@ class CampaignConfig(Strict):
     roles: dict[str, tuple[str, ...]] = {}  # role -> abilities, from the tactical config
     kit_capacity: int = 4  # E1, from the tactical config
     kit_size: dict[str, int] = {}  # E1: room each kit takes, from the tactical config
+    weapons: dict[str, dict] = {}  # E3: every weapon with its numbers, from the tactical config
+    role_weapon: dict[str, str] = {}  # E3: each role's weapon, from the tactical config
     start_crew: tuple[StartCrew, ...] = ()  # from the tactical config
     bodies: dict[str, Body]
     stations: dict[str, Station]
@@ -695,7 +701,16 @@ class CampaignConfig(Strict):
         for m in self.start_crew:
             if m.role not in r.crew_names:
                 raise ValueError(f"no names for role {m.role}")
+        if self.weapons:
+            for w in [*r.weapon_prices, *([r.hire_weapon] if r.hire_weapon else [])]:
+                if w not in self.weapons:
+                    raise ValueError(f"unknown weapon {w!r}; known: {sorted(self.weapons)}")
         return self
+
+
+def member_weapon(cc: CampaignConfig, m) -> str:
+    """E3: the weapon a roster member carries (an old save may name none: the role's)."""
+    return m.weapon or cc.role_weapon.get(m.role, "carbine")
 
 
 def kit_load(cc: CampaignConfig, kit: dict[str, int]) -> int:
@@ -711,7 +726,12 @@ def campaign_from_texts(texts: dict[str, str], cfg: Config | None = None) -> Cam
         "roles": {k: tuple(r.abilities) for k, r in cfg.roles.items()},
         "kit_capacity": cfg.rules.kit_capacity,
         "kit_size": cfg.rules.kit_size.model_dump(),
-        "start_crew": [{"id": m.id, "role": m.role, "item": m.item, **cfg.crew_kit(m)} for m in cfg.crew],
+        "weapons": weapon_catalogue(cfg),
+        "role_weapon": {k: r.weapon for k, r in cfg.roles.items()},
+        "start_crew": [
+            {"id": m.id, "role": m.role, "item": m.item, "weapon": m.weapon or cfg.roles[m.role].weapon, **cfg.crew_kit(m)}
+            for m in cfg.crew
+        ],
     }
     for name in FILES:
         if name in OPTIONAL_FILES and name not in texts:

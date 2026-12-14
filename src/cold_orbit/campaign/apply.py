@@ -11,7 +11,6 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from ..config import ITEMS
 from ..engine.state import CrewStart
 from . import economy as eco
 from .actions import (
@@ -24,6 +23,7 @@ from .actions import (
     Choose,
     Debrief,
     Dock,
+    Equip,
     ExploreSite,
     FlyStep,
     Heal,
@@ -49,7 +49,7 @@ from .actions import (
 )
 from .battle import check_order, end, resolve_round
 from .chrome import check_augment, check_repay, check_skip
-from .config import KITS, THROTTLES, CampaignConfig, kit_load
+from .config import THROTTLES, CampaignConfig
 from .context import CampaignError, Ctx, member
 from .contracts import refresh_offers
 from .events import CK, CampaignEvent
@@ -64,6 +64,7 @@ from .explore import (
     world_sites,
 )
 from .gates import jump, jump_blocked
+from .loadout import apply_equip, check_equip, check_outfit
 from .state import CampaignState, CrewMember, Ship
 from .station import (
     apply_debrief,
@@ -139,6 +140,7 @@ def new_campaign(
                 m.decoys,
                 m.charges,
                 flashbangs=m.flashbangs,
+                weapon=m.weapon or cc.role_weapon.get(m.role),
                 look=_clean_look(pick_info.get("look")),
                 bio=" ".join(str(pick_info.get("bio") or "").split())[:120],
             )
@@ -409,24 +411,9 @@ def _validate_crew_services(
         case Outfit():
             if errs := _need_service(cc, station_id, refused, "outfitter"):
                 return errs
-            m = member(s, a.crew)
-            if m is None or m.status == "dead":
-                return ["no such crew member"]
+            if errs := check_outfit(s, a, cc):
+                return errs
             price = outfit_price(s, a, cc)
-            if a.kit.startswith("item:"):
-                if a.kit[5:] not in ITEMS:
-                    return [f"unknown escape item {a.kit[5:]!r}"]
-                if m.item is not None:
-                    return [f"{m.name} already carries an escape item"]
-            elif a.kit in KITS:
-                kit = cc.rules.kits[a.kit]
-                if a.qty <= 0 or getattr(m, a.kit) + a.qty > kit.max:
-                    return [f"carries at most {kit.max}"]
-                load = kit_load(cc, {k: getattr(m, k) + (a.qty if k == a.kit else 0) for k in KITS})
-                if load > cc.kit_capacity:
-                    return [f"{m.name} has no room: kit capacity is {cc.kit_capacity}"]
-            else:
-                return [f"unknown kit {a.kit!r}"]
             if price > s.credits:
                 return ["not enough credits"]
             return []
@@ -505,13 +492,15 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
     """Why the action is not allowed, or [] if it is."""
     if s.outcome:
         return ["the campaign is over"]
-    if s.mission is not None and not isinstance(a, Debrief):
+    if s.mission is not None and not isinstance(a, (Debrief, Equip)):  # C10: kit up before going in
         return ["a mission is waiting: play it, then debrief"]
     if s.encounter is not None and not isinstance(a, Choose):
         return ["an encounter needs a choice"]
     if s.battle is not None and not isinstance(a, (BattleOrder, Yield)):
         return ["an engagement is on: give your orders or yield"]
     match a:
+        case Equip():
+            return check_equip(s, a, cc)
         case BattleOrder():
             return check_order(s, cc, a.manoeuvre, a.order)
         case Yield():
@@ -571,6 +560,8 @@ def apply(state: CampaignState, a: Action, cc: CampaignConfig) -> tuple[Campaign
             end(ctx, "surrender", ctx.emit(CK.CHOICE, "Yield.", ship=s.battle.ship))
         case Debrief():
             apply_debrief(ctx, a)
+        case Equip():
+            apply_equip(ctx, a)
         case Wait():
             assert s.station is not None
             cause = ctx.emit(CK.WAITED, f"Waited {a.days} days at {cc.stations[s.station].name}.", days=a.days)

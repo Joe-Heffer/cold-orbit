@@ -8,11 +8,12 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from ..config import ITEMS
 from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
 from .battle import battle_view, player_ratings
 from .chrome import augment_price, finance_amount, finance_blocked, skip_blocked
-from .config import KITS, CampaignConfig
+from .config import KITS, CampaignConfig, member_weapon
 from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
 from .gates import dock_gates, gate_info, is_open
 from .orbits import orbital_elements, position, strains_at
@@ -121,6 +122,9 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
         "kit_capacity": cc.kit_capacity,
         "kit_size": dict(cc.kit_size),
         "role_kit": {c.role: {k: getattr(c, k) for k in KITS} for c in cc.start_crew},
+        "weapons": dict(cc.weapons),  # E3
+        "role_weapon": dict(cc.role_weapon),
+        "items": list(ITEMS),
         "throttles": {k: t.model_dump() for k, t in r.throttles.items()},
         "danger": dict(r.danger),
         "belt": [r.belt_inner, r.belt_outer],
@@ -160,6 +164,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     v: dict[str, Any] = {
         "day": s.day,
         "credits": s.credits,
+        "locker": dict(sorted(s.locker.items())),  # C10
         "ship": {
             "name": s.ship.name,
             "hull": s.ship.hull,
@@ -187,6 +192,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
                 "status": m.status,
                 "heal_day": m.heal_day,
                 "item": m.item,
+                "weapon": member_weapon(cc, m),  # E3
                 "kit": {k: getattr(m, k) for k in KITS},
                 "missions": m.missions,
                 "veteran": m.status != "dead" and m.missions >= r.veteran_missions,
@@ -364,6 +370,7 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     if "outfitter" in st.services:
         d["kit_prices"] = {k: eco.scaled(s, cc, here, kit.price) for k, kit in r.kits.items()}
         d["item_price"] = eco.scaled(s, cc, here, r.item_price)
+        d["weapon_prices"] = {w: eco.scaled(s, cc, here, p) for w, p in r.weapon_prices.items()}
         d["probe_price"] = eco.scaled(s, cc, here, r.probe_price)
     if "contracts" in st.services or "market" in st.services:
         d["rumour_price"] = eco.scaled(s, cc, here, r.rumour_price)
