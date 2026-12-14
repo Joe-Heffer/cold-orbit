@@ -9,6 +9,7 @@ never the seed.
 
 from __future__ import annotations
 
+import bisect
 import math
 import re
 from typing import Any
@@ -153,12 +154,20 @@ def _voyages(cc: CampaignConfig, seed: int, cls: str, h: int, until: float) -> d
     def make():
         homes = sorted(routes)
         if not homes:
-            return {"list": [], "home": None, "port": None, "free": 0, "done": True}
+            return {"list": [], "arrives": [], "home": None, "port": None, "free": 0, "done": True}
         home = pick(seed, homes, [sum(routes[p][1]) for p in homes], "traffic-home", hid)
-        return {"list": [], "home": home, "port": home, "free": cc.rules.start_day - t.warmup_days, "done": False}
+        return {
+            "list": [],
+            "arrives": [],
+            "home": home,
+            "port": home,
+            "free": cc.rules.start_day - t.warmup_days,
+            "done": False,
+        }
 
     st = _cached(cc, ("voyages", seed, hid), make)
     vs = st["list"]
+    arrives = st["arrives"]
     while not st["done"] and (not vs or vs[-1]["depart"] <= until):
         k = len(vs)
         port = st["port"]
@@ -172,6 +181,7 @@ def _voyages(cc: CampaignConfig, seed: int, cls: str, h: int, until: float) -> d
         speed = c.speed * (1.0 + (roll(seed, "traffic", hid, k, "speed") - 0.5) * t.speed_spread)
         start = station_position(cc, port, depart)
         days, target, _ = intercept(cc, start, dest, depart, speed)
+        arrive = depart + days
         vs.append(
             {
                 "id": f"{hid}-{k}",
@@ -182,31 +192,48 @@ def _voyages(cc: CampaignConfig, seed: int, cls: str, h: int, until: float) -> d
                 "origin": port,
                 "dest": dest,
                 "depart": depart,
-                "arrive": depart + days,
+                "arrive": arrive,
                 "from": [start[0], start[1]],
                 "to": [target[0], target[1]],
                 "cargo": _cargo(cc, c, port, dest),
             }
         )
-        st["port"], st["free"] = dest, depart + days
+        arrives.append(arrive)
+        st["port"], st["free"] = dest, arrive
     return st
 
 
 def _fleets(cc: CampaignConfig) -> list[tuple[str, int]]:
-    return [(cls, h) for cls, c in _need_traffic(cc).classes.items() if c.kind == "lane" for h in range(c.fleet)]
+    return _cached(
+        cc,
+        ("fleets",),
+        lambda: [(cls, h) for cls, c in _need_traffic(cc).classes.items() if c.kind == "lane" for h in range(c.fleet)],
+    )
 
 
 def flights_between(cc: CampaignConfig, seed: int, d0: float, d1: float) -> list[dict[str, Any]]:
     """W2: every voyage in the air at some time in [d0, d1], earliest departure first."""
     if cc.traffic is None:
         return []
-    out = []
-    for cls, h in _fleets(cc):
-        for f in _voyages(cc, seed, cls, h, d1)["list"]:
-            if f["depart"] <= d1 and f["arrive"] >= d0:
+
+    def make() -> list[dict[str, Any]]:
+        out = []
+        for cls, h in _fleets(cc):
+            st = _voyages(cc, seed, cls, h, d1)
+            vs = st["list"]
+            arrives = st["arrives"]
+            i = bisect.bisect_left(arrives, d0)
+            n = len(vs)
+            while i < n:
+                f = vs[i]
+                if f["depart"] > d1:
+                    break
                 out.append(f)
-    out.sort(key=lambda f: (f["depart"], f["id"]))
-    return out
+                i += 1
+        out.sort(key=lambda f: (f["depart"], f["id"]))
+        return out
+
+    return list(_cached(cc, ("flights_between", seed, d0, d1), make))
 
 
 def flight_position(f: dict[str, Any], day: float) -> tuple[float, float]:
@@ -271,20 +298,25 @@ def station_board(cc: CampaignConfig, seed: int, station: str, day: int) -> dict
     t = cc.traffic
     if t is None:
         return {"arrivals": [], "departures": []}
-    lo, hi = max(day - t.board_days, cc.rules.start_day), day + t.board_days
-    arrivals, departures = [], []
-    for f in flights_between(cc, seed, lo, hi):
-        c = t.classes[f["cls"]]
-        row = {"id": f["id"], "name": f["name"], "cls": f["cls"], "class_name": c.name, "faction": f["faction"], "cargo": f["cargo"]}
-        if f["dest"] == station and lo <= f["arrive"] <= hi:
-            status = "Arrived" if f["arrive"] < day else "Docking" if f["arrive"] == day else "Due"
-            arrivals.append({**row, "day": f["arrive"], "other": f["origin"], "other_name": cc.stations[f["origin"]].name, "status": status})
-        if f["origin"] == station and lo <= f["depart"] <= hi:
-            status = "Departed" if f["depart"] < day else "Boarding" if f["depart"] == day else "Scheduled"
-            departures.append({**row, "day": f["depart"], "other": f["dest"], "other_name": cc.stations[f["dest"]].name, "status": status})
-    arrivals.sort(key=lambda r: (r["day"], r["id"]))
-    departures.sort(key=lambda r: (r["day"], r["id"]))
-    return {"arrivals": arrivals, "departures": departures}
+
+    def make() -> dict[str, list[dict[str, Any]]]:
+        lo, hi = max(day - t.board_days, cc.rules.start_day), day + t.board_days
+        arrivals, departures = [], []
+        for f in flights_between(cc, seed, lo, hi):
+            c = t.classes[f["cls"]]
+            row = {"id": f["id"], "name": f["name"], "cls": f["cls"], "class_name": c.name, "faction": f["faction"], "cargo": f["cargo"]}
+            if f["dest"] == station and lo <= f["arrive"] <= hi:
+                status = "Arrived" if f["arrive"] < day else "Docking" if f["arrive"] == day else "Due"
+                arrivals.append({**row, "day": f["arrive"], "other": f["origin"], "other_name": cc.stations[f["origin"]].name, "status": status})
+            if f["origin"] == station and lo <= f["depart"] <= hi:
+                status = "Departed" if f["depart"] < day else "Boarding" if f["depart"] == day else "Scheduled"
+                departures.append({**row, "day": f["depart"], "other": f["dest"], "other_name": cc.stations[f["dest"]].name, "status": status})
+        arrivals.sort(key=lambda r: (r["day"], r["id"]))
+        departures.sort(key=lambda r: (r["day"], r["id"]))
+        return {"arrivals": arrivals, "departures": departures}
+
+    res = _cached(cc, ("board", seed, station, day), make)
+    return {"arrivals": list(res["arrivals"]), "departures": list(res["departures"])}
 
 
 def docked_crew(cc: CampaignConfig, seed: int, station: str, day: int) -> list[dict[str, Any]]:

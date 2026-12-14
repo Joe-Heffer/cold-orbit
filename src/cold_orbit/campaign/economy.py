@@ -152,17 +152,36 @@ def strain_preview(s: CampaignState, cc: CampaignConfig, start, target, days: in
     """R5: hull and fuel a straight leg of `days` days (costing `fuel` to start) would lose
     to strains, sampled day by day as the leg flies; flags a leg that would break the hull
     or end with an empty tank."""
-    if not cc.rules.strains or days <= 0:
+    strains = cc.rules.strains
+    if not strains or days <= 0:
         return dict(NO_STRAIN)
+    rates = {
+        sid: (st.hull_per_day * m, st.fuel_per_day * m)
+        for sid, st in strains.items()
+        for m in (strain_mult(s, cc, sid),)
+    }
     hull = drain = 0
     seen: list[str] = []
+    seen_set: set[str] = set()
+    sx, sy = start
+    dx_t = target[0] - sx
+    dy_t = target[1] - sy
+    base_day = s.day
     for k in range(1, days + 1):
-        p = (start[0] + (target[0] - start[0]) * k / days, start[1] + (target[1] - start[1]) * k / days)
-        ids = strains_at(cc, p, s.day + k)
-        h, f = strain_day(s, cc, ids, s.day + k)
-        hull += h
-        drain += f
-        seen += [i for i in ids if i not in seen]
+        p = (sx + dx_t * k / days, sy + dy_t * k / days)
+        day = base_day + k
+        ids = strains_at(cc, p, day)
+        if not ids:
+            continue
+        for sid in ids:
+            hr, fr = rates[sid]
+            if hr > 0:
+                hull += math.floor(hr * (day + 1) + 1e-9) - math.floor(hr * day + 1e-9)
+            if fr > 0:
+                drain += math.floor(fr * (day + 1) + 1e-9) - math.floor(fr * day + 1e-9)
+            if sid not in seen_set:
+                seen_set.add(sid)
+                seen.append(sid)
     return {
         "strain_hull": hull,
         "strain_fuel": drain,
