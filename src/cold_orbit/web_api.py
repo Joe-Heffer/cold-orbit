@@ -328,6 +328,9 @@ class Session:
                 "pipes": pipes,
                 "holes": [{"pos": _pos(h), "hull": m.is_hull(h)} for h in sorted(s.holes)],
                 "objective_done": s.objective_done,
+                # O8: a defence mission: the crew hold the helm (the C console) against boarders
+                "defend": s.defend,
+                "helm_taken": s.helm_taken,
                 # O3, O4: side jobs
                 "caches": [
                     {"id": c.id, "pos": _pos(c.pos), "taken_by": s.loot.get(c.id)}

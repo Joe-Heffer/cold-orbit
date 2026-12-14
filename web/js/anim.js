@@ -77,6 +77,7 @@ function caption(ev, crewIds, info) {
     case "ejected": return { text: `${who(ev.target)} blown into space`, bg: "#311b92" };
     case "spotted": return d.side === "crew" ? { text: `Spotted ${who(ev.target)}`, bg: "rgba(229,72,77,.9)" } : null;
     case "blocked": return d.reason && d.reason !== "wall" ? { text: "Bump", bg: "rgba(60,60,70,.85)" } : null;
+    case "helm_taken": return { text: `${who(ev.actor)} takes the helm!`, bg: "#b71c1c" };
     case "objective": return { text: info?.rules?.extraction ? "Drill started! Get to the dock" : "Drill started! Objective complete", bg: "#2e7d32" };
     case "loot_taken": return { text: `${who(ev.actor)} grabs the salvage: keep them alive!`, bg: "#f9a825", ink: "#201500" };
     case "cache_noticed": return { text: `${who(ev.actor)} notices the empty cache`, bg: "rgba(229,72,77,.9)" };

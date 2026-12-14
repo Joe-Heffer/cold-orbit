@@ -538,7 +538,8 @@ function drawTile(ctx, cam, scene, x, y, t) {
     block(ctx, cam, x, y, 12, shade("#7b8496", dim), shade("#596173", dim), shade("#464c5b", dim));
   } else if (CONSOLE_INFO[g]) {
     const ci = CONSOLE_INFO[g];
-    const done = (g === "C" && scene.view.env.objective_done) || sideJobDone(scene, g, x, y);
+    const defend = g === "C" && !!scene.view.env.defend;  // O8: the console is the crew's own helm
+    const done = (g === "C" && (defend ? scene.view.env.helm_taken : scene.view.env.objective_done)) || sideJobDone(scene, g, x, y);
     const col = done ? "#7d8a8f" : ci.colour;
     const sprite = ci.sprite + (done ? "_done" : "");
     if (!drawSprite(ctx, cam, sprite, x, y, { dim: dark })) {
@@ -562,7 +563,8 @@ function drawTile(ctx, cam, scene, x, y, t) {
       ctx.fillRect(cx - 3 * s, cy - 90 * s, 6 * s, 90 * s);
     }
     const [lx, ly] = cam.toScreen(x, y, 14 + (g === "C" && !done ? 100 : 22));
-    label(ctx, lx, ly, g === "C" && !done ? "OBJECTIVE: DRILL" : ci.name, "#101418", 9.5 * Math.max(1, s), col);
+    const name = defend ? (done ? "HELM LOST" : "HOLD THE HELM") : g === "C" && !done ? "OBJECTIVE: DRILL" : ci.name;
+    label(ctx, lx, ly, name, "#101418", 9.5 * Math.max(1, s), col);
   }
 }
 
