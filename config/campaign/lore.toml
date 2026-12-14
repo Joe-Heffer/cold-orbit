@@ -240,6 +240,20 @@ scene = "encounter.boarders"
 unlock = "encounter:boarders"
 text = "Grapples, cutters and a team in the airlock. Boarding is the oldest trick in the belt: a ship with its crew dead is worth more than a ship shot to pieces."
 
+[lore.corsair]
+section = "encounters"
+title = "Belt corsairs"
+scene = "encounter.corsair"
+unlock = "encounter:corsair"
+text = "Fast couriers bought out of Compact auctions and fitted with autocannons at Vesta. Unlike tugs they never look for a grapple: they hold Medium range and try to cook your radiators before you can answer."
+
+[lore.picket]
+section = "encounters"
+title = "Autonomous pickets"
+scene = "encounter.picket"
+unlock = "encounter:picket"
+text = "Old machine-mind patrol craft still holding station along forgotten transfer lanes. No crew lives aboard, their drives run whisper-cold, and they answer only to old transponder keys or railgun slugs."
+
 # ---- missions -------------------------------------------------------------------------------
 
 [lore.hollow-vault]

@@ -48,8 +48,8 @@ def rolls(monkeypatch):
     return set_to
 
 
-def order(m: str, o: str) -> BattleOrder:
-    return BattleOrder(m, o)
+def order(m: str, o: str, t: str = "hull") -> BattleOrder:
+    return BattleOrder(m, o, t)
 
 
 def round_event(evs):
@@ -150,7 +150,7 @@ def test_venting_ship_cannot_burn(cc, rolls):
     rolls(0.99)
     s = engaged(cc, "gunship", range=2)
     _, evs = apply(s, order("close", "vent"), cc)
-    assert round_event(evs).data["mine"] == ["hold", "vent"]
+    assert round_event(evs).data["mine"] == ["hold", "vent", "hull"]
 
 
 def test_scram_costs_hull_and_forces_hold_and_vent(cc, rolls):
@@ -162,7 +162,7 @@ def test_scram_costs_hull_and_forces_hold_and_vent(cc, rolls):
     assert s2.battle.scram and any(e.kind == CK.SCRAM and e.data["side"] == "player" for e in evs)
     assert s2.ship.hull == hull - b.scram_hull
     s3, evs = apply(s2, order("close", "fire"), cc)
-    assert round_event(evs).data["mine"] == ["hold", "vent"] and round_event(evs).data["forced"]
+    assert round_event(evs).data["mine"] == ["hold", "vent", "hull"] and round_event(evs).data["forced"]
 
 
 def test_burns_cost_fuel_and_need_it(cc):
@@ -363,3 +363,217 @@ def test_bots_weigh_the_enemy_and_their_own_ship_when_choosing_to_fight(cc):
     gun = cc.ships["gunship"]
     hard = {"hull": gun.hull * 3, "helm": gun.helm + 2, "guns": gun.guns + 2, "preferred": [2, 3]}
     assert merc._engage_score(v, hard) < merc._engage_score(v, en)
+
+
+# ----- B6 to B14: Lock, Jam vs Lock, subsystems, upgrades, new ships, CLI ---------------------
+def test_lock_adds_hit_and_damage_then_consumes_on_fire(cc, monkeypatch):
+    b = cc.rules.battle
+    s = engaged(cc, "gunship", range=3)  # Long band
+    # Fix enemy to hold and brace while locking so enemy does not shoot or jam us.
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("hold", "brace", "hull"))
+    s2, evs1 = apply(s, order("hold", "lock"), cc)
+    assert s2.battle.locked is True
+    assert s2.battle.heat == max(0, b.lock_heat - b.passive_cool)
+    assert any(e.kind == CK.LOCK and e.data["side"] == "player" and e.data["active"] for e in evs1)
+
+    # Next Fire sees higher hit chance in view, consumes lock, and clears it for the round after.
+    v = make_view(s2, cc)["battle"]
+    assert v["locked"] is True
+    # Choose roll between base hit and locked hit so lock converts a miss into a hit.
+    base_guns = bt.player_ratings(s2, cc)["guns"]
+    base_p = bt.hit_chance(b, 3, base_guns, False, 0, 0.0, False)
+    locked_p = bt.hit_chance(b, 3, base_guns, False, 0, 0.0, False, locked=True)
+    assert locked_p == pytest.approx(min(1.0, base_p + b.lock_hit))
+    monkeypatch.setattr(bt, "roll", lambda *_: base_p + 0.05)
+    # Enemy locking leaves unbraced/unjammed/unvented target state cleanly.
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("hold", "lock", "hull"))
+    s3, evs2 = apply(s2, order("hold", "fire"), cc)
+    shot = next(e for e in evs2 if e.kind == CK.SHOT and e.data["side"] == "player")
+    assert shot.data["hit"] and shot.data["locked"]
+    assert shot.data["damage"] == b.damage[3] + b.lock_damage
+    assert s3.battle.locked is False
+
+    # Following round has no residual lock bonus.
+    _, evs3 = apply(s3, order("hold", "fire"), cc)
+    shot2 = next(e for e in evs3 if e.kind == CK.SHOT and e.data["side"] == "player")
+    assert not shot2.data["hit"] and not shot2.data["locked"]
+
+
+def test_jam_breaks_existing_lock_before_shots_and_spoofs_new_lock(cc, monkeypatch):
+    b = cc.rules.battle
+    s = engaged(cc, "raider_tugs", range=2, enemy_locked=True)
+    # Enemy fires with an existing lock, while player jams -> breaks enemy lock before shot resolves!
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("hold", "fire", "hull"))
+    monkeypatch.setattr(bt, "roll", lambda *_: 0.0)
+    s2, evs = apply(s, order("hold", "jam"), cc)
+    assert any(e.kind == CK.LOCK and e.data["side"] == "enemy" and e.data["broken"] for e in evs)
+    eshot = next(e for e in evs if e.kind == CK.SHOT and e.data["side"] == "enemy")
+    assert not eshot.data["locked"]
+    assert eshot.data["damage"] == b.damage[2]  # No lock_damage added
+    assert s2.battle.enemy_locked is False
+
+    # Simultaneous Lock vs Jam spoofs lock acquisition without acquiring lock.
+    s3 = engaged(cc, "raider_tugs", range=2)
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("hold", "jam", "hull"))
+    s4, evs2 = apply(s3, order("hold", "lock"), cc)
+    assert s4.battle.locked is False
+    assert any(e.kind == CK.LOCK and e.data["side"] == "player" and e.data["spoofed"] and not e.data["active"] for e in evs2)
+
+
+def test_drives_disruption_wins_helm_contest_and_expires_after_disrupt_rounds(cc, monkeypatch):
+    b = cc.rules.battle
+    s = engaged(cc, "drone_skiff", range=2)  # Kittiwake helm 2 == drone_skiff helm 2 (ties without disruption)
+    monkeypatch.setattr(bt, "roll", lambda *_: 0.0)
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("hold", "vent", "hull"))
+    s1, evs1 = apply(s, order("hold", "fire", "drives"), cc)
+    sh = next(e for e in evs1 if e.kind == CK.SYSTEM_HIT)
+    assert sh.data == {"side": "enemy", "system": "drives", "blocked": False, "heat_delta": 0, "rounds": b.disrupt_rounds}
+    assert s1.battle.enemy_disrupt["drives"] == b.disrupt_rounds
+
+    # Round 1 of disruption (2 -> 1 after resolution): enemy loses helm contest!
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("break", "jam", "hull"))
+    s2, evs2 = apply(s1, order("close", "jam"), cc)
+    assert round_event(evs2).data["contest"] == "won"
+    assert s2.battle.range == 1
+    assert s2.battle.enemy_disrupt["drives"] == 1
+
+    # Round 2 of disruption (1 -> expired after resolution): still disrupted!
+    s3, evs3 = apply(s2, order("close", "jam"), cc)
+    assert round_event(evs3).data["contest"] == "won"
+    assert s3.battle is None or s3.battle.enemy_disrupt == {}
+
+    # Verify exact expiry at range 3 without ending battle on board:
+    s_b = engaged(cc, "corsair", range=3, enemy_disrupt={"drives": b.disrupt_rounds})
+    assert make_view(s_b, cc)["battle"]["their_helm"] == cc.ships["corsair"].helm - b.disrupt_penalty
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("hold", "vent", "hull"))
+    s_b1, _ = apply(s_b, order("hold", "vent"), cc)
+    assert s_b1.battle.enemy_disrupt == {"drives": 1}
+    s_b2, _ = apply(s_b1, order("hold", "vent"), cc)
+    assert s_b2.battle.enemy_disrupt == {}
+    assert make_view(s_b2, cc)["battle"]["their_helm"] == cc.ships["corsair"].helm
+
+
+def test_weapons_and_radiators_targeting_and_brace_blocks_disruption(cc, monkeypatch):
+    b = cc.rules.battle
+    # Weapons disruption reduces enemy hit chance and shows in view.
+    s = engaged(cc, "gunship", range=2)
+    v_before = make_view(s, cc)["battle"]
+    monkeypatch.setattr(bt, "roll", lambda *_: 0.0)
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("hold", "vent", "hull"))
+    s_w, evs_w = apply(s, order("hold", "fire", "weapons"), cc)
+    assert any(e.kind == CK.SYSTEM_HIT and e.data["system"] == "weapons" and not e.data["blocked"] for e in evs_w)
+    v_after = make_view(s_w, cc)["battle"]
+    assert v_after["their_hit"][2] < v_before["their_hit"][2]
+
+    # Radiators strike pushes enemy past heat_max into reactor scram.
+    s_r = engaged(cc, "corsair", range=2, enemy_heat=b.heat_max - 1)
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("hold", "jam", "hull"))  # +1 jam -1 passive +2 rad hit -> heat_max + 1
+    s_r2, evs_r = apply(s_r, order("hold", "fire", "radiators"), cc)
+    assert any(e.kind == CK.SYSTEM_HIT and e.data["system"] == "radiators" and e.data["heat_delta"] == b.radiator_heat for e in evs_r)
+    assert s_r2.battle.enemy_scram and any(e.kind == CK.SCRAM and e.data["side"] == "enemy" for e in evs_r)
+
+    # Brace halves damage and blocks subsystem disruption and radiator spikes.
+    s_br = engaged(cc, "gunship", range=2, enemy_heat=b.heat_max)
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("hold", "brace", "hull"))
+    s_br2, evs_br = apply(s_br, order("hold", "fire", "drives"), cc)
+    sh_br = next(e for e in evs_br if e.kind == CK.SYSTEM_HIT)
+    assert sh_br.data["blocked"] is True
+    assert s_br2.battle.enemy_disrupt == {}
+    import math
+
+    assert next(e for e in evs_br if e.kind == CK.SHOT).data["damage"] == math.ceil(math.ceil(b.damage[2] * b.subsystem_damage_mult) * b.brace)
+
+
+def test_ship_upgrades_boost_battle_stations_and_heat_ceiling(cc, rolls):
+    rolls(0.99)
+    b = cc.rules.battle
+    up_cfg = cc.rules.upgrades
+    base = engaged(cc, "gunship", range=2)
+    base_r = bt.player_ratings(base, cc)
+
+    upgraded = engaged(cc, "gunship", range=2)
+    upgraded.ship.upgrades = ["drive2", "turret", "reactor", "radiators", "array"]
+    up_r = bt.player_ratings(upgraded, cc)
+    assert up_r["helm"] == base_r["helm"] + up_cfg["drive2"].helm
+    assert up_r["guns"] == base_r["guns"] + up_cfg["turret"].guns
+    assert up_r["engines"] == base_r["engines"] + up_cfg["reactor"].engines + up_cfg["radiators"].engines
+    assert up_r["sensors"] == base_r["sensors"] + up_cfg["array"].sensors
+
+    v_up = make_view(upgraded, cc)["battle"]
+    assert v_up["heat_max"] == b.heat_max + up_cfg["radiators"].heat_max
+    assert v_up["scram_hull"] == b.scram_hull
+    assert v_up["your_jam"] > make_view(base, cc)["battle"]["your_jam"]
+
+    # Radiator bank keeps ship from scramming at base heat_max + 2, then scrams at ceiling + 1.
+    upgraded.battle.heat = b.heat_max
+    s_hot, _ = apply(upgraded, order("hold", "fire"), cc)
+    assert s_hot.battle.heat == b.heat_max + b.fire_heat - b.passive_cool
+    assert not s_hot.battle.scram
+    s_scram, _ = apply(s_hot, order("hold", "fire"), cc)
+    assert s_scram.battle.scram
+
+
+def test_new_ships_encounters_legacy_from_dict_and_no_shot_out_of_range(cc, monkeypatch):
+    # New encounters exist and expose enriched scanner fields without exposing secrets.
+    for card, ship in (("corsair", "corsair"), ("picket", "drone_skiff")):
+        v, _ = _encounter_view(cc, card)
+        assert "seed" not in json.dumps(v)
+        fight = next(c for c in v["encounter"]["choices"] if c["engagement"])
+        en = fight["engagement"]
+        assert en["ship"] == ship
+        assert en["silhouette"] == cc.ships[ship].silhouette
+        assert en["weapon_style"] == cc.ships[ship].weapon_style
+
+    # Legacy BattleState save dict without new fields loads cleanly and builds view.
+    s = engaged(cc, "raider_tugs", range=2)
+    raw = s.to_dict()
+    for k in ("locked", "enemy_locked", "disrupt", "enemy_disrupt"):
+        raw["battle"].pop(k, None)
+    loaded = CampaignState.from_dict(raw)
+    bv = make_view(loaded, cc)["battle"]
+    assert bv["locked"] is False and bv["disrupt"] == {}
+
+    # No phantom CK.SHOT when round ends at Grapple (range 0) or Clear (range >= len(bands)).
+    monkeypatch.setattr(bt, "roll", lambda *_: 0.0)
+    monkeypatch.setattr(bt, "enemy_plan", lambda *_: ("close", "fire", "hull"))
+    s_grap = engaged(cc, "raider_tugs", range=1)
+    _, evs_g = apply(s_grap, order("hold", "fire"), cc)
+    assert any(e.kind == CK.BATTLE_END and e.data["how"] == "board" for e in evs_g)
+    assert not any(e.kind == CK.SHOT for e in evs_g)
+
+    # Invalid target rejected at validation.
+    errs = validate(s, BattleOrder("hold", "fire", "bridge"), cc)
+    assert errs and "target" in errs[0]
+
+
+def test_cli_battle_orders_and_yield(cc, monkeypatch):
+    from cold_orbit.config import default_config
+    from cold_orbit.ui.campaign_cli import CampaignCLI
+
+    monkeypatch.setattr(bt, "roll", lambda *_: 0.99)
+    cli = CampaignCLI(cc, default_config(), seed=0, colour=False)
+    sp = cc.ships["corsair"]
+    cli.state.battle = BattleState("corsair", "belt", 1, 1, sp.start_range, sp.hull)
+    lines: list[str] = []
+    cmds = iter(["order hold lock", "order close fire drives", "yield", "quit"])
+    cli.input = lambda _prompt="": next(cmds)
+    cli.out = lines.append
+    cli.run()
+    assert cli.state.battle is None
+    assert any("Belt corsair" in x or "Engagement" in x for x in lines)
+
+
+@pytest.mark.parametrize("ship", ["raider_tugs", "gunship", "corsair", "drone_skiff"])
+def test_bots_resolve_all_four_ship_types(cc, ship):
+    endings = set()
+    for seed in range(25):
+        s = engaged(cc, ship, seed=seed)
+        bot = CampaignBot(seed, static_info(cc), "trader" if seed % 2 == 0 else "mercenary")
+        for _ in range(cc.rules.battle.max_rounds + 1):
+            if s.battle is None:
+                break
+            s, evs = apply(s, action_from_dict(bot.fight(make_view(s, cc))), cc)
+            endings.add(ended(evs) or s.outcome)
+        assert s.battle is None
+    assert endings - {None}
+

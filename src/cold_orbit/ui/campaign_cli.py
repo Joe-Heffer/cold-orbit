@@ -24,6 +24,8 @@ HELP = """Commands (docked unless noted):
   go STATION [burn]           fly there (cruise unless 'burn')
   jump GATE                   take an open jump gate from this station
   choose N                    pick choice N in an encounter (in flight)
+  order MAN ORD [TARGET]      give engagement orders (close|hold|break, fire|lock|jam|brace|vent)
+  yield                       yield in a ship engagement
   market | buy GOOD N | sell GOOD N
   fuel [N] | repair [N]       fill up (or buy N)
   heal CREW | hire CREW       medbay, or replace a dead crew member
@@ -82,7 +84,9 @@ class CampaignCLI:
             if self.state.mission is not None:
                 self.play()
                 continue
-            if self.state.encounter is not None:
+            if self.state.battle is not None:
+                self.battle()
+            elif self.state.encounter is not None:
                 self.encounter()
             try:
                 line = self.input("campaign> ").strip()
@@ -146,6 +150,13 @@ class CampaignCLI:
             self.act({"type": "BuyLead"})
         elif c == "choose":
             self.act({"type": "Choose", "choice": n(1) - 1})
+        elif c in ("order", "o"):
+            man = w[1].lower()
+            ord_ = w[2].lower()
+            tgt = w[3].lower() if len(w) > 3 else "hull"
+            self.act({"type": "BattleOrder", "manoeuvre": man, "order": ord_, "target": tgt})
+        elif c == "yield":
+            self.act({"type": "Yield"})
         elif c == "market":
             self.market()
         elif c in ("buy", "sell"):
@@ -294,6 +305,34 @@ class CampaignCLI:
             extra = f" ({c['chance']:.0%})" if c["chance"] is not None else ""
             extra += f" [{c['blocked']}]" if c["blocked"] else ""
             self.out(f"  {i}. {c['label']}{extra}")
+
+    def battle(self) -> None:
+        b = make_view(self.state, self.cc)["battle"]
+        if b is None:
+            return
+        band = b["bands"][b["range"]] if b["range"] < len(b["bands"]) else "Clear"
+        e = b["enemy"]
+        self.out(f"\n== Engagement: {b['name']} (round {b['round'] + 1}/{b['max_rounds']}, range {band}) ==")
+        tags: list[str] = []
+        if b["locked"]:
+            tags.append("LOCK")
+        if b["scram"]:
+            tags.append("SCRAM")
+        for k, r in b["disrupt"].items():
+            tags.append(f"{k} -{b['disrupt_penalty']} ({r}r)")
+        e_tags: list[str] = []
+        if e["locked"]:
+            e_tags.append("LOCK")
+        if e["scram"]:
+            e_tags.append("SCRAM")
+        for k, r in e.get("disrupt", {}).items():
+            e_tags.append(f"{k} -{b['disrupt_penalty']} ({r}r)")
+        p_extra = f" [{', '.join(tags)}]" if tags else ""
+        e_extra = f" [{', '.join(e_tags)}]" if e_tags else ""
+        e_heat = f"{e['heat']}/{e['heat_max']}" if e["heat"] is not None else e["heat_band"]
+        self.out(f"  You: hull {b['hull']}/{b['hull_max']} · heat {b['heat']}/{b['heat_max']} · fuel {b['fuel']}{p_extra}")
+        self.out(f"  Enemy: hull {e['hull']}/{e['hull_max']} · heat {e_heat} · helm {b['their_helm']}{e_extra}")
+        self.out("  Commands: order (close|hold|break) (fire|lock|jam|brace|vent) [hull|drives|weapons|radiators] | yield")
 
     # ----- missions -------------------------------------------------------------------------
     def play(self) -> None:

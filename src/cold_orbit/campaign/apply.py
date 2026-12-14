@@ -512,7 +512,7 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
         return ["an engagement is on: give your orders or yield"]
     match a:
         case BattleOrder():
-            return check_order(s, cc, a.manoeuvre, a.order)
+            return check_order(s, cc, a.manoeuvre, a.order, a.target)
         case Yield():
             return [] if s.battle is not None else ["no engagement"]
         case Choose():
@@ -564,7 +564,7 @@ def apply(state: CampaignState, a: Action, cc: CampaignConfig) -> tuple[Campaign
         case Choose():
             choose(ctx, a)
         case BattleOrder():
-            resolve_round(ctx, a.manoeuvre, a.order)
+            resolve_round(ctx, a.manoeuvre, a.order, a.target)
         case Yield():
             assert s.battle is not None
             end(ctx, "surrender", ctx.emit(CK.CHOICE, "Yield.", ship=s.battle.ship))

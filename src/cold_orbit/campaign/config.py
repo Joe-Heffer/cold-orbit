@@ -60,6 +60,10 @@ class Upgrade(Strict):
     sensor_arc: int = Field(0, ge=0)
     hazard_mult: float = Field(1.0, gt=0.0, le=1.0)
     helm: int = Field(0, ge=0, description="B5: helm rating added in an engagement")
+    guns: int = Field(0, ge=0, description="B5: guns rating added in an engagement")
+    engines: int = Field(0, ge=0, description="B5: engines rating added in an engagement")
+    sensors: int = Field(0, ge=0, description="B5: sensors rating added in an engagement")
+    heat_max: int = Field(0, ge=0, description="B8: extra reactor heat capacity in an engagement")
     traits: dict[str, float] = Field(default_factory=dict, description="R3: strain trait -> multiplier (0 cancels)")
     requires: str | None = Field(None, description="R6: upgrade that must be fitted first")
 
@@ -98,7 +102,7 @@ STATIONS = ("helm", "guns", "engines", "sensors")
 
 
 class Battle(Strict):
-    """B1 to B12: numbers for ship engagements. Lists are indexed by range band."""
+    """B1 to B14: numbers for ship engagements. Lists are indexed by range band."""
 
     bands: tuple[str, ...] = Field(description="B2: range band names, Grapple first")
     hit: tuple[float, ...] = Field(description="B6: base hit chance per band")
@@ -109,6 +113,14 @@ class Battle(Strict):
     guns_per: float = Field(ge=0, description="B5: hit chance per guns rating point")
     sensors_per: float = Field(ge=0, description="B5: Jam per sensors rating point")
     fire_heat: int = Field(ge=0, description="B7")
+    lock_heat: int = Field(1, ge=0, description="B7: heat added by Lock")
+    lock_hit: float = Field(0.20, ge=0, le=1, description="B6: hit chance bonus for a locked shot")
+    lock_damage: int = Field(4, ge=0, description="B6: extra hull damage on a locked hit")
+    subsystem_hit_penalty: float = Field(0.10, ge=0, le=1, description="B6: hit penalty when aiming at a subsystem")
+    subsystem_damage_mult: float = Field(0.65, ge=0, le=1, description="B6: hull damage share when aiming at a subsystem")
+    disrupt_rounds: int = Field(2, ge=1, description="B13: rounds a subsystem hit disrupts enemy helm or guns")
+    disrupt_penalty: int = Field(1, ge=1, description="B13: station rating lost while disrupted")
+    radiator_heat: int = Field(2, ge=0, description="B13: heat spiked on the target by a radiator hit")
     burn_heat: int = Field(ge=0, description="B7: heat of a Close or Break")
     burn_fuel: int = Field(0, ge=0, description="B7: fuel a Close or Break burns")
     jam_heat: int = Field(ge=0, description="B7")
@@ -118,7 +130,7 @@ class Battle(Strict):
     scram_hull: int = Field(ge=0, description="B8: hull lost to a scram")
     max_rounds: int = Field(gt=0, description="B10: rounds before the enemy breaks off")
     rating_fit: int = Field(ge=0, description="B5: station rating of a fit crew member")
-    rating_wounded: int = Field(ge=0, description="B5: station rating of a wounded crew member")
+    rating_wounded: int = Field(ge=0, description="B5: with a wounded crew member")
     heat_warm: int = Field(ge=0, description="B9: blurred enemy heat shows warm above this")
     heat_hot: int = Field(ge=0, description="B9: and hot above this")
     stations: dict[str, str] = Field(description="B5: station -> role that mans it")
@@ -486,6 +498,11 @@ class ShipProfile(Strict):
     aggression: float = Field(ge=0, le=1, description="B12: chance it fires when it can")
     flee_below: float = Field(0.0, ge=0, le=1, description="B12: share of hull at which it breaks away")
     wander: float = Field(0.15, ge=0, le=1, description="B12: chance it picks another manoeuvre than its plan")
+    lock_bias: float = Field(0.2, ge=0, le=1, description="B12: weight given to Lock when shots miss easily")
+    preferred_target: str = Field("hull", description="B12: preferred subsystem target when firing")
+    silhouette: str = Field("tugs", description="placeholder silhouette archetype for the battle UI")
+    accent: str = Field("", description="accent hex colour for the battle silhouette")
+    weapon_style: str = Field("rail", description="projectile visual style (rail, plasma, autocannon, lance)")
     win: Outcome  # B10: its hull reaches 0
     escape: Outcome  # B10: range passes Long
     board: Outcome  # B10: range reaches Grapple

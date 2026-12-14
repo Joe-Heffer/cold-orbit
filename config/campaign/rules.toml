@@ -178,7 +178,8 @@ text = "Harvest full fuel yields when skimming icy moons, rings and comets."
 name = "Deep-space array"
 cost = 650
 sensor_arc = 1
-text = "High-orbit passive arc +1 sector; sharpens signatures on arrival."
+sensors = 1              # B5: +1 sensors in an engagement
+text = "High-orbit passive arc +1 sector; sharpens signatures on arrival. +1 sensors in a ship fight."
 
 [upgrades.shielding]
 name = "Rad shielding Mk I"
@@ -206,8 +207,9 @@ text = "Fuel tank a further +80, for the long haul to the outer planets."
 name = "Tuned drive Mk II"
 cost = 1800
 speed_mult = 1.2
+helm = 1                 # B5: +1 further helm in an engagement
 requires = "drive"
-text = "Both throttles a further 20% faster for the same fuel per AU."
+text = "Both throttles a further 20% faster for the same fuel per AU. +1 further helm in a ship fight."
 
 [upgrades.whipple]
 name = "Whipple shield"
@@ -231,8 +233,9 @@ text = "Water-jacketed hull. No hull lost to radiation in flight."
 [upgrades.reactor]
 name = "Fission reactor Mk I"
 cost = 1000
+engines = 1              # B5: +1 engines cooling in an engagement
 traits = { cold = 0.0 }
-text = "Keeps the ship warm past the belt without burning fuel."
+text = "Keeps the ship warm past the belt without burning fuel. +1 engines cooling in a ship fight."
 
 [upgrades.reactor2]
 name = "Fission reactor Mk II"
@@ -240,6 +243,19 @@ cost = 2000
 requires = "reactor"
 traits = { deep_cold = 0.0 }
 text = "Enough heat and power for the deep system beyond Saturn."
+
+[upgrades.turret]
+name = "Railgun turret"
+cost = 950
+guns = 1                 # B5: +1 guns in an engagement
+text = "A stabilised dorsal railgun on the spine. +1 guns in a ship fight."
+
+[upgrades.radiators]
+name = "Extended radiators"
+cost = 750
+engines = 1              # B5: +1 engines cooling in an engagement
+heat_max = 2             # B8: +2 heat capacity in an engagement
+text = "Folding heat-pipe wings. +2 max heat and +1 engines cooling in a ship fight."
 
 # R1 to R5: strains. A day spent outside a dock in a strain's region costs its hull and
 # fuel, times the product of the ship's upgrade multipliers for its trait.
@@ -328,11 +344,19 @@ fire_heat = 3                    # B7
 burn_heat = 2                    # B7: Close or Break
 burn_fuel = 1                    # B7: fuel burned by a Close or Break
 jam_heat = 1                     # B7
+lock_heat = 1                    # B7: Lock generates modest heat
+lock_hit = 0.20                  # B6: Lock adds to the next Fire's hit chance
+lock_damage = 4                  # B6: Lock adds to the next Fire's damage
+subsystem_hit_penalty = 0.10     # B6: targeted shots are harder to land
+subsystem_damage_mult = 0.65     # B6: targeted shots trade hull damage for disruption
+disrupt_rounds = 2               # B6: rounds a drives or weapons hit persists
+disrupt_penalty = 1              # B6: station rating penalty per active disruption
+radiator_heat = 2                # B6: extra heat on a radiators hit
 vent = 3                         # B7: heat removed by Vent, plus the engines rating
 passive_cool = 1                 # B7: heat lost every round
 heat_max = 8                     # B8: above this at the end of a round, the ship scrams
 scram_hull = 8                   # B8: hull lost to a scram
-max_rounds = 6                   # B10: after this the enemy breaks off
+max_rounds = 8                   # B10: after this the enemy breaks off
 rating_fit = 2                   # B5: station rating with a fit crew member
 rating_wounded = 1               # B5: with a wounded one; dead or absent is 0
 heat_warm = 3                    # B9: without a fit scout, enemy heat above this shows as warm

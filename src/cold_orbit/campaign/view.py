@@ -148,6 +148,7 @@ def static_info(cc: CampaignConfig) -> dict[str, Any]:
             "check_bonus": r.veteran_check_bonus,
             "station_bonus": r.veteran_station_bonus,
         },
+        "battle_bands": list(r.battle.bands) if r.battle else [],
         "arc": [{"title": a.title, "offer": a.offer, "site": a.site} for a in cc.arc],
     }
 
@@ -318,8 +319,13 @@ def _engagement(c, cc: CampaignConfig) -> dict[str, Any] | None:
         "hull": sp.hull,
         "helm": sp.helm,
         "guns": sp.guns,
+        "engines": sp.engines,
+        "sensors": sp.sensors,
         "start_range": sp.start_range,
         "preferred": list(sp.preferred),
+        "silhouette": sp.silhouette,
+        "accent": sp.accent or "#ff7a5c",
+        "weapon_style": sp.weapon_style,
     }
 
 

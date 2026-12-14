@@ -64,6 +64,8 @@ class CK(StrEnum):
     BATTLE = "battle_started"
     ROUND = "battle_round"
     SHOT = "battle_shot"
+    LOCK = "battle_lock"
+    SYSTEM_HIT = "battle_system_hit"
     SCRAM = "battle_scram"
     BATTLE_END = "battle_ended"
     OVER = "campaign_over"
