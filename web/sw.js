@@ -3,7 +3,7 @@
 // picked up when online; the cache is only a fallback. Pyodide comes from its CDN and is
 // left to the browser's own cache.
 
-const CACHE = "cold-orbit-v1";
+const CACHE = "cold-orbit-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (ev) => {
@@ -15,7 +15,8 @@ self.addEventListener("activate", (ev) => {
 
 self.addEventListener("fetch", (ev) => {
   const req = ev.request;
-  if (req.method !== "GET" || req.headers.has("range") || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || req.headers.has("range") || (url.protocol !== "http:" && url.protocol !== "https:") || url.origin !== location.origin) return;
   ev.respondWith((async () => {
     try {
       const res = await fetch(req);

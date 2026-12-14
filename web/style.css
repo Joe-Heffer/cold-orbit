@@ -863,7 +863,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 #ship-preview .spv-stage { position: relative; min-height: 0; background: #05070c; }
 #ship-preview canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 #ship-preview canvas:active { cursor: grabbing; }
-#ship-preview .spv-status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; }
+#ship-preview .spv-status { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 10px; margin: 0; padding: 20px; text-align: center; }
 #ship-preview .spv-hint { position: absolute; left: 12px; bottom: 8px; margin: 0; pointer-events: none; }
 #ship-preview .spv-modes { position: absolute; right: 10px; bottom: 8px; display: flex; gap: 4px; }
 #ship-preview .spv-modes button { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: rgba(11,16,32,.84); border: 1px solid var(--line); color: var(--muted); }

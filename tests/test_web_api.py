@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from cold_orbit import web_api
@@ -520,6 +521,39 @@ def test_page_is_installable():
     assert "data-install" in html and "data-fullscreen" in html
     assert (web / "sw.js").is_file()
     assert 'register("sw.js")' in (web / "js" / "device.js").read_text(encoding="utf-8")
+
+
+def test_ship_preview_assets_are_self_hosted():
+    """The 3D ship preview vendors three.js locally with relative imports, avoids import maps,
+    ships a valid GLB model, and ensures the service worker ignores blob: URLs."""
+    web = ROOT / "web"
+    glb = web / "models" / "kittiwake.glb"
+    assert glb.is_file() and glb.read_bytes()[:4] == b"glTF"
+
+    vendor = web / "vendor" / "three"
+    for name in (
+        "three.module.min.js",
+        "OrbitControls.js",
+        "GLTFLoader.js",
+        "BufferGeometryUtils.js",
+        "LICENSE",
+    ):
+        assert (vendor / name).is_file(), f"missing vendored three.js file {name}"
+
+    for js in vendor.glob("*.js"):
+        src = js.read_text(encoding="utf-8")
+        assert not re.search(r"""from\s+['"]three['"]""", src), f"bare 'three' import in {js.name}"
+
+    html = (web / "index.html").read_text(encoding="utf-8")
+    assert 'type="importmap"' not in html
+    assert "cdn.jsdelivr.net/npm/three" not in html
+
+    spv = (web / "js" / "shippreview.js").read_text(encoding="utf-8")
+    assert "../vendor/three/" in spv
+    assert "cdn.jsdelivr.net" not in spv
+
+    sw = (web / "sw.js").read_text(encoding="utf-8")
+    assert ".protocol" in sw
 
 
 def test_resolve_flags_a_crew_shot_the_guard_dodged():
