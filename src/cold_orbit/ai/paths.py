@@ -59,13 +59,14 @@ def find_path(s: GameState, start: Pos, goal: Pos, blockers=frozenset(), near: b
     return best or []
 
 
-def _door_key(s: GameState) -> tuple:
-    return tuple(sorted(s.doors.items()))
-
-
 @lru_cache(maxsize=256)
-def _field(smap, doors: tuple, targets: tuple[Pos, ...], holes: tuple[Pos, ...] = ()) -> dict[Pos, int]:
-    open_doors = {smap.doors[d] for d, o in doors if o}
+def _field(
+    smap,
+    doors: tuple[bool, ...],
+    targets: tuple[Pos, ...],
+    holes: frozenset[Pos] = frozenset(),
+) -> dict[Pos, int]:
+    open_doors = {smap.doors[did] for did, o in zip(smap.door_ids, doors, strict=True) if o}
     gaps = {h for h in holes if not smap.is_hull(h)}  # X5: interior holes are floor
 
     def passable(p: Pos) -> bool:
@@ -87,7 +88,7 @@ def _field(smap, doors: tuple, targets: tuple[Pos, ...], holes: tuple[Pos, ...] 
 
 def distance_field(s: GameState, targets: tuple[Pos, ...]) -> dict[Pos, int]:
     """Walking distance (ignoring units) to the nearest target, cached per door and hole layout."""
-    return _field(s.map, _door_key(s), tuple(sorted(targets)), tuple(sorted(s.holes)))
+    return _field(s.map, s.doors_key(), tuple(sorted(targets)), s.holes_key())
 
 
 def goal_squares(s: GameState) -> tuple[Pos, ...]:

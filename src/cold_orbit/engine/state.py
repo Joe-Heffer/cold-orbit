@@ -7,8 +7,9 @@ so callers never see a state mutate.
 
 from __future__ import annotations
 
+import operator
 from collections import deque
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
@@ -18,6 +19,7 @@ from .grid import DIRS4, DIRS8, Pos, add, line
 CREW = "crew"
 GUARD = "guard"
 SIDES = (CREW, GUARD)
+DIRS4_SORTED: tuple[Pos, ...] = ((-1, 0), (0, -1), (0, 1), (1, 0))
 
 WALL = "#"
 FLOOR = "."
@@ -100,6 +102,12 @@ class StaticMap:
     air_seeds: tuple[Pos, ...] = ()
     door_ids: tuple[str, ...] = ()
     window_ids: tuple[str, ...] = ()
+    _doors_getter: Callable[[dict[str, bool]], tuple[bool, ...]] | None = field(
+        default=None, repr=False, compare=False
+    )
+    lean_candidates_static: dict[Pos, tuple[Pos, ...]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         door_at = {p: k for k, p in self.doors.items()}
@@ -123,6 +131,30 @@ class StaticMap:
                     seeds.append(p)
                 elif ch == LOW_WALL:
                     lows.append(p)
+        door_ids = tuple(self.doors)
+        doors_getter = operator.itemgetter(*door_ids) if len(door_ids) >= 2 else None
+        lean_cands: dict[Pos, tuple[Pos, ...]] = {}
+        wall_like = (WALL, PIPE, WINDOW)
+        w, h = self.width, self.height
+        tiles = self.tiles
+        for y in range(h):
+            for x in range(w):
+                has_wall = False
+                for dx, dy in DIRS4_SORTED:
+                    nx, ny = x + dx, y + dy
+                    ch = tiles[ny][nx] if (0 <= nx < w and 0 <= ny < h) else WALL
+                    if ch in wall_like:
+                        has_wall = True
+                        break
+                if not has_wall:
+                    continue
+                cands = []
+                for dx, dy in DIRS4_SORTED:
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < w and 0 <= ny < h and tiles[ny][nx] not in wall_like:
+                        cands.append((nx, ny))
+                if cands:
+                    lean_cands[(x, y)] = tuple(cands)
         object.__setattr__(self, "door_at", door_at)
         object.__setattr__(self, "window_at", window_at)
         object.__setattr__(self, "pipe_at", pipe_at)
@@ -131,8 +163,10 @@ class StaticMap:
         object.__setattr__(self, "floor_tiles", tuple(floors))
         object.__setattr__(self, "low_walls", frozenset(lows))
         object.__setattr__(self, "air_seeds", tuple(seeds))
-        object.__setattr__(self, "door_ids", tuple(self.doors))
+        object.__setattr__(self, "door_ids", door_ids)
         object.__setattr__(self, "window_ids", tuple(self.windows))
+        object.__setattr__(self, "_doors_getter", doors_getter)
+        object.__setattr__(self, "lean_candidates_static", lean_cands)
 
     def __hash__(self) -> int:
         return id(self)
@@ -482,8 +516,11 @@ class GameState:
 
     # ----- cache keys ----------------------------------------------------
     def doors_key(self) -> tuple[bool, ...]:
-        doors = self.doors
-        return tuple(doors[d] for d in self.map.door_ids)
+        if (getter := self.map._doors_getter) is not None:
+            return getter(self.doors)
+        if self.map.door_ids:
+            return (self.doors[self.map.door_ids[0]],)
+        return ()
 
     def broken_windows_key(self) -> tuple[bool, ...]:
         wins = self.windows
@@ -524,10 +561,10 @@ class GameState:
         return {e.pos: e.id for e in self.entities.values() if e.solid}
 
     def all_lit(self) -> bool:
-        return all(self.power.values())
+        return False not in self.power.values()
 
     def lit(self, p: Pos) -> bool:
-        if all(self.power.values()):
+        if False not in self.power.values():
             return True
         room = self.map.room_of.get(p)
         if room is None:
@@ -618,13 +655,31 @@ class GameState:
     def lean_squares(self, pos: Pos) -> tuple[Pos, ...]:
         """Y1, Y2: open squares orthogonally next to `pos` that a unit beside a wall
         (or a pipe or window in one) can lean into to peek, shoot, or watch round a corner or doorway."""
-        if not any(self.char(add(pos, d)) in (WALL, PIPE, WINDOW) for d in DIRS4):
+        if not self.holes and self.map.in_bounds(pos):
+            cands = self.map.lean_candidates_static.get(pos)
+            if not cands:
+                return ()
+            door_at = self.map.door_at
+            doors = self.doors
+            out = []
+            for p in cands:
+                did = door_at.get(p)
+                if did is not None and not doors[did]:
+                    continue
+                if self.solid_at(p) is not None:
+                    continue
+                out.append(p)
+            return tuple(out)
+        px, py = pos
+        if not any(self.char((px + dx, py + dy)) in (WALL, PIPE, WINDOW) for dx, dy in DIRS4_SORTED):
             return ()
         out = []
-        for p in sorted(add(pos, d) for d in DIRS4):
-            if not self.map.in_bounds(p) or self.blocks_effect(p):
+        w, h = self.map.width, self.map.height
+        for dx, dy in DIRS4_SORTED:
+            p = (px + dx, py + dy)
+            if not (0 <= p[0] < w and 0 <= p[1] < h) or self.blocks_effect(p):
                 continue
-            if any(o.solid for o in self.entities_at(p)):
+            if self.solid_at(p) is not None:
                 continue
             out.append(p)
         return tuple(out)

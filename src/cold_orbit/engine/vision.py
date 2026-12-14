@@ -6,9 +6,9 @@ from collections.abc import Callable
 from functools import lru_cache
 
 from ..config import Rules
+from . import stance
 from .events import EK
 from .grid import Pos, line, square_block
-from .stance import unit_sees_unit
 from .state import (
     DOOR,
     OPTIC_LINK,
@@ -54,6 +54,19 @@ def _ray_clear_static(
     return True
 
 
+@lru_cache(maxsize=512)
+def _open_and_holes(
+    smap: StaticMap,
+    doors_key: tuple[bool, ...],
+    holes_key: frozenset[Pos],
+) -> tuple[frozenset[Pos], frozenset[Pos]]:
+    open_doors = frozenset(
+        smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open
+    )
+    interior_holes = frozenset(p for p in holes_key if not smap.is_hull(p)) if holes_key else frozenset()
+    return open_doors, interior_holes
+
+
 @lru_cache(maxsize=65536)
 def _los_clear_cached(
     smap: StaticMap,
@@ -62,13 +75,44 @@ def _los_clear_cached(
     a: Pos,
     b: Pos,
 ) -> bool:
-    open_doors = frozenset(
-        smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open
-    )
-    interior_holes = frozenset(p for p in holes_key if not smap.is_hull(p)) if holes_key else frozenset()
+    open_doors, interior_holes = _open_and_holes(smap, doors_key, holes_key)
     return _ray_clear_static(smap, open_doors, interior_holes, line(a, b)) or _ray_clear_static(
         smap, open_doors, interior_holes, line(b, a)
     )
+
+
+@lru_cache(maxsize=4096)
+def _los_tiles_from(
+    smap: StaticMap,
+    doors_key: tuple[bool, ...],
+    holes_key: frozenset[Pos],
+    origin: Pos,
+    radius: int,
+) -> frozenset[Pos]:
+    open_doors, interior_holes = _open_and_holes(smap, doors_key, holes_key)
+    ox, oy = origin
+    w, h = smap.width, smap.height
+    y0 = max(0, oy - radius)
+    y1 = min(h, oy + radius + 1)
+    x0 = max(0, ox - radius)
+    x1 = min(w, ox + radius + 1)
+    out: set[Pos] = set()
+    for y in range(y0, y1):
+        dy = oy - y
+        if dy < 0:
+            dy = -dy
+        for x in range(x0, x1):
+            dx = ox - x
+            if dx < 0:
+                dx = -dx
+            p = (x, y)
+            if dx <= 1 and dy <= 1:
+                out.add(p)
+            elif _ray_clear_static(smap, open_doors, interior_holes, line(origin, p)) or _ray_clear_static(
+                smap, open_doors, interior_holes, line(p, origin)
+            ):
+                out.add(p)
+    return frozenset(out)
 
 
 def _clear(state: GameState, pts: tuple[Pos, ...]) -> bool:
@@ -144,25 +188,35 @@ def visible_tiles(state: GameState, side: str, rules: Rules) -> frozenset[Pos]:
     Peeking never extends sight range beyond `sight_range` from the unit's own square.
     Enemy units on these squares may still be hidden by stance (B5, B6); see `compute_visible_enemies`."""
     out: set[Pos] = set()
-    r = max(rules.sight_range, rules.dark_sight_range)
+    sr = rules.sight_range
+    dr = rules.dark_sight_range
+    max_r = sr if sr >= dr else dr
     m = state.map
-    w, h = m.width, m.height
+    dk = state.doors_key()
+    hk = state.holes_key()
+    all_lit = state.all_lit()
+    has_haze = bool(state.fog or state.dust)
     for u in observers(state, side):
         ux, uy = u.pos
+        haze = has_haze and OPTIC_LINK not in u.augments
         lean_pts = tuple(lp for lp in state.lean_squares(u.pos) if not state.opaque(lp)) if rules.lean else ()
-        y0 = max(0, uy - r)
-        y1 = min(h, uy + r + 1)
-        x0 = max(0, ux - r)
-        x1 = min(w, ux + r + 1)
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                p = (x, y)
-                if p in out:
-                    continue
-                if unit_can_see(state, u, p, rules):
+        if all_lit and not haze:
+            out.update(_los_tiles_from(m, dk, hk, u.pos, sr))
+            for lp in lean_pts:
+                for p in _los_tiles_from(m, dk, hk, lp, sr):
+                    if p not in out and abs(ux - p[0]) <= sr and abs(uy - p[1]) <= sr:
+                        out.add(p)
+        else:
+            for p in _los_tiles_from(m, dk, hk, u.pos, max_r):
+                if p not in out and can_see(state, u.pos, p, rules, haze=haze):
                     out.add(p)
-                elif lean_pts and max(abs(ux - x), abs(uy - y)) <= sight_range(state, u.pos, p, rules):
-                    if any(unit_can_see(state, u, p, rules, origin=lp) for lp in lean_pts):
+            for lp in lean_pts:
+                for p in _los_tiles_from(m, dk, hk, lp, max_r):
+                    if (
+                        p not in out
+                        and max(abs(ux - p[0]), abs(uy - p[1])) <= sight_range(state, u.pos, p, rules)
+                        and can_see(state, lp, p, rules, haze=haze)
+                    ):
                         out.add(p)
     return frozenset(out)
 
@@ -220,7 +274,7 @@ def compute_visible_enemies(state: GameState, side: str, rules: Rules) -> set[st
     out = set()
     watchers = observers(state, side)
     for e in state.units(other(side)):
-        if any(unit_sees_unit(state, w, e, rules) for w in watchers):
+        if any(stance.unit_sees_unit(state, w, e, rules) for w in watchers):
             out.add(e.id)
     return out
 
