@@ -36,7 +36,6 @@ class Throttle(Strict):
 class Kit(Strict):
     price: int = Field(ge=0, description="M6: credits each")
     max: int = Field(ge=0, description="M6: most one crew member can carry")
-    ability: str = Field(description="M6: role ability needed to carry it")
 
 
 class AugmentSpec(Strict):
@@ -563,6 +562,8 @@ class DelveCard(Strict):
 class CampaignConfig(Strict):
     rules: CampaignRules
     roles: dict[str, tuple[str, ...]] = {}  # role -> abilities, from the tactical config
+    kit_capacity: int = 4  # E1, from the tactical config
+    kit_size: dict[str, int] = {}  # E1: room each kit takes, from the tactical config
     start_crew: tuple[StartCrew, ...] = ()  # from the tactical config
     bodies: dict[str, Body]
     stations: dict[str, Station]
@@ -697,25 +698,20 @@ class CampaignConfig(Strict):
         return self
 
 
+def kit_load(cc: CampaignConfig, kit: dict[str, int]) -> int:
+    """E1 (tactical): room the kit counts in `kit` take in a crew member's kit capacity."""
+    return sum(cc.kit_size.get(k, 1) * int(kit.get(k) or 0) for k in KITS)
+
+
 def campaign_from_texts(texts: dict[str, str], cfg: Config | None = None) -> CampaignConfig:
     """Build the config from the text of each file in FILES (the browser passes texts).
     Roles and the founding crew come from the tactical config, so they are defined once."""
     cfg = cfg or default_config()
     data: dict = {
         "roles": {k: tuple(r.abilities) for k, r in cfg.roles.items()},
-        "start_crew": [
-            {
-                "id": m.id,
-                "role": m.role,
-                "item": m.item,
-                "grenades": cfg.roles[m.role].grenades,
-                "slow_grenades": cfg.roles[m.role].slow_grenades,
-                "decoys": cfg.roles[m.role].decoys,
-                "charges": cfg.roles[m.role].charges,
-                "flashbangs": cfg.roles[m.role].flashbangs,
-            }
-            for m in cfg.crew
-        ],
+        "kit_capacity": cfg.rules.kit_capacity,
+        "kit_size": cfg.rules.kit_size.model_dump(),
+        "start_crew": [{"id": m.id, "role": m.role, "item": m.item, **cfg.crew_kit(m)} for m in cfg.crew],
     }
     for name in FILES:
         if name in OPTIONAL_FILES and name not in texts:

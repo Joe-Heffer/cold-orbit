@@ -827,3 +827,11 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
   * Win rates do not move beyond noise. Missions get shorter on Repossession (8.7 → 6.7 turns) and Cold Storage (16.1 → 7.8).
   * Cost: about four times the sim time of `greedy` (2 minutes against 30 seconds for the 300 games on 4 workers).
 * Decision: keep as a separate policy. Balance numbers still come from `greedy`; use `planner` (or add it to the round panel in a later round) when a change concerns gravity, power or charges. Open questions: why power cuts never pay off (a gap in the scoring, or darkness that is too weak), and whether the panel should switch to `planner` once its cost is acceptable.
+
+## 2026-12-14: kit belongs to whoever carries it (loadouts, round 1)
+
+* Change: new rules E1 and E2. Kit abilities (`grenade`, `slow_grenade`, `decoy`, `breach_charge`, `flashbang`) leave the role lists in `config/default.toml`; `has_ability` grants them to any unit carrying that kit. Each crew member’s kit must fit `kit_capacity = 4`, with `[rules.kit_size]` (a breach charge 2, anything else 1). A `[[crew]]` entry may give its own counts. The campaign outfitter (M6) drops `kits.*.ability` and checks the capacity instead.
+* Why: the designer asked for each character’s loadout to be customisable. Role gating made that impossible for anything but the escape item.
+* Runs compared: `playtest --quick 0.25 --no-heldout` on the base commit (`runs/loadout-base`) against this change (`runs/loadout-r1`), same seeds.
+* Result: every cell identical (win rates, measures and findings); only the config hash differs. The default loadouts fit the capacity (engineer 2, gunner 3, scout 2, leader 2), and no guard role carried kit it could not already use.
+* Decision: keep. A gunner who bought a sixth grenade before this change keeps it (capacity is checked when kit is bought, not when a mission starts).

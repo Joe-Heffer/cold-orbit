@@ -49,7 +49,7 @@ from .actions import (
 )
 from .battle import check_order, end, resolve_round
 from .chrome import check_augment, check_repay, check_skip
-from .config import KITS, THROTTLES, CampaignConfig
+from .config import KITS, THROTTLES, CampaignConfig, kit_load
 from .context import CampaignError, Ctx, member
 from .contracts import refresh_offers
 from .events import CK, CampaignEvent
@@ -420,10 +420,11 @@ def _validate_crew_services(
                     return [f"{m.name} already carries an escape item"]
             elif a.kit in KITS:
                 kit = cc.rules.kits[a.kit]
-                if kit.ability not in cc.roles.get(m.role, ()):
-                    return [f"a {m.role} cannot use {a.kit.replace('_', ' ')}"]
                 if a.qty <= 0 or getattr(m, a.kit) + a.qty > kit.max:
                     return [f"carries at most {kit.max}"]
+                load = kit_load(cc, {k: getattr(m, k) + (a.qty if k == a.kit else 0) for k in KITS})
+                if load > cc.kit_capacity:
+                    return [f"{m.name} has no room: kit capacity is {cc.kit_capacity}"]
             else:
                 return [f"unknown kit {a.kit!r}"]
             if price > s.credits:

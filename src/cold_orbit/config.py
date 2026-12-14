@@ -37,6 +37,20 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+# E1: kit a unit carries into a mission, in the order loadouts list it.
+KIT_FIELDS = ("grenades", "slow_grenades", "decoys", "charges", "flashbangs")
+
+
+class KitSize(Strict):
+    """E1: room each piece of kit takes in a unit's kit capacity."""
+
+    grenades: int = Field(1, ge=0)
+    slow_grenades: int = Field(1, ge=0)
+    decoys: int = Field(1, ge=0)
+    charges: int = Field(2, ge=0)
+    flashbangs: int = Field(1, ge=0)
+
+
 class Rules(Strict):
     beats: int = Field(3, ge=1, le=6)
     ap: int = Field(2, ge=1)
@@ -132,6 +146,13 @@ class Rules(Strict):
     )
 
 
+    kit_capacity: int = Field(4, ge=0, description="E1: room for kit each crew member has in a loadout")
+    kit_size: KitSize = Field(default_factory=KitSize, description="E1: room each piece of kit takes")
+
+    def kit_load(self, kit: dict[str, int | None]) -> int:
+        """E1: room the kit in `kit` (counts by KIT_FIELDS name; None counts as 0) takes."""
+        return sum(getattr(self.kit_size, k) * int(kit.get(k) or 0) for k in KIT_FIELDS)
+
     @model_validator(mode="after")
     def _gaits(self) -> Rules:
         if not (self.crawl_range <= self.sneak_range <= self.move_range):
@@ -162,6 +183,12 @@ class CrewMember(Strict):
     role: str
     item: Literal["breach_seal", "tether", "smoke", "medical_foam"] | None = None
     augments: tuple[Literal["mag_boots", "air_tank", "optic_link", "wired_reflexes"], ...] = ()
+    # E1: a loadout; None takes the role's count.
+    grenades: int | None = Field(None, ge=0)
+    slow_grenades: int | None = Field(None, ge=0)
+    decoys: int | None = Field(None, ge=0)
+    charges: int | None = Field(None, ge=0)
+    flashbangs: int | None = Field(None, ge=0)
 
 
 class Config(Strict):
@@ -187,7 +214,16 @@ class Config(Strict):
             raise ValueError("crew ids must be unique")
         if self.transmitter_job is not None and self.transmitter_job not in ids:
             raise ValueError("transmitter_job must name a crew id")
+        for m in self.crew:
+            load = self.rules.kit_load(self.crew_kit(m))
+            if load > self.rules.kit_capacity:
+                raise ValueError(f"crew {m.id!r} carries kit of size {load}, over kit_capacity {self.rules.kit_capacity}")
         return self
+
+    def crew_kit(self, m: CrewMember) -> dict[str, int]:
+        """E1: the kit `m` starts with: its own counts, or its role's where it gives none."""
+        role = self.roles[m.role]
+        return {k: getattr(role, k) if getattr(m, k) is None else getattr(m, k) for k in KIT_FIELDS}
 
     def hash(self) -> str:
         return config_hash(self)

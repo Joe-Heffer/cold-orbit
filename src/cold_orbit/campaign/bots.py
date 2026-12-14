@@ -347,15 +347,16 @@ class CampaignBot:
     def outfit(self, v, d, svc) -> dict[str, Any] | None:
         if "outfitter" not in svc or self.style == "cautious" or v["credits"] < 1500:
             return None
-        kits = self.info["kits"]
-        roles = self.info["roles"]
+        size, cap = self.info["kit_size"], self.info["kit_capacity"]
         for m in v["crew"]:
             if m["status"] == "dead":
                 continue
             if m["item"] is None and v["credits"] >= d["item_price"] + 1200:
                 return {"type": "Outfit", "crew": m["id"], "kit": "item:medical_foam", "qty": 1}
+            load = sum(size.get(k, 1) * n for k, n in m["kit"].items())
             for k in ("grenades", "charges"):
-                if kits[k]["ability"] in roles[m["role"]] and m["kit"][k] < 1:
+                # Restock what the role started with (E1 lets anyone carry anything; bots keep to role kit).
+                if self.info["role_kit"][m["role"]].get(k) and m["kit"][k] < 1 and load + size.get(k, 1) <= cap:
                     return {"type": "Outfit", "crew": m["id"], "kit": k, "qty": 1}
         return None
 

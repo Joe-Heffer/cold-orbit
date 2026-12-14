@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 from ..config import CONDITIONS, Config
-from .abilities import BOND_ABILITIES, ability_for, has_ability
+from .abilities import BOND_ABILITIES, KIT_ABILITIES, ability_for, has_ability
 from .grid import DIRS8, Pos, cheb
 from .state import CHARGE, CONSOLES, GAITS, STANCES, UNIT, WALL, WIRED_REFLEXES, GameState
 
@@ -485,7 +485,7 @@ def _validate_unit_slots(
             continue
         tag = f"{uid} beat {beat}"
         need = ability_for(a)
-        if need and not has_ability(e, need, cfg):
+        if need and need not in KIT_ABILITIES and not has_ability(e, need, cfg):  # E2: kit is checked by stock
             errs.append(f"{tag}: {type(a).__name__} needs the {need} ability")
             continue
         match a:

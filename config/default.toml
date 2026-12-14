@@ -79,6 +79,7 @@ tag_turns = 2
 cache_alert = true      # I9: a side that sees a cache the other side emptied grows suspicious
 cache_alert_cell = 3    # I9: side of the block the suspicion marker covers (as noise_cell)
 cache_alert_turns = 2   # I9: turns of planning the suspicion lasts (1: like a heard noise)
+kit_capacity = 4    # E1: room for kit in one crew member's loadout
 air_tank_beats = 2  # U2: an air tank adds this many beats of air in vacuum
 reflex_squares = 1  # U4: wired reflexes add this many squares to a move...
 reflex_beats = 1    # U4: ...on beats 1 to reflex_beats
@@ -111,24 +112,34 @@ window = 10
 jam = 5
 flash = 10         # F3: a flashbang going off
 
+[rules.kit_size]   # E1: room each piece of kit takes in kit_capacity
+grenades = 1
+slow_grenades = 1
+decoys = 1
+charges = 2
+flashbangs = 1
+
+# Roles list their signature abilities. Kit (grenades, slow grenades, decoys, breach
+# charges, flashbangs) is usable by whoever carries it (E2); the counts below are each
+# role's default loadout, which a [[crew]] entry or a campaign roster can change (E1).
 [roles.engineer]
-abilities = ["control", "breach_charge"]
+abilities = ["control"]
 hp = 3
 charges = 1
 
 [roles.gunner]
-abilities = ["bank_shot", "slow_grenade", "grenade"]
+abilities = ["bank_shot"]
 hp = 3
 grenades = 1
 slow_grenades = 2
 
 [roles.scout]
-abilities = ["listen", "tag", "decoy"]
+abilities = ["listen", "tag"]
 hp = 3
 decoys = 2
 
 [roles.leader]
-abilities = ["command", "flashbang"]
+abilities = ["command"]
 hp = 3
 flashbangs = 2
 
@@ -151,7 +162,7 @@ aim_offset = -0.15
 grenades = 0
 
 [roles.breacher]
-abilities = ["grenade"]
+abilities = []
 hp = 1
 aim_offset = -0.15
 grenades = 1
@@ -163,7 +174,7 @@ aim_offset = -0.15
 grenades = 0
 
 [roles.frame_breacher]
-abilities = ["sealed", "grenade"]
+abilities = ["sealed"]
 hp = 2
 aim_offset = -0.15
 grenades = 1

@@ -2628,8 +2628,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
       if (m.status === "dead" && d.hire_price !== undefined) h += `<button data-act='${JSON.stringify({ type: "Hire", crew: m.id })}'>Hire a new ${ROLE_NAME[m.role].toLowerCase()} (${d.hire_price} cr)</button>`;
       h += `</div>`;
       if (m.status === "dead" || !d.kit_prices) continue;
+      const load = Object.entries(m.kit).reduce((t, [k, n]) => t + (C.info.kit_size[k] ?? 1) * n, 0);
       for (const [k, kit] of Object.entries(C.info.kits)) {
-        if (!C.info.roles[m.role].includes(kit.ability) || m.kit[k] >= kit.max) continue;
+        // E1: anyone may carry any kit that fits their kit capacity.
+        if (m.kit[k] >= kit.max || load + (C.info.kit_size[k] ?? 1) > C.info.kit_capacity) continue;
         opts.push([JSON.stringify({ type: "Outfit", crew: m.id, kit: k, qty: 1 }), `${m.name.split(" ")[0]}: +1 ${KIT_NAME[k]} (${d.kit_prices[k]} cr)`]);
       }
       if (!m.item) for (const it of ITEMS) opts.push([JSON.stringify({ type: "Outfit", crew: m.id, kit: `item:${it}`, qty: 1 }), `${m.name.split(" ")[0]}: ${it.replace(/_/g, " ")} (${d.item_price} cr)`]);

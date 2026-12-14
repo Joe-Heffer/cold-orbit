@@ -18,7 +18,7 @@ from .ai.options import reachable
 from .ai.paths import path_to
 from .ai.policy import make_policy
 from .config import Config
-from .engine.abilities import BOND_ABILITIES
+from .engine.abilities import BOND_ABILITIES, abilities_of
 from .engine.actions import (
     Plan,
     charge_requirement,
@@ -168,7 +168,7 @@ class Session:
             "consoles": {k: {"kind": c.kind, "pos": _pos(c.pos)} for k, c in m.consoles.items()},
             "circuits": sorted(m.circuits),
             "crew_roles": {
-                u.id: {"role": u.role, "abilities": list(self.cfg.roles[u.role].abilities)}
+                u.id: {"role": u.role, "abilities": abilities_of(u, self.cfg)}
                 for u in self.state.units(CREW, alive=False)
                 if u.role is not None
             },
@@ -293,7 +293,7 @@ class Session:
                     "suit_air": max(0, self.cfg.rules.suit_air - u.vacuum_beats),
                     "suit_air_max": self.cfg.rules.suit_air,
                     "drifting": list(u.vel) if u.vel != (0, 0) else None,
-                    "abilities": list(self.cfg.roles[u.role].abilities) if u.role else [],
+                    "abilities": abilities_of(u, self.cfg) if u.role else [],
                 }
             )
         doors = {d: {"pos": _pos(p), "open": s.doors[d] if p in vis else None} for d, p in m.doors.items()}
@@ -383,7 +383,7 @@ class Session:
                     blocked.append({"feature": f, "value": val, "reason": why})
         allies = [u.id for u in s.units(CREW) if u.id != uid]
         charges = []
-        if e.charges and e.role is not None and "breach_charge" in self.cfg.roles[e.role].abilities:
+        if e.charges:
             for d in DIRS4:
                 w = add(here, d)
                 if charge_requirement(s, w, here) is None:
@@ -514,7 +514,7 @@ class Session:
         """X1 for the planner: plain walls this unit could walk up to in one run move and
         then charge on its next action. Each wall keeps the shortest walk; walls it can
         already reach from `here` (`skip`) are left out."""
-        if not e.charges or "breach_charge" not in self.cfg.roles[e.role].abilities:
+        if not e.charges:
             return []
         best: dict[tuple[int, int], tuple[list, tuple, tuple]] = {}
         for stand in parent:

@@ -25,8 +25,22 @@ from .vision import refresh_knowledge
 
 
 def default_crew(cfg: Config) -> list[CrewStart]:
-    """The crew a mission starts with outside a campaign: the config's crew, unhurt, with role kit."""
-    return [CrewStart(m.id, m.role, m.item, augments=tuple(m.augments)) for m in cfg.crew]
+    """The crew a mission starts with outside a campaign: the config's crew, unhurt, with
+    the loadout each `[[crew]]` entry gives (E1) or its role's kit."""
+    return [
+        CrewStart(
+            m.id,
+            m.role,
+            m.item,
+            grenades=m.grenades,
+            slow_grenades=m.slow_grenades,
+            decoys=m.decoys,
+            charges=m.charges,
+            augments=tuple(m.augments),
+            flashbangs=m.flashbangs,
+        )
+        for m in cfg.crew
+    ]
 
 
 def new_game(

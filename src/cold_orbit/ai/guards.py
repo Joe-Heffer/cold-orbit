@@ -210,8 +210,7 @@ class GuardAI:
     ) -> None:
         """Breacher: rushes aggressively when alerted and flushes cover with a grenade."""
         s, r = view.state, self.cfg.rules
-        role_cfg = self.cfg.roles.get(g.role or self.cfg.guard_role)
-        can_throw = role_cfg is not None and "grenade" in role_cfg.abilities and g.grenades > 0
+        can_throw = g.grenades > 0
         if in_sight:
             t = min(in_sight, key=lambda c: (cheb(g.pos, c.pos), c.id))
             dist = cheb(g.pos, t.pos)

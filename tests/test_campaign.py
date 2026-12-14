@@ -285,13 +285,17 @@ def test_refuel_repair_and_upgrade(cc):
 
 
 # ----- C: the crew -------------------------------------------------------------------------
-def test_outfit_respects_role_abilities_and_limits(cc):
+def test_outfit_respects_kit_capacity_and_limits(cc):
     s = start(cc)
     s.credits = 5000
-    assert validate(s, Outfit("sco", "grenades"), cc)
-    s2, _ = apply(s, Outfit("gun", "grenades", 2), cc)
-    assert s2.member("gun").grenades == 3
-    assert validate(s2, Outfit("gun", "grenades"), cc)
+    assert not validate(s, Outfit("sco", "grenades"), cc), "E1: anyone may carry any kit"
+    s2, _ = apply(s, Outfit("sco", "grenades", 2), cc)
+    assert s2.member("sco").grenades == 2  # 2 decoys + 2 grenades fill the scout's 4
+    assert any("no room" in m for m in validate(s2, Outfit("sco", "flashbangs"), cc))
+    s3, _ = apply(s, Outfit("gun", "grenades", 1), cc)
+    assert s3.member("gun").grenades == 2
+    assert any("no room" in m for m in validate(s3, Outfit("gun", "grenades"), cc))
+    assert validate(s, Outfit("gun", "grenades", 3), cc), "carries at most 3"
     assert validate(s2, Outfit("eng", "item:smoke"), cc), "already carries an item"
 
 
@@ -299,7 +303,7 @@ def test_flashbangs_are_a_leader_kit_carried_into_the_mission(cc):
     s = start(cc)
     s.credits = 5000
     assert s.member("lea").flashbangs == 2  # F1: the leader's starting kit
-    assert validate(s, Outfit("gun", "flashbangs"), cc), "only the leader has the ability"
+    assert not validate(s, Outfit("gun", "flashbangs"), cc), "E1: any crew member may carry flashbangs"
     s2, _ = apply(s, Outfit("lea", "flashbangs"), cc)
     assert s2.member("lea").flashbangs == 3
     assert validate(s2, Outfit("lea", "flashbangs"), cc), "at the limit"
