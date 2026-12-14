@@ -931,7 +931,7 @@ def skirmish_crew(cfg: Config, picks: list[dict[str, Any]]) -> list[CrewStart]:
     out = []
     for m in cfg.crew:
         p = by_id.get(m.id) or {}
-        kit = {**cfg.crew_kit(m), **{k: int(v) for k, v in (p.get("kit") or {}).items() if k in KIT_FIELDS}}
+        kit: dict[str, int] = {**cfg.crew_kit(m), **{k: int(v) for k, v in (p.get("kit") or {}).items() if k in KIT_FIELDS}}
         if any(n < 0 for n in kit.values()):
             raise ValueError(f"{m.id}: kit cannot be negative")
         if cfg.rules.kit_load(kit) > cfg.rules.kit_capacity:
@@ -942,7 +942,7 @@ def skirmish_crew(cfg: Config, picks: list[dict[str, Any]]) -> list[CrewStart]:
         item = p["item"] if "item" in p else m.item
         if item is not None and item not in ITEMS:
             raise ValueError(f"{m.id}: unknown escape item {item!r}")
-        out.append(CrewStart(m.id, m.role, item, augments=tuple(m.augments), weapon=weapon, **kit))
+        out.append(CrewStart(m.id, m.role, item, augments=tuple(m.augments), weapon=weapon, **kit))  # type: ignore[arg-type]
     return out
 
 

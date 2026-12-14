@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
@@ -149,7 +150,7 @@ class Rules(Strict):
     kit_capacity: int = Field(4, ge=0, description="E1: room for kit each crew member has in a loadout")
     kit_size: KitSize = Field(default_factory=KitSize, description="E1: room each piece of kit takes")
 
-    def kit_load(self, kit: dict[str, int | None]) -> int:
+    def kit_load(self, kit: Mapping[str, int | None]) -> int:
         """E1: room the kit in `kit` (counts by KIT_FIELDS name; None counts as 0) takes."""
         return sum(getattr(self.kit_size, k) * int(kit.get(k) or 0) for k in KIT_FIELDS)
 
