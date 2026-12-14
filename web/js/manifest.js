@@ -1,12 +1,14 @@
-// The crew manifest: name the ship and crew before a new campaign. Presentation only.
-// It opens filled in with the defaults, so Enter alone signs everyone on. Each card can step
+// The crew manifest: name the crew before a new campaign. Presentation only. The ship has
+// already been seen and named on the screen before (shippreview.js `christenShip`); her name
+// arrives in `defaults.ship_name` and is shown here, not edited. It opens filled in with the
+// defaults, so Enter alone signs everyone on. Each card can step
 // through the parts of a face, take a written background line, and be kept (locked) when
 // Randomise all rerolls the rest; Undo puts back what Randomise all replaced. Quick start
-// rerolls everyone, locks or not, and signs on in one click.
+// rerolls everyone, locks or not, and signs on in one click. Back returns to the ship.
 
 import { ROLE_COLOUR } from "./render.js";
 import { reducedMotion } from "./feel.js";
-import { BIO_MAX, LOOK_PARTS, SHIP_NAMES, bioFor, biosFor, lookFromSeed, defaultLook, paint, partIndex, randomName } from "./portrait.js";
+import { BIO_MAX, LOOK_PARTS, bioFor, biosFor, lookFromSeed, defaultLook, paint, partIndex, randomName } from "./portrait.js";
 import { ROLE_ABOUT, ROLE_NAME } from "./plan.js";
 import { $ } from "./util.js";
 const NAME_MAX = 24;
@@ -18,7 +20,6 @@ export function openManifest(defaults) {
   const root = $("muster");
   const M = {
     ship: defaults.ship_name,
-    shipLocked: false,
     crew: defaults.crew.map((c) => ({ ...c, look: defaultLook(c.name), bio: bioFor(c.name, c.role), locked: false })),
   };
   let undo = null; // what Randomise all replaced, until the next edit
@@ -28,12 +29,7 @@ export function openManifest(defaults) {
     <div class="muster-inner">
       <div class="muster-head">
         <div class="k">Crew manifest</div>
-        <label class="ship">
-          <span class="small muted">Ship</span>
-          <input id="m-ship" maxlength="${NAME_MAX}" spellcheck="false" aria-label="Ship name">
-          <button class="dice" id="m-ship-dice" title="Another ship name" aria-label="Another ship name">🎲</button>
-          ${lockBtn('id="m-ship-lock"', "the ship’s name")}
-        </label>
+        <div class="ship" aria-label="Ship name">${esc(M.ship)}</div>
         <p class="small muted">Four posts, four people. Name them, change their faces, or sign on as they are.</p>
       </div>
       <div class="muster-cards">
@@ -69,10 +65,10 @@ export function openManifest(defaults) {
         </section>`).join("")}
       </div>
       <div class="muster-foot">
-        <button id="m-back" title="Back to the title (Esc)">Back</button>
+        <button id="m-back" title="Back to the ship (Esc)">Back</button>
         <button id="m-random" title="Randomise everyone not kept (R)">🎲 Randomise all</button>
         <button id="m-undo" title="Undo Randomise all (Ctrl+Z)" disabled>↶ Undo</button>
-        <button id="m-quick" title="Random ship, names, faces and backgrounds, then start (Q)">⚡ Quick start</button>
+        <button id="m-quick" title="Random names, faces and backgrounds, then start (Q)">⚡ Quick start</button>
         <button id="m-go" class="primary" title="Start the campaign (Enter)">Sign on ▶</button>
       </div>
     </div>`;
@@ -151,20 +147,12 @@ export function openManifest(defaults) {
     c.bio = free[Math.floor(Math.random() * free.length)] || bioFor(c.name, c.role);
     fill(i);
   };
-  const newShip = () => {
-    const pool = SHIP_NAMES.filter((n) => n !== M.ship);
-    M.ship = pool[Math.floor(Math.random() * pool.length)];
-    $("m-ship").value = M.ship;
-  };
-  const snapshot = () => ({ ship: M.ship, crew: M.crew.map((c) => ({ name: c.name, look: { ...c.look }, bio: c.bio })) });
+  const snapshot = () => ({ crew: M.crew.map((c) => ({ name: c.name, look: { ...c.look }, bio: c.bio })) });
   function restore(snap) {
-    M.ship = snap.ship;
-    $("m-ship").value = M.ship;
     snap.crew.forEach((s, i) => { Object.assign(M.crew[i], s, { look: { ...s.look } }); fill(i); face(i); });
   }
   function randomiseAll() {
     const before = snapshot();
-    if (!M.shipLocked) newShip();
     const fresh = M.crew.filter((c) => c.locked).map((c) => c.name);
     M.crew.forEach((c, i) => {
       if (c.locked) return;
@@ -178,10 +166,6 @@ export function openManifest(defaults) {
     setUndo(null);
   }
 
-  $("m-ship").value = M.ship;
-  $("m-ship").oninput = (e) => { M.ship = e.target.value; edited(); };
-  $("m-ship-dice").onclick = (e) => { spin(e.currentTarget); newShip(); edited(); };
-  $("m-ship-lock").onclick = (e) => { e.preventDefault(); M.shipLocked = !M.shipLocked; lockState(e.currentTarget, M.shipLocked); };
   cards.forEach((card, i) => {
     fill(i); face(i, false);
     card.querySelector("[data-prev]").onclick = () => { newLook(i, -1); edited(); };
@@ -221,7 +205,7 @@ export function openManifest(defaults) {
         c.bio = bio;
         crew[c.role] = { name, look: c.look, bio };
       }
-      return { ship: M.ship.trim() || defaults.ship_name, crew };
+      return { ship: M.ship, crew };
     }
     function signOn() {
       if (root.classList.contains("signing")) return;
@@ -236,9 +220,7 @@ export function openManifest(defaults) {
     }
     function quickStart() {
       if (root.classList.contains("signing")) return;
-      M.shipLocked = false;
       M.crew.forEach((c) => { c.locked = false; });
-      lockState($("m-ship-lock"), false);
       randomiseAll();
       signOn();
     }

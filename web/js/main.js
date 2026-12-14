@@ -17,7 +17,7 @@ import { openManifest } from "./manifest.js";
 import { playIntro } from "./intro.js";
 import { initVista } from "./vista.js";
 import { ask } from "./ask.js";
-import { portraitHtml, paintAll } from "./portrait.js";
+import { portraitHtml, paintAll, SHIP_NAMES } from "./portrait.js";
 import { $, esc, key, same, cheb, storage } from "./util.js";
 import { initWorker } from "./worker_client.js";
 import { initCoach } from "./coach.js";
@@ -27,7 +27,7 @@ import { touchGestures } from "./touch.js";
 import { initDevice } from "./device.js";
 import { loadScenes, mountScenes, sceneHtml, sceneState } from "./scene.js";
 import { openCodex } from "./codex.js";
-import { openShipPreview } from "./shippreview.js";
+import { christenShip, openShipPreview } from "./shippreview.js";
 import {
   ROLE_NAME, ROLE_ABOUT, STANCE_NAME, ITEM_NAME, ACTION_INFO, TOOLS,
   alive, unitById as unitByIdOf, livingUnits as livingUnitsOf, guardsInSight as guardsInSightOf,
@@ -2223,14 +2223,19 @@ function leaveTitle(go) {
   });
 }
 $("t-continue").onclick = () => leaveTitle(() => space.start());
-// A new campaign opens with the prologue over the title's backdrop, then the crew manifest;
-// Back returns to the title.
+// A new campaign opens with the prologue over the title's backdrop, then the ship (view her and
+// give her a name), then the crew manifest. Back on the manifest returns to the ship; Back on
+// the ship returns to the title.
 const prologue = () => playIntro({ music, voiceOn: () => voice.on, vista });
 async function newCampaign() {
   const defaults = await callJson("campaign_defaults");
-  const identity = await openManifest(defaults);
-  if (!identity) { showTitle(); return; }
-  await space.start(true, identity);
+  for (;;) {
+    const ship = await christenShip(defaults.ship_name, SHIP_NAMES);
+    if (!ship) { showTitle(); return; }
+    defaults.ship_name = ship;
+    const identity = await openManifest(defaults);
+    if (identity) { await space.start(true, identity); return; }
+  }
 }
 $("t-new").onclick = async () => {
   if (space.hasSave() && !(await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" }))) return;

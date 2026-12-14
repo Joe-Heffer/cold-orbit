@@ -620,10 +620,7 @@ button.alpha-cta:hover:not(:disabled), button.alpha-cta:focus-visible {
 .muster-inner { width: min(1060px, 100%); margin: auto; display: grid; gap: 22px; }
 .muster-head { display: grid; justify-items: center; gap: 6px; text-align: center; animation: title-in .6s ease-out both; }
 .muster-head .k { color: #ffd36b; font-size: 12px; letter-spacing: .32em; text-transform: uppercase; }
-.muster-head .ship { display: flex; align-items: center; gap: 8px; }
-.muster-head .ship input { font-size: clamp(24px, 4vw, 36px); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; text-align: center;
-  color: var(--accent); background: transparent; border: 0; border-bottom: 1px dashed rgba(79,195,247,.35); border-radius: 0; width: min(10em, 64vw); padding: 2px 4px; text-shadow: 0 0 22px rgba(79,195,247,.3); }
-.muster-head .ship input:focus { outline: none; border-bottom-color: var(--accent); }
+.muster-head .ship { font-size: clamp(24px, 4vw, 36px); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); text-shadow: 0 0 22px rgba(79,195,247,.3); }
 .muster-head p { margin: 0; }
 .muster-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .mcard { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; gap: 8px; padding: 16px 12px 14px; text-align: center;
@@ -869,6 +866,9 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 #ship-preview .spv-modes button { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: rgba(11,16,32,.84); border: 1px solid var(--line); color: var(--muted); }
 #ship-preview .spv-modes button.on { background: rgba(16,48,76,.92); border-color: rgba(79,195,247,.8); color: #eaf6ff; }
 #ship-preview .spv-side { border-left: 1px solid var(--line); padding: 14px 16px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+#ship-preview .spv-name { display: flex; align-items: center; gap: 8px; }
+#ship-preview .spv-name input { flex: 1; min-width: 0; font-size: 24px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); background: transparent; border: 0; border-bottom: 1px dashed rgba(79,195,247,.45); border-radius: 0; padding: 2px 4px; }
+#ship-preview .spv-name input:focus { outline: none; border-bottom-color: var(--accent); }
 #ship-preview .spv-side h2 { margin: 0 0 4px; }
 #ship-preview .spv-side h3 { margin: 10px 0 2px; }
 #ship-preview .spv-parts { display: flex; flex-wrap: wrap; gap: 4px; }

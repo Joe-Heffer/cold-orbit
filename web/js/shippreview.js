@@ -102,22 +102,64 @@ function statsHtml(s) {
 // Open the preview. `ship` is the campaign view's ship (with upgrade names already resolved),
 // or nothing on the title screen.
 export async function openShipPreview(ship = getShip()) {
+  return show(ship, null);
+}
+
+// A new campaign's first screen: the ship turning in the dock with a name to give her. Resolves
+// with the chosen name, or null when the player goes back. `names` is the pool the dice draws from.
+export function christenShip(name, names, nameMax = 24) {
+  return new Promise((resolve) => {
+    let cur = name;
+    show({ name }, { name, names, nameMax, get: () => cur, set: (v) => { cur = v; }, resolve });
+  });
+}
+
+async function show(ship, christen) {
   const d = dialog();
   stop();
   const token = ++loadToken;
   const name = (ship && ship.name) || "Kittiwake";
+  const side = christen
+    ? `<div class="k small muted">Your ship</div>
+      <label class="spv-name"><input id="spv-name" maxlength="${christen.nameMax}" spellcheck="false" aria-label="Ship name" value="${esc(christen.name)}">
+        <button type="button" class="dice" id="spv-dice" title="Another ship name" aria-label="Another ship name">🎲</button></label>
+      <p class="small muted">Give her a name. It follows her through every contract, and the crew come next.</p>`
+    : `<h2>The ${esc(name)}</h2>`;
+  const state = christen ? "" : `<h3>State</h3>${statsHtml(ship)}`;
+  const foot = christen
+    ? `<div class="row end" style="margin-top:auto"><button type="button" id="spv-back" title="Back to the title (Esc)">Back</button><button type="button" id="spv-go" class="primary" title="Meet the crew (Enter)">Meet the crew ▶</button></div>`
+    : `<div class="row end" style="margin-top:auto"><form method="dialog"><button class="primary">Close</button></form></div>`;
+  d.classList.toggle("christening", !!christen);
   d.innerHTML = `<div class="spv-wrap">
     <div class="spv-stage"><canvas aria-label="The ${esc(name)}, a 3D model: drag to turn, scroll or pinch to zoom"></canvas><div class="spv-status small muted">Loading the model…</div>
       <p class="spv-hint small muted">Drag to turn · scroll to zoom · right-drag to pan</p>
       <div class="spv-modes" role="group" aria-label="Lighting mode"><button type="button" data-mode="orbit" class="on">Orbit</button><button type="button" data-mode="dock">Dock</button></div></div>
     <div class="spv-side">
-      <h2>The ${esc(name)}</h2>
-      <div class="spv-parts" role="group" aria-label="Parts of the ship">${PARTS.map((p, i) => `<button data-part="${p.id}" class="${i ? "" : "on"}">${p.name}</button>`).join("")}</div>
+      ${side}
+      <div class="spv-parts" role="group" aria-label="Parts of the ship">${PARTS.map((p, i) => `<button type="button" data-part="${p.id}" class="${i ? "" : "on"}">${p.name}</button>`).join("")}</div>
       <p class="spv-text">${PARTS[0].text}</p>
-      <h3>State</h3>${statsHtml(ship)}
-      <div class="row end" style="margin-top:auto"><form method="dialog"><button class="primary">Close</button></form></div>
+      ${state}
+      ${foot}
     </div></div>`;
+  if (christen) {
+    const input = d.querySelector("#spv-name");
+    let settled = false;
+    const finish = (value) => { if (settled) return; settled = true; d.removeEventListener("close", onClose); d.removeEventListener("keydown", onKey); if (d.open) d.close(); christen.resolve(value); };
+    const onClose = () => finish(null); // Esc
+    const onKey = (e) => { if (e.key === "Enter" && !e.target.closest("button")) { e.preventDefault(); finish(input.value.split(/\s+/).join(" ").trim() || christen.name); } };
+    d.addEventListener("close", onClose);
+    d.addEventListener("keydown", onKey);
+    input.oninput = () => christen.set(input.value);
+    d.querySelector("#spv-dice").onclick = () => {
+      const pool = christen.names.filter((n) => n !== input.value);
+      input.value = pool[Math.floor(Math.random() * pool.length)];
+      christen.set(input.value);
+    };
+    d.querySelector("#spv-go").onclick = () => finish(input.value.split(/\s+/).join(" ").trim() || christen.name);
+    d.querySelector("#spv-back").onclick = () => finish(null);
+  }
   if (!d.open) d.showModal();
+  if (christen) d.querySelector("#spv-name").focus();
   d.querySelectorAll("[data-part]").forEach((b) => (b.onclick = () => focusPart(b.dataset.part)));
   d.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => setLightingMode(b.dataset.mode)));
   try {
@@ -138,7 +180,7 @@ export async function openShipPreview(ship = getShip()) {
     const retry = document.createElement("button");
     retry.type = "button";
     retry.textContent = "Try again";
-    retry.onclick = () => openShipPreview(ship);
+    retry.onclick = () => show(ship, christen);
     st.replaceChildren(msg, retry);
   }
 }
