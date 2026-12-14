@@ -291,13 +291,14 @@ class CampaignBot:
 
     def fight(self, v) -> dict[str, Any]:
         """B3: one round of an engagement. Mercenaries close to board with a fit team;
-        everyone else fights at range and breaks away when the hull runs low."""
+        other crews manage range, acquire locks when shots are long, and jam enemy locks."""
         b = v["battle"]
         if b["scram"]:
-            return {"type": "BattleOrder", "manoeuvre": "hold", "order": "vent"}
+            return {"type": "BattleOrder", "manoeuvre": "hold", "order": "vent", "target": "hull"}
         fit = sum(1 for m in v["crew"] if m["status"] == "ok")
         hull = b["hull"] / max(1, b["hull_max"])
-        enemy = b["enemy"]["hull"] / max(1, b["enemy"]["hull_max"])
+        enemy_view = b["enemy"]
+        enemy = enemy_view["hull"] / max(1, enemy_view["hull_max"])
         if self.style == "cautious" and hull < 0.3:
             return {"type": "Yield"}
         if hull < 0.45 and enemy > 0.3:
@@ -305,24 +306,59 @@ class CampaignBot:
         elif self.style == "mercenary" and fit >= 3:
             man = "close"
         elif b["range"] < 2:
-            man = "break"
+            man = "break" if (hull < 0.65 or fit < 3 or self.style == "cautious") else "hold"
         elif b["range"] > 2:
-            man = "close" if self.style != "cautious" else "hold"
+            man = "close" if (self.style != "cautious" or hull >= 0.55) else "hold"
         else:
             man = "hold"
-        if self.rng.random() < 0.15:
+        if self.rng.random() < 0.12:
             man = self.rng.choice(["close", "hold", "break"])
         c = b["heat_costs"]
         if v["ship"]["fuel"] < c["burn_fuel"]:
             man = "hold"
+        shift = {"close": -1, "hold": 0, "break": 1}[man]
+        next_range = max(0, b["range"] + shift)
+        n_bands = len(b["bands"])
         heat = b["heat"] + (c["burn"] if man != "hold" else 0)
+        target = "hull"
         if heat + c["fire"] - c["passive"] > b["heat_max"]:
-            order = "vent" if b["heat"] >= c["vent"] else "jam"
-        elif b["enemy"]["scram"] or self.rng.random() < 0.7:
+            if enemy_view.get("locked") and heat + c["jam"] - c["passive"] <= b["heat_max"]:
+                order = "jam"
+            elif b["heat"] >= c["vent"] or heat + c["lock"] - c["passive"] > b["heat_max"]:
+                man = "hold"
+                order = "vent"
+            else:
+                order = "brace"
+        elif enemy_view.get("locked") and not enemy_view["scram"] and not b["locked"] and self.rng.random() < 0.75:
+            order = "jam"
+        elif (
+            0 < next_range < n_bands
+            and not b["locked"]
+            and not enemy_view["scram"]
+            and enemy_view["hull"] > b["damage"][next_range]
+            and (b["your_hit"][next_range] < 0.58 or self.rng.random() < 0.25)
+        ):
+            order = "lock"
+        elif enemy_view["scram"] or self.rng.random() < 0.8:
             order = "fire"
+            if 0 < next_range < n_bands:
+                lock_hit = b["lock_hit"] if b["locked"] else 0.0
+                lock_dmg = b["lock_damage"] if b["locked"] else 0
+                raw_dmg = b["damage"][next_range] + lock_dmg
+                hit_p = b["your_hit"][next_range] + lock_hit
+                e_heat = enemy_view.get("heat")
+                e_dis = enemy_view.get("disrupt", {})
+                e_sta = enemy_view.get("stations", {})
+                if enemy_view["hull"] > raw_dmg and hit_p >= 0.55:
+                    if e_heat is not None and e_heat >= b["heat_max"] - 2 and not enemy_view["scram"]:
+                        target = "radiators"
+                    elif not e_dis.get("weapons") and e_sta.get("guns", 0) > 0 and hull < 0.7 and self.rng.random() < 0.45:
+                        target = "weapons"
+                    elif not e_dis.get("drives") and e_sta.get("helm", 0) > 0 and b["range"] >= 2 and self.rng.random() < 0.35:
+                        target = "drives"
         else:
             order = self.rng.choice(["jam", "brace"])
-        return {"type": "BattleOrder", "manoeuvre": man, "order": order}
+        return {"type": "BattleOrder", "manoeuvre": man, "order": order, "target": target}
 
     def trade(self, v, d) -> dict[str, Any] | None:
         goods = self.info["goods"]

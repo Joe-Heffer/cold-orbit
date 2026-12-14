@@ -39,19 +39,27 @@ const CAMPAIGN = {
   ignition: { clip: "campaign_ignition", tones: [[90, 0.28, 0.5, "sine", 0, 40]], noise: [[0.12, 1.2, "lowpass", 200, 1200, 0, 0.7]] },
   ignition_burn: { clip: "campaign_ignition", tones: [[80, 0.38, 0.7, "sine", 0, 32]], noise: [[0.22, 1.4, "lowpass", 220, 1800, 0, 0.7]] },
   arrive: { clip: "campaign_arrive", tones: [[70, 0.3, 0.35, "sine", 0, 40], [1800, 0.04, 0.02, "square", 0.35], [1300, 0.05, 0.03, "square", 0.5]] },
-  // Ship engagements (B1 to B12).
+  // Ship engagements (B1 to B14).
   battle_fire: { tones: [[140, 0.2, 0.18, "sawtooth", 0, 60]], noise: [[0.12, 0.25, "lowpass", 1800, 200, 0, 0.8]] },
   battle_hit: { tones: [[90, 0.3, 0.3, "square", 0, 40]], noise: [[0.25, 0.5, "lowpass", 2400, 120, 0, 0.6]] },
   battle_scram: { tones: [[880, 0.08, 0.15, "square"], [660, 0.08, 0.15, "square", 0.2], [880, 0.08, 0.15, "square", 0.4], [660, 0.08, 0.15, "square", 0.6]] },
+  battle_lock: { tones: [[740, 0.06, 0.07, "sine"], [1110, 0.08, 0.11, "triangle", 0.07]] },
+  battle_jam: { tones: [[420, 0.05, 0.22, "sawtooth", 0, 220]], noise: [[0.1, 0.24, "bandpass", 1400, 500, 0, 2.5]] },
+  battle_brace: { tones: [[130, 0.16, 0.22, "triangle", 0, 95]], noise: [[0.08, 0.16, "lowpass", 650, 280, 0, 0.9]] },
+  battle_vent: { noise: [[0.16, 0.42, "bandpass", 1600, 420, 0, 1.4]] },
+  battle_system_hit: { tones: [[520, 0.09, 0.08, "sawtooth", 0, 180], [310, 0.09, 0.12, "square", 0.07, 120]] },
+  battle_burn: { tones: [[95, 0.15, 0.25, "sine", 0, 55]], noise: [[0.1, 0.3, "lowpass", 700, 250, 0, 0.8]] },
+  battle_win: { tones: [[392, 0.08, 0.14, "triangle"], [523, 0.09, 0.22, "triangle", 0.12], [659, 0.1, 0.35, "sine", 0.24]] },
+  battle_escape: { tones: [[260, 0.08, 0.22, "sine", 0, 520], [520, 0.06, 0.28, "triangle", 0.12, 780]] },
   // Encounter stings by family.
   sting_hostile: { tones: [[220, 0.1, 0.18, "sawtooth"], [220, 0.1, 0.18, "sawtooth", 0.28], [165, 0.12, 0.5, "sawtooth", 0.56]] },
   sting_neutral: { tones: [[660, 0.07, 0.15, "sine"], [880, 0.07, 0.3, "sine", 0.18]] },
   sting_eerie: { tones: [[330, 0.06, 1.4, "sine"], [338, 0.06, 1.4, "sine"], [497, 0.03, 1.2, "triangle", 0.2]], noise: [[0.05, 1.4, "bandpass", 500, 2400, 0, 2]] },
 };
 const FAMILY = {
-  raiders: "hostile", gunship: "hostile", boarders: "hostile",
+  raiders: "hostile", gunship: "hostile", boarders: "hostile", corsair: "hostile",
   customs: "neutral", smugglers: "neutral", beacon: "neutral", debris: "neutral",
-  silent: "eerie", storm: "eerie", leak: "eerie", stowaway: "eerie",
+  silent: "eerie", storm: "eerie", leak: "eerie", stowaway: "eerie", picket: "eerie",
 };
 
 export function initSfx({ button, buttons }) {

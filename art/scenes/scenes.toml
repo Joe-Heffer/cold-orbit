@@ -268,6 +268,28 @@ layers = [
   { name = "near", depth = 1.0, prompt = "the dark inner door frame in the foreground" },
 ]
 
+[scenes."encounter.corsair"]
+title = "Belt corsair"
+reference = "A sleek, battered courier with bolted-on autocannons and glowing violet radiator fins banking across sunward glare, distant asteroids behind."
+placeholder = { motif = "hull", palette = ["#07040e", "#1e1030", "#e07bff", "#08040c"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "starfield with bright sunward glare along one edge" },
+  { name = "far", depth = 0.25, prompt = "distant belt asteroids catching the sun" },
+  { name = "mid", depth = 0.6, prompt = "the refitted courier corsair banking with autocannon pods and warm radiators" },
+  { name = "near", depth = 1.0, prompt = "the dark edge of a freighter's sensor mast in the foreground" },
+]
+
+[scenes."encounter.picket"]
+title = "Silent picket"
+reference = "A geometric obsidian machine-mind interceptor drifting cold against deep space, a single pale emerald-cyan optic sensor eye waking in its centre."
+placeholder = { motif = "hull", palette = ["#02060a", "#091820", "#5cffd6", "#03070a"] }
+layers = [
+  { name = "sky", depth = 0.0, prompt = "deep black starfield" },
+  { name = "far", depth = 0.25, prompt = "faint cold dust nebula" },
+  { name = "mid", depth = 0.6, prompt = "the tri-wing autonomous interceptor with a glowing cyan optic eye" },
+  { name = "near", depth = 1.0, prompt = "dark canopy struts of a freighter bridge in the foreground" },
+]
+
 # ---- missions, battle and outcomes --------------------------------------------------------
 
 [scenes."battle"]
