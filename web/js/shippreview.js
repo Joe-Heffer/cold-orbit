@@ -1,12 +1,12 @@
 // Ship preview: the Kittiwake as a 3D model you can turn and zoom, with her current state beside
 // her. Presentation only. The model is web/models/kittiwake.glb, built by art/kittiwake/build.py
-// (see docs/browser-build.md). three.js (mapped in index.html's import map) loads from
-// cdn.jsdelivr.net, the CDN that already serves Pyodide, the first time the screen opens; the rest of the game never needs it.
+// (see docs/browser-build.md). three.js 0.170.0 is self-hosted in web/vendor/three/ and
+// lazy-loaded only when the preview first opens (no external CDN or import map needed).
 
 import { reducedMotion } from "./feel.js";
 import { $, esc } from "./util.js";
 
-const MODEL_URL = "models/kittiwake.glb";
+const MODEL_URL = new URL("../models/kittiwake.glb", import.meta.url).href;
 
 // Parts of the ship to fly the camera to. `at` is in the model's own frame (metres, glTF Y-up,
 // bow towards +Z), `from` is where the camera sits relative to it.
@@ -21,6 +21,7 @@ const PARTS = [
 
 let three = null;   // { THREE, OrbitControls, GLTFLoader } once loaded
 let view = null;    // the running scene while the dialog is open
+let loadToken = 0;  // incremented on open/stop to cancel stale async loads
 let getShip = () => null;
 
 // The campaign layer tells the preview where to read the ship's current state from.
@@ -29,12 +30,50 @@ export function setShipSource(fn) { getShip = fn || (() => null); }
 async function loadThree() {
   if (three) return three;
   const [THREE, { OrbitControls }, { GLTFLoader }] = await Promise.all([
-    import("three"),
-    import("three/addons/controls/OrbitControls.js"),
-    import("three/addons/loaders/GLTFLoader.js"),
+    import("../vendor/three/three.module.min.js"),
+    import("../vendor/three/OrbitControls.js"),
+    import("../vendor/three/GLTFLoader.js"),
   ]);
   three = { THREE, OrbitControls, GLTFLoader };
   return three;
+}
+
+function tagStage(err, stage) {
+  const wrapped = err instanceof Error ? err : new Error(String(err));
+  if (!wrapped.shipPreviewStage) wrapped.shipPreviewStage = stage;
+  return wrapped;
+}
+
+function createRenderer(THREE, canvas) {
+  try {
+    return new THREE.WebGLRenderer({ canvas, antialias: true });
+  } catch (firstErr) {
+    try {
+      return new THREE.WebGLRenderer({ canvas, antialias: false });
+    } catch (err) {
+      throw tagStage(err || firstErr, "webgl");
+    }
+  }
+}
+
+function disposeObject(root) {
+  if (!root) return;
+  const disposedTex = new Set();
+  const texSlots = ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap", "alphaMap"];
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      for (const m of [].concat(o.material)) {
+        for (const slot of texSlots) {
+          if (m[slot] && !disposedTex.has(m[slot])) {
+            disposedTex.add(m[slot]);
+            m[slot].dispose();
+          }
+        }
+        m.dispose();
+      }
+    }
+  });
 }
 
 function dialog() {
@@ -64,9 +103,11 @@ function statsHtml(s) {
 // or nothing on the title screen.
 export async function openShipPreview(ship = getShip()) {
   const d = dialog();
+  stop();
+  const token = ++loadToken;
   const name = (ship && ship.name) || "Kittiwake";
   d.innerHTML = `<div class="spv-wrap">
-    <div class="spv-stage"><canvas aria-label="The ${esc(name)}, a 3D model: drag to turn, scroll or pinch to zoom"></canvas><p class="spv-status small muted">Loading the model…</p>
+    <div class="spv-stage"><canvas aria-label="The ${esc(name)}, a 3D model: drag to turn, scroll or pinch to zoom"></canvas><div class="spv-status small muted">Loading the model…</div>
       <p class="spv-hint small muted">Drag to turn · scroll to zoom · right-drag to pan</p>
       <div class="spv-modes" role="group" aria-label="Lighting mode"><button type="button" data-mode="orbit" class="on">Orbit</button><button type="button" data-mode="dock">Dock</button></div></div>
     <div class="spv-side">
@@ -76,169 +117,222 @@ export async function openShipPreview(ship = getShip()) {
       <h3>State</h3>${statsHtml(ship)}
       <div class="row end" style="margin-top:auto"><form method="dialog"><button class="primary">Close</button></form></div>
     </div></div>`;
-  d.showModal();
+  if (!d.open) d.showModal();
   d.querySelectorAll("[data-part]").forEach((b) => (b.onclick = () => focusPart(b.dataset.part)));
   d.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => setLightingMode(b.dataset.mode)));
   try {
-    await start(d);
+    await start(d, token);
   } catch (err) {
-    console.error(err);
+    console.error("Ship preview failed:", err);
+    if (token !== loadToken || !d.open) return;
     const st = d.querySelector(".spv-status");
-    if (st) st.textContent = "The model could not be loaded (it needs a connection to cdn.jsdelivr.net the first time).";
+    if (!st) return;
+    if (err && err.shipPreviewStage === "webgl") {
+      st.textContent = "The 3D view could not start (WebGL 2 is not available in this browser).";
+      return;
+    }
+    const msg = document.createElement("span");
+    msg.textContent = err && (err.shipPreviewStage === "three" || err.shipPreviewStage === "model")
+      ? "The ship model could not be loaded. Check your connection and try again."
+      : "The 3D view could not be opened.";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "Try again";
+    retry.onclick = () => openShipPreview(ship);
+    st.replaceChildren(msg, retry);
   }
 }
 
-async function start(d) {
-  const { THREE, OrbitControls, GLTFLoader } = await loadThree();
-  if (!d.open) return;
-  stop();
-  const canvas = d.querySelector("canvas");
-  const stage = d.querySelector(".spv-stage");
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+async function start(d, token) {
+  let mod;
+  try {
+    mod = await loadThree();
+  } catch (err) {
+    throw tagStage(err, "three");
+  }
+  if (token !== loadToken || !d.open) return;
 
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x04070e);
-  const envRT = buildOrbitalEnv(THREE, renderer);
-  scene.environment = envRT.texture;
+  const { THREE, OrbitControls, GLTFLoader } = mod;
+  let gltf;
+  try {
+    gltf = await new GLTFLoader().loadAsync(MODEL_URL);
+  } catch (err) {
+    throw tagStage(err, "model");
+  }
+  if (token !== loadToken || !d.open) {
+    disposeObject(gltf.scene);
+    return;
+  }
 
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 2600);
-  const controls = new OrbitControls(camera, canvas);
-  controls.enableDamping = true;
-  controls.minDistance = 18;
-  controls.maxDistance = 220;
-  controls.autoRotate = !reducedMotion();
-  controls.autoRotateSpeed = 0.55;
+  let renderer = null;
+  let scene = null;
+  let envRT = null;
+  let controls = null;
+  let ro = null;
 
-  // Four-light space rig: cold sunlight (shadows), icy ring-shine rim, warm gas-giant bounce,
-  // soft hemisphere fill, plus local practical lights at the drive nozzles and bridge windows.
-  const sun = new THREE.DirectionalLight(0xf6faff, 3.4);
-  sun.position.set(36, 72, 58);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -44;
-  sun.shadow.camera.right = 44;
-  sun.shadow.camera.top = 44;
-  sun.shadow.camera.bottom = -44;
-  sun.shadow.camera.near = 20;
-  sun.shadow.camera.far = 175;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.08;
+  try {
+    const canvas = d.querySelector("canvas");
+    const stage = d.querySelector(".spv-stage");
+    renderer = createRenderer(THREE, canvas);
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  const rim = new THREE.DirectionalLight(0x78cbff, 1.75);
-  rim.position.set(-62, 34, -56);
-
-  const bounce = new THREE.DirectionalLight(0xffb363, 1.25);
-  bounce.position.set(26, -58, -18);
-
-  const bowFill = new THREE.DirectionalLight(0xcce4ff, 0.45);
-  bowFill.position.set(12, 14, 70);
-
-  const hemi = new THREE.HemisphereLight(0x90b6e0, 0x3b2614, 0.45);
-
-  const plumeLight = new THREE.PointLight(0x52dcff, 22, 42, 1.7);
-  plumeLight.position.set(0, -2, -35);
-
-  const bridgeLight = new THREE.PointLight(0x62d9f0, 4.5, 14, 2);
-  bridgeLight.position.set(0, 6.5, -10.5);
-
-  scene.add(sun, rim, bounce, bowFill, hemi, plumeLight, bridgeLight);
-  scene.add(stars(THREE));
-  const saturn = saturnBackdrop(THREE);
-  scene.add(saturn);
-  const dust = ringDust(THREE);
-  scene.add(dust);
-
-  const gltf = await new GLTFLoader().loadAsync(MODEL_URL);
-  const ship = gltf.scene;
-  ship.traverse((o) => {
-    if (!o.isMesh) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      m.vertexColors = Boolean(o.geometry.attributes.color);
-      if (m.name === "EngineCore") m.emissiveIntensity = 1.65;
-      else if (m.name === "BridgeGlass") { m.emissiveIntensity = 1.25; m.envMapIntensity = 1.5; }
-      else if (m.name === "RingIce") { m.emissiveIntensity = 0.65; m.envMapIntensity = 1.35; }
-      else if (m.name === "DarkMetal" || m.name === "CopperPipes") { m.envMapIntensity = 1.35; }
-      else if (m.name === "RadiatorLouvers") { m.emissiveIntensity = 0.75; m.envMapIntensity = 1.05; }
-      else if (m.name.startsWith("Light")) { m.emissiveIntensity = 1.9; }
-      else m.envMapIntensity = 0.8;
-      m.needsUpdate = true;
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x04070e);
+    try {
+      envRT = buildOrbitalEnv(THREE, renderer);
+      scene.environment = envRT.texture;
+    } catch (err) {
+      console.warn("Ship preview orbital environment map unavailable:", err);
+      if (envRT) envRT.dispose();
+      envRT = null;
     }
-    const emissiveOnly = mats.every((m) => m.name === "EngineCore" || m.name.startsWith("Light"));
-    o.castShadow = !emissiveOnly;
-    o.receiveShadow = !emissiveOnly;
-  });
-  scene.add(ship);
 
-  const plumes = enginePlumes(THREE, ship);
-  scene.add(plumes);
-  const beacons = navBeaconHalos(THREE, ship);
-  scene.add(beacons);
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 2600);
+    controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.minDistance = 18;
+    controls.maxDistance = 220;
+    controls.autoRotate = !reducedMotion();
+    controls.autoRotateSpeed = 0.55;
 
-  const st = d.querySelector(".spv-status");
-  if (st) st.remove();
+    // Four-light space rig: cold sunlight (shadows), icy ring-shine rim, warm gas-giant bounce,
+    // soft hemisphere fill, plus local practical lights at the drive nozzles and bridge windows.
+    const sun = new THREE.DirectionalLight(0xf6faff, 3.4);
+    sun.position.set(36, 72, 58);
+    sun.castShadow = true;
+    const shadowSize = Math.min(2048, renderer.capabilities.maxTextureSize || 2048);
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
+    sun.shadow.camera.left = -44;
+    sun.shadow.camera.right = 44;
+    sun.shadow.camera.top = 44;
+    sun.shadow.camera.bottom = -44;
+    sun.shadow.camera.near = 20;
+    sun.shadow.camera.far = 175;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.08;
 
-  const resize = () => {
-    const w = stage.clientWidth, h = stage.clientHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / Math.max(1, h);
-    camera.updateProjectionMatrix();
-    if (view) view.dirty = true;
-  };
-  const ro = new ResizeObserver(resize);
-  ro.observe(stage);
-  resize();
+    const rim = new THREE.DirectionalLight(0x78cbff, 1.75);
+    rim.position.set(-62, 34, -56);
 
-  view = {
-    THREE, renderer, scene, camera, controls, ro, envRT,
-    lights: { sun, rim, bounce, bowFill, hemi, plumeLight, bridgeLight },
-    saturn, dust, plumes, beacons,
-    raf: 0, fly: null, t0: performance.now(), mode: "orbit", dirty: true,
-  };
-  setLightingMode("orbit");
-  focusPart("whole", true);
-  controls.addEventListener("start", () => { if (view) { view.fly = null; view.dirty = true; } });
-  controls.addEventListener("change", () => { if (view) view.dirty = true; });
+    const bounce = new THREE.DirectionalLight(0xffb363, 1.25);
+    bounce.position.set(26, -58, -18);
 
-  const tick = (now) => {
-    if (!view) return;
-    view.raf = requestAnimationFrame(tick);
-    const dtSec = (now - view.t0) * 0.001;
-    if (view.fly) {
-      const f = view.fly, k = Math.min(1, (now - f.t) / f.ms), e = 1 - (1 - k) ** 3;
-      camera.position.lerpVectors(f.p0, f.p1, e);
-      controls.target.lerpVectors(f.q0, f.q1, e);
-      if (k >= 1) view.fly = null;
-      view.dirty = true;
-    }
-    const rm = reducedMotion();
-    const flick = rm ? 1 : 0.88 + 0.12 * Math.sin(dtSec * 14.3) * Math.sin(dtSec * 5.8);
-    plumes.children.forEach((p) => {
-      p.userData.halo.scale.setScalar(p.userData.haloSize * flick);
-      p.userData.cones.scale.set(1, 1, 0.88 + 0.16 * flick);
-    });
-    plumeLight.intensity = (view.mode === "orbit" ? 22 : 12) * flick;
-    beacons.children.forEach((b) => {
-      if (b.userData.blink) {
-        const pulse = rm ? 1 : 0.35 + 0.65 * Math.max(0, Math.sin(dtSec * 3.1));
-        b.scale.setScalar(b.userData.size * (0.75 + 0.35 * pulse));
-        b.material.opacity = 0.35 + 0.65 * pulse;
+    const bowFill = new THREE.DirectionalLight(0xcce4ff, 0.45);
+    bowFill.position.set(12, 14, 70);
+
+    const hemi = new THREE.HemisphereLight(0x90b6e0, 0x3b2614, 0.45);
+
+    const plumeLight = new THREE.PointLight(0x52dcff, 22, 42, 1.7);
+    plumeLight.position.set(0, -2, -35);
+
+    const bridgeLight = new THREE.PointLight(0x62d9f0, 4.5, 14, 2);
+    bridgeLight.position.set(0, 6.5, -10.5);
+
+    scene.add(sun, rim, bounce, bowFill, hemi, plumeLight, bridgeLight);
+    scene.add(stars(THREE));
+    const saturn = saturnBackdrop(THREE);
+    scene.add(saturn);
+    const dust = ringDust(THREE);
+    scene.add(dust);
+
+    const ship = gltf.scene;
+    ship.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        m.vertexColors = Boolean(o.geometry.attributes.color);
+        if (m.name === "EngineCore") m.emissiveIntensity = 1.65;
+        else if (m.name === "BridgeGlass") { m.emissiveIntensity = 1.25; m.envMapIntensity = 1.5; }
+        else if (m.name === "RingIce") { m.emissiveIntensity = 0.65; m.envMapIntensity = 1.35; }
+        else if (m.name === "DarkMetal" || m.name === "CopperPipes") { m.envMapIntensity = 1.35; }
+        else if (m.name === "RadiatorLouvers") { m.emissiveIntensity = 0.75; m.envMapIntensity = 1.05; }
+        else if (m.name.startsWith("Light")) { m.emissiveIntensity = 1.9; }
+        else m.envMapIntensity = 0.8;
+        m.needsUpdate = true;
       }
+      const emissiveOnly = mats.every((m) => m.name === "EngineCore" || m.name.startsWith("Light"));
+      o.castShadow = !emissiveOnly;
+      o.receiveShadow = !emissiveOnly;
     });
-    if (!rm) dust.rotation.y = dtSec * 0.008;
-    const moved = controls.update();
-    if (!rm || view.dirty || moved) {
-      renderer.render(scene, camera);
-      view.dirty = false;
-    }
-  };
-  view.raf = requestAnimationFrame(tick);
+    scene.add(ship);
+
+    const plumes = enginePlumes(THREE, ship);
+    scene.add(plumes);
+    const beacons = navBeaconHalos(THREE, ship);
+    scene.add(beacons);
+
+    const st = d.querySelector(".spv-status");
+    if (st) st.remove();
+
+    const resize = () => {
+      const w = stage.clientWidth, h = stage.clientHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+      if (view) view.dirty = true;
+    };
+    ro = new ResizeObserver(resize);
+    ro.observe(stage);
+    resize();
+
+    view = {
+      THREE, renderer, scene, camera, controls, ro, envRT,
+      lights: { sun, rim, bounce, bowFill, hemi, plumeLight, bridgeLight },
+      saturn, dust, plumes, beacons,
+      raf: 0, fly: null, t0: performance.now(), mode: "orbit", dirty: true,
+    };
+    setLightingMode("orbit");
+    focusPart("whole", true);
+    controls.addEventListener("start", () => { if (view) { view.fly = null; view.dirty = true; } });
+    controls.addEventListener("change", () => { if (view) view.dirty = true; });
+
+    const tick = (now) => {
+      if (!view) return;
+      view.raf = requestAnimationFrame(tick);
+      const dtSec = (now - view.t0) * 0.001;
+      if (view.fly) {
+        const f = view.fly, k = Math.min(1, (now - f.t) / f.ms), e = 1 - (1 - k) ** 3;
+        camera.position.lerpVectors(f.p0, f.p1, e);
+        controls.target.lerpVectors(f.q0, f.q1, e);
+        if (k >= 1) view.fly = null;
+        view.dirty = true;
+      }
+      const rm = reducedMotion();
+      const flick = rm ? 1 : 0.88 + 0.12 * Math.sin(dtSec * 14.3) * Math.sin(dtSec * 5.8);
+      plumes.children.forEach((p) => {
+        p.userData.halo.scale.setScalar(p.userData.haloSize * flick);
+        p.userData.cones.scale.set(1, 1, 0.88 + 0.16 * flick);
+      });
+      plumeLight.intensity = (view.mode === "orbit" ? 22 : 12) * flick;
+      beacons.children.forEach((b) => {
+        if (b.userData.blink) {
+          const pulse = rm ? 1 : 0.35 + 0.65 * Math.max(0, Math.sin(dtSec * 3.1));
+          b.scale.setScalar(b.userData.size * (0.75 + 0.35 * pulse));
+          b.material.opacity = 0.35 + 0.65 * pulse;
+        }
+      });
+      if (!rm) dust.rotation.y = dtSec * 0.008;
+      const moved = controls.update();
+      if (!rm || view.dirty || moved) {
+        renderer.render(scene, camera);
+        view.dirty = false;
+      }
+    };
+    view.raf = requestAnimationFrame(tick);
+  } catch (err) {
+    if (ro) ro.disconnect();
+    if (controls) controls.dispose();
+    disposeObject(scene);
+    if (gltf && gltf.scene && gltf.scene.parent !== scene) disposeObject(gltf.scene);
+    if (envRT) envRT.dispose();
+    if (renderer) renderer.dispose();
+    throw err;
+  }
 }
 
 function setLightingMode(mode) {
@@ -288,26 +382,12 @@ function setLightingMode(mode) {
 }
 
 function stop() {
+  loadToken++;
   if (!view) return;
   cancelAnimationFrame(view.raf);
   view.ro.disconnect();
   view.controls.dispose();
-  const disposedTex = new Set();
-  const texSlots = ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap", "alphaMap"];
-  view.scene.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      for (const m of [].concat(o.material)) {
-        for (const slot of texSlots) {
-          if (m[slot] && !disposedTex.has(m[slot])) {
-            disposedTex.add(m[slot]);
-            m[slot].dispose();
-          }
-        }
-        m.dispose();
-      }
-    }
-  });
+  disposeObject(view.scene);
   if (view.envRT) view.envRT.dispose();
   view.renderer.dispose();
   view = null;
