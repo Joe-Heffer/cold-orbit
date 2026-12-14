@@ -49,10 +49,15 @@ def make_policy(name: str, side: str, seed: int, cfg: Config) -> Policy:
         return GreedyCrew(seed, cfg, name=name, weights=weights)
     if base == "lookahead":
         return GreedyCrew(seed, cfg, candidates=6, name=name, weights=weights, lookahead=1)
+    if base == "planner":
+        # Issue #151: two follow-up turns, errands (walk to a console or wall over
+        # several turns) and distance scored at the end of the rollout, so gravity,
+        # power and charges can pay off in the search.
+        return GreedyCrew(seed, cfg, name=name, weights=weights, lookahead=2, errands=3, final_progress=True)
     if base == "beam":
         return BeamCrew(seed, cfg, name=name, weights=weights)
     raise ValueError(f"unknown crew policy {name!r}; choose from {CREW_POLICIES} (optionally with :style)")
 
 
-CREW_POLICIES = ("random", "advance", "novice", "greedy", "lookahead", "beam", "hunter")
+CREW_POLICIES = ("random", "advance", "novice", "greedy", "lookahead", "planner", "beam", "hunter")
 GUARD_POLICIES = ("ai", "ai:alert", "random")

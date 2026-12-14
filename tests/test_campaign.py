@@ -411,6 +411,17 @@ def test_manifest_changes_no_rules(cc):
     assert new_campaign(cc, 4)[0].to_dict() == plain.to_dict()
 
 
+def test_manifest_names_carry_into_the_mission(cc):
+    s, _ = new_campaign(cc, 0, {"crew": {"gunner": {"name": "Rook Avery"}}})
+    s, _ = apply(s, Take("arc-0"), cc)
+    s.station = "gateway"
+    s2, _ = apply(s, Launch("arc-0"), cc)
+    names = {c.id: c.name for c in s2.mission.crew}
+    assert names["gun"] == "Rook Avery" and names == {m.id: m.name for m in s2.crew}
+    d = json.loads(json.dumps(s2.to_dict()))
+    assert CampaignState.from_dict(d).mission.crew[1].name == "Rook Avery"
+
+
 def test_duplicate_names_on_the_manifest_stay_distinct(cc):
     same = {"name": "Kit Vale"}
     s, _ = new_campaign(cc, 0, {"crew": {r: same for r in ("engineer", "gunner", "scout", "leader")}})

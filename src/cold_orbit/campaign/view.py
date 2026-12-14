@@ -5,6 +5,7 @@ Bots and the browser page get only this. It is JSON-safe.
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from . import economy as eco
@@ -16,6 +17,7 @@ from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_po
 from .gates import dock_gates, gate_info, is_open
 from .orbits import orbital_elements, position, strains_at
 from .state import CampaignState, Contract
+from .station import has_way_out
 from .traffic import class_info
 from .travel import dockable_stations, nearest_station_info
 
@@ -403,8 +405,26 @@ def routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
             p = plot(s, dest, t, cc)
             p["refused"] = eco.docking_refused(s, cc, dest)
             p["affordable"] = p["fuel"] <= s.ship.fuel
+            p.update(way_out_preview(s, cc, dest, p))
             out.append(p)
     return out
+
+
+def way_out_preview(s: CampaignState, cc: CampaignConfig, dest: str, p: dict[str, Any]) -> dict[str, Any]:
+    """M8 preview: would the ship, docked at `dest` after this course, still have a way out?
+    Counts the wages due on the way and the pay of jobs held at `dest` (assumed won), but
+    not strain fuel, encounters or the stranding check's job exemption."""
+    r = cc.rules
+    arrive = p["arrive"]
+    paydays = 0 if arrive < s.next_wage_day else 1 + (arrive - s.next_wage_day) // r.wage_days
+    fuel = max(0, s.ship.fuel - p["fuel"] - p.get("strain_fuel", 0))
+    credits = s.credits - paydays * r.wage * len(s.living()) + sum(c.pay for c in s.jobs if c.site == dest)
+    h = copy.copy(s)
+    h.ship = copy.copy(s.ship)
+    h.ship.fuel = fuel
+    h.station, h.transit, h.free_flight, h.orbit = dest, None, None, None
+    h.day, h.credits = arrive, credits
+    return {"way_out": has_way_out(h, cc, dest), "arrive_fuel": fuel, "arrive_credits": credits}
 
 
 def body_routes(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:

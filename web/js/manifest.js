@@ -1,7 +1,8 @@
 // The crew manifest: name the ship and crew before a new campaign. Presentation only.
 // It opens filled in with the defaults, so Enter alone signs everyone on. Each card can step
 // through the parts of a face, take a written background line, and be kept (locked) when
-// Randomise all rerolls the rest; Undo puts back what Randomise all replaced.
+// Randomise all rerolls the rest; Undo puts back what Randomise all replaced. Quick start
+// rerolls everyone, locks or not, and signs on in one click.
 
 import { ROLE_COLOUR } from "./render.js";
 import { reducedMotion } from "./feel.js";
@@ -71,6 +72,7 @@ export function openManifest(defaults) {
         <button id="m-back" title="Back to the title (Esc)">Back</button>
         <button id="m-random" title="Randomise everyone not kept (R)">🎲 Randomise all</button>
         <button id="m-undo" title="Undo Randomise all (Ctrl+Z)" disabled>↶ Undo</button>
+        <button id="m-quick" title="Random ship, names, faces and backgrounds, then start (Q)">⚡ Quick start</button>
         <button id="m-go" class="primary" title="Start the campaign (Enter)">Sign on ▶</button>
       </div>
     </div>`;
@@ -232,6 +234,14 @@ export function openManifest(defaults) {
       setTimeout(() => root.classList.add("leaving"), 110 * cards.length + 260);
       setTimeout(() => { root.classList.remove("signing", "leaving"); cards.forEach((c) => c.classList.remove("signed")); finish(); }, 110 * cards.length + 620);
     }
+    function quickStart() {
+      if (root.classList.contains("signing")) return;
+      M.shipLocked = false;
+      M.crew.forEach((c) => { c.locked = false; });
+      lockState($("m-ship-lock"), false);
+      randomiseAll();
+      signOn();
+    }
     function onKey(e) {
       if (root.hidden || root.classList.contains("signing")) return;
       const typing = e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA";
@@ -239,6 +249,7 @@ export function openManifest(defaults) {
       else if (!typing && (e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); e.stopPropagation(); undoRandomise(); }
       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); root.hidden = true; done(null); }
       else if (!typing && !e.ctrlKey && !e.metaKey && (e.key === "r" || e.key === "R")) { e.preventDefault(); e.stopPropagation(); spin($("m-random")); randomiseAll(); }
+      else if (!typing && !e.ctrlKey && !e.metaKey && (e.key === "q" || e.key === "Q")) { e.preventDefault(); e.stopPropagation(); quickStart(); }
       else e.stopPropagation(); // keep game hotkeys away while the manifest is open
     }
     document.addEventListener("keydown", onKey, true);
@@ -246,5 +257,6 @@ export function openManifest(defaults) {
     $("m-back").onclick = () => { root.hidden = true; done(null); };
     $("m-random").onclick = (e) => { spin(e.currentTarget); randomiseAll(); };
     $("m-undo").onclick = undoRandomise;
+    $("m-quick").onclick = quickStart;
   });
 }

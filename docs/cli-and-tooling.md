@@ -20,12 +20,14 @@ docker run --rm -it -v "$PWD:/work" ghcr.io/joe-heffer/cold-orbit playtest --qui
 | `cold-orbit feedback pull [--report]` / `cold-orbit feedback report [PATHS] [--since DATE] [--build SHA]` | Collect feedback players sent from the browser build (GitHub issues, with replays attached) into `playtests/inbox/`, and write `feedback.md`: ratings, human planning time, answers grouped by claim, replays to watch. See [`feedback-loop.md`](feedback-loop.md). |
 | `cold-orbit compare RUN_A RUN_B` | Side-by-side metrics, config differences and trick shares. |
 | `cold-orbit replay info FILE` | Print a replay's map, policies, seed, config, turn count and outcome. |
-| `cold-orbit replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. |
+| `cold-orbit replay view FILE [--side crew\|guard\|all] [--turn N]` | Step through a replay beat by beat. A campaign replay lists its crew by name. |
 | `cold-orbit replay verify FILE` | Re-run a replay and check every event matches. |
 | `cold-orbit check-map [MAP]` | Validate and draw a map. |
 | `cold-orbit campaign [--seed N] [--crew human\|greedy] [--load FILE]` | The campaign in the terminal: fly between stations, trade, take jobs; each mission opens in the hot-seat interface. Type `help` at the prompt. |
 | `cold-orbit campaign-sim [--campaigns 40] [--bot mercenary\|trader\|cautious\|prospector] [--crew greedy]` | Run many campaigns with a campaign bot, missions played by a crew bot. Writes `campaigns.csv`, `missions.csv`, `encounters.csv`, `summary.json` and `report.md` under `runs/`. About 1.5 minutes for 60 campaigns on 4 cores. At an encounter, bots score each choice from the view: a choice that starts a ship engagement carries the enemy's hull, helm, guns and preferred range, which a bot weighs against its own hull share, fuel and station ratings plus a per-style appetite (`ENGAGE_*` in `campaign/bots.py`, bot policy rather than rules). `campaigns.csv` also records the first day the ship docked in the belt, at Jupiter and at Saturn (`dock_belt`, `dock_jupiter`, `dock_saturn`) and whether an upgrade easing that region's strain was fitted by then (`covered_*`); the report shows how many campaigns got there, the median day, how many were covered, and how many docked in that order. |
 | `cold-orbit playtest [--config F] [--quick 0.25] [--compare ROUND] [--target ID]` | One improvement round: the bot panel (`config/panel.toml`) plays every tuning map and the held-out map, the checks (`config/checks.toml`) rank problems, and `round.md` lists the evidence and replays to watch. With `--compare`, `verdict.md` judges this round against a previous one game by game. |
+
+`uv run python scripts/bench_engine.py [--seeds 3] [--profile]` times the calls the browser build makes (`web_api`: view, auto plan, projection, options, resolve) on every tuning map with fixed seeds, to check performance work. Sight (`engine/vision.py`) caches each square's static field of view by door and hole state (`_fov_static`); callers making many sight checks on one state pass `sight_keys(state)` so the keys are built once.
 
 ### Terminal hot-seat prompt
 
@@ -43,7 +45,7 @@ Type `help` at the prompt. Each unit has two actions to place on three beats, fo
 
 Every player and bot sees only its side's `SideView`.
 
-* **Crew policies:** `random`, `advance` (walk to the goal), `novice` (greedy with few candidates), `greedy` (one-turn lookahead against sampled guard positions), `lookahead` (greedy that also plays one follow-up turn, to see delayed payoffs), `beam` (beam search over the crew's joint plan), `hunter:<event kind>` (greedy that tries to use one trick as often as it can).
+* **Crew policies:** `random`, `advance` (walk to the goal), `novice` (greedy with few candidates), `greedy` (one-turn lookahead against sampled guard positions), `lookahead` (greedy that also plays one follow-up turn, to see delayed payoffs), `planner` (greedy with two follow-up turns, errands that walk the engineer to a console or a shortcut wall over several turns, and distance to the goal scored once at the end of the rollout; `ai/errands.py`, about four times the cost of `greedy`), `beam` (beam search over the crew's joint plan), `hunter:<event kind>` (greedy that tries to use one trick as often as it can).
 * **Crew planner styles** (append after a colon, e.g. `greedy:cautious`): `balanced`, `cautious`, `aggressive`, `saboteur` (likes environment changes), `rusher` (ignores kills), `looter` (prioritises side jobs).
 * **Guard policies:** `ai` (scripted), `ai:alert` (longer memory, faster follow-up shot), `random`.
 

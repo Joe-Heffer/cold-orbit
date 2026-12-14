@@ -191,6 +191,10 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 @keyframes banner-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.85); } }
 #banner h2 { margin: 0 0 6px; font-size: 26px; letter-spacing: .06em; }
 #banner p { margin: 0 0 14px; color: var(--muted); }
+#banner .roll-call { list-style: none; margin: 0 auto 14px; padding: 0; display: grid; gap: 6px; text-align: left; width: max-content; max-width: 100%; }
+#banner .roll-call li { display: flex; align-items: center; gap: 10px; }
+#banner .roll-call li.dead b { color: #ff8a80; }
+#banner .roll-call .portrait { border-radius: 6px; flex: none; }
 
 #coach { position: fixed; z-index: 9; max-width: 340px; background: #13213d; border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 40px rgba(0,0,0,.6); font-size: 13.5px; }
 #coach .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; align-items: center; }
@@ -859,8 +863,11 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 #ship-preview .spv-stage { position: relative; min-height: 0; background: #05070c; }
 #ship-preview canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 #ship-preview canvas:active { cursor: grabbing; }
-#ship-preview .spv-status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; }
+#ship-preview .spv-status { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 10px; margin: 0; padding: 20px; text-align: center; }
 #ship-preview .spv-hint { position: absolute; left: 12px; bottom: 8px; margin: 0; pointer-events: none; }
+#ship-preview .spv-modes { position: absolute; right: 10px; bottom: 8px; display: flex; gap: 4px; }
+#ship-preview .spv-modes button { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: rgba(11,16,32,.84); border: 1px solid var(--line); color: var(--muted); }
+#ship-preview .spv-modes button.on { background: rgba(16,48,76,.92); border-color: rgba(79,195,247,.8); color: #eaf6ff; }
 #ship-preview .spv-side { border-left: 1px solid var(--line); padding: 14px 16px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
 #ship-preview .spv-side h2 { margin: 0 0 4px; }
 #ship-preview .spv-side h3 { margin: 10px 0 2px; }
@@ -881,6 +888,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   #codex .cx-list h4 { width: 100%; }
   #ship-preview .spv-wrap { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: 90vh; }
   #ship-preview .spv-side { border-left: 0; border-top: 1px solid var(--line); max-height: 42vh; }
+  #ship-preview .spv-hint { display: none; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
   .scene { max-height: 96px; }

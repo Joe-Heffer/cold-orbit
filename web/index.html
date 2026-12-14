@@ -3,7 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cold Orbit — Alpha Playtest</title>
+<title>Cold Orbit: free browser tactics game, alpha playtest</title>
+<meta name="description" content="Cold Orbit is a free simultaneous-turn tactics game set in a cold Solar System. Plan every crew move, outwit the guards and fly a campaign from Saturn to Tycho. Plays in your browser, nothing to install.">
+<meta name="keywords" content="Cold Orbit, tactics game, browser game, simultaneous turns, turn-based strategy, space heist, Solar System, indie game, alpha playtest">
+<meta name="author" content="Joe Heffer">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://joe-heffer.github.io/cold-orbit/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Cold Orbit">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Cold Orbit: tactics in a cold Solar System">
+<meta property="og:description" content="Plan every move, outwit the guards and fly a campaign across the Solar System. Free alpha playtest, plays in your browser.">
+<meta property="og:url" content="https://joe-heffer.github.io/cold-orbit/">
+<meta property="og:image" content="https://joe-heffer.github.io/cold-orbit/social-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A battered ship docked at a lamp-lit moon base under the words Cold Orbit">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Cold Orbit: tactics in a cold Solar System">
+<meta name="twitter:description" content="Plan every move, outwit the guards and fly a campaign across the Solar System. Free alpha playtest, plays in your browser.">
+<meta name="twitter:image" content="https://joe-heffer.github.io/cold-orbit/social-card.png">
+<meta name="twitter:image:alt" content="A battered ship docked at a lamp-lit moon base under the words Cold Orbit">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "Cold Orbit",
+  "description": "A free simultaneous-turn tactics game set in a cold Solar System, with a flyable campaign.",
+  "url": "https://joe-heffer.github.io/cold-orbit/",
+  "image": "https://joe-heffer.github.io/cold-orbit/social-card.png",
+  "genre": ["Tactics", "Strategy"],
+  "gamePlatform": "Web browser",
+  "applicationCategory": "Game",
+  "operatingSystem": "Any",
+  "inLanguage": "en-GB",
+  "author": { "@type": "Person", "name": "Joe Heffer" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" }
+}
+</script>
 <meta name="theme-color" content="#070b18">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,6 +54,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<noscript>Cold Orbit is a free simultaneous-turn tactics game that runs in your browser. It needs JavaScript turned on.</noscript>
 <canvas id="stage" aria-label="Station map"></canvas>
 
 <header id="top">
@@ -329,7 +368,7 @@
   </details>
   <details id="guide-ghost">
     <summary>Checking a plan before ending the turn</summary>
-    <p>Use the <b>Ghost</b> scrubber (<code>Now · B1 · B2 · B3 · ▶</code>, or <kbd>[</kbd> / <kbd>]</kbd>) to step through your crew’s projected positions, drifts, ice slides, detonations and newly opened sight lines beat by beat. The timeline flags shots that would hit an ally and moves that bump into one.</p>
+    <p>Use the <b>Ghost</b> scrubber (<code>Now · B1 · B2 · B3 · ▶</code>, or <kbd>[</kbd> / <kbd>]</kbd>) to step through your crew’s projected positions, drifts, ice slides, detonations and newly opened sight lines beat by beat. It also shows what your vents, gravity cuts and power cuts will do: crates and guards you can see pulled or drifting, anyone spaced or running low on suit air, squares losing air and squares going dark. Planned shots show their hit chance. Guards you cannot see, and what guards will do, are not shown. The timeline flags shots that would hit an ally and moves that bump into one.</p>
   </details>
   <details id="guide-playback">
     <summary>Watching a turn</summary>
@@ -404,12 +443,6 @@
   <dialog id="space-dialog"></dialog>
 </div>
 
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-} }
-</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

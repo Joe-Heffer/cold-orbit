@@ -84,7 +84,20 @@ function glowSprite(col, alphaHex) {
   return c;
 }
 
+// shade() runs for most faces drawn each frame with a handful of distinct inputs: keep the answers.
+const shadeMemo = new Map();
 function shade(hex, f) {
+  const k = hex + f;
+  let out = shadeMemo.get(k);
+  if (out === undefined) {
+    if (shadeMemo.size > 4096) shadeMemo.clear();
+    out = shadeRaw(hex, f);
+    shadeMemo.set(k, out);
+  }
+  return out;
+}
+
+function shadeRaw(hex, f) {
   f = Math.max(-0.95, Math.min(0.95, f));
   const key = `${hex}|${f}`;
   let out = shadeCache.get(key);
@@ -106,31 +119,115 @@ function poly(ctx, pts) {
   ctx.closePath();
 }
 
+// Stars twinkle in STAR_GROUPS phase groups, one fill per group, instead of one fill per star.
+const STAR_GROUPS = 16;
+
 function background(ctx, w, h, t) {
-  let bg = bgGradCache.get(ctx);
-  if (!bg || bg.h !== h) {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#070b18");
-    g.addColorStop(1, "#111a30");
-    bg = { h, g };
-    bgGradCache.set(ctx, bg);
-  }
-  ctx.fillStyle = bg.g;
-  ctx.fillRect(0, 0, w, h);
   if (!stars || stars.w !== w || stars.h !== h) {
-    stars = { w, h, list: [] };
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#070b18");
+    sky.addColorStop(1, "#111a30");
+    stars = { w, h, sky, groups: Array.from({ length: STAR_GROUPS }, () => []) };
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < (w * h) / 2600; i++) stars.list.push([rnd() * w, rnd() * h, rnd() * 1.4 + 0.2, rnd() * 6]);
+    for (let i = 0; i < (w * h) / 2600; i++) {
+      const x = rnd() * w, y = rnd() * h, r = rnd() * 1.4 + 0.2, ph = rnd() * 6;
+      stars.groups[Math.min(STAR_GROUPS - 1, Math.floor((ph / 6) * STAR_GROUPS))].push([x, y, r]);
+    }
   }
+  ctx.fillStyle = stars.sky;
+  ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = "#cfe3ff";
-  const list = stars.list;
-  for (let i = 0; i < list.length; i++) {
-    const st = list[i];
-    ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + st[3]);
-    ctx.fillRect(st[0], st[1], st[2], st[2]);
+  for (let i = 0; i < STAR_GROUPS; i++) {
+    const ph = ((i + 0.5) / STAR_GROUPS) * 6;
+    ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + ph);
+    ctx.beginPath();
+    for (const [x, y, r] of stars.groups[i]) ctx.rect(x, y, r, r);
+    ctx.fill();
   }
   ctx.globalAlpha = 1;
+}
+
+// Squares in back-to-front order for the camera's rotation; the same for every frame until it turns.
+let orderMemo = { key: null, order: null };
+function depthOrder(cam, info) {
+  const key = `${info.width},${info.height},${cam.rot & 3}`;
+  if (orderMemo.key !== key) {
+    const order = [];
+    for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) order.push([x, y, cam.depth(x, y)]);
+    order.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+    orderMemo = { key, order };
+  }
+  return orderMemo.order;
+}
+
+// The floor layer changes only when the camera or what the crew sees changes, so once it has
+// held still for a few frames it is drawn once into an offscreen canvas and copied each frame after.
+// While the camera moves it is drawn directly, as before. The cache covers the map's floor
+// on screen plus a margin for screen shake, so its size stays bounded at any zoom.
+const FLOOR_MARGIN = 96;
+const FLOOR_SETTLE = 3; // frames the floor must hold still before it is cached
+const floorCache = { key: null, seen: null, still: 0, canvas: null, x: 0, y: 0, w: 0, h: 0 };
+
+// A number per briefing object, so a new mission or colony base never reuses another's floor.
+const infoIds = new WeakMap();
+let nextInfoId = 1;
+function infoId(info) {
+  let id = infoIds.get(info);
+  if (id === undefined) infoIds.set(info, (id = nextInfoId++));
+  return id;
+}
+
+function floorKey(cam, scene, w, h, dpr) {
+  const v = scene.view;
+  return [infoId(scene.info), cam.rot & 3, cam.zoom, cam.panX, cam.panY, w, h, dpr,
+    v.grid.join("|"), v.visible.join("|"), v.dark.join("|")].join("/");
+}
+
+function drawFloorsDirect(ctx, cam, scene, order) {
+  const grid = scene.view.grid;
+  for (const [x, y] of order) if (!TALL.has(grid[y][x]) || grid[y][x] === "X") drawFloor(ctx, cam, scene, x, y);
+}
+
+function drawFloors(ctx, cam, scene, order, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  const key = floorKey(cam, scene, w, h, dpr);
+  const fc = floorCache;
+  if (fc.key !== key) {
+    fc.still = fc.seen === key ? fc.still + 1 : 0;
+    fc.seen = key;
+    if (fc.still < FLOOR_SETTLE) {
+      drawFloorsDirect(ctx, cam, scene, order);
+      return;
+    }
+    // the screen box of the whole floor, clipped to the viewport plus a margin
+    const { width: mw, height: mh } = scene.info;
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const [cx, cy] of [[0, 0], [mw - 1, 0], [0, mh - 1], [mw - 1, mh - 1]]) {
+      for (const [px, py] of diamond(cam, cx, cy)) {
+        bx0 = Math.min(bx0, px); by0 = Math.min(by0, py); bx1 = Math.max(bx1, px); by1 = Math.max(by1, py);
+      }
+    }
+    const x0 = Math.floor(Math.max(bx0 - 4, -FLOOR_MARGIN) * dpr) / dpr;
+    const y0 = Math.floor(Math.max(by0 - 4, -FLOOR_MARGIN) * dpr) / dpr;
+    const pw = Math.ceil((Math.min(bx1 + 4, w + FLOOR_MARGIN) - x0) * dpr);
+    const ph = Math.ceil((Math.min(by1 + 4, h + FLOOR_MARGIN) - y0) * dpr);
+    fc.key = key;
+    fc.x = x0; fc.y = y0; fc.w = Math.max(0, pw); fc.h = Math.max(0, ph);
+    if (fc.w === 0 || fc.h === 0) return;
+    if (!fc.canvas) fc.canvas = document.createElement("canvas");
+    const g = fc.canvas.getContext("2d");
+    if (fc.canvas.width !== fc.w || fc.canvas.height !== fc.h) {
+      fc.canvas.width = fc.w;
+      fc.canvas.height = fc.h;
+    } else {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, fc.w, fc.h);
+    }
+    g.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr);
+    drawFloorsDirect(g, cam, scene, order);
+  }
+  if (fc.w && fc.h) ctx.drawImage(fc.canvas, fc.x, fc.y, fc.w / dpr, fc.h / dpr);
 }
 
 // A raised block on square (x, y): top face at height hgt, the two faces towards the camera.
@@ -888,14 +985,10 @@ export function draw(ctx, cam, scene, w, h, t) {
   }
 
   // order squares back to front
-  const order = tileOrder(cam, info.width, info.height);
+  const order = depthOrder(cam, info);
 
   // 1. floors
-  for (let i = 0; i < order.length; i++) {
-    const [x, y] = order[i];
-    const g = view.grid[y][x];
-    if (!TALL.has(g) || g === "X") drawFloor(ctx, cam, scene, x, y);
-  }
+  drawFloors(ctx, cam, scene, order, w, h);
 
   // 2. floor overlays: noise, marks, plan paths
   for (const m of view.markers) {

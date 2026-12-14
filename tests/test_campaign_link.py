@@ -58,3 +58,27 @@ def test_debrief_reports_crew_and_replay_reruns_with_roster():
     assert data["crew_start"][2]["status"] == "wounded"
     ok, msg = replay.verify(data)
     assert ok, msg
+
+
+def test_crew_names_carry_into_replays_and_change_nothing():
+    """C1: a roster's names ride along in the replay for presentation; no rule reads them."""
+    from cold_orbit.ui.replay_viewer import crew_line
+
+    cfg = default_config()
+    smap = load_map(MAP)
+    plain = [CrewStart(m.id, m.role, m.item) for m in cfg.crew]
+    named = [CrewStart(m.id, m.role, m.item, name=f"Ada {m.role.title()}") for m in cfg.crew]
+    runs = []
+    for crew in (plain, named):
+        _state, rec = play_game(
+            smap, cfg, make_policy("advance", CREW, 1, cfg), make_policy("ai", GUARD, 2, cfg), 5, measure=False, crew_start=crew
+        )
+        runs.append(json.loads(json.dumps(replay.record_to_dict(rec))))
+    a, b = runs
+    assert [t["events"] for t in a["turns"]] == [t["events"] for t in b["turns"]]
+    assert [c["name"] for c in b["crew_start"]] == [c.name for c in named]
+    ok, msg = replay.verify(b)
+    assert ok, msg
+    assert "Ada Engineer (engineer, eng)" in crew_line(b) and crew_line(a) == ""
+    old = {k: v for k, v in named[0].to_dict().items() if k != "name"}
+    assert CrewStart.from_dict(old).name == "", "replays from before names still load"

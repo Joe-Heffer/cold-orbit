@@ -754,3 +754,68 @@ Change requested by the designer: a unit keeping low behind a low wall can shoot
 * Result, trader → with gates: wins 0/60 → 12/60, mean arc stage 1.90 → 2.35, Saturn reached 42% → 62% (day 314 → 248), missions per campaign 8.4 → 15.7, strandings at the Long Patience 19 → 2, whole-crew wipes 8 → 21, median final credits 189 → 2,129.
 * Reading: the gates do what they are for. The largest single change is fewer strandings at the Long Patience, which suggests the gain comes mostly from the return from Titan to the derelict in the belt (not checked leg by leg). Jupiter arrivals move less than Saturn's: the share reaching Jupiter is unchanged and the median first dock comes 24 days earlier for the mercenary (111 → 87) and 9 for the trader (115 → 106). Campaigns that used to stall now live long enough to fight more missions, so whole-crew wipes rise; that is the next limit on wins, not a cost of the gate. Win counts are small and within noise for the mercenary (about ±6 points at 60 campaigns); the trader gain is well outside it.
 * Decision: keep, as a designer request. Next, as separate rounds: (1) with Saturn reached by gate, rad shielding Mk II and the fission reactors at Callisto and Titan protect less of the trip, so check whether they are still worth buying; (2) the prospector and cautious bots were not run.
+
+## 2026-12-13: courses warn of a one-way trip, and bots stop flying them (campaign preview M8a)
+
+* Change: no rule values. Every course in `campaign/view.py` `routes()` now carries `way_out`, `arrive_fuel` and `arrive_credits`. These come from the M8 stranding check run at the destination (`campaign/station.py` `has_way_out`, now shared with `check_stranded`), using the fuel left after the leg and its strains, and the credits left after wages on the way plus the pay of jobs held there. The browser course card and the terminal route list warn of a one-way trip but do not block it; the browser was checked in Chromium with a save at Titan holding The Long Patience. Bot policy (`campaign/bots.py`):
+  * Bots do not fly one-way courses.
+  * They take a gate when the direct cruise is unsafe.
+  * They hop to a fuel stop only if it is at most `HOP_GAIN` (0.75) of their distance to the goal.
+  * The cautious bot takes ordinary contracts while below its reserve.
+  * Offers skip the way-out test, since their pay counts only once held.
+  * Scenario tests in `tests/test_campaign_way_out.py`.
+* Why: the stall named as the next step in the debt rounds. Re-diagnosed after the gates: the cautious bot no longer stalled, it stranded. It cruised from Titan to the Long Patience on a full tank, arrived with 0 fuel, won the job and was lost, or it arrived at Titan too broke to buy fuel or pay the gate toll. A human gets no warning of either trap.
+* Runs compared: `campaign-sim --campaigns 60 --seed 0 --crew greedy`, all four bots, on the commit before (632c3e2) vs this change.
+* Result (base → new):
+
+  | Bot | Wins | Arc stage | Median days | Strandings | Crew dead | Out of time |
+  |---|---|---|---|---|---|---|
+  | Mercenary | 4 → 6 | 1.98 → 2.00 | 252 → 255 | 32 → 18 | 21 → 25 | 2 → 6 |
+  | Trader | 19 → 18 | 2.58 → 2.57 | 446 → 456 | 5 → 3 | 20 → 22 | 16 → 17 |
+  | Cautious | 3 → 46 | 2.78 → 3.53 | 140 → 190 | 51 → 3 | 6 → 10 | 0 → 0 |
+  | Prospector | 3 → 5 | 1.65 → 1.75 | 200 → 206 | 10 → 7 | 39 → 39 | 4 → 6 |
+
+  * Cautious strandings at the Long Patience (30) and Titan Port (20) are gone. The cautious bot now wins 77% of campaigns, by far the best of the four.
+  * Mercenary strandings at the Long Patience fall 18 → 8 but do not vanish. This was not traced; likely causes are encounter or battle fuel spent after setting out, or the mercenary's launch rule. Bankruptcies after a skip rise 2 → 5.
+  * The trader barely changes; its losses are crew deaths and running out of time.
+  * Cost of the preview: about 10% more sim time a campaign for the mercenary, 2% for the prospector (the cautious runs are longer, not slower per day).
+* Decision: keep. Stranding is no longer the main way campaigns end; crew deaths are, for every bot but the cautious. Open questions:
+  1. A careful player who watches fuel and money and fights only the story jobs now wins three times in four. A human playtest should say whether the story is too easy once the trap is visible. If so, tighten the arc rather than hide the warning.
+  2. Trace the mercenary's remaining Long Patience strandings.
+  3. Crew wipes (25 to 39 per 60 campaigns) are the next limit on wins.
+  4. Still open from the gates round: whether rad shielding Mk II and the reactors are worth buying.
+
+## 2026-12-13: does each environment pairing in the brief pay off? (issue #152)
+
+* Change: observation only. New scenario tests with replays, one per pairing in the design brief’s environment table (`tests/test_env_combos.py`); results tabulated under Environment combinations in `docs/resolution-rules.md`.
+* Why: nobody had confirmed that each pairing pays off when set up on purpose, or what it costs.
+* Runs compared: scripted plans from a fresh start, default rules with the scenario-test baseline (shots always hit, 2-HP units), each against a control without the setup. The guard bot (`ai`) plans the guard side where its reaction matters.
+* Result: seven of eleven pairings pay off for 2 beats and 2 or 3 AP. Gravity off + venting pays off only in a narrow case (the air must run out mid-pull, with the guard near the edge of `vent_reach`). Coolant + shove does not combine: ice only slides runners (M8), so a shoved guard stops after one square. Power cut + torches and coolant + heat have no mechanic. Side finding: the guard bot never moves out of a venting room, even with an open side room to run to, so the trapping test scripts the guard’s escape.
+* Decision: no rule change. Candidates for later rounds, one at a time: let a shove slide on ice; teach the guard bot to flee vacuum; decide whether torches and heat stay in the brief.
+
+## 2026-12-13: crew names into missions and replays, and a quick start (issue #156, presentation only)
+
+* Change: `CrewStart` gains a `name` that the campaign fills from the roster, so a mission and its replay carry the crew’s names; `cold-orbit replay view` lists them. The campaign’s end-of-mission banner shows a named roll call with portraits. The crew manifest gains **Quick start**, which randomises the ship and all four cards and signs on in one click.
+* Why: issue #156 asks for names that carry through missions, debriefs and replays, and for a creation step that can be skipped in one click.
+* Runs compared: none. No rule number changed, and a test checks that the same mission played with and without names produces the same events and that a named replay still verifies.
+* Decision: kept. Traits with rule numbers remain a separate, later round.
+
+## 2026-12-13: a crew bot that plans over several turns (issue #151, bots only)
+
+* Change: new crew policy `planner` (`GreedyCrew` with `lookahead=2`, `errands=3`, `final_progress=True`). Errands (`ai/errands.py`) are multi-turn jobs for one unit: walk to where the gravity switch or a power panel can be worked and flip it (engineer), or walk to an interior wall that is a shortcut of more than 4 squares and plant a charge, then step out of the blast (anyone with a charge). Each errand is offered as a candidate; in the two follow-up turns the evaluator rolls out, the unit keeps to its errand instead of advancing, and the bot remembers last turn’s errand. With `final_progress` the distance terms are scored once, on the rollout’s last state, so a detour is not charged after every turn. `score` gains `with_progress`. No rule or number changed; `greedy`, `lookahead` and the other bots are unchanged (60-game `greedy` runs on Repossession and Derelict reproduce the baseline exactly).
+* Why: the one-turn evaluator cannot see a switch or a hole that pays off a turn or two later, so batch numbers were blind to gravity, power and charges (2026-12-05 entries above).
+* Runs compared: `simulate --no-measure`, crew against guard AI, seeds 0 to 59 on Repossession, Relay, Cold Storage, Derelict and Hollow Vault (held-out map not used). Crew uses of gravity / power / charges summed over the five maps (uses on a causal path to an outcome in brackets), with crew win rate and mean turns:
+
+  | Crew | Gravity | Power | Charges | Win rate (Rep / Relay / Cold / Der / Hollow) | Turns (Rep / Relay / Cold / Der / Hollow) |
+  |---|---|---|---|---|---|
+  | `greedy` | 30 (6) | 56 (0) | 2 (0) | 97 / 97 / 93 / 98 / 100% | 8.7 / 9.6 / 16.1 / 8.4 / 4.6 |
+  | `lookahead` | 29 (11) | 31 (0) | 3 (0) | 95 / 98 / 92 / 98 / 100% | 7.6 / 5.9 / 16.4 / 8.6 / 4.0 |
+  | `planner` without errands | 5 (1) | 46 (0) | 8 (0) | 97 / 100 / 95 / 100 / 100% | 10.2 / 7.0 / 11.0 / 8.7 / 3.9 |
+  | `planner` | 57 (15) | 140 (0) | 80 (10) | 98 / 97 / 93 / 98 / 100% | 6.7 / 7.5 / 7.8 / 8.6 / 3.8 |
+
+  * Errands, not the longer horizon alone, bring the use: without them the same rollout flips gravity 5 times and plants 8 charges in 300 games.
+  * Charges go from almost never to 80 plants. Most are on Derelict (30) and Hollow Vault (27), where they shorten the walk rather than hurt guards, so few sit on a causal path to an outcome.
+  * Power is flipped in between half and nine in ten games on Relay, Cold Storage and Derelict but never lies on a causal path to an outcome: the bot cuts the lights without the darkness deciding a fight. Gravity changes contribute in 15 of 57 uses.
+  * Win rates do not move beyond noise. Missions get shorter on Repossession (8.7 → 6.7 turns) and Cold Storage (16.1 → 7.8).
+  * Cost: about four times the sim time of `greedy` (2 minutes against 30 seconds for the 300 games on 4 workers).
+* Decision: keep as a separate policy. Balance numbers still come from `greedy`; use `planner` (or add it to the round panel in a later round) when a change concerns gravity, power or charges. Open questions: why power cuts never pay off (a gap in the scoring, or darkness that is too weak), and whether the panel should switch to `planner` once its cost is acceptable.

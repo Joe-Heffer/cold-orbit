@@ -71,6 +71,15 @@ if TYPE_CHECKING:
 
 GUARD_SEED_OFFSET = 7919  # same offset as the hot-seat game, so seeds match the terminal
 
+# Motion events the plan ghost traces, and the cause each one shows as.
+_MOTION_CAUSE = {
+    EK.MOVED: None,
+    EK.DRIFTED: "drift",
+    EK.VENT_PULLED: "vent",
+    EK.ICE_SLID: "ice",
+    EK.SHOVED: "shove",
+}
+
 
 def _dumps(obj: Any) -> str:
     return json.dumps(obj, separators=(",", ":"))
@@ -572,10 +581,18 @@ class Session:
         pending_slow: set[str] = {
             e.id for e in v.state.entities.values() if e.kind == GRENADE and e.present and not e.flash
         }
+        start = v.state
+        all_squares = list(start.map.all_positions())
+        base_air = {p for p in all_squares if start.has_air(p)}
+        base_dark = {p for p in all_squares if not start.lit(p)}
+        base_power = dict(start.power)
+        base_venting = self._venting(start)
+        prev_venting, prev_power = base_venting, base_power
+        others_pos = {e.id: e.pos for e in start.entities.values() if e.present and e.side != CREW}
         cp = self._full_plan(plan_d)
         beats_out: list[dict[str, Any]] = []
         r = self.cfg.rules
-        for beat, s, evs in iter_turn(v.state, {CREW: cp, GUARD: {}}, self.cfg):
+        for beat, s, evs in iter_turn(start, {CREW: cp, GUARD: {}}, self.cfg):
             proj_vis = visible_tiles(s, CREW, self.cfg.rules)
             opened_sight = sorted(p for p in proj_vis - base_vis if s.air_tile(p))
             crew_out: dict[str, dict[str, Any]] = {}
@@ -610,6 +627,8 @@ class Session:
                     "drift_path": drift_path,
                     "slid": slid,
                     "bumped": bumped,
+                    "suit_air": max(0, r.suit_air - u.vacuum_beats),
+                    "ejected": any(ev.kind == EK.EJECTED and ev.target == u.id for ev in evs),
                 }
                 if drift_path:
                     summary.append(f"{u.role or u.id} drifts → {u.pos[0]},{u.pos[1]}")
@@ -661,8 +680,15 @@ class Session:
                             "bounce": _pos(ev.data["bounce"]) if ev.data.get("bounce") is not None else None,
                             "aim": _pos(ev.data["aim"]),
                             "end": _pos(ev.data.get("end", ev.data["aim"])),
+                            # A2, A5: hit chance at the first unit on the line. The
+                            # projected roll itself means nothing (the view has no seed).
+                            "chance": ev.data.get("chance"),
+                            "target": ev.data.get("first"),
                         }
                     )
+                    if ev.data.get("chance") is not None:
+                        who = s.entities[ev.actor]
+                        summary.append(f"{who.role or who.id} shot {round(ev.data['chance'] * 100)}%")
                 elif ev.kind == EK.BOND_SYNC:
                     label = str(ev.data.get("label") or ev.data.get("bond", "Sync"))
                     bonds.append(
@@ -681,6 +707,23 @@ class Session:
 
             if opened_sight:
                 summary.append(f"+{len(opened_sight)} sight")
+
+            movers = self._project_movers(s, evs, others_pos)
+            harm = self._project_harm(s, evs)
+            venting_now = self._venting(s)
+            venting = sorted(venting_now - base_venting)
+            vented = sorted(p for p in base_air if not s.has_air(p))
+            dark_now = {p for p in all_squares if not s.lit(p)}
+            power = {c: on for c, on in s.power.items() if base_power.get(c) != on}
+            alerts = [f"{h['name']} {h['text']}" for h in harm]
+            alerts += [f"{'Vent pulls' if m['cause'] == 'vent' else 'Moves'} {m['name']} {len(m['path'])}" for m in movers]
+            if venting_now - prev_venting:
+                alerts.append(f"Venting ({len(venting_now - prev_venting)} squares)")
+            alerts += [
+                f"Power {c} {'on' if on else 'off'}" for c, on in sorted(s.power.items()) if prev_power.get(c) != on
+            ]
+            prev_venting, prev_power = venting_now, dict(s.power)
+            summary = alerts + summary
 
             # Track any grenades still live at the end of this beat (slow grenades)
             for e in s.entities.values():
@@ -702,10 +745,80 @@ class Session:
                     "doors": changed_doors,
                     "gravity": s.gravity,
                     "opened_sight": [_pos(p) for p in opened_sight],
-                    "summary": summary[:4],
+                    "movers": movers,
+                    "harm": harm,
+                    "venting": [_pos(p) for p in venting],
+                    "vented": [_pos(p) for p in vented],
+                    "darkened": [_pos(p) for p in sorted(dark_now - base_dark)],
+                    "relit": [_pos(p) for p in sorted(base_dark - dark_now)],
+                    "power": power,
+                    "summary": summary[:5],
                 }
             )
         return {"beats": beats_out}
+
+    @staticmethod
+    def _venting(s: GameState) -> set:
+        """V1: air squares in a zone open to vacuum (losing air through a breach)."""
+        if s.exterior != "vacuum":
+            return set()
+        return {p for zone, breaches in s.air_zones() if breaches for p in zone}
+
+    @staticmethod
+    def _name(e) -> str:
+        return e.role or e.id if e.side == CREW else e.id
+
+    def _project_movers(self, s: GameState, evs, last_pos: dict) -> list[dict[str, Any]]:
+        """Things other than the crew (seen guards, crates, canisters) that this beat's
+        physics moved: vent pull, drift, ice or a shove. Their own walking is never
+        shown: guards get no plan in the projection. Updates `last_pos`."""
+        out: dict[str, dict[str, Any]] = {}
+        for ev in evs:
+            if ev.kind not in _MOTION_CAUSE or ev.kind == EK.MOVED:
+                continue
+            eid = ev.target if ev.kind == EK.SHOVED else ev.actor
+            e = s.entities.get(eid or "")
+            if e is None or e.side == CREW or ev.pos is None:
+                continue
+            m = out.setdefault(
+                eid,
+                {"id": eid, "kind": e.kind, "side": e.side, "name": self._name(e),
+                 "from": _pos(last_pos.get(eid, ev.pos)), "path": [], "cause": _MOTION_CAUSE[ev.kind]},
+            )
+            if ev.kind == EK.VENT_PULLED:
+                m["cause"] = "vent"
+            if ev.kind != EK.SHOVED:
+                m["path"].append(_pos(ev.pos))
+        for eid, m in out.items():
+            e = s.entities[eid]
+            m["pos"] = _pos(e.pos)
+            m["ejected"] = not e.present or any(ev.kind == EK.EJECTED and ev.target == eid for ev in evs)
+            if not m["path"] and e.pos != tuple(m["from"]):
+                m["path"] = [m["pos"]]
+            last_pos[eid] = e.pos
+        return [m for m in out.values() if m["path"] or m["ejected"]]
+
+    def _project_harm(self, s: GameState, evs) -> list[dict[str, Any]]:
+        """Environmental harm this beat (V2 ejection, V3 suit air and vacuum). Shot
+        hits are left out: the crew's view has no seed, so a projected roll is noise."""
+        out = []
+        for ev in evs:
+            if ev.kind not in (EK.EJECTED, EK.VACUUM, EK.SUIT_AIR) or ev.target is None:
+                continue
+            e = s.entities.get(ev.target)
+            if e is None:
+                continue
+            h: dict[str, Any] = {"id": e.id, "kind": ev.kind.value, "side": e.side, "name": self._name(e),
+                                 "pos": _pos(ev.pos) if ev.pos is not None else _pos(e.pos)}
+            if ev.kind == EK.EJECTED:
+                h["text"] = "spaced"
+            elif ev.kind == EK.VACUUM:
+                h["text"] = "hurt by vacuum"
+            else:
+                h["remaining"] = ev.data.get("remaining")
+                h["text"] = f"suit air {h['remaining']}"
+            out.append(h)
+        return out
 
     # ----- resolution ---------------------------------------------------------------
     def resolve(self, plan_d: dict[str, list], plan_seconds: float | None = None) -> dict[str, Any]:
