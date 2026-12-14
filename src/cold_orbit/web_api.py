@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import json
 import tomllib
-from typing import Any
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any
 
 from . import replay
 from .ai.options import reachable
@@ -60,11 +61,40 @@ from .engine.state import (
     StaticMap,
 )
 from .engine.view import SideView, make_view
+from .engine.vision import visible_tiles
 from .game import GameRecord, TurnRecord
 from .ui.eventlog import dodged_shot_ids, side_text, visible_to
 from .ui.render import tile_glyph, unit_glyph
 
+if TYPE_CHECKING:
+    from .campaign.config import CampaignConfig
+
 GUARD_SEED_OFFSET = 7919  # same offset as the hot-seat game, so seeds match the terminal
+
+
+def _dumps(obj: Any) -> str:
+    return json.dumps(obj, separators=(",", ":"))
+
+
+@lru_cache(maxsize=16)
+def _parse_config(cfg_text: str) -> Config:
+    return Config.model_validate(tomllib.loads(cfg_text))
+
+
+@lru_cache(maxsize=16)
+def _parse_map(map_text: str) -> StaticMap:
+    return parse_map(map_text)
+
+
+@lru_cache(maxsize=16)
+def _parse_campaign(
+    cfg_text: str, campaign_items: tuple[tuple[str, str], ...]
+) -> tuple[Config, CampaignConfig]:
+    from .campaign.config import campaign_from_texts
+
+    cfg = _parse_config(cfg_text)
+    cc = campaign_from_texts(dict(campaign_items), cfg)
+    return cfg, cc
 
 
 def _pos(p) -> list[int]:
@@ -87,8 +117,8 @@ class Session:
         crew_start: list[CrewStart] | None = None,
         env: dict[str, Any] | None = None,
     ) -> None:
-        self.cfg: Config = Config.model_validate(tomllib.loads(cfg_text))
-        self.smap: StaticMap = parse_map(map_text)
+        self.cfg: Config = _parse_config(cfg_text)
+        self.smap: StaticMap = _parse_map(map_text)
         self.seed = seed
         self.guard = make_policy(guard_policy, GUARD, seed + GUARD_SEED_OFFSET, self.cfg)
         self.auto = make_policy("greedy", CREW, seed, self.cfg)
@@ -187,6 +217,9 @@ class Session:
         state = state or self.state
         enemy_plan = self._guard_plan if planning and self.cfg.rules.telegraph and not state.outcome else None
         v = make_view(state, CREW, self.cfg, enemy_plan=enemy_plan)
+        return self._view_dict_from(state, v)
+
+    def _view_dict_from(self, state: GameState, v: SideView) -> dict[str, Any]:
         s, m = v.state, state.map
         k = v.knowledge
         vis = v.visible
@@ -543,7 +576,7 @@ class Session:
         beats_out: list[dict[str, Any]] = []
         r = self.cfg.rules
         for beat, s, evs in iter_turn(v.state, {CREW: cp, GUARD: {}}, self.cfg):
-            proj_vis = make_view(s, CREW, self.cfg).visible
+            proj_vis = visible_tiles(s, CREW, self.cfg.rules)
             opened_sight = sorted(p for p in proj_vis - base_vis if s.air_tile(p))
             crew_out: dict[str, dict[str, Any]] = {}
             summary: list[str] = []
@@ -709,7 +742,7 @@ class Session:
                 if d["kind"] == "moved" and "data" in d and self.rec.unit_sides.get(d.get("actor", "")) != CREW:
                     path = [p for p in d["data"].get("path", []) if tuple(p) in view.visible]
                     d["data"]["path"] = path
-            beats.append({"beat": beat, "view": self.view_dict(snap), "events": shown})
+            beats.append({"beat": beat, "view": self._view_dict_from(snap, view), "events": shown})
             events_all.extend(evs)
             last = snap
         self.state = last
@@ -722,7 +755,7 @@ class Session:
         return {"turn": turn, "dropped": errs, "beats": beats, "view": self.view_dict()}
 
     def replay_json(self) -> str:
-        return json.dumps(replay.record_to_dict(self.rec), separators=(",", ":"))
+        return _dumps(replay.record_to_dict(self.rec))
 
 
 # ----- module-level entry points for the worker (strings in, strings out) ---------------
@@ -738,31 +771,31 @@ def _need() -> Session:
 def start(map_text: str, cfg_text: str, seed: int = 0) -> str:
     global _session
     _session = Session(map_text, cfg_text, int(seed))
-    return json.dumps({"info": _session.info(), "view": _session.view_dict()})
+    return _dumps({"info": _session.info(), "view": _session.view_dict()})
 
 
 def view() -> str:
-    return json.dumps(_need().view_dict())
+    return _dumps(_need().view_dict())
 
 
 def options(uid: str, at_json: str = "null") -> str:
-    return json.dumps(_need().options(uid, json.loads(at_json)))
+    return _dumps(_need().options(uid, json.loads(at_json)))
 
 
 def validate(plan_json: str) -> str:
-    return json.dumps(_need().validate(json.loads(plan_json)))
+    return _dumps(_need().validate(json.loads(plan_json)))
 
 
 def project(plan_json: str) -> str:
-    return json.dumps(_need().project(json.loads(plan_json)))
+    return _dumps(_need().project(json.loads(plan_json)))
 
 
 def auto_plan() -> str:
-    return json.dumps(_need().auto_plan())
+    return _dumps(_need().auto_plan())
 
 
 def resolve(plan_json: str, plan_seconds: float | None = None) -> str:
-    return json.dumps(_need().resolve(json.loads(plan_json), plan_seconds))
+    return _dumps(_need().resolve(json.loads(plan_json), plan_seconds))
 
 
 def preview_shot(
@@ -775,7 +808,7 @@ def preview_shot(
     allow_lean: bool = True,
 ) -> str:
     s = _need()
-    return json.dumps(
+    return _dumps(
         s.preview_shot(
             uid,
             json.loads(at_json),
@@ -789,11 +822,11 @@ def preview_shot(
 
 
 def preview_throw(at_json: str, aim_json: str) -> str:
-    return json.dumps(_need().preview_throw(json.loads(at_json), json.loads(aim_json)))
+    return _dumps(_need().preview_throw(json.loads(at_json), json.loads(aim_json)))
 
 
 def reach(pos_json: str) -> str:
-    return json.dumps(_need().reach(json.loads(pos_json)))
+    return _dumps(_need().reach(json.loads(pos_json)))
 
 
 def replay_json() -> str:
@@ -813,12 +846,10 @@ class CampaignSession:
         identity: dict[str, Any] | None = None,
     ) -> None:
         from .campaign.apply import new_campaign
-        from .campaign.config import campaign_from_texts
         from .campaign.state import CampaignState
 
         self.data = data
-        self.cfg: Config = Config.model_validate(tomllib.loads(data["config"]))
-        self.cc = campaign_from_texts(data["campaign"], self.cfg)
+        self.cfg, self.cc = _parse_campaign(data["config"], tuple(sorted(data["campaign"].items())))
         if save is not None:
             save = dict(save)
             self.log: list[dict[str, Any]] = list(save.pop("_log", []))
@@ -942,17 +973,14 @@ def campaign_new(seed: int = 0, identity_json: str = "") -> str:
     global _campaign
     identity = json.loads(identity_json) if identity_json else None
     _campaign = CampaignSession(_data, int(seed), identity=identity)
-    return json.dumps({"info": _campaign.info(), **_campaign.view(), "save": _campaign.save()})
+    return _dumps({"info": _campaign.info(), **_campaign.view(), "save": _campaign.save()})
 
 
 def campaign_defaults() -> str:
     """What the crew manifest starts from: the default ship name, the crew posts and the name pools."""
-    from .campaign.config import campaign_from_texts
-
-    cfg = Config.model_validate(tomllib.loads(_data["config"]))
-    cc = campaign_from_texts(_data["campaign"], cfg)
+    _, cc = _parse_campaign(_data["config"], tuple(sorted(_data["campaign"].items())))
     r = cc.rules
-    return json.dumps(
+    return _dumps(
         {
             "ship_name": r.ship_name,
             "crew": [{"id": m.id, "role": m.role, "name": r.crew_names[m.role][0]} for m in cc.start_crew],
@@ -964,38 +992,38 @@ def campaign_defaults() -> str:
 def campaign_load(save_json: str) -> str:
     global _campaign
     _campaign = CampaignSession(_data, 0, json.loads(save_json))
-    return json.dumps({"info": _campaign.info(), **_campaign.view(), "save": _campaign.save()})
+    return _dumps({"info": _campaign.info(), **_campaign.view(), "save": _campaign.save()})
 
 
 def campaign_view() -> str:
-    return json.dumps(_need_campaign().view())
+    return _dumps(_need_campaign().view())
 
 
 def campaign_plot(dest: str, throttle: str = "cruise") -> str:
-    return json.dumps(_need_campaign().plot(dest, throttle))
+    return _dumps(_need_campaign().plot(dest, throttle))
 
 
 def campaign_act(action_json: str) -> str:
-    return json.dumps(_need_campaign().act(json.loads(action_json)))
+    return _dumps(_need_campaign().act(json.loads(action_json)))
 
 
 def campaign_base() -> str:
-    return json.dumps(_need_campaign().base())
+    return _dumps(_need_campaign().base())
 
 
 def campaign_launch() -> str:
-    return json.dumps(_need_campaign().launch())
+    return _dumps(_need_campaign().launch())
 
 
 def campaign_debrief() -> str:
-    return json.dumps(_need_campaign().debrief())
+    return _dumps(_need_campaign().debrief())
 
 
 # ----- player feedback (feedback.py) ----------------------------------------------------------
 def feedback_questions() -> str:
     from . import feedback
 
-    return json.dumps(feedback.questions_dict())
+    return _dumps(feedback.questions_dict())
 
 
 def feedback_issue(repo: str, bundle_json: str, filename: str = "") -> str:
@@ -1003,6 +1031,6 @@ def feedback_issue(repo: str, bundle_json: str, filename: str = "") -> str:
     from . import feedback
 
     try:
-        return json.dumps(feedback.issue_url(repo, json.loads(bundle_json), filename))
+        return _dumps(feedback.issue_url(repo, json.loads(bundle_json), filename))
     except (ValueError, TypeError, KeyError) as e:
-        return json.dumps({"error": str(e)})
+        return _dumps({"error": str(e)})

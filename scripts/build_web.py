@@ -80,6 +80,7 @@ def main() -> None:
     for sub in ("py", "data"):
         shutil.rmtree(WEB / sub, ignore_errors=True)
     py_files = []
+    bundle_py: dict[str, str] = {}
     for p in sorted(SRC.rglob("*.py")):
         if not wanted(p):
             continue
@@ -88,19 +89,32 @@ def main() -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, dest)
         py_files.append(f"py/cold_orbit/{rel}")
+        bundle_py[f"cold_orbit/{rel}"] = p.read_text(encoding="utf-8")
     (WEB / "data").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ROOT / "config" / "default.toml", WEB / "data" / "default.toml")
+    cfg_src = ROOT / "config" / "default.toml"
+    shutil.copy2(cfg_src, WEB / "data" / "default.toml")
     maps = []
+    bundle_maps: dict[str, str] = {}
     for p in sorted((ROOT / "maps").glob("*.toml")):
         if p.stem in HELD_OUT:
             continue
         shutil.copy2(p, WEB / "data" / p.name)
         maps.append(p.name)
+        bundle_maps[f"data/{p.name}"] = p.read_text(encoding="utf-8")
     (WEB / "data" / "campaign").mkdir(parents=True, exist_ok=True)
     campaign = {}
+    bundle_campaign: dict[str, str] = {}
     for p in sorted((ROOT / "config" / "campaign").glob("*.toml")):
         shutil.copy2(p, WEB / "data" / "campaign" / p.name)
         campaign[p.stem] = f"data/campaign/{p.name}"
+        bundle_campaign[p.stem] = p.read_text(encoding="utf-8")
+    bundle = {
+        "python": bundle_py,
+        "config": cfg_src.read_text(encoding="utf-8"),
+        "maps": bundle_maps,
+        "campaign": bundle_campaign,
+    }
+    (WEB / "data" / "bundle.json").write_text(json.dumps(bundle, separators=(",", ":")), encoding="utf-8")
     scenes = scene_table()
     (WEB / "data" / "scenes.json").write_text(json.dumps(scenes, indent=1) + "\n")
     manifest = {
@@ -108,6 +122,7 @@ def main() -> None:
         "config": "data/default.toml",
         "maps": [f"data/{m}" for m in maps],
         "campaign": campaign,
+        "bundle": "data/bundle.json",
         "scenes": "data/scenes.json",
         "version": version_id(),
         "build": build_id(),
