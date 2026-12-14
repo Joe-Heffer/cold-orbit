@@ -1,0 +1,28 @@
+# Temporary: diagnoses why RELEASE_PLEASE_TOKEN cannot create releases. Delete after use.
+name: Token diagnostic
+on:
+  push:
+    branches: [claude/peaceful-mayer-oqghlg]
+    paths: [.github/workflows/token-diagnostic.yml]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+    steps:
+      - name: Secret present
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "RELEASE_PLEASE_TOKEN is EMPTY (not visible to this workflow)"; exit 1; fi
+          echo "length=${#GH_TOKEN} prefix=${GH_TOKEN:0:11}"
+      - name: Who owns the token
+        run: gh api -i user 2>&1 | grep -iE '^(HTTP|x-oauth-scopes|github-authentication-token-expiration|x-accepted)|"login"' || true
+      - name: Repository permissions for the token
+        run: gh api repos/${{ github.repository }} --jq '{full_name, permissions}' 2>&1 || true
+      - name: Try creating a draft release (the failing call)
+        run: |
+          out=$(gh api -i -X POST repos/${{ github.repository }}/releases -f tag_name=diag-delete-me -f name=diag -F draft=true -f target_commitish=main 2>&1) || true
+          echo "$out" | grep -iE '^(HTTP|x-accepted-github-permissions|x-oauth)|"message"|"id"' || true
+          id=$(echo "$out" | grep -oE '"id": *[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
+          if [ -n "$id" ]; then gh api -X DELETE repos/${{ github.repository }}/releases/$id && echo "draft deleted"; fi
