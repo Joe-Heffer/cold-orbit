@@ -115,3 +115,23 @@ def test_terminal_outfit_to_locker_equip_and_loadout(cc):
     assert (sco.weapon, sco.grenades, sco.decoys) == ("shotgun", 2, 0)
     text = "\n".join(out)
     assert "shotgun" in text and "Locker:" in text and "decoys 2" in text
+
+
+def test_c10_equip_all_lets_two_crew_swap_weapons_with_an_empty_locker(cc):
+    from cold_orbit.campaign.actions import EquipAll, action_from_dict
+
+    s, _ = apply(start(cc), Outfit("gun", "weapon:marksman"), cc)
+    s, _ = apply(s, Equip("eng", weapon="carbine"), cc)  # nothing changes: the engineer has one
+    s.locker = {}
+    swap = action_from_dict({"type": "EquipAll", "loadouts": [
+        {"crew": "gun", "weapon": "carbine", "kit": {"grenades": 0}},
+        {"crew": "sco", "weapon": "marksman", "kit": {"grenades": 1}},
+    ]})
+    assert validate(s, Equip("gun", weapon="carbine"), cc), "one at a time, the locker is empty"
+    s2, evs = apply(s, swap, cc)
+    assert (s2.member("gun").weapon, s2.member("sco").weapon) == ("carbine", "marksman")
+    assert (s2.member("gun").grenades, s2.member("sco").grenades) == (0, 1)
+    assert s2.locker == {}
+    assert sum(e.kind.value == "crew_equipped" for e in evs) == 2
+    greedy = EquipAll(({"crew": "gun", "weapon": "shotgun"},))
+    assert any("not enough" in m for m in validate(s, greedy, cc))

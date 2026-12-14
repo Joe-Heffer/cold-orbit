@@ -7,7 +7,7 @@ free; capacity (tactical E1) and the outfitter's per-member limits (`kits.*.max`
 from __future__ import annotations
 
 from ..config import ITEMS
-from .actions import Equip, Outfit
+from .actions import Equip, EquipAll, Outfit
 from .config import KITS, CampaignConfig, kit_load, member_weapon
 from .context import Ctx, member
 from .events import CK
@@ -26,6 +26,95 @@ def target_of(m: CrewMember, a: Equip, cc: CampaignConfig) -> tuple[str, str | N
     item = m.item if a.item is None else (a.item or None)
     kit = {k: int((a.kit or {}).get(k, getattr(m, k))) for k in KITS}
     return weapon, item, kit
+
+
+def _equips(a: EquipAll) -> list[Equip]:
+    return [Equip(str(d.get("crew")), d.get("weapon"), d.get("item"), d.get("kit")) for d in a.loadouts]
+
+
+def check_equip_all(s: CampaignState, a: EquipAll, cc: CampaignConfig) -> list[str]:
+    """Each loadout must be possible on its own terms (E1, kit max); together they must fit
+    in the locker plus what these crew members carry now."""
+    eqs = _equips(a)
+    ids = [e.crew for e in eqs]
+    if len(set(ids)) != len(ids):
+        return ["a crew member appears twice"]
+    pool = dict(s.locker)
+    for e in eqs:
+        m = member(s, e.crew)
+        if m is None or m.status == "dead":
+            return ["no such crew member"]
+        for k in e.kit or {}:
+            if k not in KITS:
+                return [f"unknown kit {k!r}"]
+        _give(pool, m, cc)
+    for e in eqs:
+        m = s.member(e.crew)
+        weapon, item, kit = target_of(m, e, cc)
+        if weapon not in cc.weapons:
+            return [f"unknown weapon {weapon!r}"]
+        if item is not None and item not in ITEMS:
+            return [f"unknown escape item {item!r}"]
+        for k, n in kit.items():
+            if n < 0:
+                return [f"{k.replace('_', ' ')} cannot be negative"]
+            if n > getattr(m, k) and n > cc.rules.kits[k].max:
+                return [f"carries at most {cc.rules.kits[k].max} {k.replace('_', ' ')}"]
+        load = kit_load(cc, kit)
+        if load > cc.kit_capacity and load > kit_load(cc, {k: getattr(m, k) for k in KITS}):
+            return [f"{m.name} has no room: kit capacity is {cc.kit_capacity}"]
+        _take(pool, weapon, item, kit)
+    short = sorted(k for k, n in pool.items() if n < 0)
+    if short:
+        return ["not enough in the locker: " + ", ".join(k.replace("weapon:", "").replace("item:", "").replace("_", " ") for k in short)]
+    return []
+
+
+def apply_equip_all(ctx: Ctx, a: EquipAll) -> None:
+    s, cc = ctx.s, ctx.cc
+    eqs = _equips(a)
+    targets = [(s.member(e.crew), *target_of(s.member(e.crew), e, cc)) for e in eqs]
+    for m, *_ in targets:
+        _give(s.locker, m, cc)
+    for m, weapon, item, kit in targets:
+        _take(s.locker, weapon, item, kit)
+        m.weapon, m.item = weapon, item
+        for k, n in kit.items():
+            setattr(m, k, n)
+    s.locker = {k: n for k, n in s.locker.items() if n > 0}
+    for m, *_ in targets:
+        _after_equip(ctx, m)
+
+
+def _give(pool: dict[str, int], m: CrewMember, cc: CampaignConfig) -> None:
+    pool[f"weapon:{member_weapon(cc, m)}"] = pool.get(f"weapon:{member_weapon(cc, m)}", 0) + 1
+    if m.item:
+        pool[f"item:{m.item}"] = pool.get(f"item:{m.item}", 0) + 1
+    for k in KITS:
+        pool[k] = pool.get(k, 0) + getattr(m, k)
+
+
+def _take(pool: dict[str, int], weapon: str, item: str | None, kit: dict[str, int]) -> None:
+    pool[f"weapon:{weapon}"] = pool.get(f"weapon:{weapon}", 0) - 1
+    if item:
+        pool[f"item:{item}"] = pool.get(f"item:{item}", 0) - 1
+    for k, n in kit.items():
+        pool[k] = pool.get(k, 0) - n
+
+
+def _after_equip(ctx: Ctx, m: CrewMember) -> None:
+    s, cc = ctx.s, ctx.cc
+    if s.mission is not None:  # a mission is waiting: its crew goes in with the new loadout
+        s.mission.crew = [m.start() if c.id == m.id else c for c in s.mission.crew]
+    weapon = member_weapon(cc, m)
+    ctx.emit(
+        CK.EQUIPPED,
+        f"{m.name} kits up: {cc.weapons[weapon]['name'].lower()}, {_kit_text(m)}.",
+        crew=m.id,
+        weapon=weapon,
+        item=m.item,
+        kit={k: getattr(m, k) for k in KITS},
+    )
 
 
 def check_equip(s: CampaignState, a: Equip, cc: CampaignConfig) -> list[str]:
@@ -76,16 +165,7 @@ def apply_equip(ctx: Ctx, a: Equip) -> None:
     for k, n in kit.items():
         _add(s, k, getattr(m, k) - n)
         setattr(m, k, n)
-    if s.mission is not None:  # a mission is waiting: its crew goes in with the new loadout
-        s.mission.crew = [m.start() if c.id == m.id else c for c in s.mission.crew]
-    ctx.emit(
-        CK.EQUIPPED,
-        f"{m.name} kits up: {cc.weapons[weapon]['name'].lower()}, {_kit_text(m)}.",
-        crew=m.id,
-        weapon=weapon,
-        item=m.item,
-        kit={k: getattr(m, k) for k in KITS},
-    )
+    _after_equip(ctx, m)
 
 
 def _kit_text(m: CrewMember) -> str:

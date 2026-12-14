@@ -91,6 +91,14 @@ class Equip:
 
 
 @dataclass(frozen=True)
+class EquipAll:
+    """C10: several `Equip`s at once, drawing on the locker and on what each of these crew
+    members gives up, so two of them can swap weapons. Each entry: {crew, weapon, item, kit}."""
+
+    loadouts: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
 class Upgrade:
     upgrade: str
 
@@ -232,6 +240,7 @@ ACTIONS = {
         Hire,
         Outfit,
         Equip,
+        EquipAll,
         Upgrade,
         Augment,
         Repay,
@@ -266,6 +275,7 @@ Action = (
     | Hire
     | Outfit
     | Equip
+    | EquipAll
     | Upgrade
     | Augment
     | Repay

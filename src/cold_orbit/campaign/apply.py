@@ -24,6 +24,7 @@ from .actions import (
     Debrief,
     Dock,
     Equip,
+    EquipAll,
     ExploreSite,
     FlyStep,
     Heal,
@@ -64,7 +65,7 @@ from .explore import (
     world_sites,
 )
 from .gates import jump, jump_blocked
-from .loadout import apply_equip, check_equip, check_outfit
+from .loadout import apply_equip, apply_equip_all, check_equip, check_equip_all, check_outfit
 from .state import CampaignState, CrewMember, Ship
 from .station import (
     apply_debrief,
@@ -492,7 +493,7 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
     """Why the action is not allowed, or [] if it is."""
     if s.outcome:
         return ["the campaign is over"]
-    if s.mission is not None and not isinstance(a, (Debrief, Equip)):  # C10: kit up before going in
+    if s.mission is not None and not isinstance(a, (Debrief, Equip, EquipAll)):  # C10: kit up before going in
         return ["a mission is waiting: play it, then debrief"]
     if s.encounter is not None and not isinstance(a, Choose):
         return ["an encounter needs a choice"]
@@ -501,6 +502,8 @@ def validate(s: CampaignState, a: Action, cc: CampaignConfig) -> list[str]:
     match a:
         case Equip():
             return check_equip(s, a, cc)
+        case EquipAll():
+            return check_equip_all(s, a, cc)
         case BattleOrder():
             return check_order(s, cc, a.manoeuvre, a.order)
         case Yield():
@@ -562,6 +565,8 @@ def apply(state: CampaignState, a: Action, cc: CampaignConfig) -> tuple[Campaign
             apply_debrief(ctx, a)
         case Equip():
             apply_equip(ctx, a)
+        case EquipAll():
+            apply_equip_all(ctx, a)
         case Wait():
             assert s.station is not None
             cause = ctx.emit(CK.WAITED, f"Waited {a.days} days at {cc.stations[s.station].name}.", days=a.days)

@@ -71,7 +71,7 @@ Each round also writes `next.md`: the worst finding, its replays and the levers 
 
 ## Tuning loop
 
-1. Copy a config and override what you want to test (`config/short-shots.toml` shows how: `extends = "default.toml"` and only the changed values).
+1. Copy a config and override what you want to test (`config/short-shots.toml` shows how: `extends = "default.toml"` and only the changed values). A `[[crew]]` entry may set a loadout (`weapon`, `grenades`, `slow_grenades`, `decoys`, `charges`, `flashbangs`; rules E1 to E3); `config/loadouts-mixed.toml` is an example. A variant’s `[[crew]]` list replaces the whole default list.
 2. Run a batch and compare with the last one:
 
 ```bash

@@ -17,7 +17,7 @@ from . import replay
 from .ai.options import reachable
 from .ai.paths import path_to
 from .ai.policy import make_policy
-from .config import Config
+from .config import ITEMS, KIT_FIELDS, Config
 from .engine.abilities import BOND_ABILITIES, abilities_of
 from .engine.actions import (
     Plan,
@@ -892,10 +892,58 @@ def _need() -> Session:
     return _session
 
 
-def start(map_text: str, cfg_text: str, seed: int = 0) -> str:
+def start(map_text: str, cfg_text: str, seed: int = 0, crew_json: str = "") -> str:
+    """A skirmish. `crew_json` (optional) is the skirmish loadout screen's choice:
+    [{id, weapon, item, kit: {grenades, ...}}] for the config's crew (E1 to E3)."""
     global _session
-    _session = Session(map_text, cfg_text, int(seed))
+    cfg = _parse_config(cfg_text)
+    crew = skirmish_crew(cfg, json.loads(crew_json)) if crew_json else None
+    _session = Session(map_text, cfg_text, int(seed), crew_start=crew)
     return _dumps({"info": _session.info(), "view": _session.view_dict()})
+
+
+def loadout_options(cfg_text: str) -> str:
+    """What the skirmish loadout screen offers: the config's crew with their default
+    loadouts, the weapons, the escape items and the kit capacity (E1 to E3)."""
+    cfg = _parse_config(cfg_text)
+    crew = [
+        {
+            "id": m.id,
+            "role": m.role,
+            "weapon": m.weapon or cfg.roles[m.role].weapon,
+            "item": m.item,
+            "kit": cfg.crew_kit(m),
+        }
+        for m in cfg.crew
+    ]
+    return _dumps({
+        "crew": crew,
+        "weapons": weapon_catalogue(cfg),
+        "items": list(ITEMS),
+        "kit_size": cfg.rules.kit_size.model_dump(),
+        "kit_capacity": cfg.rules.kit_capacity,
+    })
+
+
+def skirmish_crew(cfg: Config, picks: list[dict[str, Any]]) -> list[CrewStart]:
+    """The config's crew with the loadouts picked for them; refuses one that breaks E1 or E3."""
+    by_id = {p.get("id"): p for p in picks}
+    out = []
+    for m in cfg.crew:
+        p = by_id.get(m.id) or {}
+        kit = {**cfg.crew_kit(m), **{k: int(v) for k, v in (p.get("kit") or {}).items() if k in KIT_FIELDS}}
+        if any(n < 0 for n in kit.values()):
+            raise ValueError(f"{m.id}: kit cannot be negative")
+        if cfg.rules.kit_load(kit) > cfg.rules.kit_capacity:
+            raise ValueError(f"{m.id}: kit over capacity {cfg.rules.kit_capacity}")
+        weapon = p.get("weapon") or m.weapon or cfg.roles[m.role].weapon
+        if weapon not in cfg.weapons:
+            raise ValueError(f"{m.id}: unknown weapon {weapon!r}")
+        item = p["item"] if "item" in p else m.item
+        if item is not None and item not in ITEMS:
+            raise ValueError(f"{m.id}: unknown escape item {item!r}")
+        out.append(CrewStart(m.id, m.role, item, augments=tuple(m.augments), weapon=weapon, **kit))
+    return out
 
 
 def view() -> str:

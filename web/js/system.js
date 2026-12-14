@@ -9,6 +9,7 @@ import { codexNote, loreLine, openCodex, setShipName } from "./codex.js";
 import { bioFor, paintAll, portraitHtml } from "./portrait.js";
 import { loadScenes, mountScenes, sceneHtml } from "./scene.js";
 import { ROLE_NAME } from "./plan.js";
+import { openLoadout } from "./loadout.js";
 import { setShipSource } from "./shippreview.js";
 import { $, esc, storage } from "./util.js";
 import { guideBtn, guideLink } from "./guide.js";
@@ -2319,6 +2320,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     el.querySelectorAll("[data-plot]").forEach((b) => (b.onclick = () => { leaveBase(false); selectDest(b.dataset.plot); side(); }));
     const sel = el.querySelector("#sp-outfit");
     if (sel) sel.onchange = () => { if (sel.value) act(JSON.parse(sel.value)); };
+    const lo = el.querySelector("#sp-loadout");
+    if (lo) lo.onclick = () => crewLoadout(null);
   }
 
   // The side panel while walking a base: where you stand, or where you can go.
@@ -2622,7 +2625,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
       h += `<div class="crew-card ${m.status}"><div class="crew-id">${portraitHtml(m, 44)}<div class="grow"><div class="row"><b>${esc(m.name)}${vetBadge}</b><span class="small">${ROLE_NAME[m.role] || m.role}</span></div>
         <div class="small bio">${esc(m.bio || bioFor(m.name, m.role))}</div></div></div>
         <div class="small ${m.status === "ok" ? "muted" : "warn"}">${st}${missText}</div>
-        <div class="small muted">${m.status === "dead" ? "" : `${kit || "no kit"} · ${m.item ? m.item.replace(/_/g, " ") : "no escape item"}`}</div>`;
+        <div class="small muted">${m.status === "dead" ? "" : `${esc(C.info.weapons[m.weapon]?.name || m.weapon)} · ${kit || "no kit"} · ${m.item ? m.item.replace(/_/g, " ") : "no escape item"}`}</div>`;
       if (m.augments.length && m.status !== "dead") h += `<div class="small">Chrome: ${m.augments.map((a) => esc(C.info.augments[a].name)).join(", ")}</div>`;
       if (m.status === "wounded" && d.medbay_price !== undefined) h += `<button data-act='${JSON.stringify({ type: "Heal", crew: m.id })}'>Treat (${d.medbay_price} cr)</button>`;
       if (m.status === "dead" && d.hire_price !== undefined) h += `<button data-act='${JSON.stringify({ type: "Hire", crew: m.id })}'>Hire a new ${ROLE_NAME[m.role].toLowerCase()} (${d.hire_price} cr)</button>`;
@@ -2635,6 +2638,18 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
         opts.push([JSON.stringify({ type: "Outfit", crew: m.id, kit: k, qty: 1 }), `${m.name.split(" ")[0]}: +1 ${KIT_NAME[k]} (${d.kit_prices[k]} cr)`]);
       }
       if (!m.item) for (const it of ITEMS) opts.push([JSON.stringify({ type: "Outfit", crew: m.id, kit: `item:${it}`, qty: 1 }), `${m.name.split(" ")[0]}: ${it.replace(/_/g, " ")} (${d.item_price} cr)`]);
+    }
+    // C10: the locker, and the loadout screen that swaps with it.
+    const locker = Object.entries(v.locker || {}).map(([k, n]) => `${n} ${k.startsWith("weapon:") ? (C.info.weapons[k.slice(7)]?.name || k.slice(7)).toLowerCase() : k.startsWith("item:") ? k.slice(5).replace(/_/g, " ") : (KIT_NAME[k] || k) + (n > 1 ? "s" : "")}`).join(", ");
+    h += `<h3>Locker</h3><div class="small muted">${esc(locker || "Empty.")}</div><button id="sp-loadout" title="Weapons, escape items and kit for each crew member">Loadout…</button>`;
+    if (d.kit_prices) {
+      for (const [w, price] of Object.entries(d.weapon_prices || {})) {
+        const name = C.info.weapons[w]?.name || w;
+        opts.push([JSON.stringify({ type: "Outfit", crew: null, kit: `weapon:${w}`, qty: 1 }), `Locker: ${name} (${price} cr)`]);
+        for (const m of v.crew) if (m.status !== "dead" && m.weapon !== w) opts.push([JSON.stringify({ type: "Outfit", crew: m.id, kit: `weapon:${w}`, qty: 1 }), `${m.name.split(" ")[0]}: ${name}, old one to the locker (${price} cr)`]);
+      }
+      for (const k of Object.keys(C.info.kits)) opts.push([JSON.stringify({ type: "Outfit", crew: null, kit: k, qty: 1 }), `Locker: +1 ${KIT_NAME[k]} (${d.kit_prices[k]} cr)`]);
+      for (const it of ITEMS) opts.push([JSON.stringify({ type: "Outfit", crew: null, kit: `item:${it}`, qty: 1 }), `Locker: ${it.replace(/_/g, " ")} (${d.item_price} cr)`]);
     }
     if (opts.length) h += `<h3>Outfitter</h3><select id="sp-outfit"><option value="">Buy kit…</option>${opts.map(([v_, t]) => `<option value='${v_}'>${esc(t)}</option>`).join("")}</select>`;
     if (d.medbay_price === undefined && v.crew.some((m) => m.status === "wounded")) h += `<p class="small muted">No medbay here: wounds heal with time, or find a medbay.</p>`;
@@ -2828,9 +2843,40 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     }).join("");
     dialog(
       `${sceneHtml(`map.${m.map}`)}${recent}<div class="k">${m.defend ? "Repel boarders" : m.boarding ? "Boarding action" : "Mission"}</div><h2>${esc(m.title)}</h2>${line ? `<p class="lore">${esc(line)}</p>` : ""}<p>${m.defend ? "They are aboard your ship and making for the helm. Down every boarder, or keep them off the helm until the last turn." : m.boarding ? "Fight it out aboard." : "Reach the console marked green (OBJECTIVE) and start it: that wins the mission. Salvage and transmitter side jobs are optional extras, so do them first."} Guards: ${m.guards === "ai" ? "normal" : "<b>alert</b>"}. ${guideLink("guide-goal", "How missions work")}</p><div class="going-in">${crew}</div><p class="small muted">Wounds and deaths carry over. You can withdraw at any time: crew in the dock get away, anyone outside is left behind.</p>`,
-      [{ label: "Begin ▶", primary: true, run: launch }],
+      [
+        { label: "Loadout…", title: "Weapons, escape items and kit for this mission, from the ship's locker", run: () => crewLoadout(m.crew.map((c) => c.id), "Begin ▶").then(() => { if (C.view.mission && !$("space-dialog").open) showMission({ events: [] }); }) },
+        { label: "Begin ▶", primary: true, run: launch },
+      ],
     );
     $("space-dialog").oncancel = (ev) => ev.preventDefault();
+  }
+  // C10: the loadout screen for some of the crew, drawing on the ship's locker. Sends one
+  // EquipAll so crew members can swap gear; resolves true if anything was sent.
+  async function crewLoadout(ids, goLabel = "Done ✓") {
+    const v = C.view, I = C.info;
+    const crew = v.crew.filter((m) => m.status !== "dead" && (!ids || ids.includes(m.id)))
+      .map((m) => ({ id: m.id, role: m.role, name: m.name, weapon: m.weapon, item: m.item, kit: { ...m.kit } }));
+    if (!crew.length) return false;
+    const out = await openLoadout({
+      title: v.ship.name,
+      subtitle: `Swap weapons, escape items and kit with the ship's locker. Kit capacity ${I.kit_capacity}; a breach charge takes ${I.kit_size.charges ?? 2}. Buy more at an outfitter.`,
+      goLabel,
+      crew,
+      weapons: I.weapons,
+      items: I.items,
+      kitSize: I.kit_size,
+      capacity: I.kit_capacity,
+      kitMax: Object.fromEntries(Object.entries(I.kits).map(([k, x]) => [k, x.max])),
+      stock: v.locker || {},
+    });
+    if (!out) return false;
+    const changed = out.filter((o) => {
+      const was = crew.find((c) => c.id === o.id);
+      return was.weapon !== o.weapon || (was.item || null) !== (o.item || null) || Object.keys(o.kit).some((k) => (o.kit[k] || 0) !== (was.kit[k] || 0));
+    });
+    if (!changed.length) return false;
+    await act({ type: "EquipAll", loadouts: changed.map((o) => ({ crew: o.id, weapon: o.weapon, item: o.item || "", kit: o.kit })) });
+    return true;
   }
   async function launch() {
     C.busy = true;
