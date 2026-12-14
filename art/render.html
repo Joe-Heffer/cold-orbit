@@ -85,26 +85,121 @@ function shaded(src) {
   });
 }
 
+const VIEW_DIR = new THREE.Vector3(Math.cos(ELEV) / Math.SQRT2, Math.cos(ELEV) / Math.SQRT2, Math.sin(ELEV)).normalize();
+
+const crewVert = `
+  varying vec3 vPos;
+  varying vec3 vCol;
+  void main() {
+    #ifdef USE_COLOR_ALPHA
+      vCol = color.rgb;
+    #elif defined(USE_COLOR)
+      vCol = color;
+    #else
+      vCol = vec3(1.0);
+    #endif
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vPos = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`;
+const crewFrag = `
+  uniform vec3 uColour;
+  uniform vec3 uEmissive;
+  uniform float uIsGlow;
+  uniform vec3 uViewDir;
+  varying vec3 vPos;
+  varying vec3 vCol;
+  vec3 lin2srgb(vec3 c) {
+    vec3 lo = c * 12.92;
+    vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+    return mix(lo, hi, step(vec3(0.0031308), c));
+  }
+  void main() {
+    vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
+    vec3 keyDir = normalize(vec3(0.62, -0.22, 0.75));
+    vec3 fillDir = normalize(vec3(-0.35, 0.72, 0.40));
+    float keyDiff = max(0.0, dot(n, keyDir));
+    float fillDiff = max(0.0, dot(n, fillDir));
+    float hemi = 0.5 + 0.5 * n.z;
+    float rim = pow(clamp(1.0 - abs(dot(n, uViewDir)), 0.0, 1.0), 2.3) * clamp(0.45 + 0.55 * n.z, 0.0, 1.0);
+    vec3 c;
+    if (uIsGlow > 0.5) {
+      vec3 glow = lin2srgb(max(uEmissive, vCol * uColour));
+      c = glow * (0.88 + 0.22 * keyDiff + 0.18 * rim);
+    } else {
+      vec3 base = lin2srgb(vCol * uColour);
+      vec3 light = vec3(0.30, 0.34, 0.42) * mix(0.65, 1.0, hemi)
+                 + vec3(0.72, 0.71, 0.69) * keyDiff
+                 + vec3(0.14, 0.18, 0.24) * fillDiff;
+      c = base * light + vec3(0.24, 0.36, 0.46) * rim * 0.42;
+    }
+    gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);
+  }`;
+
+function crewShaded(src, hasColor) {
+  const c = src.color ? src.color.clone() : new THREE.Color(1, 1, 1);
+  const e = src.emissive ? src.emissive.clone() : new THREE.Color(0, 0, 0);
+  const isGlow = (e.r + e.g + e.b) > 0.01;
+  return {
+    isGlow,
+    material: new THREE.ShaderMaterial({
+      vertexShader: crewVert,
+      fragmentShader: crewFrag,
+      vertexColors: hasColor,
+      uniforms: {
+        uColour: { value: c },
+        uEmissive: { value: e },
+        uIsGlow: { value: isGlow ? 1.0 : 0.0 },
+        uViewDir: { value: VIEW_DIR },
+      },
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    }),
+  };
+}
+
 const loader = new GLTFLoader();
 const frames = [];   // { key, canvas, ax, ay }
 
-async function loadModel(url) {
+async function loadModel(url, opts = {}) {
   const gltf = await loader.loadAsync(url);
-  // glTF is Y-up; Forma is Z-up. Turn the scene back so model z is height.
+  // glTF is Y-up; model logic is Z-up. Turn the scene back so model z is height.
   const root = new THREE.Group();
+  const inner = new THREE.Group();
   gltf.scene.rotation.x = Math.PI / 2;
-  root.add(gltf.scene);
+  inner.add(gltf.scene);
+  const s = opts.scale ?? 1;
+  if (s !== 1) inner.scale.setScalar(s);
+  if (opts.rotZ) inner.rotation.z = (opts.rotZ * Math.PI) / 180;
+  root.add(inner);
+
+  const style = opts.style ?? "forma";
   const edges = [];
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
-    o.material = shaded(m);
-    if ((m.opacity ?? 1) >= 1) {
-      const line = new THREE.LineSegments(
-        new THREE.EdgesGeometry(o.geometry, 25),
-        new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }),
-      );
-      edges.push([o, line]);
+    if (style === "crew") {
+      const hasColor = Boolean(o.geometry && o.geometry.attributes && o.geometry.attributes.color);
+      const { isGlow, material } = crewShaded(m, hasColor);
+      o.material = material;
+      if (!isGlow) {
+        const line = new THREE.LineSegments(
+          new THREE.EdgesGeometry(o.geometry, 48),
+          new THREE.LineBasicMaterial({ color: 0x0b1220, transparent: true, opacity: 0.16 }),
+        );
+        edges.push([o, line]);
+      }
+    } else {
+      o.material = shaded(m);
+      if ((m.opacity ?? 1) >= 1) {
+        const line = new THREE.LineSegments(
+          new THREE.EdgesGeometry(o.geometry, 25),
+          new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }),
+        );
+        edges.push([o, line]);
+      }
     }
   });
   for (const [o, line] of edges) o.add(line);
@@ -113,14 +208,18 @@ async function loadModel(url) {
 
 // Render `url` from `views` quarter turns; record each frame trimmed to its pixels, with the
 // anchor (the pixel where model origin, the square's floor centre, lands).
-window.renderSprite = async function (name, url, views) {
-  const model = await loadModel(url);
+window.renderSprite = async function (name, url, views, opts = {}) {
+  const model = await loadModel(url, opts);
   const scene = new THREE.Scene();
-  const mirror = new THREE.Group();
-  mirror.matrixAutoUpdate = false;
-  mirror.matrix.copy(MIRROR);
-  mirror.add(model);
-  scene.add(mirror);
+  if (opts.mirror !== false) {
+    const mirror = new THREE.Group();
+    mirror.matrixAutoUpdate = false;
+    mirror.matrix.copy(MIRROR);
+    mirror.add(model);
+    scene.add(mirror);
+  } else {
+    scene.add(model);
+  }
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
   const reach = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.y), Math.abs(box.max.y)) * Math.SQRT2;
@@ -130,7 +229,8 @@ window.renderSprite = async function (name, url, views) {
   const up = Math.ceil(top * K * Math.cos(ELEV) + reach * K * Math.sin(ELEV)) + 4;
   const down = Math.ceil(reach * K * Math.sin(ELEV) + Math.max(0, -box.min.z) * K) + 4;
   const H = up + down;
-  renderer.setSize(W, H, false);
+  const ss = (opts.style ?? "forma") === "crew" ? 2 : 1;
+  renderer.setSize(W * ss, H * ss, false);
   // camera: origin projects to (W/2, up)
   const cam = new THREE.OrthographicCamera(-W / 2 / K, W / 2 / K, up / K, -down / K, -50, 50);
   const dir = new THREE.Vector3(Math.cos(ELEV) / Math.SQRT2, Math.cos(ELEV) / Math.SQRT2, Math.sin(ELEV));
@@ -144,7 +244,9 @@ window.renderSprite = async function (name, url, views) {
     const c = document.createElement("canvas");
     c.width = W; c.height = H;
     const g = c.getContext("2d");
-    g.drawImage(renderer.domElement, 0, 0);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(renderer.domElement, 0, 0, W, H);
     const t = trim(c);
     if (!t) throw new Error(`${name} view ${k} rendered nothing`);
     frames.push({ key: `${name}/${k}`, canvas: t.canvas, ax: W / 2 - t.x, ay: up - t.y });

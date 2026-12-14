@@ -41,6 +41,13 @@ mkdirSync(buildDir, { recursive: true });
 
 // 1. lint and model
 for (const s of SPRITES) {
+  if (s.glb) {
+    const glbPath = join(here, "models", s.glb);
+    if (!existsSync(glbPath)) throw new Error(`${s.name}: missing GLB ${glbPath}`);
+    const magic = readFileSync(glbPath).subarray(0, 4).toString("ascii");
+    if (magic !== "glTF") throw new Error(`${s.name}: invalid glTF header in ${s.glb}`);
+    continue;
+  }
   const src = source(s);
   let lint;
   try { lint = JSON.parse(runForma(["lint", "--json", "-"], src)); } catch (e) { throw new Error(`${s.name}: ${e.message}`); }
@@ -50,12 +57,26 @@ for (const s of SPRITES) {
   writeFileSync(join(buildDir, `${s.name}.forma`), src);
   try { runForma(["eval", "--scene", "--strict", "--out", join(buildDir, `${s.name}.glb`), "-"], src); } catch (e) { throw new Error(`${s.name}: ${e.message}`); }
 }
-console.log(`${SPRITES.length} sprites linted${args.has("--lint-only") ? "" : " and modelled"}`);
+console.log(`${SPRITES.length} sprites checked${args.has("--lint-only") ? "" : " and ready"}`);
 if (args.has("--lint-only")) process.exit(0);
 
 // 2. render and pack
-const { chromium } = require("playwright");
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+let playwright;
+let usedFallback = false;
+try {
+  playwright = require("playwright");
+} catch {
+  playwright = require("playwright-core");
+  usedFallback = true;
+}
+const { chromium } = playwright;
+const executablePath = process.env.CHROME_EXECUTABLE_PATH || (usedFallback
+  ? ["/opt/ms-playwright/chromium-1255/chrome-linux64/chrome", "/usr/bin/google-chrome"].find((p) => existsSync(p))
+  : undefined);
+const browser = await chromium.launch({
+  ...(executablePath ? { executablePath } : {}),
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
 const page = await browser.newPage();
 page.on("console", (m) => { if (m.type() === "error") console.error("page:", m.text()); });
 page.on("pageerror", (e) => { throw e; });
@@ -64,6 +85,7 @@ await page.route("http://art.local/**", (route) => {
   const path = new URL(route.request().url()).pathname;
   const file = path.startsWith("/three/") ? join(here, "node_modules", path)
     : path.startsWith("/glb/") ? join(buildDir, path.slice(5))
+    : path.startsWith("/models/") ? join(here, "models", path.slice(8))
     : join(here, path);
   if (!existsSync(file)) return route.fulfill({ status: 404, body: "missing" });
   route.fulfill({ body: readFileSync(file), contentType: types[extname(file)] || "application/octet-stream" });
@@ -71,7 +93,14 @@ await page.route("http://art.local/**", (route) => {
 await page.goto("http://art.local/render.html");
 await page.waitForFunction(() => window.ready === true);
 for (const s of SPRITES) {
-  await page.evaluate(([n, u, v]) => window.renderSprite(n, u, v), [s.name, `/glb/${s.name}.glb`, s.views ?? 4]);
+  const url = s.glb ? `/models/${s.glb}` : `/glb/${s.name}.glb`;
+  const opts = {
+    scale: s.scale ?? 1,
+    rotZ: s.rotZ ?? 0,
+    mirror: s.mirror ?? true,
+    style: s.style ?? "forma",
+  };
+  await page.evaluate(([n, u, v, o]) => window.renderSprite(n, u, v, o), [s.name, url, s.views ?? 4, opts]);
 }
 const atlas = await page.evaluate(() => window.packAtlas());
 mkdirSync(outDir, { recursive: true });
