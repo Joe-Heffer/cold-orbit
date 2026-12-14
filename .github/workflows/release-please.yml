@@ -48,14 +48,31 @@ jobs:
     needs: release-please
     if: needs.release-please.outputs.pr != ''
     runs-on: ubuntu-latest
+    outputs:
+      open: ${{ steps.state.outputs.open }}
     steps:
-      - uses: actions/checkout@v7
+      # The release PR can already be merged, and its branch deleted, by the time this job
+      # runs (for example when auto-merge was enabled by an earlier run). Checking out the
+      # missing branch used to fail the whole workflow, so skip the refresh in that case.
+      - id: state
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ fromJSON(needs.release-please.outputs.pr).number }}
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .state)
+          echo "Release PR #$PR_NUMBER is $state"
+          if [ "$state" = "open" ]; then echo "open=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.state.outputs.open == 'true'
+        uses: actions/checkout@v7
         with:
           ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
-      - uses: astral-sh/setup-uv@v7
-      - run: uv lock
+      - if: steps.state.outputs.open == 'true'
+        uses: astral-sh/setup-uv@v7
+      - if: steps.state.outputs.open == 'true'
+        run: uv lock
       - name: Commit the refreshed lockfile
+        if: steps.state.outputs.open == 'true'
         run: |
           if ! git diff --quiet uv.lock; then
             git config user.name "github-actions[bot]"
@@ -70,7 +87,7 @@ jobs:
   # merged automatically.
   automerge:
     needs: [release-please, lockfile]
-    if: needs.release-please.outputs.pr != '' && needs.lockfile.result == 'success'
+    if: needs.release-please.outputs.pr != '' && needs.lockfile.result == 'success' && needs.lockfile.outputs.open == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Auto-merge the release PR once CI passes
