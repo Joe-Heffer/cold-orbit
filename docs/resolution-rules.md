@@ -227,6 +227,13 @@ Optional work inside a mission. Neither is needed to win, and neither changes O2
 
 * O7. **Turn limit.** The limit is set per mission when it starts: the walk from the nearest crew member to a square next to the drill console, then (with `extraction` on) on to the dock, divided by `turn_pace` (squares a turn) and rounded up, plus `turn_slack` turns for fighting and detours. It never exceeds `max_turns` or falls below `min_turns`. A map with no drill, or a route that cannot be walked, gets `max_turns`. The mission environment can set its own figure with `turn_limit` (still capped by `max_turns`). The player sees the limit on the turn counter (with `extraction` on, the number of crew in the dock beside it) and from 6 turns left a warning that names what is missing for O2. The route is measured once, with every door open, so doors that later close or holes that open do not move the limit.
 
+### Defence
+
+A defence mission is the enemy boarding the crew's own ship. The campaign starts one (campaign rule E7, `board_defend`) on the `kittiwake` map; the mission environment marks it with `defend`. Config: `defend_turns`.
+
+* O8. **Defence.** The console `C` is the ship's helm instead of a drill. Only guards (the boarders) can work it: a guard next to it spends 1 AP on Interact `start` in phase 1, which emits `helm_taken` and makes `drill` noise. The crew cannot work it. At the end of each turn, in this order: all crew dead loses (as O2); a boarder has taken the helm loses; every boarder down wins; reaching the turn limit wins. A boarder killed in the beat it takes the helm still takes it (as O1). The turn limit is `defend_turns`, or the environment's `turn_limit`, and is not capped by `max_turns` or floored by `min_turns`, since the clock is the crew's way to win. O1, O2 and O7's route measure do not apply; side jobs work as usual if the map has any.
+* O9. **Boarders.** In a defence mission a guard next to the helm takes it before anything else except sealing a breach or fleeing a venting room. A guard with no crew in sight runs for the helm by the shortest walk, opening any closed door on the way (1 AP an Interact `open`), instead of chasing clues or walking a patrol. With crew in sight, each archetype fights as usual.
+
 ## Starting from a campaign roster
 
 These apply only when a campaign starts the mission (see [`campaign-rules.md`](campaign-rules.md)). A mission started any other way uses the config's crew, unhurt, with their role's kit.

@@ -27,7 +27,7 @@ Like the tactical engine, the campaign is a pure function: `apply(state, action,
 * **E4** A checked choice succeeds with its base chance, plus `role_bonus` if a fit crew member of its role is aboard (and `veteran_check_bonus` if they are a veteran, C9), plus the ship's evade bonus if the check allows it. The chance is shown before choosing.
 * **E5** Rolls hash the campaign seed with the leg, segment and choice, so a choice's result is fixed but unknown until made.
 * **E6** An outcome can change credits, fuel, hull, cargo and reputation, cost days, or wound crew. A wound hits a fit crew member; with none fit, a wounded one dies. A hull at 0 loses the campaign.
-* **E7** Some choices board a ship: a tactical mission starts with the roster, and a win pays the card's reward. The flight continues after the debrief.
+* **E7** Some choices board a ship: a tactical mission starts with the roster, and a win pays the card's reward. The flight continues after the debrief. When the enemy boards the player's ship instead (`board_defend = true`: raider tugs grappling in an engagement, letting raiders dock, the beacon trap and grapples on the hull), the mission is a defence on the `kittiwake` map: the crew hold the helm (tactical rules O8 and O9). Boarding someone else's ship (the gunship, the silent freighter, the monolith) stays a normal mission on `derelict`.
 * **E8** Some choices start a ship engagement (B1 to B12) instead of a single check. The flight continues when it ends.
 
 ## Ship engagements (B)

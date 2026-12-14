@@ -113,7 +113,7 @@ Between missions the crew fly their ship, the Kittiwake, around the Solar System
 
 Decision record:
 
-* Ship-to-ship fights stay out of the tactical engine. They began as a single check on the encounter card; they are now short engagements of a few rounds (B1 to B12) with simultaneous plans, range, heat and crew stations, so they keep the game's plan-then-commit identity without a grid mode. Grappling hands over to the tactical engine as a boarding action, on the derelict-ship map.
+* Ship-to-ship fights stay out of the tactical engine. They began as a single check on the encounter card; they are now short engagements of a few rounds (B1 to B12) with simultaneous plans, range, heat and crew stations, so they keep the game's plan-then-commit identity without a grid mode. Grappling hands over to the tactical engine as a boarding action, on the derelict-ship map. When the enemy boards the player's ship instead, the tactical mission is played in defence on the Kittiwake map: the crew hold the helm against boarders until the clock runs out or every boarder is down (O8, O9), so being boarded feels different from boarding.
 * Each crew post is tied to a role, so the tactical game always sees at most one engineer, gunner, scout and leader. A dead crew member is replaced by a new hire in the same post.
 * World traffic is presentation only for now, so adding it moved no tuning result. Tying encounters to real nearby ships, or prices to deliveries, would be later rule changes, each made and measured on its own.
 * The campaign uses the same purity and determinism rules as the tactical engine: one seeded hash for all chance, every effect an event, a bot and a batch command (`cold-orbit campaign-sim`) to measure it.
