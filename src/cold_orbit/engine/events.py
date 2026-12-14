@@ -79,6 +79,7 @@ class EK(StrEnum):
     JOB_OFFERED = "job_offered"
     LOOT_TAKEN = "loot_taken"  # O3: a salvage cache is taken
     TRANSMITTER_PLANTED = "transmitter_planted"  # O4: the transmitter job is done
+    HELM_TAKEN = "helm_taken"  # O8: a boarder works the helm in a defence mission
     MISSION_END = "mission_end"
 
 
@@ -121,7 +122,7 @@ COMBO_KINDS: frozenset[EK] = frozenset(
 )
 
 # Events that count as an outcome: something that changes who wins.
-OUTCOME_KINDS: frozenset[EK] = frozenset({EK.WOUNDED, EK.KILLED, EK.EJECTED, EK.OBJECTIVE})
+OUTCOME_KINDS: frozenset[EK] = frozenset({EK.WOUNDED, EK.KILLED, EK.EJECTED, EK.OBJECTIVE, EK.HELM_TAKEN})
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,6 +324,8 @@ def describe(e: Event) -> str:
             return f"{a} takes the salvage in {t} at {p}"
         case EK.TRANSMITTER_PLANTED:
             return f"{a} plants the transmitter at {p}"
+        case EK.HELM_TAKEN:
+            return f"{a} takes the helm: the boarders have the ship"
         case EK.MISSION_END:
             return f"mission over: {d.get('outcome')} ({d.get('reason')})"
     return f"{k.value} {a or ''} {t or ''} {p or ''}"

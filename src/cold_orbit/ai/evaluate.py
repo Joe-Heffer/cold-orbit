@@ -68,6 +68,9 @@ def progress(state: GameState, w: dict[str, float] = W, crew=None) -> float:
         return 0.0
     field = distance_field(state, goal_squares(state))
     ds = [field.get(u.pos, 40) for u in crew]
+    if state.defend:
+        # O8: the crew hold the helm rather than race to it, so only the mean distance counts.
+        return w["mean_distance"] * sum(ds) / len(ds)
     lead = min(ds) if not state.objective_done else max(ds)
     return w["lead_distance"] * lead + w["mean_distance"] * sum(ds) / len(ds)
 
