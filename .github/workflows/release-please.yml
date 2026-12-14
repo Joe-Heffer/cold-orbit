@@ -37,19 +37,13 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-      - name: Auto-merge the release PR once CI passes
-        if: steps.release.outputs.prs_created == 'true' || steps.release.outputs.pr != ''
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ fromJSON(steps.release.outputs.pr || '{}').number }}
-        run: |
-          if [ -n "$PR_NUMBER" ]; then
-            gh pr merge --auto --squash "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
-          fi
 
   # release-please cannot edit uv.lock (its TOML updater does not support filter
   # expressions), so CI's `uv sync --locked` fails on the release PR. Refresh the lockfile
   # on the release branch; the push needs RELEASE_PLEASE_TOKEN to trigger CI again.
+  # Auto-merge is enabled only after this job (see `automerge`): enabling it earlier let
+  # the PR merge, and its branch vanish, before the lockfile was refreshed, leaving main
+  # with a stale uv.lock that broke `uv sync --locked` in CI and the container build.
   lockfile:
     needs: release-please
     if: needs.release-please.outputs.pr != ''
@@ -70,6 +64,20 @@ jobs:
             git commit -m "chore: refresh uv.lock for release"
             git push
           fi
+
+  # Enable auto-merge last, once the release branch carries the refreshed lockfile. It is
+  # skipped if the lockfile job failed, so a release PR with a stale lockfile is never
+  # merged automatically.
+  automerge:
+    needs: [release-please, lockfile]
+    if: needs.release-please.outputs.pr != '' && needs.lockfile.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Auto-merge the release PR once CI passes
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ fromJSON(needs.release-please.outputs.pr).number }}
+        run: gh pr merge --auto --squash "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
 
   container:
     needs: release-please
