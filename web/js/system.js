@@ -16,6 +16,8 @@ import { touchGestures } from "./touch.js";
 import { initTraffic } from "./traffic.js";
 import { drawShipBadge, initBattleUi } from "./battle.js";
 import { reducedMotion } from "./feel.js";
+import { drawNebula, drawRingSystem, drawSun, drawWorld } from "./planets.js";
+import { createLabeller } from "./labels.js";
 
 export const SAVE_KEY = "cold-orbit.campaign.v1";
 const WALK_KEY = "cold-orbit.walk-on-docking"; // walk the base automatically on docking (off by default)
@@ -95,6 +97,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   let sysRaf = 0;
   let bgGrad = null;
   let cachedTopH = 48;
+  let cachedTimeH = 70;
+  const labels = createLabeller(g);
   // The ship preview (web/js/shippreview.js) reads her current state from the campaign view.
   setShipSource(() => {
     const sh = C.view && C.view.ship;
@@ -341,8 +345,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   const sideW = () => (innerWidth > 900 ? 360 : 0);
   // the part of the screen the map shows, clear of the top bar and the side panel
   const topH = () => cachedTopH;
-  const mapBox = () => [10, topH() + 8, W() - sideW() - 10, sideW() ? H() - 10 : H() * 0.54 - 20];
-  const viewCentre = () => [(W() - sideW()) / 2, (H() + 50) / 2];
+  // the time control sits along the bottom, so cards and the scale bar stay above it
+  const mapBox = () => [10, topH() + 8, W() - sideW() - 10, sideW() ? H() - cachedTimeH - 24 : H() * 0.54 - cachedTimeH - 30];
+  // on narrow screens the panel is a sheet over the bottom half, so the map centres above it
+  const viewCentre = () => [(W() - sideW()) / 2, sideW() ? (H() + 50) / 2 : (topH() + H() * 0.54) / 2];
   function centre() { const [vx, vy] = viewCentre(); return [vx + C.panX, vy + C.panY]; }
   // Distance from the Sun is drawn as AU^RADIAL_POWER: a true linear map would crush the inner
   // planets into the Sun, while the old logarithm made Neptune look barely further out than
@@ -383,8 +389,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     if (day === frameDay) frameScr.set(id, out);
     return out;
   }
-  // drawn radius of a body, as the body loop draws it
-  const bodyRadius = (b, z = C.zoom) => b.size * 1.15 * Math.pow(z, 0.45);
+  // drawn radius of a body, as the body loop draws it; worlds never shrink below a readable disc
+  const MIN_R = { planet: 3.4, moon: 1.4, dwarf: 1.8, comet: 1.4, hulk: 1.6 };
+  const bodyRadius = (b, z = C.zoom) => Math.max(MIN_R[b.kind] || 1.4, b.size * 1.15 * Math.pow(z, 0.45));
   // A docked ship circles its station's body: anticlockwise, one lap every DOCK_ORBIT_MS,
   // wide enough to clear the body and any rings. Reduced motion holds it at one point.
   const DOCK_ORBIT_MS = 24000;
@@ -502,7 +509,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
       const v = btn.dataset.view;
       btn.classList.toggle("on", v === "ship" && C.follow === "ship");
     });
-    document.querySelectorAll("#space-nav [data-speed]").forEach((btn) => {
+    document.querySelectorAll("#space-time [data-speed]").forEach((btn) => {
       const on = speedEq(parseSpeed(btn.dataset.speed), C.speed);
       btn.classList.toggle("on", on);
       btn.setAttribute("aria-pressed", String(on));
@@ -510,11 +517,21 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     const apBtn = $("sp-autopilot");
     if (apBtn) {
       const on = C.autopilot;
-      apBtn.textContent = on ? "Autopilot: ON" : "Autopilot: OFF";
       apBtn.classList.toggle("on", on);
       apBtn.classList.toggle("manual", !on);
       apBtn.setAttribute("aria-pressed", String(on));
+      apBtn.title = on ? "Autopilot on: click a station to plot a course. Turn off to fly by hand (G)" : "Manual helm: you are flying by hand. Turn autopilot back on to plot courses (G)";
     }
+    syncClock();
+  }
+  const SPEED_WORDS = new Map([[0, "paused"], [1 / 24, "1 day / 24 s"], [0.25, "1 day / 4 s"], [1, "1 day / s"], [10, "10 days / s"], [30, "30 days / s"]]);
+  function syncClock() {
+    const el = $("sp-clock");
+    if (!el || !C.view) return;
+    let word = "";
+    for (const [k, w] of SPEED_WORDS) if (speedEq(k, C.speed)) word = w;
+    el.innerHTML = `<b>Day ${C.view.day}</b><span>${word}</span>`;
+    el.classList.toggle("paused", C.speed === 0);
   }
   const anyDialogOpen = () => !!document.querySelector("dialog[open]");
   function setSpeed(s, silent = false) {
@@ -595,6 +612,8 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   function refreshTopH() {
     const el = $("space-top");
     if (el && el.offsetHeight) cachedTopH = el.offsetHeight;
+    const tm = $("space-time");
+    if (tm && tm.offsetHeight) cachedTimeH = tm.offsetHeight;
   }
   function scheduleDraw() {
     if (C.open && !document.hidden && !sysRaf) sysRaf = requestAnimationFrame(draw);
@@ -966,7 +985,6 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     g.save();
     g.setLineDash([4, 6]);
     g.lineWidth = 1;
-    g.font = "11px Workbench, monospace";
     const used = {}; // strains sharing a ring stack their labels
     for (const [id, st] of Object.entries(strains)) {
       const m = cover[id] === undefined ? 1 : cover[id];
@@ -988,7 +1006,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
       }
       const key = `${Math.round(lx)},${Math.round(ly)}`;
       const n = used[key] = (used[key] || 0) + 1;
-      if (C.zoom > 0.5) g.fillText(m === 0 ? `${st.name} ✓` : st.name, lx + 4, ly - 4 + (n - 1) * 13);
+      if (C.zoom > 0.5) labels.add([{ text: (m === 0 ? `${st.name} ✓` : st.name).toUpperCase(), fill: hexA(st.colour, m === 0 ? 0.45 : 0.8), font: "600 9.5px system-ui, sans-serif", size: 10, spacing: "1.2px" }], lx, ly + (n - 1) * 13, 4, 5, ["right", "above", "left"]);
     }
     g.restore();
   }
@@ -1070,8 +1088,10 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     g.beginPath();
     g.moveTo(bx, by - 4); g.lineTo(bx, by); g.lineTo(bx + px, by); g.lineTo(bx + px, by - 4);
     g.stroke();
-    g.font = "500 10.5px system-ui, sans-serif"; g.textAlign = "center"; g.fillStyle = "rgba(195,215,245,.75)";
-    g.fillText(`~${au} AU (compressed scale)`, bx + px / 2, by - 6);
+    g.font = "600 9.5px system-ui, sans-serif"; g.textAlign = "right"; g.fillStyle = "rgba(195,215,245,.7)";
+    g.letterSpacing = "1px";
+    g.fillText(`~${au} AU · COMPRESSED SCALE`, bx + px, by - 7);
+    g.letterSpacing = "0px";
     g.restore();
   }
 
@@ -1095,6 +1115,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
       bgGrad = { w, h, cx: rcx, cy: rcy, grad };
     }
     g.fillStyle = bgGrad.grad; g.fillRect(0, 0, w, h);
+    drawNebula(g, w, h, C.panX, C.panY);
     for (let bi = 0; bi < starBuckets.length; bi++) {
       const bucket = starBuckets[bi];
       g.fillStyle = bucket.style;
@@ -1177,42 +1198,37 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
 
     // the Sun
     const sunR = 28 * Math.pow(C.zoom, 0.45);
-    const corona = g.createRadialGradient(cx, cy, 0, cx, cy, sunR * 2.1);
-    corona.addColorStop(0, "rgba(255,246,208,.95)");
-    corona.addColorStop(0.22, "rgba(255,211,107,.85)");
-    corona.addColorStop(0.45, "rgba(255,165,60,.24)");
-    corona.addColorStop(1, "rgba(255,140,40,0)");
-    g.fillStyle = corona; g.beginPath(); g.arc(cx, cy, sunR * 2.1, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "#fff8dc"; g.beginPath(); g.arc(cx, cy, sunR * 0.42, 0, Math.PI * 2); g.fill();
+    drawSun(g, cx, cy, sunR, now, reduced(), window.devicePixelRatio || 1);
 
     drawFreeOrbit(day, now);
     drawCourse(day, now);
 
     // bodies and stations
     const v = C.view;
+    const dpr = window.devicePixelRatio || 1;
     const jobSites = new Set(v.jobs.map((j) => j.site));
     const jobPulse = reduced() ? 1 : 0.5 + 0.5 * Math.sin(now / 420);
     const arcTarget = v.arc ? (v.arc.held ? v.arc.site : v.arc.offer) : null;
+    labels.setBlocked(blockedRects(now));
     for (const b of C.info.bodies) {
       if (b.kind === "star") continue;
       const st = stationAt(b.id);
       if (b.parent && !st && C.zoom < 0.85 && activeBody !== b.id && activeBody !== b.parent) continue;
       const p = bodyScreen(b.id, day);
-      const r = b.size * 1.15 * Math.pow(C.zoom, 0.45);
+      const r = bodyRadius(b);
       const margin = st ? 240 : b.kind === "planet" ? 220 : 140;
       if (p[0] < -margin || p[0] > w + margin || p[1] < -margin || p[1] > h + margin) continue;
-      // Vector toward Sun for realistic sunlit hemisphere shading.
       const toSunX = cx - p[0], toSunY = cy - p[1];
       const toSunD = Math.hypot(toSunX, toSunY) || 1;
-      const lx = (toSunX / toSunD) * r * 0.45, ly = (toSunY / toSunD) * r * 0.45;
+      const sunAng = Math.atan2(toSunY, toSunX);
+      labels.disc(p[0], p[1], b.rings ? r * 1.2 : r);
 
-      // Back half of planetary rings (Saturn golden multi-band, Uranus delicate steep tilt)
-      if (b.rings) drawRings(p, r, b.id === "uranus", true);
-
+      if (b.rings) drawRingSystem(g, p[0], p[1], r, b.id === "uranus", true);
       if (b.kind === "hulk") {
         g.save(); g.translate(p[0], p[1]); g.rotate(day * 0.05);
-        g.fillStyle = b.colour; g.fillRect(-r * 1.6, -r * 0.5, r * 3.2, r);
-        g.fillRect(-r * 0.4, -r * 1.3, r * 0.8, r * 2.6);
+        g.fillStyle = darken(b.colour, 0.25); g.fillRect(-r * 1.6, -r * 0.5, r * 3.2, r);
+        g.fillStyle = b.colour; g.fillRect(-r * 0.4, -r * 1.3, r * 0.8, r * 2.6);
+        g.fillStyle = "rgba(255,120,80,.7)"; g.fillRect(r * 1.2, -r * 0.2, r * 0.4, r * 0.4);
         g.restore();
       } else if (b.kind === "comet") {
         // Comet tail pointing away from the Sun, longer when nearer perihelion.
@@ -1225,39 +1241,18 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
         g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0] + ax * tailLen, p[1] + ay * tailLen); g.stroke();
         g.fillStyle = "#e6faff"; g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.fill();
       } else {
-        const sp = g.createRadialGradient(p[0] + lx, p[1] + ly, r * 0.08, p[0], p[1], r * 1.12);
-        sp.addColorStop(0, lighten(b.colour, 0.48));
-        sp.addColorStop(0.65, b.colour);
-        sp.addColorStop(1, darken(b.colour, 0.55));
-        g.fillStyle = sp; g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.fill();
-        // Subtle atmospheric bands on Jupiter and Saturn.
-        if (b.id === "jupiter" || b.id === "saturn") {
-          g.save();
-          g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.clip();
-          g.fillStyle = b.id === "jupiter" ? "rgba(155,82,42,.26)" : "rgba(185,155,95,.2)";
-          g.fillRect(p[0] - r, p[1] - r * 0.42, r * 2, r * 0.22);
-          g.fillRect(p[0] - r, p[1] + r * 0.14, r * 2, r * 0.24);
-          g.restore();
-        }
+        drawWorld(g, b, p[0], p[1], r, sunAng, dpr);
       }
-
-      // Front half of planetary rings
-      if (b.rings) drawRings(p, r, b.id === "uranus", false);
+      if (b.rings) drawRingSystem(g, p[0], p[1], r, b.id === "uranus", false);
 
       const hotBody = C.hoverBody === b.id || (st && (C.hover === st[0] || C.sel === st[0]));
-      // Planets are always labelled clearly, even when they host a named station (e.g. Earth / Gateway Ring).
+      const ringPad = b.rings ? r * 1.6 : r;
+      const lines = [];
+      let prio = 0;
       if (b.kind === "planet") {
-        const pad = st ? r + 5 : r * (b.rings ? 2.25 : 1);
-        drawLabel(
-          b.name,
-          p[0] - pad - 8,
-          p[1] + 4,
-          hotBody ? "#fff" : "rgba(232,240,255,.94)",
-          `${hotBody ? 700 : 600} 12px system-ui, sans-serif`,
-          "right",
-        );
+        lines.push({ text: b.name.toUpperCase(), fill: hotBody ? "#ffffff" : "rgba(214,236,255,.94)", font: `${hotBody ? 700 : 600} 10.5px system-ui, sans-serif`, size: 11.5, spacing: "1.6px" });
+        prio = 50;
       }
-
       if (!st) {
         const showUnstationed = b.kind !== "planet" && (
           hotBody
@@ -1266,68 +1261,40 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
           || (b.kind === "moon" && C.zoom >= 2.3)
         );
         if (showUnstationed) {
-          const font = `${hotBody ? 600 : 500} ${b.kind === "moon" ? 10 : 11}px system-ui, sans-serif`;
-          const fill = hotBody ? "#fff" : "rgba(175,195,222,.78)";
-          if (b.parent) {
-            const pp = bodyScreen(b.parent, day);
-            const dx = p[0] - pp[0], dy = p[1] - pp[1], n = Math.hypot(dx, dy) || 1;
-            const ux = dx / n, uy = dy / n;
-            const align = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
-            drawLabel(b.name, p[0] + ux * (r + 5), p[1] + uy * (r + 7) + 3, fill, font, align);
-          } else {
-            drawLabel(b.name, p[0], p[1] + r + 12, fill, font, "center");
-          }
+          lines.push({ text: b.name, fill: hotBody ? "#fff" : "rgba(170,190,218,.72)", font: `${hotBody ? 600 : 500} ${b.kind === "moon" ? 10 : 10.5}px system-ui, sans-serif`, size: 11 });
+          prio = hotBody ? 90 : b.kind === "moon" ? 10 : 15;
         }
+        if (lines.length) labels.add(lines, p[0], p[1], ringPad + 6, prio, labelSides(b, p, day));
         continue;
       }
       const [sid, s] = st;
       const col = s.faction ? C.info.factions[s.faction].colour : "#9aa3b2";
       const hot = C.hover === sid || C.sel === sid;
-      g.strokeStyle = col; g.lineWidth = hot ? 2 : 1.2;
-      const d = r + 5;
-      g.beginPath(); g.moveTo(p[0], p[1] - d); g.lineTo(p[0] + d, p[1]); g.lineTo(p[0], p[1] + d); g.lineTo(p[0] - d, p[1]); g.closePath(); g.stroke();
+      const d = Math.max(r + 5, 7);
+      drawStationGlyph(p, d, col, hot, sid === v.station, now);
       if (jobSites.has(sid)) drawJobMarker(p, d, jobsAt(sid), jobPulse);
       if (sid === arcTarget) {
-        const pulse = 0.5 + 0.5 * Math.sin(now / 300);
-        g.strokeStyle = `rgba(255,215,90,${0.4 + 0.5 * pulse})`; g.lineWidth = 2;
-        g.beginPath(); g.arc(p[0], p[1], d + 6 + pulse * 3, 0, Math.PI * 2); g.stroke();
+        const pulse = reduced() ? 0.6 : 0.5 + 0.5 * Math.sin(now / 300);
+        g.strokeStyle = `rgba(255,215,90,${0.4 + 0.5 * pulse})`; g.lineWidth = 1.6;
+        g.beginPath(); g.arc(p[0], p[1], d + 7 + pulse * 3, 0, Math.PI * 2); g.stroke();
       }
+      const jobs = jobsAt(sid);
       const showLabel = hot || C.zoom > 1.35 || !b.parent || sid === arcTarget || jobSites.has(sid) || sid === v.station || (b.id === "luna" && C.zoom >= 0.9);
+      if (!showLabel && !lines.length) continue;
+      if (b.parent && !stationNamesBody(b, s)) lines.push({ text: b.name, fill: hot ? "#fff" : "rgba(214,232,255,.85)", font: `${hot ? 700 : 600} 10.5px system-ui, sans-serif`, size: 11 });
       if (showLabel) {
-        const stFont = `${hot ? 600 : 500} 11px system-ui, sans-serif`;
-        const stFill = hot ? "#fff" : col;
-        const jobs = jobsAt(sid);
-        const jobLine = jobs.length ? jobTag(jobs) : "";
-        const jobFont = "700 10.5px system-ui, sans-serif";
-        if (b.parent) {
-          // a moon's label sits outward from its planet, so planet and moons do not collide
-          const pp = bodyScreen(b.parent, day);
-          const dx = p[0] - pp[0], dy = p[1] - pp[1], n = Math.hypot(dx, dy) || 1;
-          const ux = dx / n, uy = dy / n;
-          const align = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
-          const lx = p[0] + ux * (d + 6);
-          const ly = p[1] + uy * (d + 8) + 4;
-          const needsBody = !stationNamesBody(b, s);
-          if (needsBody) {
-            const topY = uy < -0.35 ? ly - 12 : ly;
-            drawLabel(b.name, lx, topY, hot ? "#fff" : "rgba(232,240,255,.92)", `${hot ? 700 : 600} 11px system-ui, sans-serif`, align);
-            drawLabel(s.name, lx, topY + 12, stFill, `${hot ? 600 : 500} 10.5px system-ui, sans-serif`, align);
-            if (jobLine) drawLabel(jobLine, lx, topY + 24, JOB_COLOUR, jobFont, align);
-          } else {
-            drawLabel(s.name, lx, ly, stFill, stFont, align);
-            if (jobLine) drawLabel(jobLine, lx, ly + 12, JOB_COLOUR, jobFont, align);
-          }
-        } else {
-          drawLabel(s.name, p[0], p[1] + d + 13, stFill, stFont, "center");
-          if (jobLine) drawLabel(jobLine, p[0], p[1] + d + 25, JOB_COLOUR, jobFont, "center");
-        }
+        lines.push({ text: s.name, fill: hot ? "#fff" : col, font: `${hot ? 700 : 600} 11px system-ui, sans-serif`, size: 11.5 });
+        if (jobs.length) lines.push({ text: jobTag(jobs), fill: JOB_COLOUR, font: "700 10px system-ui, sans-serif", size: 10.5 });
       }
+      prio = hot ? 100 : sid === arcTarget ? 95 : sid === v.station ? 85 : jobSites.has(sid) ? 75 : !b.parent ? 60 : 30;
+      labels.add(lines, p[0], p[1], Math.max(d, ringPad) + 6, prio, labelSides(b, p, day), hot || sid === arcTarget);
     }
+      labels.flush();
       drawShip(day, now);
       drawPolarOrbit(day, now);
       drawBurst(now);
       drawScaleBar();
-      traffic.drawTicker(now);
+      syncTicker(now);
       placeCard(now);
     } finally {
       frameDay = NaN;
@@ -1464,22 +1431,74 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     g.fillText(text, x, y);
   }
 
-  function drawRings(p, r, isUranus, backHalf) {
+  // The news line in the time control; it fades in when the item changes.
+  let tickerKey = "";
+  function syncTicker(now) {
+    const el = $("sp-ticker");
+    if (!el) return;
+    const n = traffic.tickerItem(now);
+    const key = n ? n.key : "";
+    if (key === tickerKey) return;
+    tickerKey = key;
+    el.innerHTML = n ? `<span class="dot" style="background:${n.colour}"></span><span class="d">Day ${n.day}</span> ${esc(n.text)}` : "";
+    el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
+    refreshTopH();
+  }
+
+  // A station: a faction-coloured ring with four docking ticks; the selected or hovered one gets
+  // turning phosphor brackets, and the ship's own port a steady inner dot.
+  function drawStationGlyph(p, d, col, hot, home, now) {
     g.save();
-    g.translate(p[0], p[1]);
-    g.rotate(isUranus ? 1.38 : -0.35);
-    const a0 = backHalf ? Math.PI : 0;
-    const a1 = backHalf ? Math.PI * 2 : Math.PI;
-    if (isUranus) {
-      g.strokeStyle = "rgba(170,225,240,.34)"; g.lineWidth = Math.max(1, r * 0.12);
-      g.beginPath(); g.ellipse(0, 0, r * 1.75, r * 0.42, 0, a0, a1); g.stroke();
-    } else {
-      g.strokeStyle = "rgba(232,214,165,.52)"; g.lineWidth = Math.max(1.5, r * 0.24);
-      g.beginPath(); g.ellipse(0, 0, r * 2.25, r * 0.72, 0, a0, a1); g.stroke();
-      g.strokeStyle = "rgba(210,190,145,.34)"; g.lineWidth = Math.max(1, r * 0.16);
-      g.beginPath(); g.ellipse(0, 0, r * 1.72, r * 0.55, 0, a0, a1); g.stroke();
+    g.strokeStyle = hexA(col, hot ? 1 : 0.85); g.lineWidth = hot ? 1.6 : 1.15;
+    g.beginPath(); g.arc(p[0], p[1], d, 0, Math.PI * 2); g.stroke();
+    g.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + i * Math.PI / 2;
+      g.moveTo(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d);
+      g.lineTo(p[0] + Math.cos(a) * (d + 3.5), p[1] + Math.sin(a) * (d + 3.5));
+    }
+    g.stroke();
+    if (home) {
+      g.fillStyle = "rgba(127,227,255,.9)";
+      g.beginPath(); g.arc(p[0] + d * 0.72, p[1] - d * 0.72, 2, 0, Math.PI * 2); g.fill();
+    }
+    if (hot) {
+      const rr = d + 7;
+      const spin = reduced() ? 0 : now / 1600;
+      g.strokeStyle = "rgba(127,227,255,.95)"; g.lineWidth = 1.5;
+      g.shadowColor = "rgba(79,195,247,.9)"; g.shadowBlur = 8;
+      for (let i = 0; i < 4; i++) {
+        const a = spin + i * Math.PI / 2;
+        g.beginPath(); g.arc(p[0], p[1], rr, a - 0.32, a + 0.32); g.stroke();
+      }
     }
     g.restore();
+  }
+
+  // Where a body's label may go, best first: moons push away from their planet.
+  function labelSides(b, p, day) {
+    if (b.parent) {
+      const pp = bodyScreen(b.parent, day);
+      const a = Math.atan2(p[1] - pp[1], p[0] - pp[0]);
+      return [`out:${a}`, `out:${a + 0.6}`, `out:${a - 0.6}`, "below", "above"];
+    }
+    return b.kind === "planet" ? ["left", "right", "below", "above"] : ["below", "right", "left", "above"];
+  }
+
+  // The panels over the map, so labels keep clear of them; read from the page now and then.
+  let blockCache = { t: -1e9, rects: [] };
+  function blockedRects(now) {
+    if (now - blockCache.t < 300) return blockCache.rects;
+    const rects = [];
+    for (const id of ["space-side", "space-nav", "space-time", "space-story", "space-course", "space-flash"]) {
+      const el = $(id);
+      if (!el || el.hidden || !el.offsetParent) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) rects.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]);
+    }
+    rects.push([0, 0, W(), topH() + 2]);
+    blockCache = { t: now, rects };
+    return rects;
   }
 
   function drawFreeOrbit(day, now) {
@@ -1584,12 +1603,33 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     const n = 48;
     const endsR = courseEnds(r.from, r.to, day, v.station, r.dest, r.arrive);
     g.save();
+    const pts = [];
+    for (let i = 0; i <= n; i++) pts.push(coursePoint(r.from, r.to, i / n, endsR));
+    if (!preview) {
+      // a soft glow under the line, and chevrons flowing towards the target
+      g.strokeStyle = "rgba(79,195,247,.16)"; g.lineWidth = 7; g.lineCap = "round";
+      g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.stroke();
+      const flow = reduced() ? 0.5 : (now / (C.throttle === "burn" ? 900 : 1700)) % 1;
+      g.fillStyle = "rgba(200,240,255,.85)";
+      for (let c = 0; c < 6; c++) {
+        const k = (c + flow) / 6;
+        const i = Math.min(n - 1, Math.floor(k * n));
+        const a = pts[i], q = pts[i + 1];
+        const ang = Math.atan2(q[1] - a[1], q[0] - a[0]);
+        const x = a[0] + (q[0] - a[0]) * (k * n - i), y = a[1] + (q[1] - a[1]) * (k * n - i);
+        g.save(); g.translate(x, y); g.rotate(ang);
+        g.globalAlpha = Math.sin(k * Math.PI);
+        g.beginPath(); g.moveTo(4, 0); g.lineTo(-3, -3.5); g.lineTo(-1, 0); g.lineTo(-3, 3.5); g.closePath(); g.fill();
+        g.restore();
+      }
+      g.globalAlpha = 1;
+    }
     g.globalAlpha = preview ? 0.4 : 1;
     g.lineWidth = preview ? 1.5 : 2; g.setLineDash([6, 5]); g.lineDashOffset = -now / (C.throttle === "burn" && !preview ? 30 : 60);
     let prevX = 0, prevY = 0;
     for (let i = 0; i <= n; i++) {
       const k = i / n;
-      const p = coursePoint(r.from, r.to, k, endsR);
+      const p = pts[i];
       if (i > 0) {
         const dk = v.day + k * r.days;
         const seg = r.segments.find((s) => s.day >= dk) || { region: "open", faction: null };
@@ -1720,7 +1760,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
       const p = stationScreen(sid, day);
       const b = body(s.body);
       const d = Math.hypot(p[0] - x, p[1] - y);
-      if (d < b.size * 1.2 * Math.pow(C.zoom, 0.45) + 11 && (!best || d < best[1])) best = [sid, d];
+      if (d < bodyRadius(b) + 11 && (!best || d < best[1])) best = [sid, d];
     }
     return best && best[0];
   }
@@ -1732,7 +1772,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
       const st = stationAt(b.id);
       if (b.parent && !st && C.zoom < 0.85) continue;
       const p = bodyScreen(b.id, day);
-      const hitR = b.kind === "star" ? 18 * Math.pow(C.zoom, 0.45) : b.size * 1.25 * Math.pow(C.zoom, 0.45) + 9;
+      const hitR = b.kind === "star" ? 18 * Math.pow(C.zoom, 0.45) : bodyRadius(b) + 9;
       const d = Math.hypot(p[0] - x, p[1] - y);
       if (d < hitR && (!best || d < best[1])) best = [b.id, d];
     }
@@ -1882,7 +1922,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   const zInBtn = $("sp-zin"), zOutBtn = $("sp-zout");
   if (zInBtn) zInBtn.onclick = () => zoomBy(1.4);
   if (zOutBtn) zOutBtn.onclick = () => zoomBy(1 / 1.4);
-  document.querySelectorAll("#space-nav [data-speed]").forEach((btn) => {
+  document.querySelectorAll("#space-time [data-speed]").forEach((btn) => {
     btn.onclick = () => setSpeed(parseSpeed(btn.dataset.speed));
   });
   const apBtn = $("sp-autopilot");
@@ -2019,17 +2059,21 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     const problem = courseProblem(r);
     const fuelPct = Math.round(100 * clamp(r.fuel / v.ship.fuel_max, 0, 1));
     const leftPct = Math.round(100 * clamp((v.ship.fuel - r.fuel) / v.ship.fuel_max, 0, 1));
-    el.innerHTML = `<div class="head"><span><span class="k">Course to</span> <b>${esc(s.name)}</b> <span class="small" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.short : "unclaimed")}</span></span>${guideBtn("guide-flying", "flying")}<button class="x" data-close title="Cancel (Esc)">✕</button></div>
-      <div class="seg">${["cruise", "burn"].map((t) => `<button data-throttle="${t}" class="${C.throttle === t ? "on" : ""}">${t === "cruise" ? "Cruise" : "🔥 Hard burn"}</button>`).join("")}</div>
-      <div class="stats"><span><b>${r.days}</b> days</span><span>arrive day <b>${r.arrive}</b></span><span><b>${r.fuel}</b> fuel</span></div>
-      <div class="fuel" title="Fuel after the trip"><span class="left" style="width:${leftPct}%"></span><span class="use ${problem && !r.refused ? "bad" : ""}" style="width:${fuelPct}%"></span></div>
-      <div class="muted small">Through ${Object.keys(regions).join(", ") || "open space"}. Risk ${riskWord(r.expected_encounters)}.</div>
+    const e = r.expected_encounters;
+    const risk = e < 0.3 ? ["low", "Low"] : e < 0.9 ? ["mid", "Some"] : ["high", e < 1.6 ? "High" : "Severe"];
+    const after = v.ship.fuel - r.fuel;
+    el.innerHTML = `<div class="head"><span><span class="k">Course to</span><span class="dest">${esc(s.name)}</span><span class="small" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span></span><span>${guideBtn("guide-flying", "flying")}<button class="x" data-close title="Cancel (Esc)">✕</button></span></div>
+      <div class="seg" role="group" aria-label="Throttle">${["cruise", "burn"].map((t) => `<button data-throttle="${t}" class="${C.throttle === t ? "on" : ""}" aria-pressed="${C.throttle === t}">${t === "cruise" ? "Cruise" : "🔥 Hard burn"}</button>`).join("")}</div>
+      <div class="stats"><span><b>${r.days}</b><span class="u">days</span></span><span><b>${r.arrive}</b><span class="u">arrive day</span></span><span><b>${r.fuel}</b><span class="u">fuel</span></span></div>
+      <div class="fuel-row" title="Fuel now and after the trip"><span class="lbl"><span>Fuel ${v.ship.fuel} → <b style="color:${after < 0 ? "#ff8a80" : "#e6f8ff"}">${after}</b></span><span>of ${v.ship.fuel_max}</span></span><div class="fuel"><span class="left" style="width:${leftPct}%"></span><span class="use ${problem && !r.refused ? "bad" : ""}" style="width:${fuelPct}%"></span></div></div>
+      <div class="small"><span class="risk ${risk[0]}">${risk[1]} risk</span><span class="muted">Through ${Object.keys(regions).join(", ") || "open space"}, ~${e.toFixed(1)} encounters.</span></div>
       ${r.strain_hull || r.strain_fuel ? `<div class="small">${strainLine(r)}</div>` : ""}
       ${problem ? `<div class="warn small">${esc(problem)}</div>` : ""}
       ${oneWayLine(r) ? `<div class="small">${oneWayLine(r)}</div>` : ""}
       ${jobsHereHtml(C.sel)}
       <button class="primary engage" ${problem ? "disabled" : ""}>${C.throttle === "burn" ? "Burn" : "Engage"} ▶</button>
       <div class="muted small keys">or click ${esc(s.name)} again · <kbd>Enter</kbd> go · <kbd>B</kbd> burn · <kbd>Esc</kbd> cancel</div>`;
+    el.style.width = sideW() ? "" : `${Math.min(420, W() - 20)}px`;
     el.hidden = false;
     el.querySelectorAll("[data-throttle]").forEach((b) => (b.onclick = () => setThrottle(b.dataset.throttle)));
     el.querySelector(".engage").onclick = engage;
@@ -2051,7 +2095,9 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     let x = a[0] + 34;
     if (x + w > x1) x = a[0] - 34 - w;
     x = clamp(x, x0, Math.max(x0, x1 - w));
-    const y = clamp(a[1] - h / 2, y0, Math.max(y0, y1 - h));
+    let y = clamp(a[1] - h / 2, y0, Math.max(y0, y1 - h));
+    // narrow screens: the card covers the bottom sheet, full width
+    if (!sideW()) { x = 10; y = Math.max(y0, H() - h - 10); }
     const rx = Math.round(x), ry = Math.round(y);
     if (rx !== C.cardX || ry !== C.cardY) {
       C.cardX = rx; C.cardY = ry;
@@ -2227,21 +2273,38 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   function top() {
     const v = C.view, sh = v.ship;
     setShipName(sh.name);
-    const reps = Object.entries(v.rep).map(([f, r]) => {
+    const repEl = $("sp-stats").querySelector(".hud-rep");
+    const repOpen = !!(repEl && repEl.open);
+    const reps = Object.entries(v.rep);
+    const pips = reps.map(([f, r]) => {
       const fc = C.info.factions[f];
-      return `<span class="chip rep" title="${esc(fc.name)}: ${esc(fc.text)}" style="border-color:${fc.colour}55"><span style="color:${fc.colour}">${esc(fc.short)}</span> <b>${r > 0 ? "+" : ""}${r}</b></span>`;
+      return `<span class="pip ${r > 0 ? "up" : r < 0 ? "down" : ""}" style="--c:${fc.colour}"></span>`;
+    }).join("");
+    const rows = reps.map(([f, r]) => {
+      const fc = C.info.factions[f];
+      return `<div class="rep-row" title="${esc(fc.text)}"><span class="dot" style="background:${fc.colour}"></span><span class="nm">${esc(fc.name)}</span><b class="${r > 0 ? "good" : r < 0 ? "bad" : ""}">${r > 0 ? "+" : ""}${r}</b></div>`;
     }).join("");
     $("sp-stats").innerHTML =
-      `<span class="chip">Day <b>${v.day}</b></span>`
-      + `<span class="chip ${v.credits < 0 ? "bad" : ""}"><b>${v.credits}</b> cr</span>`
-      + bar("Fuel", sh.fuel, sh.fuel_max, "#4fc3f7") + bar("Hull", sh.hull, sh.hull_max, sh.hull < sh.hull_max * 0.4 ? "#ff6b6b" : "#66d98f")
-      + `<span class="chip">Cargo <b>${sh.cargo_used}</b>/${sh.cargo_max}</span>` + reps;
+      `<span class="hud-cell day" title="Days since the campaign began"><span class="k">Day</span><b>${v.day}</b></span>`
+      + `<span class="hud-cell cr ${v.credits < 0 ? "bad" : ""}" title="Credits${v.debt ? `, ${v.debt} cr owed` : ""}"><b>${v.credits.toLocaleString("en-GB")}</b><span class="k">cr</span></span>`
+      + gauge("Fuel", sh.fuel, sh.fuel_max, "fuel") + gauge("Hull", sh.hull, sh.hull_max, "hull")
+      + `<span class="hud-cell cargo" title="Cargo hold: ${sh.cargo_used} of ${sh.cargo_max} used"><span class="k">Cargo</span><b>${sh.cargo_used}</b><span class="of">/${sh.cargo_max}</span></span>`
+      + `<details class="hud-rep"${repOpen ? " open" : ""}><summary title="Standing with each faction"><span class="k">Standing</span><span class="pips">${pips}</span></summary><div class="sp-pop">${rows}</div></details>`;
     const a = v.arc;
     $("space-story").innerHTML = a
-      ? `<div class="k">${esc(C.info.title)} · job ${a.stage + 1} of ${a.of}${guideBtn("guide-jobs", "jobs")}</div><b>${esc(a.title)}</b><div>${a.held ? `Go to <b>${esc(C.info.stations[a.site].name)}</b> and launch the job.` : `Offered at <b>${esc(a.offer_name)}</b>.`}</div>`
+      ? `<div class="k">${esc(C.info.title)} · job ${a.stage + 1} of ${a.of}${guideBtn("guide-jobs", "jobs")}</div><b>${esc(a.title)}</b><div>${a.held ? `Go to <b>${esc(C.info.stations[a.site].name)}</b> and launch the job.` : `Offered at <b>${esc(a.offer_name)}</b>.`}</div><div class="arc-steps">${Array.from({ length: a.of }, (_, i) => `<span class="${i < a.stage ? "done" : i === a.stage ? "now" : ""}"></span>`).join("")}</div>`
       : "";
+    syncClock();
   }
-  const bar = (label, x, max, col) => `<span class="chip meter" title="${label} ${x}/${max}">${label} <span class="m"><span style="width:${Math.round(100 * clamp(x / max, 0, 1))}%;background:${col}"></span></span> <b>${x}</b></span>`;
+  // A ten-segment gauge; the low end glows red.
+  function gauge(label, x, max, cls) {
+    const k = clamp(x / max, 0, 1);
+    const lit = Math.round(k * 10);
+    const low = k < 0.25;
+    let segs = "";
+    for (let i = 0; i < 10; i++) segs += `<i class="${i < lit ? "on" : ""}"></i>`;
+    return `<span class="hud-cell gauge ${cls} ${low ? "low" : ""}" title="${label} ${x} of ${max}"><span class="k">${label}</span><span class="segs" aria-hidden="true">${segs}</span><b>${x}</b></span>`;
+  }
 
   function side(flying = false, dest = null) {
     const el = $("space-side");
@@ -2275,32 +2338,61 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     const line = loreLine(`visit:${v.station}`);
     let h = sceneHtml(`station.${v.station}`);
     h += `<div class="st-head"><h2>${esc(d.name)}</h2><span class="chip" style="color:${f ? f.colour : "#9aa3b2"}">${esc(f ? f.name : "unclaimed")}</span></div>`;
-    h += `<p class="muted">${esc(d.text)}</p>`;
+    h += `<p class="muted small">${esc(d.text)}</p>`;
     if (line) h += `<p class="lore">${esc(line)}</p>`;
     if (d.refused) h += `<p class="warn">The ${esc(f.name)} will not deal with you here. Raise your standing elsewhere.</p>`;
+    h += nextStepHtml(d);
     h += courseBox();
     if (v.charts && v.charts.length && !d.refused) {
       h += `<div class="course"><span><b>${v.charts.length}</b> orbital chart(s) ready (+${d.charts_value || v.charts_value} cr, +${d.charts_rep || 0} rep)</span><button class="primary" data-act='${JSON.stringify({ type: "SellCharts" })}'>Sell charts</button></div>`;
     }
     const orbitRow = orbitButtons(d);
-    if (hasBase(v.station)) orbitRow.unshift(`<button class="primary" id="sp-walk" title="Walk round ${esc(d.name)} (the menus here do the same)">Walk the base</button>`);
-    if (orbitRow.length) h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${orbitRow.join("")}</div>`;
-    const hereJobs = jobsAt(v.station).length;
+    if (hasBase(v.station)) orbitRow.unshift(`<button class="primary" id="sp-walk" title="Walk round ${esc(d.name)} (the menus here do the same)">Walk the base<span class="c">berth, bar, market, board</span></button>`);
+    if (orbitRow.length) h += `<div class="dock-actions">${orbitRow.join("")}</div>`;
+    const hereJobs = jobsAt(v.station).length + d.offers.length;
     const tabs = [["jobs", hereJobs ? `Jobs <span class="badge">${hereJobs}</span>` : "Jobs"], ["market", "Market"], ["ship", "Ship"], ["crew", "Crew"], ["chrome", "Chrome"], ["traffic", "Traffic"], ["log", "Log"]];
     const tabGuide = { jobs: ["guide-jobs", "jobs"], market: ["guide-ship", "the market and the ship"], ship: ["guide-ship", "the ship"], crew: ["guide-crew", "the crew"], chrome: ["guide-ship", "chrome"], traffic: ["guide-traffic", "traffic and the news"], log: ["guide-campaign", "the campaign"] }[C.tab];
-    h += `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}${guideBtn(...tabGuide)}</div>`;
+    h += `<div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${C.tab === k}" data-tab="${k}" class="${C.tab === k ? "on" : ""}">${n}</button>`).join("")}${guideBtn(...tabGuide)}</div>`;
     h += `<div class="tab-body">${{ jobs: jobsTab, market: marketTab, ship: shipTab, crew: crewTab, chrome: chromeTab, traffic: trafficTab, log: logHtml }[C.tab]()}</div>`;
     h += `<div class="row foot"><button data-act='${JSON.stringify({ type: "Wait", days: 5 })}' title="Let wounds heal, prices change and new jobs come in">Wait 5 days</button><span class="muted small">Wages ${v.wage_bill} cr every 10 days (next day ${v.next_wage_day})${v.debt ? ` · owed ${v.debt} cr` : ""}</span></div>`;
     if (hasBase(v.station)) h += `<label class="small muted"><input type="checkbox" id="sp-quick" ${walkOnDocking() ? "checked" : ""}> Walk the base automatically on docking</label>`;
     el.innerHTML = h;
     bindPanel(el);
-    el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { C.tab = b.dataset.tab; side(); }));
+    el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => {
+      C.tab = b.dataset.tab;
+      side();
+      const goTo = b.dataset.focus && $("space-side").querySelector(b.dataset.focus);
+      if (goTo) goTo.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "center" });
+    }));
     const undockBtn = el.querySelector("#sp-undock");
     if (undockBtn) undockBtn.onclick = () => toggleAutopilot();
     const walk = el.querySelector("#sp-walk");
     if (walk) walk.onclick = () => enterBase();
     const quick = el.querySelector("#sp-quick");
     if (quick) quick.onchange = () => storage.set(WALK_KEY, quick.checked ? "1" : "0");
+  }
+
+  // The one thing to do next, from the story and the contracts: launch a job here, take the story
+  // job, or fly to where it waits. Uses the same actions as the rest of the panel.
+  function nextStepHtml(d) {
+    const v = C.view;
+    const here = v.jobs.filter((j) => j.site === v.station);
+    if (here.length) {
+      const j = here.find((x) => x.arc) || here[0];
+      return `<div class="next-step go"><span class="k">Ready to launch</span><span class="t"><b>${esc(j.title)}</b> · <span class="pay">${j.pay} cr</span></span><button class="primary" data-tab="jobs" data-focus=".job.here">Choose the crew ▸</button></div>`;
+    }
+    if (d.refused) return "";
+    const arcOffer = d.offers.find((o) => o.arc);
+    if (arcOffer) {
+      return `<div class="next-step"><span class="k">Story job on offer</span><span class="t"><b>★ ${esc(arcOffer.title)}</b> · <span class="pay">${arcOffer.pay} cr</span></span><span class="small muted">At ${esc(arcOffer.site_name)}. Take it, then fly there and launch.</span><button class="primary" data-act='${JSON.stringify({ type: "Take", contract: arcOffer.id })}'>Take the job</button></div>`;
+    }
+    const a = v.arc;
+    const target = a ? (a.held ? a.site : a.offer) : null;
+    if (target && target !== v.station && C.info.stations[target]) {
+      const name = C.info.stations[target].name;
+      return `<div class="next-step"><span class="k">${a.held ? "Story job" : "Story job offered"}</span><span class="t"><b>${esc(a.title)}</b></span><span class="small muted">${a.held ? "Fly to" : "Offered at"} <b>${esc(name)}</b>.</span><button class="primary" data-plot="${target}">Plot a course to ${esc(name)} ▸</button></div>`;
+    }
+    return "";
   }
 
   // Buttons shared by the dock menu and the base's berth and bar: orbit, probes and leads.
@@ -2310,15 +2402,15 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     const hereBody = C.info.stations[v.station].body;
     const hb = body(hereBody);
     const orbitRow = [];
-    if (want("orbit") && hb && hb.surveyable) orbitRow.push(`<button data-act='${JSON.stringify({ type: "Orbit", body: hereBody, throttle: "cruise" })}'>Survey ${esc(hb.name)} orbit</button>`);
+    if (want("orbit") && hb && hb.surveyable) orbitRow.push(`<button data-act='${JSON.stringify({ type: "Orbit", body: hereBody, throttle: "cruise" })}'>Survey ${esc(hb.name)} orbit<span class="c">chart it for credits</span></button>`);
     if (want("orbit") && C.selBody && C.selBody !== hereBody && body(C.selBody)?.surveyable) {
-      orbitRow.push(`<button class="primary" data-act='${JSON.stringify({ type: "Orbit", body: C.selBody, throttle: "cruise" })}'>Orbit ${esc(body(C.selBody).name)}</button>`);
+      orbitRow.push(`<button class="primary" data-act='${JSON.stringify({ type: "Orbit", body: C.selBody, throttle: "cruise" })}'>Orbit ${esc(body(C.selBody).name)}<span class="c">fly out and survey</span></button>`);
     }
     if (want("probe") && d.probe_price && v.ship.probes < v.ship.probe_max) {
-      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyProbe", qty: 1 })}'>Buy probe (${d.probe_price} cr)</button>`);
+      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyProbe", qty: 1 })}'>Buy probe<span class="c">${d.probe_price} cr · ${v.ship.probes}/${v.ship.probe_max} carried</span></button>`);
     }
     if (want("lead") && d.rumour_price) {
-      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyLead" })}'>Buy lead (${d.rumour_price} cr)</button>`);
+      orbitRow.push(`<button data-act='${JSON.stringify({ type: "BuyLead" })}'>Buy lead<span class="c">${d.rumour_price} cr · a rumour of work</span></button>`);
     }
     return orbitRow;
   }
@@ -2453,7 +2545,7 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     }
     navBtns.push(`<button id="sp-orbit-undock">Break orbit (Manual helm)</button>`);
     if (C.selBody && C.selBody !== orb.body && body(C.selBody)?.surveyable) {
-      navBtns.push(`<button data-act='${JSON.stringify({ type: "Orbit", body: C.selBody, throttle: "cruise" })}'>Orbit ${esc(body(C.selBody).name)}</button>`);
+      navBtns.push(`<button data-act='${JSON.stringify({ type: "Orbit", body: C.selBody, throttle: "cruise" })}'>Orbit ${esc(body(C.selBody).name)}<span class="c">fly out and survey</span></button>`);
     }
     h += `<div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${navBtns.join("")}</div>`;
     h += `<p class="small muted">Click any station on the map to plot a return leg, or click another moon to orbit it.</p>`;
@@ -2547,16 +2639,19 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
     let h = "";
     const here = v.jobs.filter((j) => j.site === v.station);
     for (const j of here) {
-      h += `<div class="job here ${j.arc ? "arc" : ""}"><div class="row"><b>${esc(j.title)}</b><span class="pay">${j.pay} cr</span></div><div class="small">${esc(j.brief)}</div>
-        <div class="small muted">Map: ${esc(j.map.replace(/-/g, " "))} · guards ${j.alert ? "<b>alert</b>" : "normal"}. Who goes?</div>
+      h += `<div class="job here ${j.arc ? "arc" : ""}"><div class="row"><b>${j.arc ? "★ " : ""}${esc(j.title)}</b><span class="pay">${j.pay} cr</span></div>
+        <div class="meta"><span>${esc(j.map.replace(/-/g, " "))}</span><span class="${j.alert ? "alert" : ""}">guards ${j.alert ? "alert" : "normal"}</span></div>
+        <details class="brief"><summary>Briefing</summary><div>${esc(j.brief)}</div></details>
+        <div class="small muted">Who goes?</div>
         <div class="pick">${v.crew.filter((m) => m.status !== "dead").map((m) => `<label><input type="checkbox" data-pick="${j.id}" value="${m.id}" ${fit.includes(m.id) || !fit.length ? "checked" : ""}> ${esc(m.name.split(" ")[0])} (${ROLE_NAME[m.role] || m.role}${m.status === "wounded" ? ", wounded" : ""})</label>`).join("")}</div>
         <button class="primary wide" data-launch="${j.id}">Launch mission ▶</button></div>`;
     }
     if (d.offers.length) h += `<h3>On offer here</h3>`;
     for (const o of d.offers) {
-      h += `<div class="job ${o.arc ? "arc" : ""}"><div class="row"><b>${o.arc ? "★ " : ""}${esc(o.title)}</b><span class="pay">${o.pay} cr</span></div><div class="small">${esc(o.brief)}</div>
-        <div class="small muted">At ${esc(o.site_name)}${o.arc ? "" : `, by day ${o.deadline}`} · guards ${o.alert ? "<b>alert</b>" : "normal"}</div>
-        <button data-act='${JSON.stringify({ type: "Take", contract: o.id })}'>Take the job</button></div>`;
+      h += `<div class="job ${o.arc ? "arc" : ""}"><div class="row"><b>${o.arc ? "★ " : ""}${esc(o.title)}</b><span class="pay">${o.pay} cr</span></div>
+        <div class="meta"><span>At ${esc(o.site_name)}</span>${o.arc ? "<span>story job</span>" : `<span>by day ${o.deadline}</span>`}<span class="${o.alert ? "alert" : ""}">guards ${o.alert ? "alert" : "normal"}</span></div>
+        <details class="brief"${o.brief.length < 140 ? " open" : ""}><summary>Briefing</summary><div>${esc(o.brief)}</div></details>
+        <button class="${o.arc ? "primary" : ""}" data-act='${JSON.stringify({ type: "Take", contract: o.id })}'>Take the job</button></div>`;
     }
     const away = v.jobs.filter((j) => j.site !== v.station);
     if (away.length) h += `<h3>Contracts held</h3>` + away.map((j) => `<div class="job held"><div class="row"><b>${j.arc ? "★ " : ""}${esc(j.title)}</b><span class="pay">${j.pay} cr</span></div><div class="row"><span class="small muted">At <b>${esc(j.site_name)}</b> · ${esc(jobDue(j))}</span><button class="small" data-plot="${j.site}" title="Plot a course to ${esc(j.site_name)}">Plot course</button></div></div>`).join("");
@@ -2890,10 +2985,14 @@ export function initSpace({ callJson, setStatus, onLaunch, onExit, onNew, onFeed
   $("colony-back").onclick = () => leaveBase();
   $("colony-rl").onclick = () => colony.rotate(-1);
   $("colony-rr").onclick = () => colony.rotate(1);
-  $("sp-skirmish").onclick = exit;
-  $("sp-new").onclick = async () => { if (await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" })) newRun(); };
+  const closeMenus = () => document.querySelectorAll("#space-top details[open]").forEach((d) => d.removeAttribute("open"));
+  document.addEventListener("pointerdown", (ev) => { if (C.open && !ev.target.closest("#space-top details")) closeMenus(); });
+  $("sp-skirmish").onclick = () => { closeMenus(); exit(); };
+  $("sp-new").onclick = async () => { closeMenus(); if (await ask("Start a new campaign? The current one is lost.", { yes: "New campaign" })) newRun(); };
   $("sp-help").onclick = () => $("space-help").showModal();
   $("onboard-again").onclick = () => { $("space-help").close(); runOnboarding(); };
+  $("sp-help-m").onclick = () => { closeMenus(); $("space-help").showModal(); };
+  $("sp-codex-m").onclick = () => { closeMenus(); openCodex(); };
   $("sp-codex").onclick = () => openCodex();
   loadScenes();
   document.addEventListener("click", (ev) => { if (ev.target.closest("[data-close]")) selectDest(null); });
