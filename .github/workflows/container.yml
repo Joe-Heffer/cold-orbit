@@ -25,6 +25,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || github.ref }}
+      # Tags cut before the lockfile refresh was fixed (v0.2.0, v0.3.0) record a stale
+      # cold-orbit version in uv.lock, which `uv sync --locked` in the Dockerfile rejects.
+      # Refreshing it here only rewrites the project's own version; dependency pins stay.
+      - uses: astral-sh/setup-uv@v7
+        if: inputs.tag != ''
+      - run: uv lock
+        if: inputs.tag != ''
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
