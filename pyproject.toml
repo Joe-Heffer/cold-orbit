@@ -123,6 +123,14 @@ ignore_imports = [
     "cold_orbit.campaign.sim -> time",  # wall-clock timing of batch runs, never in state
 ]
 
+# Budgets for new code, checked by scripts/check_architecture.py (docs/architecture.md).
+# Older code over a limit is listed in scripts/architecture_baseline.json and may only shrink.
+[tool.cold_orbit.architecture]
+complexity = 10  # cyclomatic, counted as ruff's C901 counts it
+function_lines = 80
+parameters = 8  # not counting self or cls
+module_lines = 800
+
 [tool.coverage.run]
 source = ["cold_orbit"]
 core = "sysmon"
