@@ -16,6 +16,7 @@ from typing import Any
 
 from .config import CampaignConfig, Traffic, TrafficClass
 from .economy import drift_in
+from .explore import ship_position
 from .orbits import dist, intercept, lerp, station_position
 from .rng import pick, roll
 from .state import CampaignState
@@ -366,8 +367,6 @@ def docked_crew(cc: CampaignConfig, seed: int, station: str, day: int) -> list[d
 
 def news(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
     """W6: recent arrivals and departures of note, big price moves and nearby chatter, newest first."""
-    from .explore import ship_position
-
     t = cc.traffic
     if t is None:
         return []

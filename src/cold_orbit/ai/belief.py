@@ -11,6 +11,7 @@ from collections import deque
 from ..engine.grid import DIRS8, Pos, add
 from ..engine.state import UNIT, Entity, GameState, Knowledge, other
 from ..engine.view import SideView
+from ..engine.vision import refresh_knowledge
 
 W_PRIOR = 1.0
 W_LKP = 60.0
@@ -108,7 +109,6 @@ def determinise(view: SideView, rng: random.Random) -> GameState:
     k_enemy = Knowledge()
     k_enemy.visible = set()
     s.knowledge[enemy_side] = k_enemy
-    from ..engine.vision import refresh_knowledge
 
     refresh_knowledge(s, cfg.rules)
     s.seed = rng.randrange(1 << 30)  # A8: the real seed is hidden, so each sampled world rolls its own dice

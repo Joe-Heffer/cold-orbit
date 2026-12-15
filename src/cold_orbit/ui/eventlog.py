@@ -37,4 +37,3 @@ def side_text(ev: Event, side: str | None) -> str:
         where = f"({x0},{y0})" if (x0, y0) == (x1, y1) else f"({x0},{y0})–({x1},{y1})"
         return f"heard {ev.data.get('noise')} near {where}"
     return describe(ev)
-

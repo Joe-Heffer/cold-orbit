@@ -7,6 +7,11 @@ from typing import Protocol
 from ..config import Config
 from ..engine.actions import Plan
 from ..engine.view import SideView
+from .crew_beam import BeamCrew
+from .crew_greedy import GreedyCrew
+from .crew_random import RandomCrew
+from .evaluate import PROFILES, W
+from .guards import GuardAI, RandomGuard
 
 
 class Policy(Protocol):
@@ -19,12 +24,6 @@ def make_policy(name: str, side: str, seed: int, cfg: Config) -> Policy:
     """Build a policy from a name. Crew names take an optional style after a colon,
     for example `greedy:cautious` or `lookahead:saboteur`; `hunter:<event kind>`
     is greedy with a bonus for using one trick as often as it can."""
-    from .crew_beam import BeamCrew
-    from .crew_greedy import GreedyCrew
-    from .crew_random import RandomCrew
-    from .evaluate import PROFILES, W
-    from .guards import GuardAI, RandomGuard
-
     base, _, arg = name.partition(":")
     if side == "guard":
         if base == "ai" and arg in ("", "alert"):

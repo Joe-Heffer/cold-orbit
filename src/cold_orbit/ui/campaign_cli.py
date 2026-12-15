@@ -18,6 +18,7 @@ from ..campaign.view import make_view, routes
 from ..config import Config
 from ..engine.maploader import load_map
 from ..engine.mission import debrief
+from .hotseat import HotSeat
 
 HELP = """Commands (docked unless noted):
   status                      ship, crew, money and reputation
@@ -379,8 +380,6 @@ class CampaignCLI:
         assert m is not None
         self.out(f"\n== Mission: {m.title} ({m.map}, guards {m.guards}) ==")
         if self.crew_player == "human":
-            from .hotseat import HotSeat
-
             hs = HotSeat(
                 load_map(map_path(m.map)),
                 self.cfg,

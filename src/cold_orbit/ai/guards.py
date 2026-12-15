@@ -44,6 +44,7 @@ from ..engine.state import CREW, DOOR, GameState
 from ..engine.view import SideView
 from ..engine.vision import screen_square, unit_sees_unit
 from ..engine.weapons import gun_of
+from .crew_random import random_plan
 from .options import reachable
 from .paths import distance_field, find_path, goal_squares, path_to
 
@@ -417,8 +418,6 @@ def _predict(s: GameState, p: Pos) -> Pos:
     here = field.get(p)
     if here is None:
         return p
-    from ..engine.grid import DIRS8, add
-
     best = p
     for d in DIRS8:
         n = add(p, d)
@@ -556,6 +555,4 @@ class RandomGuard:
         self.cfg = cfg
 
     def plan(self, view: SideView) -> Plan:
-        from .crew_random import random_plan
-
         return random_plan(view, self.rng)

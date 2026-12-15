@@ -7,6 +7,7 @@ from typing import Any
 
 from . import economy as eco
 from .actions import Choose, Dock, FlyStep, Travel
+from .battle import start_battle
 from .chrome import collect_loans, take_over_debt
 from .config import CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep, wound
@@ -539,8 +540,6 @@ def apply_outcome(
             defend=o.board_defend,
         )
     elif o.battle:
-        from .battle import start_battle
-
         start_battle(ctx, o.battle, fac, enc, cause)
     elif o.next_delve and o.next_delve in cc.delves:
         card = cc.delves[o.next_delve]

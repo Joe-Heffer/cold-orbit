@@ -9,7 +9,9 @@ from typing import Any
 
 from . import __version__
 from .ai.belief import predictability
+from .ai.evaluate import score
 from .ai.options import count_unit_plans
+from .ai.paths import distance_field, goal_squares
 from .ai.policy import Policy
 from .config import Config
 from .engine.actions import Plan, validate_plan
@@ -83,8 +85,6 @@ def crew_knowledge(state: GameState, crew_view: SideView) -> dict[str, Any]:
 
 def state_features(state: GameState) -> dict[str, Any]:
     """A few numbers describing the position after a turn, for tension traces."""
-    from .ai.paths import distance_field, goal_squares
-
     crew = state.units(CREW)
     field = distance_field(state, goal_squares(state))
     ds = [field.get(u.pos, 40) for u in crew]
@@ -102,8 +102,6 @@ def timing_probe(state: GameState, plans: dict[str, Plan], cfg: Config) -> dict[
     """Move each crew action to every other free beat of its unit, re-resolve the
     turn against the same guard plan and count the actions whose beat changed the
     result. Answers: does timing matter, or would any beat do?"""
-    from .ai.evaluate import score
-
     base_after, _ = resolve_turn(state, plans, cfg)
     base = score(state, base_after, cfg.rules)
     tried = mattered = 0

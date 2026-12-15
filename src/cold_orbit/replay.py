@@ -21,7 +21,7 @@ from .engine.maploader import parse_map
 from .engine.mission import new_game
 from .engine.resolve import iter_turn
 from .engine.state import CrewStart, GameState
-from .game import GameRecord
+from .game import GameRecord, TurnRecord
 
 FORMAT = 1
 
@@ -77,9 +77,6 @@ def load(path: str | Path) -> dict[str, Any]:
 
 def record_from_dict(data: dict[str, Any]) -> GameRecord:
     """Rebuild a GameRecord (for metrics) from replay data."""
-    from .engine.events import Event
-    from .game import TurnRecord
-
     cfg = replay_config(data)
     state, _ = start_state(data)
     rec = GameRecord(
