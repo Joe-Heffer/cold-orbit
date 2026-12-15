@@ -8,11 +8,10 @@ from statistics import mean
 from typing import Any
 
 from ..engine.actions import costs_ap
-from ..engine.events import COMBO_KINDS, EK
+from ..engine.events import COMBO_KINDS, EK, dodged_shot_ids
 from ..engine.maploader import parse_map
 from ..engine.state import CREW
 from ..game import GameRecord
-from ..ui.eventlog import dodged_shot_ids
 from .chains import contributions, find_chains, is_designed
 
 

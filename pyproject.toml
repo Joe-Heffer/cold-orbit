@@ -23,6 +23,7 @@ dev = [
     "pre-commit>=3.7",
     "pytest-cov>=6",
     "mypy>=1.14",
+    "import-linter>=2.17",
 ]
 art = [
     "pillow>=10",
@@ -54,6 +55,67 @@ ignore_missing_imports = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 no_implicit_optional = true
+
+# Import contracts (docs/architecture.md). Run with: uv run lint-imports
+[tool.importlinter]
+root_package = "cold_orbit"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Packages depend only on the layers below them"
+type = "layers"
+layers = [
+    "cold_orbit.cli | cold_orbit.web_api",
+    "cold_orbit.ui | cold_orbit.analysis",
+    "cold_orbit.campaign",
+    "cold_orbit.replay",
+    "cold_orbit.game",
+    "cold_orbit.ai",
+    "cold_orbit.engine",
+    "cold_orbit.config | cold_orbit.feedback",
+]
+
+[[tool.importlinter.contracts]]
+name = "The browser bundle never reaches modules that build_web.py leaves out"
+type = "forbidden"
+# Keep in step with SKIP in scripts/build_web.py.
+source_modules = ["cold_orbit.web_api"]
+forbidden_modules = [
+    "cold_orbit.cli",
+    "cold_orbit.analysis",
+    "cold_orbit.ui.hotseat",
+    "cold_orbit.ui.replay_viewer",
+]
+
+[[tool.importlinter.contracts]]
+name = "The feedback schema is standard library only"
+type = "forbidden"
+source_modules = ["cold_orbit.feedback"]
+forbidden_modules = [
+    "pydantic",
+    "cold_orbit.ai",
+    "cold_orbit.analysis",
+    "cold_orbit.campaign",
+    "cold_orbit.cli",
+    "cold_orbit.config",
+    "cold_orbit.engine",
+    "cold_orbit.game",
+    "cold_orbit.replay",
+    "cold_orbit.ui",
+    "cold_orbit.web_api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Rules engines take chance from seeds, never from the clock or global randomness"
+type = "forbidden"
+source_modules = ["cold_orbit.engine", "cold_orbit.campaign"]
+forbidden_modules = ["random", "time", "datetime", "uuid", "secrets"]
+# Only direct use matters: bots further up may hold a seeded random.Random.
+allow_indirect_imports = true
+ignore_imports = [
+    "cold_orbit.campaign.bots -> random",  # seeded random.Random passed in by the caller
+    "cold_orbit.campaign.sim -> time",  # wall-clock timing of batch runs, never in state
+]
 
 [tool.coverage.run]
 source = ["cold_orbit"]

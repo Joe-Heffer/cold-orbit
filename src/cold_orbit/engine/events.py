@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -329,3 +330,23 @@ def describe(e: Event) -> str:
         case EK.MISSION_END:
             return f"mission over: {d.get('outcome')} ({d.get('reason')})"
     return f"{k.value} {a or ''} {t or ''} {p or ''}"
+
+
+def dodged_shot_ids(events: Sequence[Event], side_of: dict[str, str]) -> dict[int, str]:
+    """S2: plain and banked shots aimed at a square that an enemy of the shooter walked
+    off in the same beat (a dodge), as {shot event id: shooter's side}. Reads events
+    only: a MOVED event's `from` is the mover's square at the start of phase 2."""
+    left: dict[tuple[int, int], dict[tuple, set[str]]] = {}
+    for e in events:
+        if e.kind == EK.MOVED and e.actor and "from" in e.data:
+            sq = tuple(e.data["from"])
+            left.setdefault((e.turn, e.beat), {}).setdefault(sq, set()).add(e.actor)
+    out: dict[int, str] = {}
+    for e in events:
+        if e.kind not in (EK.SHOT, EK.BANK_SHOT) or "aim" not in e.data:
+            continue
+        side = side_of.get(e.actor or "")
+        movers = left.get((e.turn, e.beat), {}).get(tuple(e.data["aim"]), set())
+        if side and any(side_of.get(m) not in (None, side) for m in movers):
+            out[e.id] = side
+    return out

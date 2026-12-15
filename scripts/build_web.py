@@ -22,6 +22,7 @@ WEB = ROOT / "web"
 HELD_OUT = {"salvage"}  # never offered in the page's map list
 
 # Not needed in the browser: the command line, batch analysis and terminal UIs.
+# Keep in step with the browser-bundle contract in pyproject.toml ([tool.importlinter]).
 SKIP = {"cli.py", "analysis", "ui/hotseat.py", "ui/replay_viewer.py", "__pycache__"}
 
 

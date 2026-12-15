@@ -40,7 +40,7 @@ from .engine.combat import (
     role_aim_offset,
     trace_line,
 )
-from .engine.events import EK
+from .engine.events import EK, dodged_shot_ids
 from .engine.grid import DIRECTIONS, DIRS4, add, cheb, to_pos
 from .engine.maploader import parse_map
 from .engine.mission import new_game
@@ -64,7 +64,7 @@ from .engine.view import SideView, make_view
 from .engine.vision import visible_tiles
 from .engine.weapons import gun, gun_of, shot_range, weapon_catalogue, weapon_id
 from .game import GameRecord, TurnRecord
-from .ui.eventlog import dodged_shot_ids, side_text, visible_to
+from .ui.eventlog import side_text, visible_to
 from .ui.render import tile_glyph, unit_glyph
 
 if TYPE_CHECKING:
