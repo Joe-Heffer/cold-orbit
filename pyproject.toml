@@ -45,8 +45,14 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["E501"]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "PIE", "PERF", "RET", "T20"]
+# PERF401 would turn line-by-line report builders into harder-to-read extend calls.
+ignore = ["E501", "PERF401"]
+
+[tool.ruff.lint.per-file-ignores]
+# The command line and the maintenance scripts talk to the terminal.
+"src/cold_orbit/cli.py" = ["T20"]
+"scripts/*" = ["T20"]
 
 [tool.mypy]
 python_version = "3.12"

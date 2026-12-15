@@ -212,7 +212,7 @@ class HotSeat:
         for line in status_lines(s, view.side):
             self.out(line)
         k = view.knowledge
-        enemies = [e for e in s.units(other(view.side))]
+        enemies = list(s.units(other(view.side)))
         if enemies:
             self.out(
                 "In sight or tagged: "
@@ -291,7 +291,7 @@ class HotSeat:
                 continue
             if head == "clear" and len(cmd) == 2:
                 if cmd[1] == "all":
-                    plan = {u: (None,) * beats for u in plan}
+                    plan = dict.fromkeys(plan, (None,) * beats)
                 else:
                     uid = self.unit_id(view, cmd[1])
                     if uid:
@@ -441,10 +441,7 @@ class HotSeat:
     # ----- playback --------------------------------------------------------------------
     def playback(self, turn: int, snapshots) -> None:
         viewers: list[str | None]
-        if self.reveal or not self.humans():
-            viewers = [None]
-        else:
-            viewers = list(self.humans())
+        viewers = [None] if self.reveal or not self.humans() else list(self.humans())
         for viewer in viewers:
             if viewer is not None and len(viewers) > 1:
                 self.cls()

@@ -43,11 +43,12 @@ def _ref_visible_tiles(state: GameState, side: str, rules) -> frozenset:
                 p = (x, y)
                 if p in out:
                     continue
-                if _ref_unit_can_see(state, u, p, rules):
+                if _ref_unit_can_see(state, u, p, rules) or (
+                    lean_pts
+                    and max(abs(ux - x), abs(uy - y)) <= sight_range(state, u.pos, p, rules)
+                    and any(_ref_unit_can_see(state, u, p, rules, origin=lp) for lp in lean_pts)
+                ):
                     out.add(p)
-                elif lean_pts and max(abs(ux - x), abs(uy - y)) <= sight_range(state, u.pos, p, rules):
-                    if any(_ref_unit_can_see(state, u, p, rules, origin=lp) for lp in lean_pts):
-                        out.add(p)
     return frozenset(out)
 
 

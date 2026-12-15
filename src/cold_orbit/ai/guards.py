@@ -292,9 +292,8 @@ class GuardAI:
         path = _helm_route(s, g.pos)
         opened: set[Pos] = set()
         at = g.pos
-        used = 0
-        for beat in range(len(slots)):
-            if used >= ap or not path:
+        for beat in range(min(ap, len(slots))):
+            if not path:
                 break
             nxt = path[0]
             if s.char(nxt) == DOOR and not s.doors[s.map.door_at[nxt]] and nxt not in opened:
@@ -312,7 +311,6 @@ class GuardAI:
                 slots[beat] = Move(tuple(seg))
                 path = path[len(seg) :]
                 at = seg[-1]
-            used += 1
         if at != g.pos:
             claimed.add(at)
 

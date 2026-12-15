@@ -49,7 +49,7 @@ def _ray_clear_static(
         if not (0 <= x < w and 0 <= y < h):
             return False
         c = tiles[y][x]
-        if c == WALL or c == PIPE or c == WINDOW:
+        if c in (WALL, PIPE, WINDOW):
             return False
         if c == DOOR and p not in open_doors:
             return False
@@ -108,10 +108,10 @@ def _los_tiles_from(
             if dx < 0:
                 dx = -dx
             p = (x, y)
-            if dx <= 1 and dy <= 1:
-                out.add(p)
-            elif _ray_clear_static(smap, open_doors, interior_holes, line(origin, p)) or _ray_clear_static(
-                smap, open_doors, interior_holes, line(p, origin)
+            if (
+                (dx <= 1 and dy <= 1)
+                or _ray_clear_static(smap, open_doors, interior_holes, line(origin, p))
+                or _ray_clear_static(smap, open_doors, interior_holes, line(p, origin))
             ):
                 out.add(p)
     return frozenset(out)
@@ -139,7 +139,7 @@ def _clear(state: GameState, pts: tuple[Pos, ...]) -> bool:
         if not (0 <= x < w and 0 <= y < h):
             return False
         c = tiles[y][x]
-        if c == WALL or c == PIPE or c == WINDOW:
+        if c in (WALL, PIPE, WINDOW):
             return False
         if c == DOOR and not doors[door_at[p]]:
             return False
@@ -314,11 +314,12 @@ def _unit_tiles_hazy(
             p = (x, y)
             if p in out:
                 continue
-            if p in direct and unit_can_see(state, u, p, rules, keys=keys):
+            if (p in direct and unit_can_see(state, u, p, rules, keys=keys)) or (
+                leans
+                and max(abs(ux - x), abs(uy - y)) <= sight_range(state, u.pos, p, rules)
+                and any(p in fov and unit_can_see(state, u, p, rules, origin=lp, keys=keys) for lp, fov in leans)
+            ):
                 out.add(p)
-            elif leans and max(abs(ux - x), abs(uy - y)) <= sight_range(state, u.pos, p, rules):
-                if any(p in fov and unit_can_see(state, u, p, rules, origin=lp, keys=keys) for lp, fov in leans):
-                    out.add(p)
 
 
 def first_seer(
@@ -444,10 +445,7 @@ def unit_sees_unit(
         if cached is None:
             cached = leans[vpos] = lean_origins(state, vpos)
         origins = cached
-    for lp in origins:
-        if _sees_from(state, viewer, lp, target, rules, keys):
-            return True
-    return False
+    return any(_sees_from(state, viewer, lp, target, rules, keys) for lp in origins)
 
 
 def compute_visible_enemies(state: GameState, side: str, rules: Rules, keys: SightKeys | None = None) -> set[str]:
@@ -487,9 +485,7 @@ def refresh_knowledge(state: GameState, rules: Rules, emit=None, beat: int = 0) 
         for e in state.units(other(side), alive=False):
             if e.id in k.known_dead:
                 continue
-            if e.status == "gone" and e.id in k.visible:
-                k.known_dead.add(e.id)
-            elif e.status == "dead" and seen_by(state, side, e.pos, rules, keys):
+            if (e.status == "gone" and e.id in k.visible) or (e.status == "dead" and seen_by(state, side, e.pos, rules, keys)):
                 k.known_dead.add(e.id)
         for eid in list(k.last_known):
             if eid in k.known_dead:

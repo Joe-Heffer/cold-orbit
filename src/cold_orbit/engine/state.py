@@ -401,7 +401,7 @@ def _air_zones_cached(
         if p in interior_holes:
             return True
         c = tiles[y][x]
-        if c == FLOOR or c == LOW_WALL or c in CONSOLES:
+        if c in (FLOOR, LOW_WALL) or c in CONSOLES:
             return True
         return c == DOOR and p in open_doors
 
@@ -446,7 +446,7 @@ def _air_graph_cached(
     air: set[Pos] = set(interior_holes)
     for y, row in enumerate(tiles):
         for x, c in enumerate(row):
-            if c == FLOOR or c == LOW_WALL or c in CONSOLES or (c == DOOR and (x, y) in open_doors):
+            if c in (FLOOR, LOW_WALL) or c in CONSOLES or (c == DOOR and (x, y) in open_doors):
                 air.add((x, y))
     graph: dict[Pos, tuple[Pos, ...]] = {}
     for cx, cy in air:
@@ -616,7 +616,7 @@ class GameState:
     def opaque(self, p: Pos) -> bool:
         """Blocks sight when the square lies between viewer and target."""
         c = self.char(p)
-        if c == WALL or c == PIPE or c == WINDOW:
+        if c in (WALL, PIPE, WINDOW):
             return True
         if c == DOOR and not self.doors[self.map.door_at[p]]:
             return True
@@ -625,7 +625,7 @@ class GameState:
     def blocks_effect(self, p: Pos) -> bool:
         """Blocks shots and blasts (fog and dust do not)."""
         c = self.char(p)
-        if c == WALL or c == PIPE or c == WINDOW:
+        if c in (WALL, PIPE, WINDOW):
             return True
         return c == DOOR and not self.doors[self.map.door_at[p]]
 
@@ -645,7 +645,7 @@ class GameState:
     def air_tile(self, p: Pos) -> bool:
         """Square that holds air (part of an air zone)."""
         c = self.char(p)
-        if c == FLOOR or c == LOW_WALL or c in CONSOLES:
+        if c in (FLOOR, LOW_WALL) or c in CONSOLES:
             return True
         return c == DOOR and self.doors[self.map.door_at[p]]
 
@@ -741,12 +741,9 @@ class GameState:
         if self.blocks_move(b, allow_breach):
             return False
         dx, dy = b[0] - a[0], b[1] - a[1]
-        if dx and dy:
-            if self.blocks_move((a[0] + dx, a[1]), allow_breach) or self.blocks_move(
-                (a[0], a[1] + dy), allow_breach
-            ):
-                return False
-        return True
+        if not (dx and dy):
+            return True
+        return not (self.blocks_move((a[0] + dx, a[1]), allow_breach) or self.blocks_move((a[0], a[1] + dy), allow_breach))
 
     # ----- air zones & adjacency -----------------------------------------
     def air_zones(self) -> tuple[tuple[frozenset[Pos], tuple[str, ...]], ...]:

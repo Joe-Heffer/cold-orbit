@@ -38,7 +38,7 @@ def _walk(state, start, steps):
 @st.composite
 def plans(draw, state, side):
     out = {}
-    floor = [p for p in state.map.floor_positions()]
+    floor = list(state.map.floor_positions())
     for u in state.units(side):
         slots = []
         for _ in range(3):

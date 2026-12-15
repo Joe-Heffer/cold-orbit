@@ -274,7 +274,7 @@ def _collide(ctx: Ctx, eid: str, who: str | None, into: Pos) -> None:
 
 
 def _distance_field(s, zone: frozenset[Pos], targets: list[Pos]) -> dict[Pos, int]:
-    dist = {t: 0 for t in targets}
+    dist = dict.fromkeys(targets, 0)
     q = deque(targets)
     while q:
         c = q.popleft()

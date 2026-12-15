@@ -270,11 +270,8 @@ def merge(from_issue: dict[str, Any], from_file: dict[str, Any] | None) -> dict[
     if not from_file:
         return from_issue
     out = dict(from_file)
-    answers = dict(from_file.get("answers", {}))
-    for k, v in from_issue.get("answers", {}).items():
-        if not v.endswith(" …"):
-            answers[k] = v
-    out["answers"] = answers
+    kept = {k: v for k, v in from_issue.get("answers", {}).items() if not v.endswith(" …")}
+    out["answers"] = {**from_file.get("answers", {}), **kept}
     for k in ("player",):
         if from_issue.get(k):
             out[k] = from_issue[k]

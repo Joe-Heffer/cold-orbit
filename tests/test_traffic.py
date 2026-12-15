@@ -117,7 +117,7 @@ def test_visiting_crews_are_in_port_on_the_day(cc):
 
 def test_a_crew_member_stays_with_their_craft(cc):
     who = {}
-    for day in range(0, 120):
+    for day in range(120):
         for st in ("tycho", "gateway", "phobos"):
             for p in T.docked_crew(cc, 13, st, day):
                 assert who.setdefault(p["id"], p["name"]) == p["name"]

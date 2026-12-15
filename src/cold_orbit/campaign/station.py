@@ -359,7 +359,7 @@ def has_way_out(s: CampaignState, cc: CampaignConfig, here: str) -> bool:
         if plot(s, dest, "cruise", cc)["fuel"] <= fuel:
             return True
     for gid, g in cc.gates.items():  # G2: an open gate is a way out too
-        if here in g.ends and is_open(s, cc, gid) and g.fuel <= fuel and toll(s, cc, gid, here) <= budget:
-            if not eco.docking_refused(s, cc, far_end(cc, gid, here)):
-                return True
+        usable = here in g.ends and is_open(s, cc, gid) and g.fuel <= fuel and toll(s, cc, gid, here) <= budget
+        if usable and not eco.docking_refused(s, cc, far_end(cc, gid, here)):
+            return True
     return False

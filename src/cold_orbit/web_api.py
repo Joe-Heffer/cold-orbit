@@ -939,7 +939,7 @@ def skirmish_crew(cfg: Config, picks: list[dict[str, Any]]) -> list[CrewStart]:
         weapon = p.get("weapon") or m.weapon or cfg.roles[m.role].weapon
         if weapon not in cfg.weapons:
             raise ValueError(f"{m.id}: unknown weapon {weapon!r}")
-        item = p["item"] if "item" in p else m.item
+        item = p.get("item", m.item)
         if item is not None and item not in ITEMS:
             raise ValueError(f"{m.id}: unknown escape item {item!r}")
         out.append(CrewStart(m.id, m.role, item, augments=tuple(m.augments), weapon=weapon, **kit))  # type: ignore[arg-type]

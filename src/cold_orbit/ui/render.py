@@ -125,9 +125,7 @@ def render(
             style = ""
             if tint:
                 style += FG[tint]
-            if visible is not None and p not in visible and p not in ents:
-                style += DIM
-            elif not s.lit(p):
+            if (visible is not None and p not in visible and p not in ents) or not s.lit(p):
                 style += DIM
             if p in noise:
                 style += BG["yellow"]

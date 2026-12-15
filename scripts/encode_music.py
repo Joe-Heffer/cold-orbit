@@ -74,6 +74,7 @@ def main() -> None:
             dest = OUT / f"extraction.{ext}"
             encode(ext_matches[0], dest, codec)
             print(f"{dest.relative_to(ROOT)}: {dest.stat().st_size / 1e6:.2f} MB")
+    return None
 
 
 if __name__ == "__main__":

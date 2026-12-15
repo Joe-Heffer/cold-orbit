@@ -428,7 +428,7 @@ def test_manifest_names_carry_into_the_mission(cc):
 
 def test_duplicate_names_on_the_manifest_stay_distinct(cc):
     same = {"name": "Kit Vale"}
-    s, _ = new_campaign(cc, 0, {"crew": {r: same for r in ("engineer", "gunner", "scout", "leader")}})
+    s, _ = new_campaign(cc, 0, {"crew": dict.fromkeys(("engineer", "gunner", "scout", "leader"), same)})
     assert len({m.name for m in s.crew}) == 4
 
 

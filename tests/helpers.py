@@ -64,7 +64,7 @@ def scenario_with_source(
     """As `scenario`, and also return the map source, so a replay can rebuild the start.
     Crew are capital letters E G S L (engineer, gunner, scout, leader), with ids
     e, g, s, l. Guards are digits 1-9 with ids g1..g9. Other characters follow the map key."""
-    rows = [r for r in layout.strip("\n").split("\n")]
+    rows = list(layout.strip("\n").split("\n"))
     rows = [r.strip() for r in rows]
     crew = []
     guards = []

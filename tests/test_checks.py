@@ -25,7 +25,7 @@ def _record(meta: dict, extra_turns: int = 0) -> GameRecord:
         Event(3, 1, 1, "shoot", EK.WOUNDED, target="gun", pos=(2, 2), caused_by=(2,)),
     ]
     rec = GameRecord("t", "", default_config(), {"crew": "x", "guard": "ai"}, 0, [])
-    rec.unit_sides = {"g1": "guard", **{c: "crew" for c in CREW}}
+    rec.unit_sides = {"g1": "guard", **dict.fromkeys(CREW, "crew")}
     rec.turns.append(TurnRecord(1, {}, ev, meta))
     for t in range(extra_turns):
         rec.turns.append(TurnRecord(2 + t, {}, [], {}))
@@ -143,7 +143,7 @@ def test_first_blood_and_oneshot_deaths():
         Event(3, 1, 1, "shoot", EK.KILLED, target="gun", pos=(2, 2), caused_by=(2,)),
     ]
     rec = GameRecord("t", "", default_config(), {"crew": "x", "guard": "ai"}, 0, [])
-    rec.unit_sides = {"g1": "guard", **{c: "crew" for c in CREW}}
+    rec.unit_sides = {"g1": "guard", **dict.fromkeys(CREW, "crew")}
     rec.turns.append(TurnRecord(1, {}, ev, {"known_visible": [], "guard_pos": {"g1": [15, 9]}}))
     x = experience(rec, CREW)
     assert (x["first_blood"], x["crew_deaths"], x["deaths_oneshot"], x["deaths_blindsided"]) == ("crew", 1, 1, 1)

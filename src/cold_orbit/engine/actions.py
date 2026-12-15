@@ -567,9 +567,8 @@ def _item_errors(state: GameState, e: Any, aim: Pos | None, at: Pos, cfg: Config
     elif item == "smoke":
         if aim is None or cheb(at, aim) > cfg.rules.throw_range:
             return ["smoke needs a target square within throw range"]
-    elif item == "medical_foam":
-        if aim is not None and cheb(at, aim) > 1:
-            return ["medical foam reaches only yourself or an adjacent ally"]
+    elif item == "medical_foam" and aim is not None and cheb(at, aim) > 1:
+        return ["medical foam reaches only yourself or an adjacent ally"]
     return []
 
 
