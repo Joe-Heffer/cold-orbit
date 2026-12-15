@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from ..config import ITEMS
 from .actions import Equip, EquipAll, Outfit
-from .config import KITS, CampaignConfig, kit_load, member_weapon
+from .config import CampaignConfig, kit_load, member_weapon
 from .context import Ctx, member
 from .events import CK
+from .names import KITS
 from .state import CampaignState, CrewMember
 
 

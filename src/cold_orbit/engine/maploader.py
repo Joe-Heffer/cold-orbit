@@ -228,13 +228,8 @@ def _consoles(
     lay: _Layout, data: _MapFile, rooms: dict[str, frozenset[Pos]], console_list: list[tuple[str, Pos]]
 ) -> tuple[dict[str, Console], dict[str, frozenset[str]]]:
     """Consoles and power circuits. Power consoles belong to the circuit that names them."""
+    circuits = _circuits(data, rooms)
     consoles: dict[str, Console] = {}
-    circuits: dict[str, frozenset[str]] = {}
-    for cname, cdef in data.circuits.items():
-        for r in cdef.rooms:
-            if r not in rooms:
-                raise MapError(f"circuit {cname!r} names unknown room {r!r}")
-        circuits[cname] = frozenset(cdef.rooms)
     power_by_pos = {to_pos(c.console): n for n, c in data.circuits.items() if c.console}
     for kind, pos in console_list:
         if kind == "power":
@@ -254,6 +249,16 @@ def _consoles(
         if lay.char(cpos) != "P":
             raise MapError(f"circuit {cname!r} console {cpos} is not a P square")
     return consoles, circuits
+
+
+def _circuits(data: _MapFile, rooms: dict[str, frozenset[Pos]]) -> dict[str, frozenset[str]]:
+    circuits: dict[str, frozenset[str]] = {}
+    for cname, cdef in data.circuits.items():
+        for r in cdef.rooms:
+            if r not in rooms:
+                raise MapError(f"circuit {cname!r} names unknown room {r!r}")
+        circuits[cname] = frozenset(cdef.rooms)
+    return circuits
 
 
 def _check_openings(doors: dict[str, Pos], windows: dict[str, Pos], room_of: dict[Pos, str]) -> None:

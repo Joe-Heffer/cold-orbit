@@ -50,7 +50,7 @@ from .actions import (
 )
 from .battle import check_order, end, resolve_round
 from .chrome import check_augment, check_repay, check_skip
-from .config import THROTTLES, CampaignConfig
+from .config import CampaignConfig
 from .context import CampaignError, Ctx, member
 from .contracts import refresh_offers
 from .events import CK, CampaignEvent
@@ -66,6 +66,7 @@ from .explore import (
 )
 from .gates import jump, jump_blocked
 from .loadout import apply_equip, apply_equip_all, check_equip, check_equip_all, check_outfit
+from .names import THROTTLES
 from .state import CampaignState, CrewMember, Ship
 from .station import (
     apply_debrief,

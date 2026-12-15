@@ -12,18 +12,15 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..config import AUGMENTS, ITEMS, Config, default_config
+from ..config import ITEMS, Config, default_config
 from ..engine.weapons import weapon_catalogue
-from .bases import SERVICE_PANEL, check_base, visible_points
+from .bases import check_base
+from .links import check_links
+from .names import KITS, LORE_SECTIONS, SERVICES
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
 FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases", "lore", "traffic")
 OPTIONAL_FILES = ("bases", "lore", "traffic")  # presentation only: a config without them still loads
-LORE_SECTIONS = ("world", "factions", "stations", "encounters", "missions")
-SERVICES = ("fuel", "repair", "market", "outfitter", "medbay", "hire", "shipyard", "contracts", "clinic")
-REGIONS = ("open", "belt", "faction")
-KITS = ("grenades", "slow_grenades", "decoys", "charges", "flashbangs")
-THROTTLES = ("cruise", "burn")
 
 
 class Strict(BaseModel):
@@ -607,159 +604,8 @@ class CampaignConfig(Strict):
 
     @model_validator(mode="after")
     def _links(self) -> CampaignConfig:
-        """Cross-file references: every id one file names must exist in another.
-        Checks run in a fixed order, so the first error reported is stable."""
-        self._check_rule_links()
-        for sid, s in self.stations.items():
-            self._check_station(sid, s)
-        self._check_gates()
-        self._check_encounters()
-        self._check_ships()
-        self._check_lore()
-        self._check_arc()
-        self._check_traffic()
-        self._check_crew()
+        check_links(self)
         return self
-
-    def _check_rule_links(self) -> None:
-        r = self.rules
-        if set(r.throttles) != set(THROTTLES):
-            raise ValueError(f"throttles must be {THROTTLES}")
-        if set(r.danger) != set(REGIONS):
-            raise ValueError(f"danger must give {REGIONS}")
-        if set(r.augments) - set(AUGMENTS):
-            raise ValueError(f"augments must be among {AUGMENTS}")
-        if set(r.kits) != set(KITS):
-            raise ValueError(f"kits must be {KITS}")
-        if r.start_station not in self.stations:
-            raise ValueError("start_station is not a station")
-        traits = {k for u in r.upgrades.values() for k in u.traits}
-        for sid, st in r.strains.items():
-            if st.near_body is not None and st.near_body not in self.bodies:
-                raise ValueError(f"strain {sid}: unknown body {st.near_body}")
-            if st.trait not in traits:
-                raise ValueError(f"strain {sid}: no upgrade has trait {st.trait}")
-        for uid, u in r.upgrades.items():
-            if u.requires is not None and (u.requires not in r.upgrades or u.requires == uid):
-                raise ValueError(f"upgrade {uid}: unknown requirement {u.requires}")
-        for bid, b in self.bodies.items():
-            if b.parent is not None and b.parent not in self.bodies:
-                raise ValueError(f"body {bid}: unknown parent {b.parent}")
-        if r.debt_creditor is not None and r.debt_creditor not in self.factions:
-            raise ValueError(f"debt_creditor: unknown faction {r.debt_creditor}")
-        if r.skip_faction is not None and (r.skip_faction not in self.factions or r.debt_creditor in (None, r.skip_faction)):
-            raise ValueError(f"skip_faction: {r.skip_faction} must be a faction other than debt_creditor")
-
-    def _check_station(self, sid: str, s: Station) -> None:
-        r = self.rules
-        if s.body not in self.bodies:
-            raise ValueError(f"station {sid}: unknown body {s.body}")
-        if s.faction is not None and s.faction not in self.factions:
-            raise ValueError(f"station {sid}: unknown faction {s.faction}")
-        for kind, ids, known in (
-            ("good", s.goods, self.goods),
-            ("upgrade", s.upgrades, r.upgrades),
-            ("augment", s.augments, r.augments),
-        ):
-            for x in ids:
-                if x not in known:
-                    raise ValueError(f"station {sid}: unknown {kind} {x}")
-        if s.upgrades and "shipyard" not in s.services:
-            raise ValueError(f"station {sid}: upgrades need the shipyard service")
-        if s.augments and "clinic" not in s.services:
-            raise ValueError(f"station {sid}: augments need the clinic service")
-        if s.base is not None:
-            if s.base not in self.bases:
-                raise ValueError(f"station {sid}: unknown base {s.base}")
-            panels = {p.panel for p in visible_points(self.bases[s.base], s.services).values()}
-            for svc in s.services:
-                if SERVICE_PANEL[svc] not in panels:
-                    raise ValueError(f"station {sid}: base {s.base} has nowhere to use {svc}")
-
-    def _check_gates(self) -> None:
-        for gid, gate in self.gates.items():
-            if gate.ends[0] == gate.ends[1] or any(e not in self.stations for e in gate.ends):
-                raise ValueError(f"gate {gid}: ends must be two different stations")
-            if gate.opens_after > len(self.arc):
-                raise ValueError(f"gate {gid}: opens_after is past the last arc stage")
-
-    def _encounter_outcomes(self) -> list[tuple[str, Outcome]]:
-        """Every success and failure outcome of every encounter choice, with its encounter id."""
-        return [
-            (eid, o)
-            for eid, e in self.encounters.items()
-            for c in e.choices
-            for o in (c.success, c.failure)
-            if o is not None
-        ]
-
-    def _check_encounters(self) -> None:
-        for eid, e in self.encounters.items():
-            if set(e.regions) - set(REGIONS):
-                raise ValueError(f"encounter {eid}: unknown region")
-            for c in e.choices:
-                for o in (c.success, c.failure):
-                    if o is None:
-                        continue
-                    for g in o.cargo:
-                        if g not in self.goods:
-                            raise ValueError(f"encounter {eid}: unknown good {g}")
-                    for f in o.rep:
-                        if f != "@faction" and f not in self.factions:
-                            raise ValueError(f"encounter {eid}: unknown faction {f}")
-
-    def _check_ships(self) -> None:
-        r = self.rules
-        bands = len(r.battle.bands) if r.battle else 0
-        for sid, sp in self.ships.items():
-            if r.battle is None:
-                raise ValueError("ships need the battle rules")
-            if not 1 <= sp.start_range < bands or not 0 <= sp.preferred[0] <= sp.preferred[1] < bands:
-                raise ValueError(f"ship {sid}: ranges must be bands 0 to {bands - 1}")
-            for o in (sp.win, sp.escape, sp.board, sp.standoff, sp.surrender):
-                if o.battle is not None:
-                    raise ValueError(f"ship {sid}: an engagement outcome cannot start another")
-        for eid, o in self._encounter_outcomes():
-            if o.battle is not None and o.battle not in self.ships:
-                raise ValueError(f"encounter {eid}: unknown ship {o.battle}")
-
-    def _check_lore(self) -> None:
-        for lid, entry in self.lore.items():
-            kind, _, arg = entry.unlock.partition(":")
-            if kind == "visit" and arg not in self.stations:
-                raise ValueError(f"lore {lid}: unknown station {arg}")
-            if kind == "encounter" and arg not in self.encounters:
-                raise ValueError(f"lore {lid}: unknown encounter {arg}")
-
-    def _check_arc(self) -> None:
-        for i, a in enumerate(self.arc):
-            for stn in (a.offer, a.site):
-                if stn not in self.stations:
-                    raise ValueError(f"arc stage {i}: unknown station {stn}")
-            for fac in (a.client, a.target):
-                if fac is not None and fac not in self.factions:
-                    raise ValueError(f"arc stage {i}: unknown faction {fac}")
-
-    def _check_traffic(self) -> None:
-        if self.traffic is None:
-            return
-        for tid, tc in self.traffic.classes.items():
-            for g in tc.goods:
-                if g not in self.goods:
-                    raise ValueError(f"traffic class {tid}: unknown good {g}")
-
-    def _check_crew(self) -> None:
-        r = self.rules
-        for role in r.crew_names:
-            if not r.crew_names[role]:
-                raise ValueError(f"no names for role {role}")
-        for m in self.start_crew:
-            if m.role not in r.crew_names:
-                raise ValueError(f"no names for role {m.role}")
-        if self.weapons:
-            for w in [*r.weapon_prices, *([r.hire_weapon] if r.hire_weapon else [])]:
-                if w not in self.weapons:
-                    raise ValueError(f"unknown weapon {w!r}; known: {sorted(self.weapons)}")
 
 
 def member_weapon(cc: CampaignConfig, m) -> str:
