@@ -409,41 +409,56 @@
   <header id="space-top">
     <span class="brand">COLD ORBIT</span>
     <button id="sp-alpha" class="alpha-chip" type="button" data-alpha-open title="Alpha playtest build — click for what to expect and how you can help"><span class="alpha-dot" aria-hidden="true"></span>ALPHA</button>
-    <span id="sp-stats"></span>
-    <span class="sep"></span>
-    <button id="sp-music" class="icon" title="Music on/off (P)" aria-pressed="true">♪</button>
-    <button id="sp-sfx" class="icon" title="Sound effects and ship ambience on/off (M)" aria-pressed="true">🔊</button>
-    <input id="sp-volume" type="range" min="0" max="100" step="5" value="40" title="Music volume" aria-label="Music volume">
-    <span class="sep"></span>
-    <button id="sp-help">How it works</button>
-    <button id="sp-codex" title="Illustrated notes on the worlds, factions and dangers you have found">Codex</button>
-    <button id="sp-feedback" class="alpha-cta" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>
-    <button id="sp-new">New campaign</button>
-    <button id="sp-skirmish" title="Leave the campaign (it is saved) for a single mission">Skirmish</button>
+    <div id="sp-stats" class="hud" role="status" aria-label="Ship status"></div>
+    <div class="sp-tools">
+      <button id="sp-music" class="icon" title="Music on/off (P)" aria-pressed="true">♪</button>
+      <button id="sp-sfx" class="icon" title="Sound effects and ship ambience on/off (M)" aria-pressed="true">🔊</button>
+      <input id="sp-volume" type="range" min="0" max="100" step="5" value="40" title="Music volume" aria-label="Music volume">
+      <span class="sep"></span>
+      <button id="sp-help" title="How the campaign works">How it works</button>
+      <button id="sp-codex" title="Illustrated notes on the worlds, factions and dangers you have found">Codex</button>
+      <button id="sp-feedback" class="alpha-cta" title="Tell us how it is going: what worked, what confused you, bugs">Feedback</button>
+      <details id="sp-more" class="sp-menu">
+        <summary class="icon" title="More: new campaign, skirmish" aria-label="More options">☰</summary>
+        <div class="sp-pop" role="menu">
+          <button id="sp-help-m" class="narrow-only" role="menuitem">How it works</button>
+          <button id="sp-codex-m" class="narrow-only" role="menuitem">Codex</button>
+          <button id="sp-skirmish" role="menuitem" title="Leave the campaign (it is saved) for a single mission">Skirmish ▸</button>
+          <button id="sp-new" role="menuitem" class="danger" title="Abandon this campaign and start again">New campaign…</button>
+        </div>
+      </details>
+    </div>
   </header>
-  <div id="space-nav" role="toolbar" aria-label="Solar System navigation">
-    <button data-view="ship" title="Centre on your ship (F)">Ship</button>
-    <button data-view="inner" title="Inner planets: Mercury to Mars (1)">Inner</button>
-    <button data-view="belt" title="Main asteroid belt (2)">Belt</button>
-    <button data-view="giants" title="Jupiter and Saturn (3)">Giants</button>
-    <button data-view="outer" title="Uranus, Neptune, Pluto and Kuiper belt (4)">Outer</button>
-    <button data-view="full" title="Full Solar System out to Eris (0)">All</button>
-    <span class="nav-sep"></span>
-    <button id="sp-zout" class="icon" title="Zoom out (-)">−</button>
-    <span id="sp-scale" class="nav-scale">1.0×</span>
-    <button id="sp-zin" class="icon" title="Zoom in (+)">+</button>
-    <span class="nav-sep"></span>
-    <span class="nav-speed" role="group" aria-label="Time speed">
-      <button data-speed="0" title="Pause time (Space)" aria-pressed="false">⏸</button>
-      <button data-speed="1/24" class="on" title="Play: 1 day every 24 seconds ([ / ])" aria-pressed="true">▶</button>
-      <button data-speed="0.25" title="1 day every 4 seconds ([ / ])" aria-pressed="false">6×</button>
-      <button data-speed="1" title="1 day a second ([ / ])" aria-pressed="false">24×</button>
-      <button data-speed="10" title="10 days a second ([ / ])" aria-pressed="false">10d</button>
-      <button data-speed="30" title="30 days a second ([ / ])" aria-pressed="false">30d</button>
+  <div id="space-nav" class="sp-frame" role="toolbar" aria-label="Solar System view">
+    <span class="nav-seg" role="group" aria-label="Regions">
+      <button data-view="ship" title="Centre on your ship (F)">◎ Ship</button>
+      <button data-view="inner" title="Inner planets: Mercury to Mars (1)">Inner</button>
+      <button data-view="belt" title="Main asteroid belt (2)">Belt</button>
+      <button data-view="giants" title="Jupiter and Saturn (3)">Giants</button>
+      <button data-view="outer" title="Uranus, Neptune, Pluto and Kuiper belt (4)">Outer</button>
+      <button data-view="full" title="Full Solar System out to Eris (0)">All</button>
     </span>
-    <span class="nav-sep"></span>
-    <button id="sp-autopilot" class="on" title="Toggle autopilot on or off for manual orbital flight (G)" aria-pressed="true">Autopilot: ON</button>
+    <span class="nav-zoom" role="group" aria-label="Zoom">
+      <button id="sp-zout" class="icon" title="Zoom out (-)">−</button>
+      <span id="sp-scale" class="nav-scale">1.0×</span>
+      <button id="sp-zin" class="icon" title="Zoom in (+)">+</button>
+    </span>
     <button id="sp-fullscreen" class="icon" data-fullscreen title="Full screen" aria-pressed="false" hidden>⛶</button>
+  </div>
+  <div id="space-time" class="sp-frame" role="toolbar" aria-label="Time and flight">
+    <div id="sp-ticker" aria-live="off"></div>
+    <div class="time-row">
+      <span id="sp-clock" class="clock"></span>
+      <span class="nav-speed" role="group" aria-label="Time speed">
+        <button data-speed="0" title="Pause time (Space)" aria-pressed="false">❚❚</button>
+        <button data-speed="1/24" class="on" title="Play: 1 day every 24 seconds ([ / ])" aria-pressed="true">▶</button>
+        <button data-speed="0.25" title="1 day every 4 seconds ([ / ])" aria-pressed="false">6×</button>
+        <button data-speed="1" title="1 day a second ([ / ])" aria-pressed="false">24×</button>
+        <button data-speed="10" title="10 days a second ([ / ])" aria-pressed="false">10d</button>
+        <button data-speed="30" title="30 days a second ([ / ])" aria-pressed="false">30d</button>
+      </span>
+      <button id="sp-autopilot" class="switch on" title="Toggle autopilot on or off for manual orbital flight (G)" aria-pressed="true"><span class="knob" aria-hidden="true"></span><span class="lbl">Autopilot</span></button>
+    </div>
   </div>
   <aside id="space-side"></aside>
   <div id="space-story"></div>

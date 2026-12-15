@@ -12,7 +12,6 @@ const TICKER_MS = 7000;    // each news item shows this long in the map ticker
 export function initTraffic(m) {
   // `m` is what system.js lends: { g, info, world, zoom, reduced, body, bodyScreen, bodyRadius, courseScreen, centre, mapBox, drawLabel }
   const drawn = []; // [{x, y, craft}] as last drawn, for picking
-  let tickerCache = { key: "", text: "" };
 
   const factionColour = (f) => {
     const info = m.info();
@@ -200,35 +199,16 @@ export function initTraffic(m) {
     return `<div class="sp-log news">${items.map((n) => `<div class="ev ${n.kind}"><span class="d">${n.day}</span> <span class="dot" style="background:${factionColour(n.faction)}"></span>${esc(n.text)}</div>`).join("")}</div>`;
   }
 
-  // W6: a one-line ticker under the map toolbar, cycling the latest news.
-  function drawTicker(now) {
+  // W6: a one-line ticker in the time control, cycling the latest news. Returns the item to show
+  // now ({ key, day, text, colour }) or null; the page draws it.
+  function tickerItem(now) {
     const w = m.world();
     const items = (w && w.news) || [];
-    if (!items.length) return;
-    const g = m.g;
-    const [x0, y0, x1] = m.mapBox();
-    const ty = y0 + 62;
+    if (!items.length) return null;
     const i = m.reduced() ? 0 : Math.floor(now / TICKER_MS) % Math.min(items.length, 6);
     const n = items[i];
-    const k = m.reduced() ? 1 : Math.min(1, ((now % TICKER_MS) / 500));
-    const maxW = Math.max(120, x1 - x0 - 40);
-    g.save();
-    g.font = "500 11.5px system-ui, sans-serif";
-    const tkey = `${i}|${n.day}|${n.text}|${Math.round(maxW)}`;
-    let text;
-    if (tickerCache.key === tkey) {
-      text = tickerCache.text;
-    } else {
-      text = `Day ${n.day} · ${n.text}`;
-      while (text.length > 8 && g.measureText(text).width > maxW) text = `${text.slice(0, -2)}…`;
-      tickerCache = { key: tkey, text };
-    }
-    g.globalAlpha = 0.85 * k;
-    g.fillStyle = factionColour(n.faction);
-    g.beginPath(); g.arc(x0 + 14, ty - 4, 3, 0, TAU); g.fill();
-    m.drawLabel(text, x0 + 22, ty, "rgba(205,222,245,.92)", g.font, "left");
-    g.restore();
+    return { key: `${i}|${n.day}|${n.text}`, day: n.day, text: n.text, colour: factionColour(n.faction) };
   }
 
-  return { draw, under, offsetOf, tipHtml, boardHtml, newsHtml, drawTicker };
+  return { draw, under, offsetOf, tipHtml, boardHtml, newsHtml, tickerItem };
 }
