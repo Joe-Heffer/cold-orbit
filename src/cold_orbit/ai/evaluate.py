@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from ..engine.cover import covered
 from ..engine.events import COMBO_KINDS, EK
-from ..engine.stance import unit_sees_unit
 from ..engine.state import CREW, GUARD, GameState
+from ..engine.vision import unit_sees_unit
 from .paths import distance_field, goal_squares, side_squares
 
 W = {

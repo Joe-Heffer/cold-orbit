@@ -595,8 +595,8 @@ def test_crew_character_models_and_sprites():
             frame = atlas_json["frames"].get(f"{name}/0")
             assert frame is not None, f"missing frame {name}/0"
             assert frame["w"] > 0 and frame["h"] > 0
-            assert 0 <= frame["x"] and frame["x"] + frame["w"] <= png_w
-            assert 0 <= frame["y"] and frame["y"] + frame["h"] <= png_h
+            assert frame["x"] >= 0 and frame["x"] + frame["w"] <= png_w
+            assert frame["y"] >= 0 and frame["y"] + frame["h"] <= png_h
 
 
 def test_resolve_flags_a_crew_shot_the_guard_dodged():

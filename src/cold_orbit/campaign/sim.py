@@ -24,7 +24,7 @@ from ..config import Config, config_from_dict, default_config
 from .actions import action_from_dict
 from .apply import CampaignError, apply, new_campaign
 from .bots import CampaignBot
-from .config import CampaignConfig, load_campaign
+from .config import CAMPAIGN_DIR, CampaignConfig, load_campaign
 from .events import CK
 from .missions import play_mission
 from .view import bodies_at, make_view, routes, static_info
@@ -199,8 +199,6 @@ def run_batch(
     cfg: Config | None = None,
     progress=None,
 ) -> dict[str, Any]:
-    from .config import CAMPAIGN_DIR
-
     cfg = cfg or default_config()
     cc_dir = str(cc_dir or CAMPAIGN_DIR)
     out = Path(out)

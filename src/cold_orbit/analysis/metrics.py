@@ -8,11 +8,10 @@ from statistics import mean
 from typing import Any
 
 from ..engine.actions import costs_ap
-from ..engine.events import COMBO_KINDS, EK
+from ..engine.events import COMBO_KINDS, EK, dodged_shot_ids
 from ..engine.maploader import parse_map
 from ..engine.state import CREW
 from ..game import GameRecord
-from ..ui.eventlog import dodged_shot_ids
 from .chains import contributions, find_chains, is_designed
 
 
@@ -147,7 +146,7 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
     loot = [e for e in events if e.kind == EK.LOOT_TAKEN]
     planted = [e for e in events if e.kind == EK.TRANSMITTER_PLANTED]
     room_entries, room_entries_flashed = _room_entry_stats(rec, crew_ids)
-    row = {
+    return {
         "seed": rec.seed,
         "config_hash": rec.cfg.hash(),
         "crew_policy": rec.policies.get("crew"),
@@ -184,7 +183,6 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
         "approach": "|".join(approach),
         "action_mix": "|".join(f"{k}:{v}" for k, v in sorted(action_mix.items())),
     }
-    return row
 
 
 def usage_rows(rec: GameRecord, crew_ids: set[str]) -> list[dict[str, Any]]:

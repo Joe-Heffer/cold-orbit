@@ -40,7 +40,7 @@ from .engine.combat import (
     role_aim_offset,
     trace_line,
 )
-from .engine.events import EK
+from .engine.events import EK, dodged_shot_ids
 from .engine.grid import DIRECTIONS, DIRS4, add, cheb, to_pos
 from .engine.maploader import parse_map
 from .engine.mission import new_game
@@ -64,7 +64,7 @@ from .engine.view import SideView, make_view
 from .engine.vision import visible_tiles
 from .engine.weapons import gun, gun_of, shot_range, weapon_catalogue, weapon_id
 from .game import GameRecord, TurnRecord
-from .ui.eventlog import dodged_shot_ids, side_text, visible_to
+from .ui.eventlog import side_text, visible_to
 from .ui.render import tile_glyph, unit_glyph
 
 if TYPE_CHECKING:
@@ -939,7 +939,7 @@ def skirmish_crew(cfg: Config, picks: list[dict[str, Any]]) -> list[CrewStart]:
         weapon = p.get("weapon") or m.weapon or cfg.roles[m.role].weapon
         if weapon not in cfg.weapons:
             raise ValueError(f"{m.id}: unknown weapon {weapon!r}")
-        item = p["item"] if "item" in p else m.item
+        item = p.get("item", m.item)
         if item is not None and item not in ITEMS:
             raise ValueError(f"{m.id}: unknown escape item {item!r}")
         out.append(CrewStart(m.id, m.role, item, augments=tuple(m.augments), weapon=weapon, **kit))  # type: ignore[arg-type]

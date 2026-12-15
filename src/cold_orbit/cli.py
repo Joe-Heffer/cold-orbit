@@ -370,9 +370,9 @@ def main(argv: list[str] | None = None) -> int:
     sp.set_defaults(func=cmd_check_map)
 
     a = p.parse_args(argv)
-    if getattr(a, "crew", None) not in (None, "human") and a.command in ("play", "simulate", "search"):
-        if a.crew.partition(":")[0] not in CREW_POLICIES:
-            p.error(f"--crew must be one of {CREW_POLICIES + ('human',)}")
+    bot_crew = getattr(a, "crew", None) not in (None, "human") and a.command in ("play", "simulate", "search")
+    if bot_crew and a.crew.partition(":")[0] not in CREW_POLICIES:
+        p.error(f"--crew must be one of {CREW_POLICIES + ('human',)}")
     return a.func(a)
 
 

@@ -13,9 +13,10 @@ from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
 from .battle import battle_view, player_ratings
 from .chrome import augment_price, finance_amount, finance_blocked, skip_blocked
-from .config import KITS, CampaignConfig, member_weapon
+from .config import CampaignConfig, member_weapon
 from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
 from .gates import dock_gates, gate_info, is_open
+from .names import KITS
 from .orbits import orbital_elements, position, strains_at
 from .state import CampaignState, Contract
 from .station import has_way_out

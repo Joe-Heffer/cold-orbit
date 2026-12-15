@@ -24,13 +24,14 @@ from .actions import (
     Upgrade,
 )
 from .chrome import apply_augment, apply_repay, apply_skip, forget_wearer
-from .config import KITS, CampaignConfig, Outcome
+from .config import CampaignConfig, Outcome
 from .context import Ctx, credits, mission_seed, over, rep
 from .contracts import advance_arc, refresh_offers
 from .events import CK
 from .explore import _maybe_record_chart, discover_lead, sell_charts, set_site_state
 from .gates import far_end, is_open, toll
 from .loadout import take_outfit
+from .names import KITS
 from .rng import roll
 from .state import CampaignState, Mission
 from .travel import apply_outcome, fly, plot
@@ -359,7 +360,7 @@ def has_way_out(s: CampaignState, cc: CampaignConfig, here: str) -> bool:
         if plot(s, dest, "cruise", cc)["fuel"] <= fuel:
             return True
     for gid, g in cc.gates.items():  # G2: an open gate is a way out too
-        if here in g.ends and is_open(s, cc, gid) and g.fuel <= fuel and toll(s, cc, gid, here) <= budget:
-            if not eco.docking_refused(s, cc, far_end(cc, gid, here)):
-                return True
+        usable = here in g.ends and is_open(s, cc, gid) and g.fuel <= fuel and toll(s, cc, gid, here) <= budget
+        if usable and not eco.docking_refused(s, cc, far_end(cc, gid, here)):
+            return True
     return False

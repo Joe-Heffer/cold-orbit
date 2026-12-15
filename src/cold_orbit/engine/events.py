@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -183,149 +184,141 @@ def _jsonable(v: Any) -> Any:
     return v
 
 
+def _shot(a: str | None, t: str | None, p: Pos | None, d: dict[str, Any]) -> str:
+    if d.get("lean") is not None:
+        return f"{a} leans to {d['lean']} and fires at {d.get('aim')}"
+    return f"{a} fires at {d.get('aim')}"
+
+
+def _thrown(a: str | None, t: str | None, p: Pos | None, d: dict[str, Any]) -> str:
+    if d.get("flash"):
+        return f"{a} throws a flashbang at {d.get('aim')}"
+    slow = "slow " if d.get("slow") else ""
+    return f"{a} throws a {slow}grenade at {d.get('aim')}"
+
+
+def _pinned(a: str | None, t: str | None, p: Pos | None, d: dict[str, Any]) -> str:
+    if d.get("cover") is None:
+        return f"{t} is pinned flat on the deck"
+    return f"{t} is pinned behind cover at {d.get('cover')}"
+
+
+def _stance_changed(a: str | None, t: str | None, p: Pos | None, d: dict[str, Any]) -> str:
+    verb = {"stand": "stands up", "crouch": "crouches", "prone": "goes prone"}.get(str(d.get("to") or ""), "changes stance")
+    return f"{a} {verb}"
+
+
+def _suit_air(a: str | None, t: str | None, p: Pos | None, d: dict[str, Any]) -> str:
+    rem = d.get("remaining", 0)
+    if rem > 0:
+        unit = "beat" if rem == 1 else "beats"
+        return f"{t} draws on suit air ({rem} {unit} left)"
+    return f"{t}'s suit air runs dry"
+
+
+def _sync_ordered(a: str | None, t: str | None, p: Pos | None, d: dict[str, Any]) -> str:
+    label = str(d.get("label") or d.get("cue", "sync")).replace("_", " ")
+    return f"{a} calls {label}"
+
+
+def _bond_sync(a: str | None, t: str | None, p: Pos | None, d: dict[str, Any]) -> str:
+    label = str(d.get("label") or d.get("bond", "sync")).replace("_", " ")
+    return f"{label}: {a} syncs with {t}"
+
+
+_Describer = Callable[[str | None, str | None, Pos | None, dict[str, Any]], str]
+
+# One formatter per event kind, given (actor, target, pos, data).
+_DESCRIBE: dict[EK, _Describer] = {
+    EK.MOVED: lambda a, t, p, d: f"{a} moves {d.get('from')} → {p}",
+    EK.BLOCKED: lambda a, t, p, d: f"{a} is blocked at {p} ({d.get('reason')})",
+    EK.ICE_SLID: lambda a, t, p, d: f"{a} slides on ice to {p}",
+    EK.PUSH_OFF: lambda a, t, p, d: f"{a} pushes off heading {d.get('dir')}",
+    EK.DRIFTED: lambda a, t, p, d: f"{a} drifts {d.get('from')} → {p}",
+    EK.COLLIDED: lambda a, t, p, d: f"{a} collides with {t or d.get('with')} at {p}",
+    EK.SHOVED: lambda a, t, p, d: f"{a} shoves {t} {d.get('dir')}",
+    EK.VENT_PULLED: lambda a, t, p, d: f"{a} is pulled towards the breach, {d.get('from')} → {p}",
+    EK.EJECTED: lambda a, t, p, d: f"{t} is blown out into space at {p}",
+    EK.SHOT: _shot,
+    EK.BANK_SHOT: lambda a, t, p, d: f"{a} banks a shot off {d.get('bounce')} at {d.get('aim')}",
+    EK.OVERWATCH_SET: lambda a, t, p, d: f"{a} covers the line to {d.get('aim')}",
+    EK.OVERWATCH_FIRED: lambda a, t, p, d: f"{a} fires on overwatch at {t} at {p}",
+    EK.AIMED: lambda a, t, p, d: f"{a} takes aim",
+    EK.SHOT_MISSED: lambda a, t, p, d: f"the shot misses {t} at {p} ({round(100 * d.get('chance', 0))}% chance)",
+    EK.THROWN: _thrown,
+    EK.LANDED: lambda a, t, p, d: f"{a} lands at {p}",
+    EK.DETONATED: lambda a, t, p, d: f"{a} detonates at {p}",
+    EK.FLASHED: lambda a, t, p, d: f"a flashbang goes off at {p}",
+    EK.STUNNED: lambda a, t, p, d: f"{t} is stunned until turn {d.get('until_turn')} beat {d.get('until_beat')}",
+    EK.STUN_DROPPED: lambda a, t, p, d: f"{a} is stunned and cannot {str(d.get('action', 'act')).lower()}",
+    EK.HIT: lambda a, t, p, d: f"{t} is hit at {p}",
+    EK.WOUNDED: lambda a, t, p, d: f"{t} is wounded",
+    EK.PINNED: _pinned,
+    EK.SCREENED: lambda a, t, p, d: f"the low wall at {p} stops a shot ({t} is keeping low)",
+    EK.STANCE_CHANGED: _stance_changed,
+    EK.KILLED: lambda a, t, p, d: f"{t} is killed",
+    EK.TREATED: lambda a, t, p, d: f"{a} treats {t}",
+    EK.DOOR_CHANGED: lambda a, t, p, d: f"door {t} is now {d.get('state')}",
+    EK.DOOR_JAMMED: lambda a, t, p, d: f"door {t} jams on {d.get('by')}",
+    EK.GRAVITY_CHANGED: lambda a, t, p, d: f"gravity switched {'on' if d.get('on') else 'off'}",
+    EK.POWER_CHANGED: lambda a, t, p, d: f"power {t} switched {'on' if d.get('on') else 'off'}",
+    EK.CONTESTED: lambda a, t, p, d: f"{t} is contested; nothing changes",
+    EK.INTERACT_FAILED: lambda a, t, p, d: f"{a} cannot use {t} ({d.get('reason')})",
+    EK.WINDOW_BROKEN: lambda a, t, p, d: f"window {t} breaks",
+    EK.WINDOW_SEALED: lambda a, t, p, d: f"{a} seals window {t}",
+    EK.CHARGE_PLANTED: lambda a, t, p, d: f"{a} plants a breach charge on the wall at {p}",
+    EK.WALL_BREACHED: lambda a, t, p, d: f"the hull at {p} is blown open to space" if d.get("hull") else f"the wall at {p} is blown open",
+    EK.PIPE_BROKEN: lambda a, t, p, d: f"coolant pipe {t} bursts",
+    EK.DUST_RELEASED: lambda a, t, p, d: f"ice dust bursts from {t} at {p}",
+    EK.IGNITED: lambda a, t, p, d: f"ice dust ignites around {p}",
+    EK.SMOKE: lambda a, t, p, d: f"{a} pops smoke at {p}",
+    EK.SUIT_AIR: _suit_air,
+    EK.VACUUM: lambda a, t, p, d: f"{t} is exposed to vacuum",
+    EK.TETHERED: lambda a, t, p, d: f"{a} clips on a tether",
+    EK.NOISE: lambda a, t, p, d: f"noise ({d.get('noise')}) near {p}",
+    EK.HEARD: lambda a, t, p, d: f"{d.get('side')} hears {d.get('noise')} in {d.get('area')}",
+    EK.SPOTTED: lambda a, t, p, d: f"{d.get('side')} spots {t} at {p}",
+    EK.LOST_SIGHT: lambda a, t, p, d: f"{d.get('side')} loses sight of {t} (last seen {p})",
+    EK.LISTENED: lambda a, t, p, d: f"{a} listens",
+    EK.TAGGED: lambda a, t, p, d: f"{a} tags {t}",
+    EK.DECOY_PLACED: lambda a, t, p, d: f"{a} plants a decoy at {p}",
+    EK.CACHE_NOTICED: lambda a, t, p, d: f"{a} notices that {t} at {p} has been emptied",
+    EK.COMMAND_SET: lambda a, t, p, d: f"{a} orders {t}: {d.get('condition')}, beat {d.get('from_beat')} → {d.get('to_beat')}",
+    EK.COMMAND_FIRED: lambda a, t, p, d: f"command fires: {t}'s action moves to beat {d.get('to_beat')}",
+    EK.SYNC_ORDERED: _sync_ordered,
+    EK.BOND_SYNC: _bond_sync,
+    EK.OBJECTIVE: lambda a, t, p, d: f"{a} starts the drill: objective complete",
+    EK.JOB_OFFERED: lambda a, t, p, d: f"{a} offers the transmitter job: plant it at {p}",
+    EK.LOOT_TAKEN: lambda a, t, p, d: f"{a} takes the salvage in {t} at {p}",
+    EK.TRANSMITTER_PLANTED: lambda a, t, p, d: f"{a} plants the transmitter at {p}",
+    EK.HELM_TAKEN: lambda a, t, p, d: f"{a} takes the helm: the boarders have the ship",
+    EK.MISSION_END: lambda a, t, p, d: f"mission over: {d.get('outcome')} ({d.get('reason')})",
+}
+
+
 def describe(e: Event) -> str:
     """One-line human-readable description of an event."""
-    k = e.kind
-    a, t, p, d = e.actor, e.target, e.pos, e.data
-    match k:
-        case EK.MOVED:
-            return f"{a} moves {d.get('from')} → {p}"
-        case EK.BLOCKED:
-            return f"{a} is blocked at {p} ({d.get('reason')})"
-        case EK.ICE_SLID:
-            return f"{a} slides on ice to {p}"
-        case EK.PUSH_OFF:
-            return f"{a} pushes off heading {d.get('dir')}"
-        case EK.DRIFTED:
-            return f"{a} drifts {d.get('from')} → {p}"
-        case EK.COLLIDED:
-            return f"{a} collides with {t or d.get('with')} at {p}"
-        case EK.SHOVED:
-            return f"{a} shoves {t} {d.get('dir')}"
-        case EK.VENT_PULLED:
-            return f"{a} is pulled towards the breach, {d.get('from')} → {p}"
-        case EK.EJECTED:
-            return f"{t} is blown out into space at {p}"
-        case EK.SHOT:
-            if d.get("lean") is not None:
-                return f"{a} leans to {d['lean']} and fires at {d.get('aim')}"
-            return f"{a} fires at {d.get('aim')}"
-        case EK.BANK_SHOT:
-            return f"{a} banks a shot off {d.get('bounce')} at {d.get('aim')}"
-        case EK.OVERWATCH_SET:
-            return f"{a} covers the line to {d.get('aim')}"
-        case EK.OVERWATCH_FIRED:
-            return f"{a} fires on overwatch at {t} at {p}"
-        case EK.AIMED:
-            return f"{a} takes aim"
-        case EK.SHOT_MISSED:
-            return f"the shot misses {t} at {p} ({round(100 * d.get('chance', 0))}% chance)"
-        case EK.THROWN:
-            if d.get("flash"):
-                return f"{a} throws a flashbang at {d.get('aim')}"
-            slow = "slow " if d.get("slow") else ""
-            return f"{a} throws a {slow}grenade at {d.get('aim')}"
-        case EK.LANDED:
-            return f"{a} lands at {p}"
-        case EK.DETONATED:
-            return f"{a} detonates at {p}"
-        case EK.FLASHED:
-            return f"a flashbang goes off at {p}"
-        case EK.STUNNED:
-            return f"{t} is stunned until turn {d.get('until_turn')} beat {d.get('until_beat')}"
-        case EK.STUN_DROPPED:
-            return f"{a} is stunned and cannot {str(d.get('action', 'act')).lower()}"
-        case EK.HIT:
-            return f"{t} is hit at {p}"
-        case EK.WOUNDED:
-            return f"{t} is wounded"
-        case EK.PINNED:
-            if d.get("cover") is None:
-                return f"{t} is pinned flat on the deck"
-            return f"{t} is pinned behind cover at {d.get('cover')}"
-        case EK.SCREENED:
-            return f"the low wall at {p} stops a shot ({t} is keeping low)"
-        case EK.STANCE_CHANGED:
-            verb = {"stand": "stands up", "crouch": "crouches", "prone": "goes prone"}.get(str(d.get("to") or ""), "changes stance")
-            return f"{a} {verb}"
-        case EK.KILLED:
-            return f"{t} is killed"
-        case EK.TREATED:
-            return f"{a} treats {t}"
-        case EK.DOOR_CHANGED:
-            return f"door {t} is now {d.get('state')}"
-        case EK.DOOR_JAMMED:
-            return f"door {t} jams on {d.get('by')}"
-        case EK.GRAVITY_CHANGED:
-            return f"gravity switched {'on' if d.get('on') else 'off'}"
-        case EK.POWER_CHANGED:
-            return f"power {t} switched {'on' if d.get('on') else 'off'}"
-        case EK.CONTESTED:
-            return f"{t} is contested; nothing changes"
-        case EK.INTERACT_FAILED:
-            return f"{a} cannot use {t} ({d.get('reason')})"
-        case EK.WINDOW_BROKEN:
-            return f"window {t} breaks"
-        case EK.WINDOW_SEALED:
-            return f"{a} seals window {t}"
-        case EK.CHARGE_PLANTED:
-            return f"{a} plants a breach charge on the wall at {p}"
-        case EK.WALL_BREACHED:
-            return f"the hull at {p} is blown open to space" if d.get("hull") else f"the wall at {p} is blown open"
-        case EK.PIPE_BROKEN:
-            return f"coolant pipe {t} bursts"
-        case EK.DUST_RELEASED:
-            return f"ice dust bursts from {t} at {p}"
-        case EK.IGNITED:
-            return f"ice dust ignites around {p}"
-        case EK.SMOKE:
-            return f"{a} pops smoke at {p}"
-        case EK.SUIT_AIR:
-            rem = d.get("remaining", 0)
-            if rem > 0:
-                unit = "beat" if rem == 1 else "beats"
-                return f"{t} draws on suit air ({rem} {unit} left)"
-            return f"{t}'s suit air runs dry"
-        case EK.VACUUM:
-            return f"{t} is exposed to vacuum"
-        case EK.TETHERED:
-            return f"{a} clips on a tether"
-        case EK.NOISE:
-            return f"noise ({d.get('noise')}) near {p}"
-        case EK.HEARD:
-            return f"{d.get('side')} hears {d.get('noise')} in {d.get('area')}"
-        case EK.SPOTTED:
-            return f"{d.get('side')} spots {t} at {p}"
-        case EK.LOST_SIGHT:
-            return f"{d.get('side')} loses sight of {t} (last seen {p})"
-        case EK.LISTENED:
-            return f"{a} listens"
-        case EK.TAGGED:
-            return f"{a} tags {t}"
-        case EK.DECOY_PLACED:
-            return f"{a} plants a decoy at {p}"
-        case EK.CACHE_NOTICED:
-            return f"{a} notices that {t} at {p} has been emptied"
-        case EK.COMMAND_SET:
-            return f"{a} orders {t}: {d.get('condition')}, beat {d.get('from_beat')} → {d.get('to_beat')}"
-        case EK.COMMAND_FIRED:
-            return f"command fires: {t}'s action moves to beat {d.get('to_beat')}"
-        case EK.SYNC_ORDERED:
-            label = str(d.get("label") or d.get("cue", "sync")).replace("_", " ")
-            return f"{a} calls {label}"
-        case EK.BOND_SYNC:
-            label = str(d.get("label") or d.get("bond", "sync")).replace("_", " ")
-            return f"{label}: {a} syncs with {t}"
-        case EK.OBJECTIVE:
-            return f"{a} starts the drill: objective complete"
-        case EK.JOB_OFFERED:
-            return f"{a} offers the transmitter job: plant it at {p}"
-        case EK.LOOT_TAKEN:
-            return f"{a} takes the salvage in {t} at {p}"
-        case EK.TRANSMITTER_PLANTED:
-            return f"{a} plants the transmitter at {p}"
-        case EK.HELM_TAKEN:
-            return f"{a} takes the helm: the boarders have the ship"
-        case EK.MISSION_END:
-            return f"mission over: {d.get('outcome')} ({d.get('reason')})"
-    return f"{k.value} {a or ''} {t or ''} {p or ''}"
+    fmt = _DESCRIBE.get(e.kind)
+    if fmt is None:
+        return f"{e.kind.value} {e.actor or ''} {e.target or ''} {e.pos or ''}"
+    return fmt(e.actor, e.target, e.pos, e.data)
+
+
+def dodged_shot_ids(events: Sequence[Event], side_of: dict[str, str]) -> dict[int, str]:
+    """S2: plain and banked shots aimed at a square that an enemy of the shooter walked
+    off in the same beat (a dodge), as {shot event id: shooter's side}. Reads events
+    only: a MOVED event's `from` is the mover's square at the start of phase 2."""
+    left: dict[tuple[int, int], dict[tuple, set[str]]] = {}
+    for e in events:
+        if e.kind == EK.MOVED and e.actor and "from" in e.data:
+            sq = tuple(e.data["from"])
+            left.setdefault((e.turn, e.beat), {}).setdefault(sq, set()).add(e.actor)
+    out: dict[int, str] = {}
+    for e in events:
+        if e.kind not in (EK.SHOT, EK.BANK_SHOT) or "aim" not in e.data:
+            continue
+        side = side_of.get(e.actor or "")
+        movers = left.get((e.turn, e.beat), {}).get(tuple(e.data["aim"]), set())
+        if side and any(side_of.get(m) not in (None, side) for m in movers):
+            out[e.id] = side
+    return out

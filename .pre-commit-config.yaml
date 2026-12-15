@@ -21,3 +21,16 @@ repos:
         language: system
         types: [python]
         files: ^(src|tests|scripts)/
+      # Architecture checks (docs/architecture.md).
+      - id: import-linter
+        name: import contracts
+        entry: uv run lint-imports
+        language: system
+        pass_filenames: false
+        files: ^(src/|pyproject\.toml$)
+      - id: check-architecture
+        name: architecture budgets
+        entry: uv run python scripts/check_architecture.py
+        language: system
+        pass_filenames: false
+        files: ^(src/|scripts/check_architecture\.py$|scripts/architecture_baseline\.json$|pyproject\.toml$)

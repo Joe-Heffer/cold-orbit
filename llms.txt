@@ -21,6 +21,7 @@ If you are working for a person, tell them what you changed and why, and let the
    * `uv sync`
    * `uv run pytest`
    * `uv run ruff check src tests scripts`
+   * `uv run lint-imports` and `uv run python scripts/check_architecture.py` (`docs/architecture.md`)
 3. Measure before you change rules: `uv run cold-orbit playtest --quick 0.25 --no-heldout --no-replays --out runs/scratch`, then compare with `playtest --compare` on fixed seeds.
 4. Make one rule change per round. Update `docs/resolution-rules.md` or `docs/campaign-rules.md`, add a scenario test, and log kept or reverted results in `docs/tuning-log.md`.
 5. Open a pull request using the template in `.github/pull_request_template.md`. Use Conventional Commit messages (`feat:`, `fix:`, `tune:`, `docs:`).
@@ -42,5 +43,6 @@ If you are working for a person, tell them what you changed and why, and let the
 * [docs/resolution-rules.md](docs/resolution-rules.md): tactical rules.
 * [docs/campaign-rules.md](docs/campaign-rules.md): campaign rules.
 * [docs/cli-and-tooling.md](docs/cli-and-tooling.md): CLI, bots and maps.
+* [docs/architecture.md](docs/architecture.md): package layers and the checks that enforce them.
 * [docs/feedback-loop.md](docs/feedback-loop.md): turning player feedback into changes.
 * [docs/tuning-log.md](docs/tuning-log.md): what has been tried, kept and reverted.

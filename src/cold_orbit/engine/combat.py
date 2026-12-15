@@ -10,8 +10,8 @@ from .cover import covered
 from .dice import roll
 from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
-from .stance import screen_square
 from .state import CANISTER, CHARGE, CRATE, GRENADE, PRONE, UNIT, Entity
+from .vision import screen_square
 from .weapons import gun_of, shot_range
 
 

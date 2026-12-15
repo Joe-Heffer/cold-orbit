@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import tomllib
 from collections import deque
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -75,10 +76,67 @@ def load_map(path: str | Path) -> StaticMap:
     return parse_map(text)
 
 
+@dataclass(frozen=True)
+class _Layout:
+    """The cleaned layout: object characters already replaced by floor."""
+
+    tiles: tuple[str, ...]
+    width: int
+    height: int
+
+    def char(self, p: Pos) -> str:
+        x, y = p
+        if 0 <= x < self.width and 0 <= y < self.height:
+            return self.tiles[y][x]
+        return WALL
+
+    def squares(self) -> list[Pos]:
+        """Every square in reading order."""
+        return [(x, y) for y in range(self.height) for x in range(self.width)]
+
+
+def _is_open(c: str) -> bool:
+    """Floor, low wall or console: squares that belong to a room."""
+    return c in (FLOOR, LOW_WALL) or c in CONSOLES
+
+
 def parse_map(text: str) -> StaticMap:
     data = _MapFile.model_validate(tomllib.loads(text))
-    rows = [r for r in data.layout.strip("\n").split("\n")]
-    rows = [r.rstrip() for r in rows]
+    lay, objects = _read_layout(data)
+    _check_closed_edges(lay)
+    doors, windows, pipes, console_list = _named_features(lay)
+    room_of, rooms = _flood_rooms(lay, data)
+    consoles, circuits = _consoles(lay, data, rooms, console_list)
+    _check_openings(doors, windows, room_of)
+    crew_spawns, flank_spawns, guards = _spawns(lay, data, objects)
+
+    smap = StaticMap(
+        name=data.name,
+        width=lay.width,
+        height=lay.height,
+        tiles=lay.tiles,
+        room_of=room_of,
+        rooms=rooms,
+        doors=doors,
+        windows=windows,
+        pipes=pipes,
+        consoles=consoles,
+        circuits=circuits,
+        extraction_room=data.extraction_room,
+        crew_spawns=crew_spawns,
+        guard_spawns=guards,
+        objects=tuple(objects),
+        flank_spawns=flank_spawns,
+        source=text,
+    )
+    _check_reachable(smap)
+    return smap
+
+
+def _read_layout(data: _MapFile) -> tuple[_Layout, list[tuple[str, str, Pos]]]:
+    """Check the layout's shape and characters, and lift loose objects off it (numbered
+    in reading order, ids crate1, crate2, ...)."""
+    rows = [r.rstrip() for r in data.layout.strip("\n").split("\n")]
     width = max(len(r) for r in rows)
     height = len(rows)
     if any(len(r) != width for r in rows):
@@ -104,82 +162,74 @@ def parse_map(text: str) -> StaticMap:
                 raise MapError(f"unknown layout character {ch!r} at {(x, y)}")
             out.append(ch)
         clean_rows.append("".join(out))
-    tiles = tuple(clean_rows)
+    return _Layout(tuple(clean_rows), width, height), objects
 
-    def char(p: Pos) -> str:
-        x, y = p
-        if 0 <= x < width and 0 <= y < height:
-            return tiles[y][x]
-        return WALL
 
-    # Edges must be closed.
-    for x in range(width):
-        for y in (0, height - 1):
-            if char((x, y)) in (FLOOR, DOOR, LOW_WALL) or char((x, y)) in CONSOLES:
-                raise MapError(f"open square on the map edge at {(x, y)}")
-    for y in range(height):
-        for x in (0, width - 1):
-            if char((x, y)) in (FLOOR, DOOR, LOW_WALL) or char((x, y)) in CONSOLES:
-                raise MapError(f"open square on the map edge at {(x, y)}")
+def _check_closed_edges(lay: _Layout) -> None:
+    """Edges must be closed: top and bottom rows first, then left and right columns."""
+    w, h = lay.width, lay.height
+    edge = [(x, y) for x in range(w) for y in (0, h - 1)] + [(x, y) for y in range(h) for x in (0, w - 1)]
+    for p in edge:
+        if lay.char(p) == DOOR or _is_open(lay.char(p)):
+            raise MapError(f"open square on the map edge at {p}")
 
-    # Named features, numbered in reading order.
+
+def _named_features(lay: _Layout) -> tuple[dict[str, Pos], dict[str, Pos], dict[str, Pos], list[tuple[str, Pos]]]:
+    """Doors, windows, pipes and consoles, numbered in reading order."""
     doors: dict[str, Pos] = {}
     windows: dict[str, Pos] = {}
     pipes: dict[str, Pos] = {}
     console_list: list[tuple[str, Pos]] = []
-    for y in range(height):
-        for x in range(width):
-            c = tiles[y][x]
-            if c == DOOR:
-                doors[f"D{len(doors) + 1}"] = (x, y)
-            elif c == WINDOW:
-                windows[f"W{len(windows) + 1}"] = (x, y)
-            elif c == PIPE:
-                pipes[f"pipe{len(pipes) + 1}"] = (x, y)
-            elif c in CONSOLES:
-                console_list.append((CONSOLES[c], (x, y)))
+    for p in lay.squares():
+        c = lay.char(p)
+        if c == DOOR:
+            doors[f"D{len(doors) + 1}"] = p
+        elif c == WINDOW:
+            windows[f"W{len(windows) + 1}"] = p
+        elif c == PIPE:
+            pipes[f"pipe{len(pipes) + 1}"] = p
+        elif c in CONSOLES:
+            console_list.append((CONSOLES[c], p))
+    return doors, windows, pipes, console_list
 
-    # Rooms: flood fill from each seed over floor, low walls and consoles, stopping at walls and doors.
+
+def _flood_rooms(lay: _Layout, data: _MapFile) -> tuple[dict[Pos, str], dict[str, frozenset[Pos]]]:
+    """Rooms: flood fill from each seed over floor, low walls and consoles, stopping at
+    walls and doors. Every such square must end up in a room."""
     room_of: dict[Pos, str] = {}
     rooms: dict[str, frozenset[Pos]] = {}
-    for name, seed in data.rooms.items():
-        seed = to_pos(seed)
-        if char(seed) != FLOOR:
+    for name, raw_seed in data.rooms.items():
+        seed = to_pos(raw_seed)
+        if lay.char(seed) != FLOOR:
             raise MapError(f"room {name!r} seed {seed} is not a floor square")
         if seed in room_of:
             raise MapError(f"room {name!r} seed {seed} is already inside room {room_of[seed]!r}")
-        comp = set()
+        comp = {seed}
         q = deque([seed])
-        comp.add(seed)
         while q:
             cur = q.popleft()
             for d in DIRS4:
                 n = add(cur, d)
-                if n not in comp and (char(n) in (FLOOR, LOW_WALL) or char(n) in CONSOLES):
+                if n not in comp and _is_open(lay.char(n)):
                     comp.add(n)
                     q.append(n)
         for p in comp:
             room_of[p] = name
         rooms[name] = frozenset(comp)
-    orphans = [
-        (x, y)
-        for y in range(height)
-        for x in range(width)
-        if (tiles[y][x] in (FLOOR, LOW_WALL) or tiles[y][x] in CONSOLES) and (x, y) not in room_of
-    ]
+    orphans = [p for p in lay.squares() if _is_open(lay.char(p)) and p not in room_of]
     if orphans:
         raise MapError(f"floor squares outside any room (add a room seed): {orphans[:5]}")
     if data.extraction_room not in rooms:
         raise MapError(f"extraction room {data.extraction_room!r} is not a room")
+    return room_of, rooms
 
-    # Consoles. Power consoles belong to the circuit that names them.
+
+def _consoles(
+    lay: _Layout, data: _MapFile, rooms: dict[str, frozenset[Pos]], console_list: list[tuple[str, Pos]]
+) -> tuple[dict[str, Console], dict[str, frozenset[str]]]:
+    """Consoles and power circuits. Power consoles belong to the circuit that names them."""
+    circuits = _circuits(data, rooms)
     consoles: dict[str, Console] = {}
-    circuits: dict[str, frozenset[str]] = {}
-    for cname, cdef in data.circuits.items():
-        for r in cdef.rooms:
-            if r not in rooms:
-                raise MapError(f"circuit {cname!r} names unknown room {r!r}")
-        circuits[cname] = frozenset(cdef.rooms)
     power_by_pos = {to_pos(c.console): n for n, c in data.circuits.items() if c.console}
     for kind, pos in console_list:
         if kind == "power":
@@ -196,9 +246,23 @@ def parse_map(text: str) -> StaticMap:
                 raise MapError(f"more than one {kind} console")
             consoles[kind] = Console(kind, kind, pos)
     for cpos, cname in power_by_pos.items():
-        if char(cpos) != "P":
+        if lay.char(cpos) != "P":
             raise MapError(f"circuit {cname!r} console {cpos} is not a P square")
+    return consoles, circuits
 
+
+def _circuits(data: _MapFile, rooms: dict[str, frozenset[Pos]]) -> dict[str, frozenset[str]]:
+    circuits: dict[str, frozenset[str]] = {}
+    for cname, cdef in data.circuits.items():
+        for r in cdef.rooms:
+            if r not in rooms:
+                raise MapError(f"circuit {cname!r} names unknown room {r!r}")
+        circuits[cname] = frozenset(cdef.rooms)
+    return circuits
+
+
+def _check_openings(doors: dict[str, Pos], windows: dict[str, Pos], room_of: dict[Pos, str]) -> None:
+    """Each door joins two rooms; each window faces at least one."""
     for did, p in doors.items():
         sides = {room_of.get(add(p, d)) for d in DIRS4} - {None}
         if len(sides) < 2:
@@ -207,44 +271,29 @@ def parse_map(text: str) -> StaticMap:
         if not any(room_of.get(add(p, d)) for d in DIRS4):
             raise MapError(f"window {wid} at {p} does not face a room")
 
+
+def _spawns(
+    lay: _Layout, data: _MapFile, objects: list[tuple[str, str, Pos]]
+) -> tuple[tuple[Pos, ...], tuple[Pos, ...], tuple[GuardSpawn, ...]]:
+    """Crew, flank and guard spawns (with patrols): all on floor, none sharing a square
+    with each other or with a loose object."""
     crew_spawns = tuple(to_pos(p) for p in data.crew_spawns)
     flank_spawns = tuple(to_pos(p) for p in data.flank_spawns)
     for p in crew_spawns + flank_spawns:
-        if char(p) != FLOOR:
+        if lay.char(p) != FLOOR:
             raise MapError(f"crew spawn {p} is not floor")
     guards = []
     for g in data.guards:
-        if char(to_pos(g.pos)) != FLOOR:
+        if lay.char(to_pos(g.pos)) != FLOOR:
             raise MapError(f"guard {g.id} spawn {g.pos} is not floor")
         for p in g.patrol:
-            if char(to_pos(p)) != FLOOR:
+            if lay.char(to_pos(p)) != FLOOR:
                 raise MapError(f"guard {g.id} patrol point {p} is not floor")
         guards.append(GuardSpawn(g.id, to_pos(g.pos), tuple(to_pos(p) for p in g.patrol), g.role))
-    occupied = [p for p in crew_spawns] + [g.pos for g in guards] + [o[2] for o in objects]
+    occupied = list(crew_spawns) + [g.pos for g in guards] + [o[2] for o in objects]
     if len(set(occupied)) != len(occupied):
         raise MapError("two spawns or objects share a square")
-
-    smap = StaticMap(
-        name=data.name,
-        width=width,
-        height=height,
-        tiles=tiles,
-        room_of=room_of,
-        rooms=rooms,
-        doors=doors,
-        windows=windows,
-        pipes=pipes,
-        consoles=consoles,
-        circuits=circuits,
-        extraction_room=data.extraction_room,
-        crew_spawns=crew_spawns,
-        guard_spawns=tuple(guards),
-        objects=tuple(objects),
-        flank_spawns=flank_spawns,
-        source=text,
-    )
-    _check_reachable(smap)
-    return smap
+    return crew_spawns, flank_spawns, tuple(guards)
 
 
 def _check_reachable(m: StaticMap) -> None:

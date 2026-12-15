@@ -90,7 +90,7 @@ def test_helm_contest_goes_to_the_better_helm():
 def test_station_ratings_follow_crew_status_augments_and_upgrades(cc):
     b = cc.rules.battle
     s = engaged(cc)
-    assert bt.player_ratings(s, cc) == {st: b.rating_fit for st in b.stations}
+    assert bt.player_ratings(s, cc) == dict.fromkeys(b.stations, b.rating_fit)
     gunner = next(m for m in s.crew if m.role == b.stations["guns"])
     scout = next(m for m in s.crew if m.role == b.stations["sensors"])
     leader = next(m for m in s.crew if m.role == b.stations["helm"])

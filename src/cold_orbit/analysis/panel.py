@@ -23,6 +23,7 @@ from typing import Any
 from ..config import Config
 from .batch import run_batch
 from .checks import (
+    CREW_CHOICES,
     ROOT,
     Cell,
     Finding,
@@ -189,8 +190,6 @@ def _ladder_table(cells: list[Cell]) -> list[str]:
 
 def panel_measures(cells: list[Cell]) -> list[str]:
     """Pooled numbers over the planning players on the tuning maps."""
-    from .checks import CREW_CHOICES
-
     pool = [c for c in cells if not c.heldout and c.family in ("novice", "greedy", "lookahead", "beam")]
     games = [g for c in pool for g in c.games]
     if not games:

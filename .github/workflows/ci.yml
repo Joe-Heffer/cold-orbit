@@ -24,6 +24,10 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check src tests scripts
       - run: uv run mypy src scripts
+      - name: Check import contracts
+        run: uv run lint-imports
+      - name: Check architecture budgets
+        run: uv run python scripts/check_architecture.py
       - run: uv run pytest --cov=cold_orbit --cov-report=term-missing:skip-covered --cov-fail-under=84
       - name: Check browser JS syntax
         run: |

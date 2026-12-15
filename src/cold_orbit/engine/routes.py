@@ -14,7 +14,7 @@ from .state import CREW, GameState
 
 def _distances(state: GameState, starts: Iterable[Pos]) -> dict[Pos, int]:
     """Walking steps (8-way, ignoring units) from the nearest start square to every reachable square."""
-    dist = {p: 0 for p in starts}
+    dist = dict.fromkeys(starts, 0)
     q = deque(dist)
     while q:
         c = q.popleft()

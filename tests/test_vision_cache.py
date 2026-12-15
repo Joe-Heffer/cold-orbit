@@ -13,12 +13,12 @@ import pytest
 from cold_orbit.config import load_config
 from cold_orbit.engine.maploader import load_map
 from cold_orbit.engine.mission import new_game
-from cold_orbit.engine.stance import screen_square
 from cold_orbit.engine.state import CREW, CROUCH, GUARD, OPTIC_LINK, PRONE, STAND, GameState
 from cold_orbit.engine.vision import (
     can_see,
     compute_visible_enemies,
     observers,
+    screen_square,
     sight_range,
     visible_tiles,
 )
@@ -43,11 +43,12 @@ def _ref_visible_tiles(state: GameState, side: str, rules) -> frozenset:
                 p = (x, y)
                 if p in out:
                     continue
-                if _ref_unit_can_see(state, u, p, rules):
+                if _ref_unit_can_see(state, u, p, rules) or (
+                    lean_pts
+                    and max(abs(ux - x), abs(uy - y)) <= sight_range(state, u.pos, p, rules)
+                    and any(_ref_unit_can_see(state, u, p, rules, origin=lp) for lp in lean_pts)
+                ):
                     out.add(p)
-                elif lean_pts and max(abs(ux - x), abs(uy - y)) <= sight_range(state, u.pos, p, rules):
-                    if any(_ref_unit_can_see(state, u, p, rules, origin=lp) for lp in lean_pts):
-                        out.add(p)
     return frozenset(out)
 
 

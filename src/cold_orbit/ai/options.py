@@ -29,9 +29,9 @@ from ..engine.combat import bank_segments, blast_squares
 from ..engine.cover import covered
 from ..engine.grid import DIRS4, DIRS8, Pos, add, cheb
 from ..engine.physics import aimed_throw
-from ..engine.stance import screen_square
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
+from ..engine.vision import screen_square
 from ..engine.weapons import shot_range
 from .paths import bfs, distance_field, goal_squares, path_to, side_squares
 
@@ -106,11 +106,11 @@ def unit_options(
         if cheb(at, t) <= reach:
             opts.append(Shoot(t))  # B5: a unit keeping low shoots over its low wall
     for p in list(s.map.windows.values()) + list(s.map.pipes.values()):
-        if cheb(at, p) <= reach and _line_clear(s, at, p):
-            if (p in s.map.window_at and s.window_state_at(p) == "intact") or (
-                p in s.map.pipe_at and not s.pipes[s.map.pipe_at[p]]
-            ):
-                opts.append(Shoot(p))
+        intact = (p in s.map.window_at and s.window_state_at(p) == "intact") or (
+            p in s.map.pipe_at and not s.pipes[s.map.pipe_at[p]]
+        )
+        if intact and cheb(at, p) <= reach and _line_clear(s, at, p):
+            opts.append(Shoot(p))
     for c in s.entities.values():
         if c.kind == CANISTER and c.present and cheb(at, c.pos) <= reach and _line_clear(s, at, c.pos):
             opts.append(Shoot(c.pos))
@@ -172,9 +172,9 @@ def unit_options(
     if e.charges and has_ability(e, "breach_charge", cfg):
         opts.extend(_charge_options(view, at))
 
-    if e.item == "medical_foam" and e.status == "wounded":
-        opts.append(UseItem(None))
-    elif e.item == "tether" and (not s.gravity or any(st == "broken" for st in s.windows.values())):
+    if (e.item == "medical_foam" and e.status == "wounded") or (
+        e.item == "tether" and (not s.gravity or any(st == "broken" for st in s.windows.values()))
+    ):
         opts.append(UseItem(None))
     elif e.item == "smoke" and targets:
         opts.append(UseItem(at))
@@ -371,4 +371,4 @@ def count_unit_plans(view: SideView, uid: str) -> int:
     n += len(opts) - sum(1 for o in opts if isinstance(o, (Shoot, Overwatch, Shove)))
     ap = unit_ap(e, cfg)
     beats = r.beats
-    return sum(comb(beats, k) * n**k for k in range(0, min(ap, beats) + 1))
+    return sum(comb(beats, k) * n**k for k in range(min(ap, beats) + 1))

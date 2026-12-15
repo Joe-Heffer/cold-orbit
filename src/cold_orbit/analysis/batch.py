@@ -27,6 +27,7 @@ from ..engine.maploader import parse_map
 from ..game import play_game
 from .experience import experience, feature_rows
 from .metrics import chain_rows, game_metrics, turn_rows, usage_rows
+from .report import summarise, write_report
 
 
 def _run_one(args: tuple) -> dict[str, Any]:
@@ -146,7 +147,6 @@ def run_batch(
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    from .report import summarise, write_report
 
     summary = summarise(games_rows, usage, chains, turns, cfg)
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
