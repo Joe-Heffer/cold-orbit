@@ -13,12 +13,12 @@ import pytest
 from cold_orbit.config import load_config
 from cold_orbit.engine.maploader import load_map
 from cold_orbit.engine.mission import new_game
-from cold_orbit.engine.stance import screen_square
 from cold_orbit.engine.state import CREW, CROUCH, GUARD, OPTIC_LINK, PRONE, STAND, GameState
 from cold_orbit.engine.vision import (
     can_see,
     compute_visible_enemies,
     observers,
+    screen_square,
     sight_range,
     visible_tiles,
 )

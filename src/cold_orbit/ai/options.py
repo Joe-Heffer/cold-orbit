@@ -29,9 +29,9 @@ from ..engine.combat import bank_segments, blast_squares
 from ..engine.cover import covered
 from ..engine.grid import DIRS4, DIRS8, Pos, add, cheb
 from ..engine.physics import aimed_throw
-from ..engine.stance import screen_square
 from ..engine.state import CANISTER, UNIT, other
 from ..engine.view import SideView
+from ..engine.vision import screen_square
 from ..engine.weapons import shot_range
 from .paths import bfs, distance_field, goal_squares, path_to, side_squares
 

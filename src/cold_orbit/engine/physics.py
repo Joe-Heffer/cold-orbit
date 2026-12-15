@@ -9,7 +9,7 @@ from .actions import Shove
 from .combat import kill_ejected
 from .context import Ctx
 from .events import EK
-from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, cheb, clamp_dir, sub
+from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, cheb, clamp_dir, extend_line, line, sub
 from .movement import resolve_steps
 from .state import CHARGE, MAG_BOOTS, UNIT
 
@@ -81,8 +81,6 @@ def _eject(ctx: Ctx, ids, cause_of: dict[str, tuple]) -> None:
 
 def throw_path(s, origin: Pos, aim: Pos, max_len: int = 40) -> list[Pos]:
     """Squares a thrown object passes, ending where it lands (G1)."""
-    from .grid import extend_line, line
-
     if origin == aim:
         return [origin]
     pts = list(line(origin, aim)[1:])

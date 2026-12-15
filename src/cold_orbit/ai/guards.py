@@ -40,9 +40,9 @@ from ..engine.actions import (
 from ..engine.cover import covered
 from ..engine.grid import DIRS8, Pos, add, cheb, line
 from ..engine.physics import aimed_throw
-from ..engine.stance import screen_square, unit_sees_unit
 from ..engine.state import CREW, DOOR, GameState
 from ..engine.view import SideView
+from ..engine.vision import screen_square, unit_sees_unit
 from ..engine.weapons import gun_of
 from .options import reachable
 from .paths import distance_field, find_path, goal_squares, path_to

@@ -13,6 +13,7 @@ from ..config import CONDITIONS, Config
 from .abilities import BOND_ABILITIES, KIT_ABILITIES, ability_for, has_ability
 from .grid import DIRS8, Pos, cheb
 from .state import CHARGE, CONSOLES, GAITS, STANCES, UNIT, WALL, WIRED_REFLEXES, GameState
+from .vision import can_see
 from .weapons import shot_range
 
 
@@ -244,8 +245,6 @@ def _can_reach_console(state: GameState, at: Pos, console_pos: Pos, cfg: Config)
         return True
     if not cfg.rules.remote_control:
         return False
-    from .vision import can_see
-
     return can_see(state, at, console_pos, cfg.rules)
 
 

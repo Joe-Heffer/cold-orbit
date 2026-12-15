@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..config import Config
+from .events import EK
 
 # Action class name -> ability required (None: anyone may use it)
 REQUIRED: dict[str, str | None] = {
@@ -116,8 +117,6 @@ def _arm_bond(
 
 
 def _apply_breach_and_clear(ctx: Any, eng_id: str, gun_id: str) -> None:
-    from .events import EK
-
     eng = ctx.s.entities[eng_id]
     order_ev = _active_sync_order(ctx, eng.side, "breach_and_clear")
     if order_ev is None:
@@ -135,8 +134,6 @@ def _apply_breach_and_clear(ctx: Any, eng_id: str, gun_id: str) -> None:
 
 
 def _apply_pin_and_flank(ctx: Any, gun_id: str, sco_id: str) -> None:
-    from .events import EK
-
     gun = ctx.s.entities[gun_id]
     order_ev = _active_sync_order(ctx, gun.side, "pin_and_flank")
     if order_ev is None:
@@ -159,8 +156,6 @@ def _apply_pin_and_flank(ctx: Any, gun_id: str, sco_id: str) -> None:
 
 
 def _apply_mark_and_bank(ctx: Any, sco_id: str, gun_id: str) -> None:
-    from .events import EK
-
     sco = ctx.s.entities[sco_id]
     order_ev = _active_sync_order(ctx, sco.side, "mark_and_bank")
     if order_ev is None:

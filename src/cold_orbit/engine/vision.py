@@ -6,14 +6,16 @@ from collections.abc import Callable
 from functools import lru_cache
 
 from ..config import Rules
-from . import stance
+from .cover import cover_dirs
 from .events import EK
-from .grid import Pos, line, square_block
+from .grid import Pos, add, cheb, line, square_block
 from .state import (
     DOOR,
     OPTIC_LINK,
     PIPE,
+    PRONE,
     SIDES,
+    STAND,
     WALL,
     WINDOW,
     Entity,
@@ -373,6 +375,81 @@ def relay_suspicions(state: GameState) -> None:
                 k.markers.append(marker)
 
 
+# ----- stance and sight (B5, B6, Y3) -----
+
+
+def screen_square(state: GameState, unit: Entity, other: Pos) -> Pos | None:
+    """B5: the low cover (low wall, crate, or console) screening a crouched or prone
+    `unit` from square `other`, or None. The cover must be orthogonally next to the
+    unit, inside the K2 cone that faces `other`, and `other` must be at least two
+    squares away. When two squares qualify, the lowest (x, y) is returned.
+    F6: a stunned unit keeps no screen."""
+    if unit.stance == STAND or unit.stunned or cheb(unit.pos, other) < 2:
+        return None
+    found = [add(unit.pos, d) for d in cover_dirs(other, unit.pos) if state.low_cover(add(unit.pos, d))]
+    return min(found) if found else None
+
+
+def screened_between(state: GameState, a: Entity, b: Pos, rules: Rules) -> bool:
+    """B5: true if `a` is screened from square `b` (so neither sees the other)."""
+    return rules.stance and screen_square(state, a, b) is not None
+
+
+def _sees_from(
+    state: GameState,
+    viewer: Entity,
+    origin: Pos,
+    target: Entity,
+    rules: Rules,
+    keys=None,
+    clear: bool | None = None,
+) -> bool:
+    """`clear` is the line-of-sight result from `origin`, when the caller already has it."""
+    if clear is None:
+        clear = unit_can_see(state, viewer, target.pos, rules, origin=origin, keys=keys)
+    if not clear:
+        return False
+    if not rules.stance:
+        return True
+    if target.stance == PRONE and cheb(origin, target.pos) > rules.prone_sight_range:
+        return False
+    return screen_square(state, target, origin) is None
+
+
+def unit_sees_unit(
+    state: GameState, viewer: Entity, target: Entity, rules: Rules, keys=None, leans: dict | None = None
+) -> bool:
+    """Line of sight between two units: I1 plus screening (B5), prone (B6), peeking round corners (Y3) and optic links (U3).
+
+    `keys` (from `sight_keys`) and `leans` (a dict filled with `lean_origins`
+    by square) save recomputing them when checking many pairs on one unchanged state."""
+    vpos = viewer.pos
+    tpos = target.pos
+    dx = vpos[0] - tpos[0]
+    dy = vpos[1] - tpos[1]
+    dist = max(dx if dx >= 0 else -dx, dy if dy >= 0 else -dy)
+    if dist > sight_range(state, vpos, tpos, rules):
+        return False
+    if rules.stance and target.stance == PRONE and dist > rules.prone_sight_range:
+        return False
+    direct = unit_can_see(state, viewer, tpos, rules, keys=keys)
+    if _sees_from(state, viewer, vpos, target, rules, keys, clear=direct):
+        return True
+    if not rules.lean or direct:
+        return False
+    if leans is None:
+        origins = lean_origins(state, vpos)
+    else:
+        cached = leans.get(vpos)
+        if cached is None:
+            cached = leans[vpos] = lean_origins(state, vpos)
+        origins = cached
+    for lp in origins:
+        if _sees_from(state, viewer, lp, target, rules, keys):
+            return True
+    return False
+
+
 def compute_visible_enemies(state: GameState, side: str, rules: Rules, keys: SightKeys | None = None) -> set[str]:
     out = set()
     if keys is None:
@@ -380,7 +457,7 @@ def compute_visible_enemies(state: GameState, side: str, rules: Rules, keys: Sig
     watchers = observers(state, side)
     leans: dict[Pos, tuple[Pos, ...]] = {}
     for e in state.units(other(side)):
-        if any(stance.unit_sees_unit(state, w, e, rules, keys, leans) for w in watchers):
+        if any(unit_sees_unit(state, w, e, rules, keys, leans) for w in watchers):
             out.add(e.id)
     return out
 
