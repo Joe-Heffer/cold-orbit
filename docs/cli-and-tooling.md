@@ -101,4 +101,6 @@ Rooms are flood-filled from one seed square each. In play, `^` marks a wall blow
 * `src/cold_orbit/ui/`: plain-text renderer, hot-seat play and the replay viewer. No dependencies beyond the standard library.
 * `src/cold_orbit/game.py` and `replay.py`: running a game and saving or re-running it.
 
+Packages import only from the layers below them; [`architecture.md`](architecture.md) gives the order and the checks that enforce it.
+
 Dependencies are kept light: `pydantic` for validating config and maps, standard library for everything else; `pyarrow` is optional (`uv sync --extra parquet`, then `--parquet`).
