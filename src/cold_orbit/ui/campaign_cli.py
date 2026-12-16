@@ -97,7 +97,7 @@ class CampaignCLI:
             self.state, evs = new_campaign(cc, seed)
         self.say(evs)
 
-    def say(self, evs) -> None:
+    def say(self, evs: list[CampaignEvent]) -> None:
         for e in evs:
             if e.text:
                 self.out(f"  day {e.day:>3}  {e.text}")
@@ -139,7 +139,7 @@ class CampaignCLI:
     def command(self, w: list[str]) -> None:
         c = w[0].lower()
 
-        def n(i, default=None):
+        def n(i: int, default: int | None = None) -> int | None:
             return int(w[i]) if len(w) > i else default
 
         if c == "help":
@@ -176,7 +176,7 @@ class CampaignCLI:
         elif c == "lead":
             self.act({"type": "BuyLead"})
         elif c == "choose":
-            self.act({"type": "Choose", "choice": n(1) - 1})
+            self.act({"type": "Choose", "choice": int(w[1]) - 1})
         elif c in ("order", "o"):
             man = w[1].lower()
             ord_ = w[2].lower()
@@ -269,7 +269,7 @@ class CampaignCLI:
             f" · probes {sh.get('probes', 0)}/{sh.get('probe_max', 4)} · cargo {sh['cargo_used']}/{sh['cargo_max']} {sh['cargo'] or ''}"
         )
 
-        def chrome(m):
+        def chrome(m: dict[str, Any]) -> str:
             tags = list(m.get("augments", ())) + (["sealed"] if m.get("sealed") else [])
             return f", {'+'.join(tags)}" if tags else ""
 

@@ -496,6 +496,17 @@ def test_withdraw_leaves_behind_crew_outside_the_dock():
     assert res.withdrawn and res.outcome == "guard_win"
 
 
+def test_terminal_choose_without_a_number_asks_again(cc):
+    """A bare `choose` is a typing slip: the terminal says so instead of crashing."""
+    from cold_orbit.config import default_config
+    from cold_orbit.ui.campaign_cli import CampaignCLI
+
+    cmds = iter(["choose", "quit"])
+    out: list[str] = []
+    CampaignCLI(cc, default_config(), 0, input_fn=lambda _p: next(cmds), output_fn=out.append, colour=False).run()
+    assert any("Did not understand that" in line for line in out)
+
+
 def test_terminal_campaign_flies_and_plays_a_bot_mission(cc, tmp_path):
     from cold_orbit.config import default_config
     from cold_orbit.ui.campaign_cli import CampaignCLI
