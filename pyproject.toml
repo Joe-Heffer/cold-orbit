@@ -48,9 +48,15 @@ target-version = "py312"
 docstring-code-format = true
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "PIE", "PERF", "RET", "T20"]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "PIE", "PERF", "RET", "T20", "RUF", "FURB", "PTH", "A", "ISC"]
 # PERF401 would turn line-by-line report builders into harder-to-read extend calls.
-ignore = ["E501", "PERF401"]
+# RUF001-RUF003 would flag the typographic ×, −, – and curly quotes the house style uses on purpose.
+# ISC004 only asks for parentheses round implicit concatenations in lists; ISC001 and ISC002 catch the missing commas.
+ignore = ["E501", "PERF401", "RUF001", "RUF002", "RUF003", "ISC004"]
+
+[tool.ruff.lint.flake8-builtins]
+# `credits` is the game's currency; the builtin of that name exists only in interactive shells.
+builtins-ignorelist = ["credits"]
 
 [tool.ruff.lint.per-file-ignores]
 # The command line and the maintenance scripts talk to the terminal.

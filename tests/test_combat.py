@@ -236,7 +236,7 @@ def test_w4_one_shot_per_watcher_per_beat():
         #...1.2.#
         #########
     """)
-    s2, ev = run(
+    _s2, ev = run(
         s,
         cfg,
         crew={"g": (Overwatch((7, 1)), None, None)},

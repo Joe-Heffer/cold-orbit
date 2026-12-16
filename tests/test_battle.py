@@ -161,7 +161,7 @@ def test_scram_costs_hull_and_forces_hold_and_vent(cc, rolls):
     s2, evs = apply(s, order("close", "fire"), cc)
     assert s2.battle.scram and any(e.kind == CK.SCRAM and e.data["side"] == "player" for e in evs)
     assert s2.ship.hull == hull - b.scram_hull
-    s3, evs = apply(s2, order("close", "fire"), cc)
+    _s3, evs = apply(s2, order("close", "fire"), cc)
     assert round_event(evs).data["mine"] == ["hold", "vent", "hull"] and round_event(evs).data["forced"]
 
 

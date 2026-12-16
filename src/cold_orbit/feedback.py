@@ -228,8 +228,8 @@ def issue_url(repo: str, b: dict[str, Any], filename: str = "", budget: int = IS
 
 
 # ----- reading an issue back --------------------------------------------------------------------
-_JSON_BLOCK = re.compile(r"```json\s*(\{.*?\})\s*```", re.S)
-_HEADING = re.compile(r"^###\s+(.+?)\s*$", re.M)
+_JSON_BLOCK = re.compile(r"```json\s*(\{.*?\})\s*```", re.DOTALL)
+_HEADING = re.compile(r"^###\s+(.+?)\s*$", re.MULTILINE)
 _ATTACH = re.compile(r"https://github\.com/(?:user-attachments/files|[\w.-]+/[\w.-]+/files)/\d+/[^\s)\]>\"']+\.json")
 
 

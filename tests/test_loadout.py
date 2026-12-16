@@ -136,7 +136,7 @@ def test_e3_a_shotgun_cannot_reach_past_its_range():
 def test_e3_a_shot_rolls_on_its_weapons_curve():
     s, cfg = scenario(HALL, rules={"accuracy": True})
     s.entities["g"].weapon = "marksman"
-    s2, ev = run(s, cfg, crew={"g": (Shoot((12, 1)), None, None)})
+    _s2, ev = run(s, cfg, crew={"g": (Shoot((12, 1)), None, None)})
     shot = next(e for e in ev if e.kind.value == "shot")
     assert shot.data["weapon"] == "marksman"
     want = hit_chance(cfg.rules, 11, flanked=True, gun=gun(cfg, "marksman"))

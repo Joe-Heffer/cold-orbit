@@ -29,7 +29,7 @@ TIGHT = {"turn_pace": 1.0, "turn_slack": 0, "min_turns": 1, "max_turns": 100}
 
 
 def test_o7_the_limit_is_the_walk_at_turn_pace_plus_slack():
-    s, cfg = scenario(SHORT, rules={"turn_pace": 2.0, "turn_slack": 3, "min_turns": 1, "max_turns": 100})
+    s, _cfg = scenario(SHORT, rules={"turn_pace": 2.0, "turn_slack": 3, "min_turns": 1, "max_turns": 100})
     assert s.turn_limit == math.ceil(route_length(s, extraction=False) / 2.0) + 3
 
 

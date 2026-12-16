@@ -170,7 +170,7 @@ def test_b7_prone_unit_off_centre_is_pinned_by_a_blast():
         #G...1...#
         ##########
     """)
-    s2, ev = run(s, cfg, crew={"g": (Throw((4, 1)), None, None)}, guard={"g1": (Stance("prone"), None, None)})
+    s2, _ev = run(s, cfg, crew={"g": (Throw((4, 1)), None, None)}, guard={"g1": (Stance("prone"), None, None)})
     assert s2.entities["g1"].status == "ok" and s2.entities["g1"].pinned
     s3, _ = run(s, cfg, crew={"g": (Throw((4, 1)), None, None)})
     assert s3.entities["g1"].status == "wounded"

@@ -151,7 +151,7 @@ def phase_move(ctx: Ctx) -> None:
                     EK.PUSH_OFF,
                     actor=uid,
                     pos=e.pos,
-                    caused_by=(ctx.env_cause("gravity"),) + ctx.act_causes(uid),
+                    caused_by=(ctx.env_cause("gravity"), *ctx.act_causes(uid)),
                     dir=DIR_NAMES.get(d, str(d)),
                 )
                 e.vel = d

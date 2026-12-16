@@ -89,7 +89,7 @@ def key_rgba(data: bytes, lo: int = 40, hi: int = 110) -> bytes:
     span = hi - lo
     for i in range(0, len(out), 4):
         r, g, b, a = out[i], out[i + 1], out[i + 2], out[i + 3]
-        m = r if r > b else b
+        m = max(b, r)
         green = g - m
         if green <= lo:
             if green > 0:

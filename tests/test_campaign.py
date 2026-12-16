@@ -196,7 +196,7 @@ def test_choice_resolves_encounter_and_flight_continues(cc):
         card = cc.encounters[s.encounter.card]
         i = next(i for i, c in enumerate(card.choices) if not c.success.board and not c.needs_credits)
         s2, evs = apply(s, Choose(i), cc)
-        assert s2.encounter is None or s2.encounter.leg == s.encounter.leg and s2.encounter.segment > s.encounter.segment
+        assert s2.encounter is None or (s2.encounter.leg == s.encounter.leg and s2.encounter.segment > s.encounter.segment)
         assert "choice_made" in kinds(evs)
         assert all(e.caused_by for e in evs if e.kind == CK.CHECK)
         return
@@ -352,7 +352,7 @@ def test_contract_mission_debrief_pays_and_moves_reputation(cc):
     crew[0]["status"] = "wounded"
     crew[1]["status"] = "dead"
     crew[2]["item"] = None
-    s3, evs = apply(s2, Debrief({"outcome": "crew_win", "reason": "won", "crew": crew}), cc)
+    s3, _evs = apply(s2, Debrief({"outcome": "crew_win", "reason": "won", "crew": crew}), cc)
     assert s3.arc_stage == 1 and s3.credits == s2.credits + cc.arc[0].pay
     assert s3.rep["inner"] == s2.rep["inner"] + cc.rules.contract_rep_gain
     assert s3.rep["belt"] == s2.rep["belt"] - cc.rules.contract_rep_loss
@@ -519,7 +519,7 @@ def test_terminal_campaign_flies_and_plays_a_bot_mission(cc, tmp_path):
     s = cli.run()
     text = "\n".join(out)
     assert "Gateway Ring" in text and "Cold Ledger" in text
-    assert s.station == "gateway" and s.stats.get("missions", 0) == 1 or s.outcome
+    assert (s.station == "gateway" and s.stats.get("missions", 0) == 1) or s.outcome
     assert (tmp_path / "s.json").exists() or s.outcome
 
 

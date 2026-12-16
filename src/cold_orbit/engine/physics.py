@@ -74,7 +74,7 @@ def _eject(ctx: Ctx, ids, cause_of: dict[str, tuple]) -> None:
                 EK.EJECTED,
                 target=eid,
                 pos=e.pos,
-                caused_by=tuple(cause_of.get(eid, ())) + (ctx.env_cause(key),),
+                caused_by=(*cause_of.get(eid, ()), ctx.env_cause(key)),
             )
             kill_ejected(ctx, e, ev)
 

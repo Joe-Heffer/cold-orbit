@@ -387,7 +387,7 @@ def overwatch_set(ctx: Ctx) -> dict[str, tuple[Pos, int, bool]]:
     for uid, act in ctx.acting(Overwatch):
         e = ctx.s.entities[uid]
         aim_ev = take_aim(ctx, uid)
-        ev = ctx.emit(EK.OVERWATCH_SET, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid) + (aim_ev,), aim=act.aim)
+        ev = ctx.emit(EK.OVERWATCH_SET, actor=uid, pos=e.pos, caused_by=(*ctx.act_causes(uid), aim_ev), aim=act.aim)
         out[uid] = (act.aim, ev, aim_ev is not None)
     return out
 
@@ -493,7 +493,7 @@ def phase_shoot(ctx: Ctx) -> None:
         e = s.entities[uid]
         ev = ctx.reserve()
         aim_ev = take_aim(ctx, uid)
-        causes = ctx.act_causes(uid) + (aim_ev,)
+        causes = (*ctx.act_causes(uid), aim_ev)
         lean = None
         if isinstance(act, Shoot):
             if ctx.r.lean:
@@ -502,7 +502,7 @@ def phase_shoot(ctx: Ctx) -> None:
         else:
             segs = bank_segments(s, e.pos, act.bounce, act.aim) or [(e.pos, act.bounce)]
         end, extra, _hit, bond_ev = _trace(ctx, uid, segs[0][0], segs, ev, effects, aimed=aim_ev is not None)
-        causes = causes + (bond_ev,)
+        causes = (*causes, bond_ev)
         if s.in_doorway(e.pos):
             extra["from_doorway"] = True
         if lean is not None:

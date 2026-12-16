@@ -79,7 +79,7 @@ def contributions(events: list[Event], crew_ids: set[str]) -> dict[int, set[str]
         if ev.kind not in OUTCOME_KINDS:
             continue
         side = favours(ev, crew_ids)
-        for a in ancestors(ev, by_id) + [ev]:
+        for a in [*ancestors(ev, by_id), ev]:
             out.setdefault(a.id, set()).add(side)
     return out
 

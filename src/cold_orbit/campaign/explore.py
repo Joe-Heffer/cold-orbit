@@ -243,7 +243,7 @@ def depart_orbit(ctx: Ctx, a: Orbit, fly_fn) -> None:
     if s.free_flight is not None:
         ap = body_approach(s, cc, a.body)
         if ap["can_orbit"]:
-            watch = int(round(s.free_flight.day_frac * cc.rules.watches_per_day)) % cc.rules.watches_per_day
+            watch = round(s.free_flight.day_frac * cc.rules.watches_per_day) % cc.rules.watches_per_day
             enter_orbit(ctx, a.body, watch=watch, manual=True)
             return
     p = plot_body(s, a.body, a.throttle, cc)

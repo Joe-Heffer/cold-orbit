@@ -61,7 +61,7 @@ def test_hotseat_scripted_game_saves_replay(tmp_path):
         clear=False,
         pause=False,
     )
-    state, rec, path = hs.run()
+    _state, rec, path = hs.run()
     assert path and replay.verify(replay.load(path))[0]
     assert rec.turns[0].plans["crew"]["eng"][0].path[-1] == (3, 8)
     text = "\n".join(out)

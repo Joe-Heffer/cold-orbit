@@ -11,7 +11,7 @@ Styles:
 from __future__ import annotations
 
 import random
-from typing import Any
+from typing import Any, ClassVar
 
 STYLES = ("mercenary", "trader", "cautious", "prospector")
 
@@ -398,7 +398,12 @@ class CampaignBot:
 
     # U5, U6: the chrome each role wants first. Bots never plan the extra reflex square
     # (U4), so they do not buy wired reflexes.
-    CHROME = {"engineer": ("air_tank", "mag_boots"), "scout": ("optic_link",), "gunner": ("mag_boots",), "leader": ("mag_boots",)}
+    CHROME: ClassVar[dict[str, tuple[str, ...]]] = {
+        "engineer": ("air_tank", "mag_boots"),
+        "scout": ("optic_link",),
+        "gunner": ("mag_boots",),
+        "leader": ("mag_boots",),
+    }
     DEBT_LIMIT = 1500  # the mercenary finances while it owes less than this
 
     def chrome(self, v, d, svc) -> dict[str, Any] | None:

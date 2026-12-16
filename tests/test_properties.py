@@ -51,7 +51,7 @@ def plans(draw, state, side):
             elif kind == "stance":
                 slots.append(Stance(draw(st.sampled_from(["stand", "crouch", "prone"]))))
             elif kind == "shoot":
-                slots.append(Shoot(draw(st.sampled_from(floor + [(3, 0), (2, 7)]))))
+                slots.append(Shoot(draw(st.sampled_from([*floor, (3, 0), (2, 7)]))))
             elif kind == "overwatch":
                 aim = draw(st.sampled_from(floor))
                 slots.append(Overwatch(aim) if aim != u.pos else None)

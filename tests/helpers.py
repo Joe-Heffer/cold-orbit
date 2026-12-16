@@ -19,7 +19,7 @@ def _rooms(rows: list[str]) -> dict[str, tuple[int, int]]:
     seeds = {}
     for y, row in enumerate(rows):
         for x, ch in enumerate(row):
-            if (x, y) in seen or not (ch in ".o*" or ch in CONSOLES or ch.isalnum()) or ch in "W":
+            if (x, y) in seen or not (ch in ".o*" or ch in CONSOLES or ch.isalnum()) or ch == "W":
                 continue
             if ch == "#" or ch == "+" or ch == "~":
                 continue

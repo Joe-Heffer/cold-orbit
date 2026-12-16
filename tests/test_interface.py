@@ -26,7 +26,7 @@ CASES = {
 
 
 def _session(cmds):
-    it = iter(cmds + ["quit"])
+    it = iter([*cmds, "quit"])
     out: list[str] = []
     hs = HotSeat(
         load_map("maps/repossession.toml"),

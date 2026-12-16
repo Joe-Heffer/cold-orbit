@@ -13,27 +13,27 @@ from .state import GameState
 
 class Ctx:
     __slots__ = (
-        "s",
-        "cfg",
-        "r",
-        "slots",
-        "slot_ids",
-        "events",
-        "turn",
-        "beat",
-        "phase",
-        "retimed",
-        "hits",
-        "pins",
-        "noises",
-        "sparks",
-        "listening",
-        "triggers",
-        "sync_orders",
-        "bond_buffs",
-        "watchers",
         "aimed",
+        "beat",
         "beat_start_index",
+        "bond_buffs",
+        "cfg",
+        "events",
+        "hits",
+        "listening",
+        "noises",
+        "phase",
+        "pins",
+        "r",
+        "retimed",
+        "s",
+        "slot_ids",
+        "slots",
+        "sparks",
+        "sync_orders",
+        "triggers",
+        "turn",
+        "watchers",
     )
 
     def __init__(self, state: GameState, cfg: Config, slots: dict[str, list[Any]]):
@@ -137,7 +137,7 @@ class Ctx:
     def hit(self, target: str, causes: tuple[int | None, ...], pos: Pos, **data) -> None:
         e = self.s.entities[target]
         mc = e.motion_cause
-        hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=tuple(causes) + (mc,), **data)
+        hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=(*causes, mc), **data)
         self.hits.append((target, (hit_id,), pos))
 
     def pin(self, target: str, causes: tuple[int | None, ...], pos: Pos, cover: Pos | None) -> None:

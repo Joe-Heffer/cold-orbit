@@ -11,7 +11,7 @@ Vec = tuple[float, float]
 
 
 class _OrbitalIndex:
-    __slots__ = ("bodies", "faction_stations", "massive_bodies", "strain_items", "pos_cache")
+    __slots__ = ("bodies", "faction_stations", "massive_bodies", "pos_cache", "strain_items")
 
     def __init__(self, cc: CampaignConfig) -> None:
         bodies: dict[str, tuple[str | None, float, float, float, float, float, float, float, float, bool]] = {}

@@ -97,7 +97,7 @@ def make_contract(s: CampaignState, cc: CampaignConfig, station: str, sites: lis
     alert = roll(s.seed, "alert", *key) < r.alert_share
     au = dist(position(cc, st.body, s.day), position(cc, sx.body, s.day))
     pay = (r.contract_pay + au * r.contract_pay_per_au) * (r.alert_pay if alert else 1.0)
-    pay = int(round(pay / 10.0)) * 10
+    pay = round(pay / 10.0) * 10
     days = math.ceil(au / r.throttles["cruise"].speed)
     client = st.faction
     target = sx.faction

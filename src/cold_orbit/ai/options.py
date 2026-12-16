@@ -203,7 +203,7 @@ def flash_options(view: SideView, uid: str, at: Pos, limit: int = 2) -> list:
     lands: set[Pos] = set()
     targets = [t for t in enemy_targets(view) if 1 < cheb(at, t) <= r.throw_range + 1]
     for t in sorted(targets, key=lambda p: (cheb(at, p), p))[:limit]:
-        aims = [t] + sorted((add(t, d) for d in DIRS8), key=lambda q: (cheb(at, q), q))
+        aims = [t, *sorted((add(t, d) for d in DIRS8), key=lambda q: (cheb(at, q), q))]
         for aim in aims:
             if not s.map.in_bounds(aim) or s.blocks_effect(aim) or not 1 < cheb(at, aim) <= r.throw_range:
                 continue

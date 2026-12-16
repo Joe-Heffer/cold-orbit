@@ -347,4 +347,4 @@ def test_validate_docked_service_rejections(cc):
 
     assert any("wait 1 to" in m for m in validate(s, Wait(0), cc))
     bogus_action: object = "bogus"
-    assert any("unknown action" in m for m in validate(s, bogus_action, cc))  # noqa: ARG005
+    assert any("unknown action" in m for m in validate(s, bogus_action, cc))

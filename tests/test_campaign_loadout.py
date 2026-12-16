@@ -31,7 +31,7 @@ def test_c1_the_crew_start_with_their_roles_weapon(cc):
 
 def test_m6_weapons_and_kit_can_be_bought_into_the_locker(cc):
     s = start(cc)
-    s2, evs = apply(s, Outfit(None, "weapon:shotgun"), cc)
+    s2, _evs = apply(s, Outfit(None, "weapon:shotgun"), cc)
     s2, _ = apply(s2, Outfit(None, "grenades", 2), cc)
     s2, _ = apply(s2, Outfit(None, "item:smoke"), cc)
     assert s2.locker == {"weapon:shotgun": 1, "grenades": 2, "item:smoke": 1}

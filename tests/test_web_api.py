@@ -312,11 +312,11 @@ def test_sfx_files_are_wired_in_frontend():
     sfx_js = (ROOT / "web" / "js" / "sfx.js").read_text(encoding="utf-8")
     anim_js = (ROOT / "web" / "js" / "anim.js").read_text(encoding="utf-8")
 
-    clips_m = re.search(r"const CLIPS = \[(.*?)\];", sfx_js, re.S)
+    clips_m = re.search(r"const CLIPS = \[(.*?)\];", sfx_js, re.DOTALL)
     assert clips_m is not None
     clips = set(re.findall(r'"([a-z0-9_]+)"', clips_m.group(1)))
 
-    clip_of_m = re.search(r"const CLIP_OF = \{(.*?)\};", anim_js, re.S)
+    clip_of_m = re.search(r"const CLIP_OF = \{(.*?)\};", anim_js, re.DOTALL)
     assert clip_of_m is not None
     mapped = set(re.findall(r':\s*"([a-z0-9_]+)"', clip_of_m.group(1)))
 
@@ -475,12 +475,12 @@ def test_all_locations_have_soundtracks_and_ambience():
     music_js = (ROOT / "web" / "js" / "music.js").read_text(encoding="utf-8")
     ambience_js = (ROOT / "web" / "js" / "ambience.js").read_text(encoding="utf-8")
 
-    tracks_m = re.search(r"const TRACKS = \[(.*?)\];", music_js, re.S)
+    tracks_m = re.search(r"const TRACKS = \[(.*?)\];", music_js, re.DOTALL)
     assert tracks_m is not None
     tracks = re.findall(r'"([^"]+)"', tracks_m.group(1))
     assert tracks
 
-    scenes_m = re.search(r"const SCENES = \{(.*?)\n\};", music_js, re.S)
+    scenes_m = re.search(r"const SCENES = \{(.*?)\n\};", music_js, re.DOTALL)
     assert scenes_m is not None
     scenes: dict[str, list[str]] = {}
     for line in scenes_m.group(1).splitlines():
@@ -494,7 +494,7 @@ def test_all_locations_have_soundtracks_and_ambience():
             stems = [s.replace("${CAMPAIGN}", "audio/campaign/") for s in re.findall(r'["`]([^"`]+)["`]', expr)]
             scenes[key] = stems
 
-    places_m = re.search(r"const PLACES = \[(.*?)\];", ambience_js, re.S)
+    places_m = re.search(r"const PLACES = \[(.*?)\];", ambience_js, re.DOTALL)
     assert places_m is not None
     places = set(re.findall(r'"([^"]+)"', places_m.group(1)))
 
@@ -513,7 +513,7 @@ def test_all_locations_have_soundtracks_and_ambience():
 
     # Every station in system.toml resolves to a defined scene and room-tone place.
     for sid, st in cc.stations.items():
-        place = st.faction if st.faction else ("hulk" if sid == "hulk" else "ship")
+        place = st.faction or ("hulk" if sid == "hulk" else "ship")
         scene = f"station-{sid}" if f"station-{sid}" in scenes else ("hulk" if place == "hulk" else f"faction-{place}")
         assert scene in scenes, f"station {sid} ({st.name}) resolved to unknown music scene {scene!r}"
         assert place in places, f"station {sid} ({st.name}) has no ambience room tone ({place!r})"

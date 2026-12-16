@@ -72,7 +72,7 @@ def run_campaign(cc: CampaignConfig, cfg: Config, seed: int, style: str = "merce
             break
         if s.mission is not None:
             m = s.mission
-            res, rec = play_mission(m, cfg, crew_policy)
+            res, _rec = play_mission(m, cfg, crew_policy)
             missions.append(
                 {
                     "seed": seed,

@@ -77,7 +77,7 @@ def test_power_on_sparks_ice_dust_and_redundant_on_is_noop():
     assert "ignited" in kinds(evs1)
 
     # Switching power "on" again while already on emits nothing.
-    s2, evs2 = run(s1, cfg, crew={"e": (Interact("power:c1", "on"), None, None)})
+    _s2, evs2 = run(s1, cfg, crew={"e": (Interact("power:c1", "on"), None, None)})
     assert "power_changed" not in kinds(evs2)
 
 

@@ -31,7 +31,7 @@ def test_power_cut_by_engineer_darkens_room():
         circuits={"main": (["r1"], (8, 1))},
     )
     assert "e" in s.knowledge["guard"].visible
-    s2, ev = run(s, cfg, crew={"e": (Interact("power:main", "off"), None, None)})
+    s2, _ = run(s, cfg, crew={"e": (Interact("power:main", "off"), None, None)})
     assert s2.power["main"] is False
     assert "e" not in s2.knowledge["guard"].visible
 
@@ -73,7 +73,7 @@ def test_p4_newtons_cradle_and_impact_harm():
         #G..1....#
         ##########
     """)
-    s2, ev = run(s, cfg, crew={"g": (Move(((2, 1),)), None, None)})
+    s2, _ = run(s, cfg, crew={"g": (Move(((2, 1),)), None, None)})
     # gunner drifts into g1: both hurt (drift 2 >= impact 2); g1 takes the velocity
     assert s2.entities["g1"].status == "wounded"
     assert s2.entities["g"].status == "wounded"
@@ -175,7 +175,7 @@ def test_vent_plus_gravity_off_keeps_things_moving():
         rules={"vent_rate": 100.0, "vent_pull": 1, "vent_reach": 20},
     )
     s.gravity = False
-    s2, ev = run(s, cfg, crew={"g": (Shoot((5, 0)), None, None)})
+    s2, _ = run(s, cfg, crew={"g": (Shoot((5, 0)), None, None)})
     crate = s2.entities["crate1"]
     assert crate.pos != (2, 3) or crate.status == "gone"
 
@@ -193,7 +193,7 @@ def test_breach_seal_stops_venting():
     s, cfg = scenario(VENT_ROOM)
     s.entities["e"] = s.entities["g"].__class__("e", "unit", (2, 1), side="crew", role="engineer", item="breach_seal")
     s.windows["W1"] = "broken"
-    s2, ev = run(s, cfg, crew={"e": (UseItem((3, 0)), None, None)})
+    s2, _ = run(s, cfg, crew={"e": (UseItem((3, 0)), None, None)})
     assert s2.windows["W1"] == "sealed"
 
 
@@ -293,7 +293,7 @@ def test_grenade_ignites_dust_cloud():
     """,
         rules={"dust_radius": 3, "blast_radius": 1},
     )
-    s2, ev = run(s, cfg, crew={"g": (Shoot((4, 1)), Throw((4, 1)), None)})
+    _s2, ev = run(s, cfg, crew={"g": (Shoot((4, 1)), Throw((4, 1)), None)})
     assert "ignited" in kinds(ev)
     ign = _ev(ev, "ignited")[0]
     det = _ev(ev, "detonated")[0]
@@ -317,7 +317,7 @@ def test_l1_command_fires_when_enemy_seen():
         "l": (Command("g", from_beat=3, to_beat=2, condition="ally_wounded"), None, None),
         "g": (None, None, Shoot((7, 2))),
     }
-    s2, ev = run(s, cfg, crew=plan)
+    _s2, ev = run(s, cfg, crew=plan)
     assert "command_set" in kinds(ev)
     assert "command_fired" not in kinds(ev)  # nobody was wounded
 
@@ -354,7 +354,7 @@ def test_objective_and_extraction_win():
         ########
     """)
     s.entities["e"].pos = (2, 1)
-    s2, ev = run(s, cfg, crew={"e": (Interact("drill", "start"), None, None)})
+    s2, _ = run(s, cfg, crew={"e": (Interact("drill", "start"), None, None)})
     assert s2.objective_done
     assert s2.outcome == "crew_win"  # single room is also the extraction room
 

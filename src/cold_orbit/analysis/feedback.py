@@ -37,8 +37,8 @@ def gh_api(path: str) -> Any:
 
 def download(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "cold-orbit-feedback"})
-    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 (GitHub attachment links only)
-        return r.read()
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()  # GitHub attachment links only
 
 
 def _issues(repo: str, api: Callable[[str], Any]) -> Iterable[dict]:
@@ -95,7 +95,7 @@ def pull(
                 data = json.loads(fetch(url))
                 from_file = fb.clean(data)
                 break
-            except Exception as e:  # noqa: BLE001 (a bad attachment must not stop the pull)
+            except Exception as e:  # a bad attachment must not stop the pull
                 log(f"issue {n}: could not read {url}: {e}")
         if from_file is None:
             counts["without replay"] += 1

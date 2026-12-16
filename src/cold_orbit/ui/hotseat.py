@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from .. import replay
 from ..ai.paths import find_path
@@ -201,9 +201,10 @@ class HotSeat:
         rec.outcome = state.outcome
         rec.outcome_reason = state.outcome_reason
         if self.replay_dir:
-            os.makedirs(self.replay_dir, exist_ok=True)
+            replay_dir = Path(self.replay_dir)
+            replay_dir.mkdir(parents=True, exist_ok=True)
             stamp = time.strftime("%Y%m%d-%H%M%S")
-            path = str(replay.save(rec, os.path.join(self.replay_dir, f"{stamp}-{self.smap.name.lower()}-{self.seed}.json")))
+            path = str(replay.save(rec, replay_dir / f"{stamp}-{self.smap.name.lower()}-{self.seed}.json"))
             self.out(f"Replay saved to {path}")
         if state.outcome:
             self.out(f"Result: {state.outcome} ({state.outcome_reason}) after {len(rec.turns)} turns.")

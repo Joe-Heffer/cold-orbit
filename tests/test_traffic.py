@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 
 import pytest
@@ -89,7 +90,7 @@ def test_each_craft_flies_voyage_after_voyage_from_where_it_docked(cc):
     for cls, h in T._fleets(cc):
         vs = T._voyages(cc, 6, cls, h, 200)["list"]
         assert vs and vs[-1]["depart"] > 200
-        for a, b in zip(vs, vs[1:], strict=False):
+        for a, b in itertools.pairwise(vs):
             assert b["origin"] == a["dest"]
             assert t.layover_min <= b["depart"] - a["arrive"] <= t.layover_max
         names[vs[0]["name"]] = names.get(vs[0]["name"], 0) + 1

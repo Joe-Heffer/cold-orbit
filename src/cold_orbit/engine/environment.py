@@ -76,7 +76,7 @@ def phase_interact(ctx: Ctx) -> None:
     for feature in sorted(settings):
         lst = settings[feature]
         values = {v for v, _ in lst}
-        actor = sorted(u for _, u in lst)[0]
+        actor = min(u for _, u in lst)
         if len(values) > 1:
             ctx.emit(EK.CONTESTED, actor=actor, target=feature, values=sorted(values))
             continue
