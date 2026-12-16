@@ -1,0 +1,4 @@
+# Bulk reformatting commits, skipped by git blame:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# style: adopt ruff format at 140 columns
+bfaf613a29fe29652506b9f82f606a200f5b97cd
