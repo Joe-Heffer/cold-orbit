@@ -30,9 +30,9 @@ from .checks import (
     findings_json,
     load_cell,
     load_thresholds,
-    pacing_stats,
     run_checks,
 )
+from .traces import pacing_stats
 
 
 @dataclass
@@ -333,7 +333,7 @@ def decide(
     v = th["verdict"]
     hard: list[tuple[bool, str]] = []
     prev_by = {c.name: c for c in prev_cells}
-    aims_to_lower_wins = target is not None and target.split(":")[0] in ("too-easy",)
+    aims_to_lower_wins = target is not None and target.split(":")[0] == "too-easy"
 
     new = [(k, f["rank"]) for k, f in cf.items() if k not in pf and f["rank"] > v["max_new_rank"]]
     hard.append(

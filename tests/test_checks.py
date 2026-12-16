@@ -8,9 +8,9 @@ from cold_orbit.analysis.checks import (
     check_harm,
     check_planning,
     load_thresholds,
-    pacing_stats,
 )
 from cold_orbit.analysis.experience import experience
+from cold_orbit.analysis.traces import pacing_stats
 from cold_orbit.config import default_config
 from cold_orbit.engine.events import EK, Event
 from cold_orbit.game import GameRecord, TurnRecord
@@ -56,7 +56,7 @@ def _cell(crew: str, wins: list[int], **cols) -> Cell:
         {"seed": str(i), "crew_win": str(w), "turns": "10", "crew_dead": "0", **{k: str(v) for k, v in cols.items()}}
         for i, w in enumerate(wins)
     ]
-    return Cell(crew, Path("."), "m", crew, "ai", False, games, [], [], {})
+    return Cell(crew, Path(), "m", crew, "ai", False, games, [], [], {})
 
 
 def test_difficulty_and_skill_gap():

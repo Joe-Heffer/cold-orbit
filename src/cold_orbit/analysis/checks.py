@@ -11,6 +11,7 @@ past. A finding's rank weights severity by the share of cells it shows up in.
 from __future__ import annotations
 
 import csv
+import itertools
 import json
 import tomllib
 from collections import defaultdict
@@ -20,6 +21,8 @@ from statistics import mean
 from typing import Any
 
 from ..engine.events import COMBO_KINDS
+from .traces import as_int as _i
+from .traces import pacing_stats
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CHECKS = ROOT / "config" / "checks.toml"
@@ -181,91 +184,9 @@ def _col(games: list[dict], key: str) -> bool:
     return bool(games) and key in games[0]
 
 
-def _i(v) -> int:
-    try:
-        return int(float(v))
-    except (TypeError, ValueError):
-        return 0
-
-
 def _worst(cell: Cell, key, k: int = 3) -> list[str]:
     rows = sorted(cell.games, key=key, reverse=True)[:k]
     return [cell.replay(g["seed"]) for g in rows]
-
-
-# ----- win-probability traces ----------------------------------------------------
-
-
-def _bucket(f: dict, max_turns: int) -> tuple:
-    d = _i(f.get("goal_dist"))
-    # O7: each game carries its own limit; features from older runs fall back to `max_turns`.
-    left = (_i(f.get("turn_limit")) or max_turns) - _i(f["turn"])
-    return (
-        _i(f["crew_alive"]),
-        _i(f["crew_wounded"]),
-        min(_i(f["guards_alive"]), 4) // 2,
-        _i(f["objective"]),
-        0 if d <= 2 else 1 if d <= 6 else 2,
-        0 if left <= 2 else 1 if left <= 6 else 2,
-    )
-
-
-def win_traces(cell: Cell, max_turns: int = 20) -> dict[str, list[float]]:
-    """Estimated crew win chance after each turn of each game, from how often games
-    in a similar position were won in this cell (leave-one-game-out, with fall-back
-    to a coarser position and a prior). A rough instrument for pacing, not a model
-    of the game."""
-    fine: dict[tuple, list[int]] = defaultdict(lambda: [0, 0])
-    coarse: dict[tuple, list[int]] = defaultdict(lambda: [0, 0])
-    for f in cell.features:
-        b = _bucket(f, max_turns)
-        w = _i(f["crew_win"])
-        fine[b][0] += w
-        fine[b][1] += 1
-        coarse[b[:1] + b[3:4]][0] += w
-        coarse[b[:1] + b[3:4]][1] += 1
-    prior = cell.win_rate
-    by_seed: dict[str, list[dict]] = defaultdict(list)
-    for f in cell.features:
-        by_seed[f["seed"]].append(f)
-    out = {}
-    for seed, rows in by_seed.items():
-        rows.sort(key=lambda f: _i(f["turn"]))
-        trace = [prior]
-        for f in rows:
-            b = _bucket(f, max_turns)
-            w = _i(f["crew_win"])
-            cw, cn = coarse[b[:1] + b[3:4]]
-            cw, cn = cw - w, cn - 1
-            p_coarse = (cw + 2 * prior) / (cn + 2) if cn >= 0 else prior
-            fw, fn = fine[b]
-            fw, fn = fw - w, fn - 1
-            p = (fw + 3 * p_coarse) / (fn + 3) if fn >= 0 else p_coarse
-            if _i(f["crew_alive"]) == 0:
-                p = 0.0
-            trace.append(p)
-        if rows:
-            trace[-1] = float(_i(rows[-1]["crew_win"]))
-        out[seed] = trace
-    return out
-
-
-def pacing_stats(cell: Cell, th: dict) -> dict[str, dict]:
-    traces = win_traces(cell)
-    out = {}
-    lvl = th["decided_level"]
-    for seed, tr in traces.items():
-        swings = sum(1 for a, b in zip(tr, tr[1:-1], strict=False) if abs(b - a) >= th["swing_size"])
-        crosses = sum(1 for a, b in zip(tr, tr[1:-1], strict=False) if (a - 0.5) * (b - 0.5) < 0)
-        won = tr[-1] >= 0.5
-        decided = len(tr) - 1
-        for i in range(len(tr) - 1, -1, -1):
-            settled = tr[i] >= lvl if won else tr[i] <= 1 - lvl
-            if not settled:
-                break
-            decided = i
-        out[seed] = {"swings": swings, "lead_changes": crosses, "after_decided": len(tr) - 1 - decided}
-    return out
 
 
 # ----- checks -------------------------------------------------------------------
@@ -348,7 +269,7 @@ def check_planning(cells: list[Cell], th: dict) -> list[Finding]:
             (c for c in group if not c.style and c.family in th["difficulty"] and c.family != "lookahead"),
             key=lambda c: list(th["difficulty"]).index(c.family),
         )
-        for a, b in zip(ladder, ladder[1:], strict=False):
+        for a, b in itertools.pairwise(ladder):
             if b.family in ("lookahead", "beam", "greedy") and a.win_rate - b.win_rate > 0.1:
                 out.append(
                     Finding(
@@ -570,7 +491,7 @@ def check_harm(cells: list[Cell], th: dict) -> list[Finding]:
     out = []
     h = th["harm"]
     for c in cells:
-        if c.n < th["min_games"] or c.family in ("random",):
+        if c.n < th["min_games"] or c.family == "random":
             continue
         harm = sum(_i(g.get("crew_harm")) for g in c.games)
         if harm < h["min_harm"]:
@@ -644,7 +565,7 @@ def check_confusion(cells: list[Cell], th: dict) -> list[Finding]:
     out = []
     lim = th["confusion"]["max_per_game"]
     for c in cells:
-        if c.n < th["min_games"] or c.family in ("random",):
+        if c.n < th["min_games"] or c.family == "random":
             continue
         per = mean(_i(g.get("confusion_total")) for g in c.games)
         if per > lim:
@@ -734,7 +655,7 @@ def check_ambush(cells: list[Cell], th: dict) -> list[Finding]:
     out = []
     a = th["ambush"]
     for c in cells:
-        if c.n < th["min_games"] or c.family in ("random",) or not _col(c.games, "crew_deaths"):
+        if c.n < th["min_games"] or c.family == "random" or not _col(c.games, "crew_deaths"):
             continue
         deaths = _pooled([c], "crew_deaths")
         if deaths < a["min_deaths"]:
