@@ -6,6 +6,7 @@ import json
 import re
 import struct
 from pathlib import Path
+from typing import Any
 
 from cold_orbit import web_api
 from cold_orbit.config import DEFAULT_CONFIG_PATH
@@ -181,7 +182,7 @@ def test_breach_charge_options_and_hole_view():
     assert [5, 10] in inner["blast"] and [7, 10] in inner["blast"]
     hull = s.options(eng["id"], [1, 10])["charges"]
     assert any(c["hull"] and c["wall"] == [0, 10] for c in hull)
-    plan = {eng["id"]: [None, None, None]}
+    plan: dict[str, list[dict[str, Any] | None]] = {eng["id"]: [None, None, None]}
     plan[eng["id"]][0] = {"type": "Move", "path": [[2, 10], [3, 10], [4, 10]]}
     plan[eng["id"]][1] = {"type": "Move", "path": [[5, 10]]}
     assert s.validate(plan) == []

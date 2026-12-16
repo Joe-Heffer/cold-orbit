@@ -59,7 +59,8 @@ def generate(clip: str, text: str, voice: dict, key: str) -> bytes:
     )
     try:
         with urllib.request.urlopen(req, timeout=180) as resp:
-            return resp.read()
+            audio: bytes = resp.read()
+            return audio
     except urllib.error.HTTPError as err:
         detail = err.read().decode(errors="replace")[:300]
         raise RuntimeError(f"{clip}: HTTP {err.code}: {detail}") from err

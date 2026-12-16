@@ -29,7 +29,7 @@ from ..engine.combat import bank_segments, blast_squares
 from ..engine.cover import covered
 from ..engine.grid import DIRS4, DIRS8, Pos, add, cheb
 from ..engine.physics import aimed_throw
-from ..engine.state import CANISTER, UNIT, other
+from ..engine.state import CANISTER, UNIT, Entity, GameState, other
 from ..engine.view import SideView
 from ..engine.vision import screen_square
 from ..engine.weapons import shot_range
@@ -181,7 +181,7 @@ def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_move
     return opts
 
 
-def flash_area(s, land: Pos, radius: int) -> set[Pos]:
+def flash_area(s: GameState, land: Pos, radius: int) -> set[Pos]:
     """F2: the squares a flashbang going off at `land` would stun."""
     return {p for p in blast_squares(s, land, radius) if not s.blocks_effect(p)}
 
@@ -238,13 +238,13 @@ def _charge_options(view: SideView, at: Pos) -> list:
     return out
 
 
-def _screened_at(s, e, p: Pos, threat: Pos) -> bool:
+def _screened_at(s: GameState, e: Entity, p: Pos, threat: Pos) -> bool:
     """B5: would `e`, crouched at `p`, be screened from `threat`?"""
     probe = type(e)(e.id, e.kind, p, stance="crouch")
     return screen_square(s, probe, threat) is not None
 
 
-def _sneak_options(view: SideView, e, parent: dict, dests: list[Pos], goal: dict, targets: list[Pos]) -> list:
+def _sneak_options(view: SideView, e: Entity, parent: dict, dests: list[Pos], goal: dict, targets: list[Pos]) -> list:
     """B2, B4: a silent goal-ward sneak, and a sneak to a square screened from the
     nearest enemy by a low wall."""
     s = view.state
@@ -261,7 +261,7 @@ def _sneak_options(view: SideView, e, parent: dict, dests: list[Pos], goal: dict
     return [Move(tuple(path_to(parent, p)), "sneak") for p in dict.fromkeys(out)]
 
 
-def _stance_options(view: SideView, e, at: Pos, targets: list[Pos]) -> list:
+def _stance_options(view: SideView, e: Entity, at: Pos, targets: list[Pos]) -> list:
     """B3: stand up to shoot, crouch behind a low wall facing an enemy, or go prone
     when the nearest enemy is beyond `prone_sight_range` (B6)."""
     s = view.state
@@ -309,7 +309,7 @@ def _overwatch_options(view: SideView, at: Pos, targets: list[Pos], limit: int =
     return out
 
 
-def _extend(s, a: Pos, b: Pos, rng: int) -> Pos:
+def _extend(s: GameState, a: Pos, b: Pos, rng: int) -> Pos:
     """The furthest in-range square on the ray from `a` through `b`."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     n = max(abs(dx), abs(dy))
@@ -322,7 +322,7 @@ def _extend(s, a: Pos, b: Pos, rng: int) -> Pos:
     return best
 
 
-def _line_clear(s, a: Pos, b: Pos) -> bool:
+def _line_clear(s: GameState, a: Pos, b: Pos) -> bool:
     return all(not s.blocks_effect(p) for p in s.fire_line(a, b)[1:-1])
 
 

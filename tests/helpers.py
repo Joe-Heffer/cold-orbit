@@ -16,7 +16,7 @@ ROLE_OF = {"E": "engineer", "G": "gunner", "S": "scout", "L": "leader"}
 
 def _rooms(rows: list[str]) -> dict[str, tuple[int, int]]:
     seen: set = set()
-    seeds = {}
+    seeds: dict[str, tuple[int, int]] = {}
     for y, row in enumerate(rows):
         for x, ch in enumerate(row):
             if (x, y) in seen or not (ch in ".o*" or ch in CONSOLES or ch.isalnum()) or ch == "W":

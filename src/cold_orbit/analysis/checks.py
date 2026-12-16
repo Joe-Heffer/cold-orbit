@@ -15,71 +15,18 @@ import itertools
 import json
 import tomllib
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from ..engine.events import COMBO_KINDS
+from .choices import CREW_CHOICES, PLAIN_ACTIONS
 from .traces import as_int as _i
 from .traces import pacing_stats
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CHECKS = ROOT / "config" / "checks.toml"
-
-# Crew abilities and items, by the event that shows they were used.
-CREW_CHOICES = {
-    "gravity_changed": "engineer: gravity switch",
-    "power_changed": "engineer: power panel",
-    "door_changed": "doors",
-    "bank_shot": "gunner: banked shot",
-    "thrown": "gunner: grenades",
-    "flashed": "leader: flashbang",
-    "listened": "scout: listen",
-    "tagged": "scout: tag",
-    "decoy_placed": "scout: decoy",
-    "command_fired": "leader: command",
-    "shoved": "shove",
-    "window_sealed": "item: breach seal",
-    "charge_planted": "engineer: breach charge",
-    "wall_breached": "engineer: wall blown open",
-    "tethered": "item: tether",
-    "smoke": "item: smoke",
-    "crew_treated": "item: medical foam",
-    "window_broken": "environment: break a window",
-    "pipe_broken": "environment: burst a pipe",
-    "overwatch_fired": "overwatch",
-}
-
-# Combo kinds that are consequences or guard-side events rather than something the
-# crew chooses, so "nobody uses it" is not a design problem. A test requires every
-# `COMBO_KINDS` entry to be in one of these two tables, so a new ability is judged
-# (or consciously exempted) instead of silently skipped.
-KIT_EXEMPT = frozenset(
-    {
-        "ice_slid",
-        "push_off",
-        "drifted",
-        "collided",
-        "vent_pulled",
-        "ejected",
-        "detonated",
-        "stunned",
-        "door_jammed",
-        "dust_released",
-        "ignited",
-        "vacuum",
-        "bond_sync",
-    }
-)
-
-
-def unclassified_kinds() -> list[str]:
-    return sorted(k.value for k in COMBO_KINDS if k.value not in CREW_CHOICES and k.value not in KIT_EXEMPT)
-
-
-# Actions that are not a decision about what to do (walking, waiting, posture).
-PLAIN_ACTIONS = frozenset({"Move", "Wait", "Stance"})
 
 
 @dataclass
@@ -111,7 +58,7 @@ class Cell:
     def style(self) -> str:
         return self.crew.partition(":")[2]
 
-    def replay(self, seed) -> str:
+    def replay(self, seed: str | int) -> str:
         return str(self.path / "replays" / f"game-{int(seed):06d}.json.gz")
 
 
@@ -184,7 +131,7 @@ def _col(games: list[dict], key: str) -> bool:
     return bool(games) and key in games[0]
 
 
-def _worst(cell: Cell, key, k: int = 3) -> list[str]:
+def _worst(cell: Cell, key: Callable[[dict], Any], k: int = 3) -> list[str]:
     rows = sorted(cell.games, key=key, reverse=True)[:k]
     return [cell.replay(g["seed"]) for g in rows]
 

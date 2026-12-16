@@ -9,6 +9,7 @@ from cold_orbit.analysis.checks import (
     check_planning,
     load_thresholds,
 )
+from cold_orbit.analysis.choices import unclassified_kinds
 from cold_orbit.analysis.experience import experience
 from cold_orbit.analysis.traces import pacing_stats
 from cold_orbit.config import default_config
@@ -98,7 +99,6 @@ def test_settled_games_count_turns_after_decided():
 
 # ----- confidence, new measures and new checks --------------------------------------------
 
-from cold_orbit.analysis import checks as ck  # noqa: E402
 from cold_orbit.analysis.checks import (  # noqa: E402
     check_ambush,
     check_exploits,
@@ -217,7 +217,7 @@ def test_a_role_that_never_contributes_is_flagged():
 
 
 def test_every_combo_kind_is_judged_or_exempt():
-    assert ck.unclassified_kinds() == []
+    assert unclassified_kinds() == []
 
 
 def test_rounds_from_before_the_new_columns_still_check():

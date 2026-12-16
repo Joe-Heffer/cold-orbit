@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..engine.grid import Pos
-from ..engine.state import CANISTER, CONSOLES, CRATE, CREW, DECOY, GRENADE, UNIT, GameState
+from ..engine.state import CANISTER, CONSOLES, CRATE, CREW, DECOY, GRENADE, UNIT, Entity, GameState
 
 RESET = "\x1b[0m"
 DIM = "\x1b[2m"
@@ -29,7 +29,7 @@ LEGEND = (
 )
 
 
-def unit_glyph(e) -> str:
+def unit_glyph(e: Entity) -> str:
     if e.side == CREW:
         g = e.id[0].upper()
     else:
@@ -37,7 +37,7 @@ def unit_glyph(e) -> str:
         g = digits[-1:] or e.id[0]
     if e.status == "wounded":
         g = g.lower() if g.isalpha() else g
-    return g
+    return str(g)
 
 
 def tile_glyph(s: GameState, p: Pos) -> str:

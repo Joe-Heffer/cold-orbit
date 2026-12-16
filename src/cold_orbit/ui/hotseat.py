@@ -11,6 +11,7 @@ from ..ai.paths import find_path
 from ..ai.policy import Policy, make_policy
 from ..config import Config
 from ..engine.actions import (
+    Action,
     Aim,
     Bank,
     Command,
@@ -32,6 +33,7 @@ from ..engine.actions import (
     gait_range,
     validate_plan,
 )
+from ..engine.events import Event
 from ..engine.grid import DIRECTIONS, Pos, add
 from ..engine.mission import new_game
 from ..engine.resolve import iter_turn
@@ -131,7 +133,7 @@ class HotSeat:
         clear: bool = True,
         pause: bool = True,
         crew_start: list | None = None,
-    ):
+    ) -> None:
         self.crew_start = crew_start  # C1: a campaign roster
         self.smap = smap
         self.cfg = cfg
@@ -355,7 +357,7 @@ class HotSeat:
                 at = a.path[-1]
         return at
 
-    def parse_action(self, view: SideView, plan: Plan, cmd: list[str]):
+    def parse_action(self, view: SideView, plan: Plan, cmd: list[str]) -> tuple[str, int, Action | None]:
         s = view.state
         uid = self.unit_id(view, cmd[0])
         if uid is None:
@@ -458,7 +460,7 @@ class HotSeat:
         return ", ".join(parts)
 
     # ----- playback --------------------------------------------------------------------
-    def playback(self, turn: int, snapshots) -> None:
+    def playback(self, turn: int, snapshots: list[tuple[int, GameState, list[Event]]]) -> None:
         viewers: list[str | None]
         viewers = [None] if self.reveal or not self.humans() else list(self.humans())
         for viewer in viewers:
@@ -487,7 +489,7 @@ class HotSeat:
                 self.wait()
 
 
-def _short(a) -> str:
+def _short(a: Action | None) -> str:
     if a is None:
         return "-"
     n = type(a).__name__

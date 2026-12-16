@@ -67,7 +67,8 @@ def generate(name: str, prompt: str, seconds: float, key: str) -> bytes:
     )
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
-            return resp.read()
+            audio: bytes = resp.read()
+            return audio
     except urllib.error.HTTPError as err:
         detail = err.read().decode(errors="replace")[:300]
         raise RuntimeError(f"{name}: HTTP {err.code}: {detail}") from err

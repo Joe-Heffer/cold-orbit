@@ -13,7 +13,7 @@ import bisect
 import math
 import re
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any
 
 from .config import CampaignConfig, Traffic, TrafficClass
 from .economy import drift_in
@@ -25,7 +25,6 @@ from .state import CampaignState
 # Lanes, names and each craft's voyages are cached per config and seed: the page asks for the
 # same days again and again as the clock runs, and a craft's voyages are only ever extended.
 # Each entry keeps its config alive, so `id(cc)` stays unique.
-T = TypeVar("T")
 _CACHE: dict[tuple, tuple[CampaignConfig, Any]] = {}
 _CACHE_MAX = 4096
 
@@ -36,7 +35,7 @@ def _need_traffic(cc: CampaignConfig) -> Traffic:
     return cc.traffic
 
 
-def _cached(cc: CampaignConfig, key: tuple, make: Callable[[], T]) -> T:
+def _cached[T](cc: CampaignConfig, key: tuple, make: Callable[[], T]) -> T:
     k = (id(cc), *key)
     hit = _CACHE.get(k)
     if hit is not None and hit[0] is cc:

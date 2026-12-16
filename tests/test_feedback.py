@@ -23,7 +23,8 @@ def played_replay(turns: int = 2) -> dict:
     s = web_api.Session(MAP, CFG, 3)
     for i in range(turns):
         s.resolve(s.auto_plan(), plan_seconds=30.0 + 100 * i)
-    return json.loads(s.replay_json())
+    out: dict = json.loads(s.replay_json())
+    return out
 
 
 def bundle(**over) -> dict:
@@ -105,7 +106,7 @@ class FakeGitHub:
         return self.issues if "page=1" in path else []
 
     def fetch(self, url: str) -> bytes:
-        return self.files[url]
+        return bytes(self.files[url])
 
 
 def test_pull_saves_issues_with_attached_replays(tmp_path: Path):

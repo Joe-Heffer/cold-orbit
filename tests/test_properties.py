@@ -205,9 +205,9 @@ def test_crew_guard_symmetry_with_flashbangs(data, flash_beat):
     pa[flash_beat - 1] = Throw(data.draw(st.sampled_from(floor)), flash=True)
     if sum(a is not None for a in pa) > 2:  # keep to 2 AP: drop the first other action
         pa[next(i for i, a in enumerate(pa) if a is not None and i != flash_beat - 1)] = None
-    pa, pb = tuple(pa), tuple(pb)
-    r1, _ = run(s1, cfg, {"e": pa}, {"g1": pb})
-    r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
+    ta, tb = tuple(pa), tuple(pb)
+    r1, _ = run(s1, cfg, {"e": ta}, {"g1": tb})
+    r2, _ = run(s2, cfg, {"e": tb}, {"g1": ta})
 
     def body(e):
         return e.pos, e.status, e.stance, e.pinned, e.stunned

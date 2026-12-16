@@ -95,7 +95,7 @@ class _Evaluator:
         lookahead: int = 0,
         discount: float = 0.6,
         final_progress: bool = False,
-    ):
+    ) -> None:
         self.cfg = cfg
         self.final = final_progress
         self.w = weights or W
@@ -200,7 +200,7 @@ def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: 
     out: list[tuple] = []
     seen = set()
 
-    def add(slots):
+    def add(slots: list) -> None:
         key = repr(slots)
         if key not in seen:
             seen.add(key)
@@ -267,7 +267,7 @@ class GreedyCrew:
         lookahead: int = 0,
         errands: int = 0,
         final_progress: bool = False,
-    ):
+    ) -> None:
         self.rng = random.Random(seed)
         self.cfg = cfg
         self.k = candidates

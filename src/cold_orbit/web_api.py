@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import tomllib
+from collections.abc import Callable, Sequence
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
@@ -17,7 +18,7 @@ from . import replay
 from .ai.options import reachable
 from .ai.paths import path_to
 from .ai.policy import make_policy
-from .config import ITEMS, KIT_FIELDS, Config
+from .config import Config
 from .engine.abilities import BOND_ABILITIES, abilities_of
 from .engine.actions import (
     Plan,
@@ -40,8 +41,8 @@ from .engine.combat import (
     role_aim_offset,
     trace_line,
 )
-from .engine.events import EK, dodged_shot_ids
-from .engine.grid import DIRECTIONS, DIRS4, add, cheb, to_pos
+from .engine.events import EK, Event, dodged_shot_ids
+from .engine.grid import DIRECTIONS, DIRS4, Pos, add, cheb, to_pos
 from .engine.maploader import parse_map
 from .engine.mission import new_game
 from .engine.physics import aimed_throw
@@ -57,13 +58,14 @@ from .engine.state import (
     STANCES,
     UNIT,
     CrewStart,
+    Entity,
     GameState,
     StaticMap,
 )
 from .engine.view import SideView, make_view
 from .engine.vision import visible_tiles
 from .engine.weapons import gun, gun_of, shot_range, weapon_catalogue, weapon_id
-from .game import GameRecord, TurnRecord
+from .game import GameRecord, TurnRecord, loadout_menu, skirmish_crew
 from .ui.eventlog import side_text, visible_to
 from .ui.render import tile_glyph, unit_glyph
 
@@ -105,11 +107,11 @@ def _parse_campaign(cfg_text: str, campaign_items: tuple[tuple[str, str], ...]) 
     return cfg, cc
 
 
-def _pos(p) -> list[int]:
+def _pos(p: Sequence[int]) -> list[int]:
     return [p[0], p[1]]
 
 
-def _rows(m: StaticMap, fn) -> list[str]:
+def _rows(m: StaticMap, fn: Callable[[Pos], str]) -> list[str]:
     return ["".join(fn((x, y)) for x in range(m.width)) for y in range(m.height)]
 
 
@@ -234,7 +236,7 @@ class Session:
         vis = v.visible
         limit = state.turn_limit or self.cfg.rules.max_turns  # O7
 
-        def glyph(p):
+        def glyph(p: Pos) -> str:
             if p in vis or p in s.holes:  # X7: every hole is known
                 return tile_glyph(s, p)
             c = m.char(p)
@@ -502,7 +504,7 @@ class Session:
         beats = self.cfg.rules.beats
         return {"turn": (fuse - 1) // beats, "beat": (fuse - 1) % beats + 1}
 
-    def _charge_info(self, s: GameState, wall, d, probe: GameState | None = None) -> dict[str, Any]:
+    def _charge_info(self, s: GameState, wall: Pos, d: Pos, probe: GameState | None = None) -> dict[str, Any]:
         """X4 to X6: what blowing `wall` would do, as far as the crew know. `d` points
         from the planter into the wall. `probe` is a scratch clone of `s` to reuse
         across many walls."""
@@ -524,7 +526,7 @@ class Session:
             "blast": blast,
         }
 
-    def _charge_walks(self, s: GameState, e, here, parent, skip: set) -> list[dict[str, Any]]:
+    def _charge_walks(self, s: GameState, e: Entity, here: Pos, parent: dict[Pos, Pos | None], skip: set) -> list[dict[str, Any]]:
         """X1 for the planner: plain walls this unit could walk up to in one run move and
         then charge on its next action. Each wall keeps the shortest walk; walls it can
         already reach from `here` (`skip`) are left out."""
@@ -690,7 +692,7 @@ class Session:
                         {
                             "uid": ev.actor,
                             "kind": ev.kind.value,
-                            "from": _pos(ev.pos),
+                            "from": _pos(ev.pos) if ev.pos is not None else None,
                             "lean": _pos(ev.data["lean"]) if ev.data.get("lean") is not None else None,
                             "bounce": _pos(ev.data["bounce"]) if ev.data.get("bounce") is not None else None,
                             "aim": _pos(ev.data["aim"]),
@@ -776,10 +778,10 @@ class Session:
         return {p for zone, breaches in s.air_zones() if breaches for p in zone}
 
     @staticmethod
-    def _name(e) -> str:
-        return e.role or e.id if e.side == CREW else e.id
+    def _name(e: Entity) -> str:
+        return str(e.role or e.id) if e.side == CREW else e.id
 
-    def _project_movers(self, s: GameState, evs, last_pos: dict) -> list[dict[str, Any]]:
+    def _project_movers(self, s: GameState, evs: list[Event], last_pos: dict) -> list[dict[str, Any]]:
         """Things other than the crew (seen guards, crates, canisters) that this beat's
         physics moved: vent pull, drift, ice or a shove. Their own walking is never
         shown: guards get no plan in the projection. Updates `last_pos`."""
@@ -788,8 +790,8 @@ class Session:
             if ev.kind not in _MOTION_CAUSE or ev.kind == EK.MOVED:
                 continue
             eid = ev.target if ev.kind == EK.SHOVED else ev.actor
-            e = s.entities.get(eid or "")
-            if e is None or e.side == CREW or ev.pos is None:
+            e = s.entities.get(eid) if eid is not None else None
+            if eid is None or e is None or e.side == CREW or ev.pos is None:
                 continue
             m = out.setdefault(
                 eid,
@@ -816,7 +818,7 @@ class Session:
             last_pos[eid] = e.pos
         return [m for m in out.values() if m["path"] or m["ejected"]]
 
-    def _project_harm(self, s: GameState, evs) -> list[dict[str, Any]]:
+    def _project_harm(self, s: GameState, evs: list[Event]) -> list[dict[str, Any]]:
         """Environmental harm this beat (V2 ejection, V3 suit air and vacuum). Shot
         hits are left out: the crew's view has no seed, so a projected roll is noise."""
         out = []
@@ -911,49 +913,8 @@ def start(map_text: str, cfg_text: str, seed: int = 0, crew_json: str = "") -> s
 
 
 def loadout_options(cfg_text: str) -> str:
-    """What the skirmish loadout screen offers: the config's crew with their default
-    loadouts, the weapons, the escape items and the kit capacity (E1 to E3)."""
-    cfg = _parse_config(cfg_text)
-    crew = [
-        {
-            "id": m.id,
-            "role": m.role,
-            "weapon": m.weapon or cfg.roles[m.role].weapon,
-            "item": m.item,
-            "kit": cfg.crew_kit(m),
-        }
-        for m in cfg.crew
-    ]
-    return _dumps(
-        {
-            "crew": crew,
-            "weapons": weapon_catalogue(cfg),
-            "items": list(ITEMS),
-            "kit_size": cfg.rules.kit_size.model_dump(),
-            "kit_capacity": cfg.rules.kit_capacity,
-        }
-    )
-
-
-def skirmish_crew(cfg: Config, picks: list[dict[str, Any]]) -> list[CrewStart]:
-    """The config's crew with the loadouts picked for them; refuses one that breaks E1 or E3."""
-    by_id = {p.get("id"): p for p in picks}
-    out = []
-    for m in cfg.crew:
-        p = by_id.get(m.id) or {}
-        kit: dict[str, int] = {**cfg.crew_kit(m), **{k: int(v) for k, v in (p.get("kit") or {}).items() if k in KIT_FIELDS}}
-        if any(n < 0 for n in kit.values()):
-            raise ValueError(f"{m.id}: kit cannot be negative")
-        if cfg.rules.kit_load(kit) > cfg.rules.kit_capacity:
-            raise ValueError(f"{m.id}: kit over capacity {cfg.rules.kit_capacity}")
-        weapon = p.get("weapon") or m.weapon or cfg.roles[m.role].weapon
-        if weapon not in cfg.weapons:
-            raise ValueError(f"{m.id}: unknown weapon {weapon!r}")
-        item = p.get("item", m.item)
-        if item is not None and item not in ITEMS:
-            raise ValueError(f"{m.id}: unknown escape item {item!r}")
-        out.append(CrewStart(m.id, m.role, item, augments=tuple(m.augments), weapon=weapon, **kit))  # type: ignore[arg-type]
-    return out
+    """What the skirmish loadout screen offers (`game.loadout_menu`)."""
+    return _dumps(loadout_menu(_parse_config(cfg_text)))
 
 
 def view() -> str:

@@ -47,7 +47,7 @@ def errand_done(s: GameState, er: Errand) -> bool:
     return s.power.get(circ, True) == (er.value == "on")
 
 
-def _action(er: Errand):
+def _action(er: Errand) -> PlantCharge | Interact:
     return PlantCharge(er.wall) if er.wall is not None else Interact(er.feature, er.value)
 
 

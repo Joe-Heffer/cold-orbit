@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -13,13 +14,14 @@ from .ai.evaluate import score
 from .ai.options import count_unit_plans
 from .ai.paths import distance_field, goal_squares
 from .ai.policy import Policy
-from .config import Config
+from .config import ITEMS, KIT_FIELDS, Config
 from .engine.actions import Plan, validate_plan
 from .engine.events import Event
 from .engine.mission import new_game
 from .engine.resolve import resolve_turn
 from .engine.state import CREW, GUARD, CrewStart, GameState, StaticMap
 from .engine.view import SideView, make_view
+from .engine.weapons import weapon_catalogue
 
 
 @dataclass
@@ -135,7 +137,7 @@ def play_game(
     guard: Policy,
     seed: int = 0,
     measure: bool = True,
-    on_turn=None,
+    on_turn: Callable[[GameState, TurnRecord], None] | None = None,
     probe_every: int = 0,
     crew_start: list[CrewStart] | None = None,
     env: dict[str, Any] | None = None,
@@ -178,3 +180,47 @@ def play_game(
     rec.outcome = state.outcome
     rec.outcome_reason = state.outcome_reason
     return state, rec
+
+
+# ----- skirmish loadouts ---------------------------------------------------------------
+def loadout_menu(cfg: Config) -> dict[str, Any]:
+    """What the skirmish loadout screen offers: the config's crew with their default
+    loadouts, the weapons, the escape items and the kit capacity (E1 to E3)."""
+    crew = [
+        {
+            "id": m.id,
+            "role": m.role,
+            "weapon": m.weapon or cfg.roles[m.role].weapon,
+            "item": m.item,
+            "kit": cfg.crew_kit(m),
+        }
+        for m in cfg.crew
+    ]
+    return {
+        "crew": crew,
+        "weapons": weapon_catalogue(cfg),
+        "items": list(ITEMS),
+        "kit_size": cfg.rules.kit_size.model_dump(),
+        "kit_capacity": cfg.rules.kit_capacity,
+    }
+
+
+def skirmish_crew(cfg: Config, picks: list[dict[str, Any]]) -> list[CrewStart]:
+    """The config's crew with the loadouts picked for them; refuses one that breaks E1 or E3."""
+    by_id = {p.get("id"): p for p in picks}
+    out = []
+    for m in cfg.crew:
+        p = by_id.get(m.id) or {}
+        kit: dict[str, int] = {**cfg.crew_kit(m), **{k: int(v) for k, v in (p.get("kit") or {}).items() if k in KIT_FIELDS}}
+        if any(n < 0 for n in kit.values()):
+            raise ValueError(f"{m.id}: kit cannot be negative")
+        if cfg.rules.kit_load(kit) > cfg.rules.kit_capacity:
+            raise ValueError(f"{m.id}: kit over capacity {cfg.rules.kit_capacity}")
+        weapon = p.get("weapon") or m.weapon or cfg.roles[m.role].weapon
+        if weapon not in cfg.weapons:
+            raise ValueError(f"{m.id}: unknown weapon {weapon!r}")
+        item = p.get("item", m.item)
+        if item is not None and item not in ITEMS:
+            raise ValueError(f"{m.id}: unknown escape item {item!r}")
+        out.append(CrewStart(m.id, m.role, item, augments=tuple(m.augments), weapon=weapon, **kit))  # type: ignore[arg-type]
+    return out

@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import tomllib
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -20,8 +21,9 @@ MOTIFS = {"planet", "ring", "crater", "cloud", "cavern", "hull", "corridor", "de
 FIXED = ["battle", "transit", "outcome.win", "outcome.fail", "campaign.win", "campaign.lose"]
 
 
-def _load_script(name: str):
+def _load_script(name: str) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

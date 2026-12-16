@@ -6,15 +6,18 @@ import csv
 import json
 import math
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 from statistics import mean, median
 from typing import Any
+
+from ..config import Config
 
 DOMINANT_SHARE = 0.75  # share of wins using a trick
 DOMINANT_WIN_RATE = 0.8  # win rate when the trick is used
 
 
-def _f(v) -> float | None:
+def _f(v: Any) -> float | None:
     if v in (None, ""):
         return None
     try:
@@ -40,7 +43,7 @@ def entropy(counts: Counter) -> float:
     return -sum((c / n) * math.log2(c / n) for c in counts.values() if c)
 
 
-def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: list[dict], cfg=None) -> dict[str, Any]:
+def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: list[dict], cfg: Config | None = None) -> dict[str, Any]:
     n = len(games)
     wins = [g for g in games if int(g["crew_win"]) == 1]
     k = len(wins)
@@ -182,7 +185,7 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
     return s
 
 
-def _pct(x) -> str:
+def _pct(x: float | None) -> str:
     return "n/a" if x is None else f"{100 * x:.1f}%"
 
 
@@ -369,7 +372,7 @@ KEYS = [
 ]
 
 
-def _get(s: dict, key):
+def _get(s: dict, key: str | Sequence[str]) -> Any:
     if isinstance(key, tuple):
         v: Any = s
         for k in key:

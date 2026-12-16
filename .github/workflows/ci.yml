@@ -31,6 +31,8 @@ jobs:
       - name: Run pre-commit hooks
         run: uv run pre-commit run --all-files --show-diff-on-failure
       - run: uv run mypy src scripts
+      # Test bodies are type-checked; test functions need not carry annotations.
+      - run: uv run mypy tests --allow-untyped-defs --allow-incomplete-defs
       - run: uv run pytest --cov=cold_orbit --cov-report=term-missing:skip-covered --cov-fail-under=84
       - name: Check browser JS syntax
         run: |

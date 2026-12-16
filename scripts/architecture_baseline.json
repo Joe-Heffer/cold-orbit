@@ -115,8 +115,7 @@
     "cold_orbit.ui.hotseat:HotSeat.__init__": 13
   },
   "module_lines": {
-    "cold_orbit.analysis.checks": 834,
-    "cold_orbit.web_api": 1216
+    "cold_orbit.web_api": 1177
   },
   "lazy_imports": [
     "cold_orbit.campaign.bases -> cold_orbit.campaign.economy",

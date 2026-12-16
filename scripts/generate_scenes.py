@@ -34,6 +34,10 @@ import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PIL import Image  # the art dependency group; imported where it is used
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGUE = ROOT / "art" / "scenes" / "scenes.toml"
@@ -134,7 +138,7 @@ def call(prompt: str, key: str, model: str, aspect: str, image: bytes | None = N
 
 
 # ---- images ----------------------------------------------------------------------------------------
-def fit(img, size: tuple[int, int]):
+def fit(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     """Scale to cover `size` and crop the middle."""
     from PIL import Image
 

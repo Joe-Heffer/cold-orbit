@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import random
 from collections import deque
+from collections.abc import Sequence
+from typing import Any
 
 from ..config import Config
 from ..engine.actions import (
@@ -40,7 +42,7 @@ from ..engine.actions import (
 from ..engine.cover import covered
 from ..engine.grid import DIRS8, Pos, add, cheb, line
 from ..engine.physics import aimed_throw
-from ..engine.state import CREW, DOOR, GameState
+from ..engine.state import CREW, DOOR, Entity, GameState
 from ..engine.view import SideView
 from ..engine.vision import screen_square, unit_sees_unit
 from ..engine.weapons import gun_of
@@ -52,7 +54,7 @@ from .paths import distance_field, find_path, goal_squares, path_to
 class GuardAI:
     name = "ai"
 
-    def __init__(self, seed: int, cfg: Config, alert: bool = False):
+    def __init__(self, seed: int, cfg: Config, alert: bool = False) -> None:
         self.rng = random.Random(seed)
         self.cfg = cfg
         self.patrol_index: dict[str, int] = {}
@@ -115,7 +117,7 @@ class GuardAI:
             out[g.id] = tuple(slots)
         return _hold_fire(s, out, beats)
 
-    def _plan_patroller(self, view: SideView, g, ap: int, in_sight: list, crew: list, slots: list, claimed: set[Pos]) -> None:
+    def _plan_patroller(self, view: SideView, g: Entity, ap: int, in_sight: list, crew: list, slots: list, claimed: set[Pos]) -> None:
         s, r = view.state, self.cfg.rules
         beats = r.beats
         if in_sight:
@@ -160,7 +162,7 @@ class GuardAI:
                 if step:
                     slots[0] = Move(tuple(step))
 
-    def _plan_suppressor(self, view: SideView, g, ap: int, in_sight: list, crew: list, slots: list, claimed: set[Pos]) -> None:
+    def _plan_suppressor(self, view: SideView, g: Entity, ap: int, in_sight: list, crew: list, slots: list, claimed: set[Pos]) -> None:
         """Heavy / Suppressor: locks down corridors with Overwatch lanes."""
         s, r = view.state, self.cfg.rules
         if in_sight:
@@ -207,7 +209,9 @@ class GuardAI:
             if step:
                 slots[0] = Move(tuple(step))
 
-    def _plan_breacher(self, view: SideView, g, ap: int, in_sight: list, crew: list, guards: list, slots: list, claimed: set[Pos]) -> None:
+    def _plan_breacher(
+        self, view: SideView, g: Entity, ap: int, in_sight: list, crew: list, guards: list, slots: list, claimed: set[Pos]
+    ) -> None:
         """Breacher: rushes aggressively when alerted and flushes cover with a grenade."""
         s, r = view.state, self.cfg.rules
         can_throw = g.grenades > 0
@@ -285,7 +289,7 @@ class GuardAI:
             if step:
                 slots[0] = Move(tuple(step))
 
-    def _advance_on_helm(self, s: GameState, g, ap: int, slots: list, claimed: set[Pos]) -> None:
+    def _advance_on_helm(self, s: GameState, g: Entity, ap: int, slots: list, claimed: set[Pos]) -> None:
         """O8: run for the helm, opening any closed door on the way, so sealing the bridge
         only slows the boarders down."""
         path = _helm_route(s, g.pos)
@@ -313,7 +317,7 @@ class GuardAI:
         if at != g.pos:
             claimed.add(at)
 
-    def _patrol(self, s: GameState, g) -> list[Pos]:
+    def _patrol(self, s: GameState, g: Entity) -> list[Pos]:
         if not g.patrol:
             return []
         i = self.patrol_index.get(g.id, 0) % len(g.patrol)
@@ -358,7 +362,7 @@ def _beside_helm(s: GameState, p: Pos) -> bool:
     return s.defend and not s.helm_taken and c is not None and cheb(p, c.pos) <= 1
 
 
-def _low_wall_facing(s: GameState, g, threat: Pos) -> bool:
+def _low_wall_facing(s: GameState, g: Entity, threat: Pos) -> bool:
     """B5: is there a low wall next to `g` that would screen it from `threat` if it crouched?"""
     probe = type(g)(g.id, g.kind, g.pos, stance="crouch")
     return screen_square(s, probe, threat) is not None
@@ -383,7 +387,7 @@ def _cover_path(view: SideView, at: Pos, threat: Pos, default: list[Pos], claime
     return path_to(parent, best[1])
 
 
-def _where(start: Pos, slots, beat: int) -> Pos:
+def _where(start: Pos, slots: Sequence[Any], beat: int) -> Pos:
     at = start
     for a in slots[: beat + 1]:
         if isinstance(a, Move) and a.path:
@@ -545,7 +549,7 @@ class RandomGuard:
 
     name = "random"
 
-    def __init__(self, seed: int, cfg: Config):
+    def __init__(self, seed: int, cfg: Config) -> None:
         self.rng = random.Random(seed)
         self.cfg = cfg
 

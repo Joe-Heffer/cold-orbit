@@ -15,6 +15,7 @@ import json
 import random
 import time
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean
@@ -23,7 +24,6 @@ from typing import Any
 from ..config import Config
 from .batch import run_batch
 from .checks import (
-    CREW_CHOICES,
     ROOT,
     Cell,
     Finding,
@@ -32,6 +32,7 @@ from .checks import (
     load_thresholds,
     run_checks,
 )
+from .choices import CREW_CHOICES
 from .traces import pacing_stats
 
 
@@ -77,7 +78,7 @@ def run_panel(
     jobs: int,
     heldout: bool = True,
     quick: float = 1.0,
-    progress=None,
+    progress: Callable[[str], None] | None = None,
     replays: bool = True,
 ) -> list[Cell]:
     panel = load_panel(panel_path)
@@ -195,7 +196,7 @@ def panel_measures(cells: list[Cell]) -> list[str]:
     if not games:
         return []
 
-    def tot(k):
+    def tot(k: str) -> int:
         return sum(int(float(g.get(k) or 0)) for g in games)
 
     L = ["## Panel-wide measures", "", f"Pooled over {len(games)} games by planning players on the tuning maps.", ""]
@@ -314,7 +315,7 @@ def write_round(out: Path, cells: list[Cell], findings: list[Finding], title: st
 
 def _target_rank(findings: dict[str, dict], target: str) -> float:
     """Total rank of findings whose id is the target or starts with `target:`."""
-    return sum(f["rank"] for k, f in findings.items() if k == target or k.startswith(target + ":"))
+    return float(sum(f["rank"] for k, f in findings.items() if k == target or k.startswith(target + ":")))
 
 
 def decide(

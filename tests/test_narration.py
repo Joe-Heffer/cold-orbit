@@ -12,7 +12,8 @@ SCRIPT = ROOT / "web" / "audio" / "narration" / "script.json"
 
 
 def lines() -> list[dict]:
-    return json.loads(SCRIPT.read_text())["lines"]
+    out: list[dict] = json.loads(SCRIPT.read_text())["lines"]
+    return out
 
 
 def test_clips_are_numbered_in_order():

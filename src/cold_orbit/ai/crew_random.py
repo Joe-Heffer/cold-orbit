@@ -37,7 +37,7 @@ def random_plan(view: SideView, rng: random.Random) -> Plan:
 class RandomCrew:
     name = "random"
 
-    def __init__(self, seed: int, cfg: Config):
+    def __init__(self, seed: int, cfg: Config) -> None:
         self.rng = random.Random(seed)
         self.cfg = cfg
 

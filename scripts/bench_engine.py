@@ -17,6 +17,7 @@ import pstats
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from cold_orbit import web_api
 
@@ -27,7 +28,7 @@ MAPS = ["cold-storage", "derelict", "hollow-vault", "relay", "repossession"]  # 
 def run(seeds: int, turns: int) -> dict[str, list[float]]:
     times: dict[str, list[float]] = {}
 
-    def timed(name: str, fn: Callable[..., str], *args) -> str:
+    def timed(name: str, fn: Callable[..., str], *args: Any) -> str:
         t0 = time.perf_counter()
         out = fn(*args)
         times.setdefault(name, []).append(time.perf_counter() - t0)
