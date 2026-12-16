@@ -147,10 +147,7 @@ def base_info(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     spawn_room = room_grid[base.spawn[1]][base.spawn[0]]
     tiles = ["".join("." if ch in "ok" else ch for ch in r) for r in grid]
     objects = [
-        {"kind": "kiosk" if ch == "k" else "crate", "pos": [x, y]}
-        for y, r in enumerate(grid)
-        for x, ch in enumerate(r)
-        if ch in "ok"
+        {"kind": "kiosk" if ch == "k" else "crate", "pos": [x, y]} for y, r in enumerate(grid) for x, ch in enumerate(r) if ch in "ok"
     ]
     doors = {f"d{i + 1}": [x, y] for i, (x, y) in enumerate((x, y) for y, r in enumerate(grid) for x, ch in enumerate(r) if ch == "+")}
     return {
@@ -176,10 +173,7 @@ def base_info(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
             pid: {"pos": list(pt.pos), "label": pt.label, "panel": pt.panel, "colour": pt.colour, "text": pt.text}
             for pid, pt in pts.items()
         },
-        "npcs": [
-            {"pos": list(n.pos), "name": n.name, "colour": n.colour, "lines": list(n.lines), "wander": n.wander}
-            for n in base.npcs
-        ],
+        "npcs": [{"pos": list(n.pos), "name": n.name, "colour": n.colour, "lines": list(n.lines), "wander": n.wander} for n in base.npcs],
         "crowd": [  # W4: crews of craft in port today, walking about
             {**p, "colour": cc.factions[p["faction"]].colour if p["faction"] else (cc.traffic.independent_colour if cc.traffic else "")}
             for p in docked_crew(cc, s.seed, s.station, s.day)

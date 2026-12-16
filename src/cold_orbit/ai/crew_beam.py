@@ -24,7 +24,7 @@ class BeamCrew:
         worlds: int = 2,
         weights: dict | None = None,
         name: str = "beam",
-    ):
+    ) -> None:
         self.weights = weights
         self.name = name
         self.rng = random.Random(seed)

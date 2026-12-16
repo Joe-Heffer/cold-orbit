@@ -40,15 +40,17 @@ def load_script() -> tuple[dict, dict[str, str]]:
 
 
 def generate(clip: str, text: str, voice: dict, key: str) -> bytes:
-    body = json.dumps({
-        "text": text,
-        "model_id": MODEL,
-        "voice_settings": {
-            "stability": voice.get("stability", 0.6),
-            "similarity_boost": voice.get("similarity_boost", 0.75),
-            "style": voice.get("style", 0.2),
-        },
-    })
+    body = json.dumps(
+        {
+            "text": text,
+            "model_id": MODEL,
+            "voice_settings": {
+                "stability": voice.get("stability", 0.6),
+                "similarity_boost": voice.get("similarity_boost", 0.75),
+                "style": voice.get("style", 0.2),
+            },
+        }
+    )
     req = urllib.request.Request(
         f"{URL}/{voice['id']}?output_format={OUTPUT_FORMAT}",
         data=body.encode(),
@@ -57,7 +59,8 @@ def generate(clip: str, text: str, voice: dict, key: str) -> bytes:
     )
     try:
         with urllib.request.urlopen(req, timeout=180) as resp:
-            return resp.read()
+            audio: bytes = resp.read()
+            return audio
     except urllib.error.HTTPError as err:
         detail = err.read().decode(errors="replace")[:300]
         raise RuntimeError(f"{clip}: HTTP {err.code}: {detail}") from err

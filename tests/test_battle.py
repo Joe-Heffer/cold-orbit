@@ -161,7 +161,7 @@ def test_scram_costs_hull_and_forces_hold_and_vent(cc, rolls):
     s2, evs = apply(s, order("close", "fire"), cc)
     assert s2.battle.scram and any(e.kind == CK.SCRAM and e.data["side"] == "player" for e in evs)
     assert s2.ship.hull == hull - b.scram_hull
-    s3, evs = apply(s2, order("close", "fire"), cc)
+    _s3, evs = apply(s2, order("close", "fire"), cc)
     assert round_event(evs).data["mine"] == ["hold", "vent", "hull"] and round_event(evs).data["forced"]
 
 
@@ -481,7 +481,9 @@ def test_weapons_and_radiators_targeting_and_brace_blocks_disruption(cc, monkeyp
     assert s_br2.battle.enemy_disrupt == {}
     import math
 
-    assert next(e for e in evs_br if e.kind == CK.SHOT).data["damage"] == math.ceil(math.ceil(b.damage[2] * b.subsystem_damage_mult) * b.brace)
+    assert next(e for e in evs_br if e.kind == CK.SHOT).data["damage"] == math.ceil(
+        math.ceil(b.damage[2] * b.subsystem_damage_mult) * b.brace
+    )
 
 
 def test_ship_upgrades_boost_battle_stations_and_heat_ceiling(cc, rolls):
@@ -576,4 +578,3 @@ def test_bots_resolve_all_four_ship_types(cc, ship):
             endings.add(ended(evs) or s.outcome)
         assert s.battle is None
     assert endings - {None}
-

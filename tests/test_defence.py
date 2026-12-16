@@ -145,7 +145,7 @@ def test_kittiwake_boarders_reach_the_helm_against_an_idle_crew():
     # Move the crew out of the way into the galley's far corner, unseen and harmless.
     for e in s.units("crew"):
         e.status = "dead"
-    e = s.entities[sorted(x.id for x in s.units("crew", alive=False))[0]]
+    e = s.entities[min(x.id for x in s.units("crew", alive=False))]
     e.status, e.pos = "ok", (6, 7)
     ai = GuardAI(0, cfg)
     for _ in range(cfg.rules.defend_turns):

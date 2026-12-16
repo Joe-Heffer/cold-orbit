@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
+from ..config import Rules
 from ..engine.cover import covered
-from ..engine.events import COMBO_KINDS, EK
-from ..engine.state import CREW, GUARD, GameState
+from ..engine.events import COMBO_KINDS, EK, Event
+from ..engine.state import CREW, GUARD, Entity, GameState
 from ..engine.vision import unit_sees_unit
 from .paths import distance_field, goal_squares, side_squares
 
@@ -52,7 +55,7 @@ PROFILES: dict[str, dict[str, float]] = {
 }
 
 
-def _harm(units) -> tuple[int, int]:
+def _harm(units: Iterable[Entity]) -> tuple[int, int]:
     dead = wounded = 0
     for u in units:
         if u.status in ("dead", "gone"):
@@ -62,7 +65,7 @@ def _harm(units) -> tuple[int, int]:
     return dead, wounded
 
 
-def progress(state: GameState, w: dict[str, float] = W, crew=None) -> float:
+def progress(state: GameState, w: dict[str, float] = W, crew: list[Entity] | None = None) -> float:
     crew = state.units(CREW) if crew is None else crew
     if not crew:
         return 0.0
@@ -80,7 +83,7 @@ def wants_side_jobs(w: dict[str, float] | None) -> bool:
     return w is not None and bool(w) and any(w[k] for k in ("loot", "transmitter", "side_distance"))
 
 
-def side_value(state: GameState, w: dict[str, float] = W, crew=None) -> float:
+def side_value(state: GameState, w: dict[str, float] = W, crew: list[Entity] | None = None) -> float:
     """O3, O4: side jobs count only while the crew member responsible is alive (O5)."""
     if not (w["loot"] or w["transmitter"] or w["side_distance"]):
         return 0.0
@@ -92,11 +95,7 @@ def side_value(state: GameState, w: dict[str, float] = W, crew=None) -> float:
     if state.transmitter in alive:
         v += w["transmitter"]
     if w["side_distance"]:
-        ds = [
-            distance_field(state, sq).get(u.pos, 40)
-            for u in crew
-            if (sq := side_squares(state, u.id))
-        ]
+        ds = [distance_field(state, sq).get(u.pos, 40) for u in crew if (sq := side_squares(state, u.id))]
         if ds:
             v += w["side_distance"] * min(ds)
     return v
@@ -105,9 +104,9 @@ def side_value(state: GameState, w: dict[str, float] = W, crew=None) -> float:
 def score(
     before: GameState,
     after: GameState,
-    rules,
+    rules: Rules,
     w: dict[str, float] = W,
-    events=None,
+    events: list[Event] | None = None,
     trick: str | None = None,
     with_progress: bool = True,
 ) -> float:
@@ -149,10 +148,7 @@ def score(
             v += w["venting_zone"]
     for c in crew:
         cx, cy = c.pos
-        seen_by = [
-            g for g in guards
-            if abs(g.pos[0] - cx) + abs(g.pos[1] - cy) <= 12 and unit_sees_unit(after, g, c, rules)
-        ]
+        seen_by = [g for g in guards if abs(g.pos[0] - cx) + abs(g.pos[1] - cy) <= 12 and unit_sees_unit(after, g, c, rules)]
         if seen_by:
             safe = rules.cover and all(covered(after, g.pos, c.pos) is not None for g in seen_by)
             v += w["exposed"] * (0.5 if safe else 1.0)

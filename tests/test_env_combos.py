@@ -48,6 +48,10 @@ class Cost:
     crew: tuple[str, ...]  # crew members who took part
 
 
+# One turn of the script: the crew plan, then the guard plan or a guard policy name.
+Turns = list[tuple[Plan, Plan | str]]
+
+
 @dataclass
 class Played:
     state: GameState
@@ -56,7 +60,7 @@ class Played:
     beats: int
 
     def abs_beat(self, e: Event) -> int:
-        return (e.turn - 1) * self.beats + e.beat
+        return int((e.turn - 1) * self.beats + e.beat)
 
     def first(self, kind: str, **match) -> Event | None:
         for e in self.events:
@@ -68,7 +72,7 @@ class Played:
 def play(
     name: str,
     layout: str,
-    turns: list[tuple[Plan, Plan | str]],
+    turns: Turns,
     circuits: dict | None = None,
 ) -> Played:
     """Run the turns from a fresh start, record a replay and check it re-runs exactly."""
@@ -100,7 +104,7 @@ def play(
     return Played(state, events, rec, cfg.rules.beats)
 
 
-def setup_cost(turns: list[tuple[Plan, Plan | str]], beats: int = 3) -> Cost:
+def setup_cost(turns: Turns, beats: int = 3) -> Cost:
     slots = [
         ((t * beats) + b + 1, uid)
         for t, (crew, _guard) in enumerate(turns)
@@ -114,7 +118,7 @@ def setup_cost(turns: list[tuple[Plan, Plan | str]], beats: int = 3) -> Cost:
 
 
 def status(p: Played, uid: str) -> str:
-    return p.state.entities[uid].status
+    return str(p.state.entities[uid].status)
 
 
 def caused(p: Played, effect: Event, cause: Event) -> bool:
@@ -144,7 +148,7 @@ GRAVITY_SHOVE = """
 def test_gravity_off_and_shove():
     """Gravity off + shove: a one-square shove becomes a drift into the far wall,
     and the impact wounds the guard at the start of the next turn."""
-    turns = [({"e": (Interact("gravity", "off"), None, None), "l": (None, Shove((1, 0)), None)}, {}), ({}, {})]
+    turns: Turns = [({"e": (Interact("gravity", "off"), None, None), "l": (None, Shove((1, 0)), None)}, {}), ({}, {})]
     p = play("gravity-shove", GRAVITY_SHOVE, turns)
     assert setup_cost(turns) == Cost(2, 2, ("e", "l"))
     hit = p.first("collided", actor="g1")
@@ -169,14 +173,15 @@ GRAVITY_GRENADE = """
 def test_gravity_off_and_grenade():
     """Gravity off + grenade: a grenade thrown at full range keeps flying and
     goes off beside a guard twice the throw range away."""
-    turns = [({"e": (Interact("gravity", "off"), None, None), "g": (None, Throw((7, 2)), None)}, {})]
+    turns: Turns = [({"e": (Interact("gravity", "off"), None, None), "g": (None, Throw((7, 2)), None)}, {})]
     p = play("gravity-grenade", GRAVITY_GRENADE, turns)
     assert setup_cost(turns) == Cost(2, 2, ("e", "g"))
     det = p.first("detonated")
-    assert det.pos == (11, 2) and p.abs_beat(det) == 2
+    assert det is not None and det.pos == (11, 2) and p.abs_beat(det) == 2
     assert status(p, "g1") == "wounded"
     c = play("gravity-grenade-control", GRAVITY_GRENADE, [({"g": (None, Throw((7, 2)), None)}, {})])
-    assert c.first("detonated").pos == (7, 2) and status(c, "g1") == "ok"
+    det = c.first("detonated")
+    assert det is not None and det.pos == (7, 2) and status(c, "g1") == "ok"
 
 
 GRAVITY_VENT = """
@@ -192,7 +197,7 @@ def test_gravity_off_and_venting():
     square from the breach. With gravity on it stops there; with gravity off the
     pull left it moving and it drifts out. The payoff needs the guard near the
     edge of `vent_reach` in a room that drains within about two beats."""
-    turns = [
+    turns: Turns = [
         ({"e": (Interact("gravity", "off"), None, None), "g": (Shoot((11, 1)), Interact("D1", "closed"), None)}, {}),
     ]
     p = play("gravity-vent", GRAVITY_VENT, turns)
@@ -220,7 +225,7 @@ def test_window_broken_and_sealed_door_protects_crew():
     """Window broken + door sealed: the gunner vents the guard’s room through
     the doorway, then shuts the door. The guard suffocates next turn while the
     crew keep their air; left open, the whole station vents and both sides die."""
-    turns = [({"g": (Shoot((1, 0)), Interact("D1", "closed"), None)}, {}), ({}, AI)]
+    turns: Turns = [({"g": (Shoot((1, 0)), Interact("D1", "closed"), None)}, {}), ({}, AI)]
     p = play("window-sealed-door", SEALED_DOOR, turns)
     assert setup_cost(turns) == Cost(2, 2, ("g",))
     dead = p.first("killed", target="g1")
@@ -248,7 +253,7 @@ ESCAPE: Plan = {"g1": (None, Move(((9, 3), (9, 4), (8, 4))), Interact("D2", "clo
 def test_door_sealed_traps_guard_in_vented_room():
     """Door sealed + trapping: the engineer shuts the side room from the door
     control as the gunner breaks the window, so the guard cannot run for air."""
-    turns = [
+    turns: Turns = [
         (
             {
                 "e": (Interact("D2", "closed"), None, None),
@@ -290,7 +295,7 @@ def _power_decoy(name: str, power: bool, decoy: bool) -> tuple[Played, list]:
         crew["e"] = (Interact("power:main", "off"), None, None)
     if decoy:
         crew["s"] = (None, PlantDecoy((8, 3)), None)
-    turns = [(crew, {}), ({}, AI), ({}, AI)]
+    turns: Turns = [(crew, {}), ({}, AI), ({}, AI)]
     return play(name, DARK_ROOM, turns, circuits={"main": (["r1"], (1, 5))}), turns
 
 
@@ -320,7 +325,7 @@ def test_pipe_and_shove_do_not_combine_yet():
         #.G....#
         ########
     """
-    turns = [({"g": (Shoot((3, 0)), None, None), "l": (None, Shove((-1, 0)), None)}, {})]
+    turns: Turns = [({"g": (Shoot((3, 0)), None, None), "l": (None, Shove((-1, 0)), None)}, {})]
     p = play("pipe-shove", layout, turns)
     assert setup_cost(turns) == Cost(2, 2, ("g", "l"))
     assert (3, 2) in p.state.ice
@@ -340,7 +345,7 @@ DUST = """
 def test_ice_dust_and_spark():
     """Ice dust + spark: a second shot through the cloud ignites it and hits a
     guard the gunner cannot see round the corner."""
-    turns = [({"g": (Shoot((6, 2)), Shoot((7, 2)), None)}, {})]
+    turns: Turns = [({"g": (Shoot((6, 2)), Shoot((7, 2)), None)}, {})]
     p = play("dust-spark", DUST, turns)
     assert setup_cost(turns) == Cost(2, 2, ("g",))
     ign = p.first("ignited")
@@ -353,7 +358,7 @@ def test_ice_dust_and_spark():
 def test_ice_dust_and_grenade():
     """Ice dust + grenade: a grenade short of both guards ignites the cloud,
     which reaches them both."""
-    turns = [({"g": (Shoot((6, 2)), Throw((5, 2)), None)}, {})]
+    turns: Turns = [({"g": (Shoot((6, 2)), Throw((5, 2)), None)}, {})]
     p = play("dust-grenade", DUST, turns)
     assert setup_cost(turns) == Cost(2, 2, ("g",))
     ign = p.first("ignited")

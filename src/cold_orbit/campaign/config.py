@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -17,6 +17,9 @@ from ..engine.weapons import weapon_catalogue
 from .bases import check_base
 from .links import check_links
 from .names import KITS, LORE_SECTIONS, SERVICES
+
+if TYPE_CHECKING:
+    from .state import CrewMember
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
 FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases", "lore", "traffic")
@@ -213,9 +216,13 @@ class CampaignRules(Strict):
     loan_missed_cap: int = Field(3000, ge=0, description="U8: a missed-instalment fee never takes a balance above this")
     loan_missed_rep: int = Field(8, ge=0, description="U8: reputation lost with the lender per missed instalment")
     loan_repossess: int = Field(3, ge=1, description="U9: missed instalments in a row before the lender takes chrome back")
-    debt_creditor: str | None = Field(None, description="U10: faction that takes over cash debt past debt_limit; None loses the campaign instead")
+    debt_creditor: str | None = Field(
+        None, description="U10: faction that takes over cash debt past debt_limit; None loses the campaign instead"
+    )
     debt_fee: float = Field(0.25, ge=0, description="U10: the creditor adds this share of the cash debt it takes over")
-    skip_faction: str | None = Field(None, description="U11: faction whose stations shelter a crew skipping out on the creditor; None: no skip")
+    skip_faction: str | None = Field(
+        None, description="U11: faction whose stations shelter a crew skipping out on the creditor; None: no skip"
+    )
     skip_rep: int = Field(-100, description="U11: reputation with the creditor after a skip")
     contracts_per_station: int = Field(ge=0, description="J1")
     contract_period: int = Field(gt=0, description="J1: days between new offers at a station")
@@ -608,7 +615,7 @@ class CampaignConfig(Strict):
         return self
 
 
-def member_weapon(cc: CampaignConfig, m) -> str:
+def member_weapon(cc: CampaignConfig, m: CrewMember) -> str:
     """E3: the weapon a roster member carries (an old save may name none: the role's)."""
     return m.weapon or cc.role_weapon.get(m.role, "carbine")
 

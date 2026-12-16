@@ -11,10 +11,10 @@ from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, Pos, add, sub, unit_dir
 from .stance import set_stance
-from .state import GAIT_STANCE, MAG_BOOTS, GameState
+from .state import GAIT_STANCE, MAG_BOOTS, Entity, GameState
 
 
-def _allies(a, b) -> bool:
+def _allies(a: Entity, b: Entity) -> bool:
     return a.side is not None and a.side == b.side
 
 
@@ -83,7 +83,7 @@ def resolve_steps(
     return moved, blocked
 
 
-def _still_ally(s: GameState, occ: dict[Pos, str], intents: dict[str, Pos], e, p: Pos) -> str | None:
+def _still_ally(s: GameState, occ: dict[Pos, str], intents: dict[str, Pos], e: Entity, p: Pos) -> str | None:
     """The ally of `e` standing on `p` and not stepping this sub-step, if any."""
     o = occ.get(p)
     if o is None or o == e.id or o in intents:
@@ -151,7 +151,7 @@ def phase_move(ctx: Ctx) -> None:
                     EK.PUSH_OFF,
                     actor=uid,
                     pos=e.pos,
-                    caused_by=(ctx.env_cause("gravity"),) + ctx.act_causes(uid),
+                    caused_by=(ctx.env_cause("gravity"), *ctx.act_causes(uid)),
                     dir=DIR_NAMES.get(d, str(d)),
                 )
                 e.vel = d
@@ -179,9 +179,7 @@ def phase_move(ctx: Ctx) -> None:
         ally_stop: dict[str, tuple[str, str | None]] = {}
         if r.ally_pass:
             _pass_allies(s, walkers, intents, hops, via, ally_stop)
-        moved, blocked = resolve_steps(
-            s, intents, breach_ok=set(slide_from) & set(intents), via=via, ally_swap=r.ally_pass
-        )
+        moved, blocked = resolve_steps(s, intents, breach_ok=set(slide_from) & set(intents), via=via, ally_swap=r.ally_pass)
         blocked.update(ally_stop)
         for u in sorted(moved):
             e = s.entities[u]

@@ -34,8 +34,7 @@ CODECS = {
 
 
 def encode(src: Path, dest: Path, codec: list[str]) -> None:
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-map_metadata", "-1",
-           "-af", LOUDNESS, *codec, str(dest)]
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-map_metadata", "-1", "-af", LOUDNESS, *codec, str(dest)]
     subprocess.run(cmd, check=True)
 
 

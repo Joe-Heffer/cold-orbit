@@ -12,6 +12,7 @@ from __future__ import annotations
 import bisect
 import math
 import re
+from collections.abc import Callable
 from typing import Any
 
 from .config import CampaignConfig, Traffic, TrafficClass
@@ -34,11 +35,11 @@ def _need_traffic(cc: CampaignConfig) -> Traffic:
     return cc.traffic
 
 
-def _cached(cc: CampaignConfig, key: tuple, make):
+def _cached[T](cc: CampaignConfig, key: tuple, make: Callable[[], T]) -> T:
     k = (id(cc), *key)
     hit = _CACHE.get(k)
     if hit is not None and hit[0] is cc:
-        return hit[1]
+        return hit[1]  # type: ignore[no-any-return]  # stored by the same key with the same type
     if len(_CACHE) >= _CACHE_MAX:
         _CACHE.clear()
     val = make()
@@ -66,7 +67,7 @@ def _ports(cc: CampaignConfig) -> list[str]:
 def lanes(cc: CampaignConfig, cls: str) -> tuple[list[tuple[str, str]], list[float]]:
     """W1: every ordered pair of ports this class flies between, with its weight."""
 
-    def make():
+    def make() -> tuple[list[tuple[str, str]], list[float]]:
         t = _need_traffic(cc)
         c = t.classes[cls]
         ports = [p for p in _ports(cc) if not c.needs or set(c.needs) & set(cc.stations[p].services)]
@@ -104,11 +105,7 @@ def _hulls(cc: CampaignConfig) -> list[tuple[str, str]]:
     t = _need_traffic(cc)
     out = [(cls, f"{cls}-{h}") for cls, c in t.classes.items() if c.kind == "lane" for h in range(c.fleet)]
     out += [
-        (cls, f"{cls}-{sid}-{i}")
-        for sid in _ports(cc)
-        for cls, c in t.classes.items()
-        if c.kind == "local"
-        for i in range(c.per_station)
+        (cls, f"{cls}-{sid}-{i}") for sid in _ports(cc) for cls, c in t.classes.items() if c.kind == "local" for i in range(c.per_station)
     ]
     return out
 
@@ -116,7 +113,7 @@ def _hulls(cc: CampaignConfig) -> list[tuple[str, str]]:
 def _names(cc: CampaignConfig, seed: int) -> dict[str, str]:
     """W2: a different name for every craft, while the word lists last."""
 
-    def make():
+    def make() -> dict[str, str]:
         t = _need_traffic(cc)
         words = sorted(((a, b) for a in t.hull_first for b in t.hull_second), key=lambda w: roll(seed, "traffic-name", *w))
         return {
@@ -130,7 +127,7 @@ def _names(cc: CampaignConfig, seed: int) -> dict[str, str]:
 def _routes(cc: CampaignConfig, cls: str) -> dict[str, tuple[list[str], list[float]]]:
     """W1: the lanes out of each port for a class."""
 
-    def make():
+    def make() -> dict[str, tuple[list[str], list[float]]]:
         out: dict[str, tuple[list[str], list[float]]] = {}
         for (a, b), w in zip(*lanes(cc, cls), strict=True):
             dests, ws = out.setdefault(a, ([], []))
@@ -152,7 +149,7 @@ def _voyages(cc: CampaignConfig, seed: int, cls: str, h: int, until: float) -> d
     hid = f"{cls}-{h}"
     routes = _routes(cc, cls)
 
-    def make():
+    def make() -> dict[str, Any]:
         homes = sorted(routes)
         if not homes:
             return {"list": [], "arrives": [], "home": None, "port": None, "free": 0, "done": True}
@@ -249,7 +246,7 @@ def locals_for(cc: CampaignConfig, seed: int) -> list[dict[str, Any]]:
     if t is None:
         return []
 
-    def make():
+    def make() -> list[dict[str, Any]]:
         out = []
         for sid in _ports(cc):
             st = cc.stations[sid]
@@ -308,10 +305,14 @@ def station_board(cc: CampaignConfig, seed: int, station: str, day: int) -> dict
             row = {"id": f["id"], "name": f["name"], "cls": f["cls"], "class_name": c.name, "faction": f["faction"], "cargo": f["cargo"]}
             if f["dest"] == station and lo <= f["arrive"] <= hi:
                 status = "Arrived" if f["arrive"] < day else "Docking" if f["arrive"] == day else "Due"
-                arrivals.append({**row, "day": f["arrive"], "other": f["origin"], "other_name": cc.stations[f["origin"]].name, "status": status})
+                arrivals.append(
+                    {**row, "day": f["arrive"], "other": f["origin"], "other_name": cc.stations[f["origin"]].name, "status": status}
+                )
             if f["origin"] == station and lo <= f["depart"] <= hi:
                 status = "Departed" if f["depart"] < day else "Boarding" if f["depart"] == day else "Scheduled"
-                departures.append({**row, "day": f["depart"], "other": f["dest"], "other_name": cc.stations[f["dest"]].name, "status": status})
+                departures.append(
+                    {**row, "day": f["depart"], "other": f["dest"], "other_name": cc.stations[f["dest"]].name, "status": status}
+                )
         arrivals.sort(key=lambda r: (r["day"], r["id"]))
         departures.sort(key=lambda r: (r["day"], r["id"]))
         return {"arrivals": arrivals, "departures": departures}
@@ -376,9 +377,13 @@ def news(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
     for f in flights_between(cc, seed, d0, day):
         c = t.classes[f["cls"]]
         if c.news_arrive and d0 <= f["arrive"] <= day:
-            items.append((f["arrive"], 1, {"day": f["arrive"], "kind": "arrival", "faction": f["faction"], "text": _fmt(cc, c.news_arrive, f)}))
+            items.append(
+                (f["arrive"], 1, {"day": f["arrive"], "kind": "arrival", "faction": f["faction"], "text": _fmt(cc, c.news_arrive, f)})
+            )
         if c.news_depart and d0 <= f["depart"] <= day:
-            items.append((f["depart"], 0, {"day": f["depart"], "kind": "departure", "faction": f["faction"], "text": _fmt(cc, c.news_depart, f)}))
+            items.append(
+                (f["depart"], 0, {"day": f["depart"], "kind": "departure", "faction": f["faction"], "text": _fmt(cc, c.news_depart, f)})
+            )
     # W6: the biggest price move at each market when prices change (M3)
     period = cc.rules.price_period
     if t.market_up and t.market_down:
@@ -423,7 +428,9 @@ def class_info(cc: CampaignConfig) -> dict[str, Any]:
     if t is None:
         return {"classes": {}, "independent": "Independent", "independent_colour": "#9aa3b2"}
     return {
-        "classes": {k: {"name": c.name, "kind": c.kind, "glyph": c.glyph, "size": c.size, "colour": c.colour} for k, c in t.classes.items()},
+        "classes": {
+            k: {"name": c.name, "kind": c.kind, "glyph": c.glyph, "size": c.size, "colour": c.colour} for k, c in t.classes.items()
+        },
         "independent": t.independent,
         "independent_colour": t.independent_colour,
     }

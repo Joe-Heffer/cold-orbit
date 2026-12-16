@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from typing import Any
 
 from .actions import Shove
@@ -11,14 +12,14 @@ from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, DIRS4, DIRS8, Pos, add, cheb, clamp_dir, extend_line, line, sub
 from .movement import resolve_steps
-from .state import CHARGE, MAG_BOOTS, UNIT
+from .state import CHARGE, MAG_BOOTS, UNIT, Entity, GameState
 
 
-def _movable(e) -> bool:
-    return e.present and e.status != "dead" and e.tether <= 0 and e.kind != CHARGE  # X2
+def _movable(e: Entity) -> bool:
+    return bool(e.present and e.status != "dead" and e.tether <= 0 and e.kind != CHARGE)  # X2
 
 
-def _drifts(e) -> bool:
+def _drifts(e: Entity) -> bool:
     """P3, U1: can gain a drift velocity in zero-G. Mag boots hold a unit to the deck."""
     return _movable(e) and MAG_BOOTS not in e.augments
 
@@ -64,7 +65,7 @@ def phase_shove(ctx: Ctx) -> None:
         _eject(ctx, sorted(moved), {t: (causes[t][0],) for t in moved})
 
 
-def _eject(ctx: Ctx, ids, cause_of: dict[str, tuple]) -> None:
+def _eject(ctx: Ctx, ids: Iterable[str], cause_of: dict[str, tuple]) -> None:
     s = ctx.s
     for eid in ids:
         e = s.entities[eid]
@@ -74,12 +75,12 @@ def _eject(ctx: Ctx, ids, cause_of: dict[str, tuple]) -> None:
                 EK.EJECTED,
                 target=eid,
                 pos=e.pos,
-                caused_by=tuple(cause_of.get(eid, ())) + (ctx.env_cause(key),),
+                caused_by=(*cause_of.get(eid, ()), ctx.env_cause(key)),
             )
             kill_ejected(ctx, e, ev)
 
 
-def throw_path(s, origin: Pos, aim: Pos, max_len: int = 40) -> list[Pos]:
+def throw_path(s: GameState, origin: Pos, aim: Pos, max_len: int = 40) -> list[Pos]:
     """Squares a thrown object passes, ending where it lands (G1)."""
     if origin == aim:
         return [origin]
@@ -100,7 +101,7 @@ def throw_path(s, origin: Pos, aim: Pos, max_len: int = 40) -> list[Pos]:
     return out
 
 
-def throw_origin(s, pos: Pos, aim: Pos, lean: bool = True) -> Pos:
+def throw_origin(s: GameState, pos: Pos, aim: Pos, lean: bool = True) -> Pos:
     """Y5: the square a grenade leaves from. A unit beside a wall (a door frame, a
     corner) leans out when its direct throw stops short of the aim: the first lean
     square (x, y order) whose throw lands nearer the aim is used, else the unit's own."""
@@ -119,7 +120,7 @@ def throw_origin(s, pos: Pos, aim: Pos, lean: bool = True) -> Pos:
     return best
 
 
-def aimed_throw(s, origin: Pos, aim: Pos, lean: bool = True) -> tuple[list[Pos], Pos | None, bool]:
+def aimed_throw(s: GameState, origin: Pos, aim: Pos, lean: bool = True) -> tuple[list[Pos], Pos | None, bool]:
     """Y5, G1: how a unit at `origin` throws at `aim`. Returns the flight path (starting
     on the square the throw leaves from, `throw_origin`), the lean square if the thrower
     leans out, and whether the throw is blocked: a throw that cannot leave the thrower's
@@ -209,9 +210,7 @@ def phase_physics(ctx: Ctx) -> None:
                 ev = _motion_event(ctx, eid, origin[eid], vent_field, vent_cause, drift)
                 origin.pop(eid, None)
                 key = s.breach_cause_key(s.breach_id(e.pos))
-                eev = ctx.emit(
-                    EK.EJECTED, target=eid, pos=e.pos, caused_by=(ev, ctx.env_cause(key))
-                )
+                eev = ctx.emit(EK.EJECTED, target=eid, pos=e.pos, caused_by=(ev, ctx.env_cause(key)))
                 kill_ejected(ctx, e, eev)
     for eid in sorted(origin):
         e = s.entities[eid]
@@ -227,22 +226,25 @@ def phase_physics(ctx: Ctx) -> None:
             s.entities[eid].vel = (0, 0)
 
 
-def _motion_event(ctx: Ctx, eid, start, vent_field, vent_cause, drift) -> int:
+def _motion_event(
+    ctx: Ctx, eid: str, start: Pos, vent_field: dict[str, dict[Pos, int]], vent_cause: dict[str, int | None], drift: set[str]
+) -> int:
     e = ctx.s.entities[eid]
+    came_from: dict[str, Any] = {"from": start}  # `from` is a keyword, so it goes in as a dict
     if eid in vent_field:
         return ctx.emit(
             EK.VENT_PULLED,
             actor=eid,
             pos=e.pos,
             caused_by=(vent_cause.get(eid), e.motion_cause),
-            **{"from": start},
+            **came_from,
         )
     return ctx.emit(
         EK.DRIFTED,
         actor=eid,
         pos=e.pos,
         caused_by=(e.motion_cause, ctx.env_cause("gravity")),
-        **{"from": start},
+        **came_from,
     )
 
 
@@ -273,7 +275,7 @@ def _collide(ctx: Ctx, eid: str, who: str | None, into: Pos) -> None:
             ctx.hit(who, (ev,), s.entities[who].pos)
 
 
-def _distance_field(s, zone: frozenset[Pos], targets: list[Pos]) -> dict[Pos, int]:
+def _distance_field(s: GameState, zone: frozenset[Pos], targets: list[Pos]) -> dict[Pos, int]:
     dist = dict.fromkeys(targets, 0)
     q = deque(targets)
     while q:
@@ -287,7 +289,7 @@ def _distance_field(s, zone: frozenset[Pos], targets: list[Pos]) -> dict[Pos, in
     return dist
 
 
-def _downhill(s, p: Pos, dist: dict[Pos, int]) -> Pos | None:
+def _downhill(s: GameState, p: Pos, dist: dict[Pos, int]) -> Pos | None:
     here = dist.get(p)
     if here is None or here == 0:
         return None

@@ -57,12 +57,7 @@ def test_shot_lines_are_symmetric_where_sight_is():
     exactly when it is clear the other way, and never when sight is blocked."""
     s, cfg = scenario(HOLLOW)
     r = cfg.rules
-    opens = [
-        (x, y)
-        for y in range(s.map.height)
-        for x in range(s.map.width)
-        if not s.blocks_effect((x, y)) and s.char((x, y)) == "."
-    ]
+    opens = [(x, y) for y in range(s.map.height) for x in range(s.map.width) if not s.blocks_effect((x, y)) and s.char((x, y)) == "."]
     rng = random.Random(7)
     for _ in range(600):
         a, b = rng.sample(opens, 2)

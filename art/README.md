@@ -53,4 +53,3 @@ Write `models/<name>.forma` (or add a GLB in `models/`), add it to `sprites.mjs`
 ## Licence
 
 Forma is GPL-3.0-or-later and three.js is MIT. Both are build tools here and are not shipped with the game. The models in `models/`, the crew builders in `crew/` and the atlas made from them belong to this project.
-

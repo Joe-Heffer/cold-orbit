@@ -51,7 +51,7 @@ def plans(draw, state, side):
             elif kind == "stance":
                 slots.append(Stance(draw(st.sampled_from(["stand", "crouch", "prone"]))))
             elif kind == "shoot":
-                slots.append(Shoot(draw(st.sampled_from(floor + [(3, 0), (2, 7)]))))
+                slots.append(Shoot(draw(st.sampled_from([*floor, (3, 0), (2, 7)]))))
             elif kind == "overwatch":
                 aim = draw(st.sampled_from(floor))
                 slots.append(Overwatch(aim) if aim != u.pos else None)
@@ -127,6 +127,7 @@ def test_crew_guard_symmetry(data, gravity):
     pb = data.draw(plans(s1, "guard"))["g1"]
     r1, _ = run(s1, cfg, {"e": pa}, {"g1": pb})
     r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
+
     def body(e):
         return e.pos, e.status, e.stance, e.pinned
 
@@ -184,8 +185,7 @@ def _flash_cfg():
     data = default_config().model_dump()
     for name in ("engineer", "guard"):
         role = data["roles"][name]
-        data["roles"][name] = {**role, "hp": 2, "aim_offset": 0.0, "flashbangs": 1,
-                               "abilities": [*role["abilities"], "flashbang"]}
+        data["roles"][name] = {**role, "hp": 2, "aim_offset": 0.0, "flashbangs": 1, "abilities": [*role["abilities"], "flashbang"]}
     data["rules"] = {**data["rules"], "accuracy": False}
     return Config.model_validate(data)
 
@@ -205,9 +205,9 @@ def test_crew_guard_symmetry_with_flashbangs(data, flash_beat):
     pa[flash_beat - 1] = Throw(data.draw(st.sampled_from(floor)), flash=True)
     if sum(a is not None for a in pa) > 2:  # keep to 2 AP: drop the first other action
         pa[next(i for i, a in enumerate(pa) if a is not None and i != flash_beat - 1)] = None
-    pa, pb = tuple(pa), tuple(pb)
-    r1, _ = run(s1, cfg, {"e": pa}, {"g1": pb})
-    r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
+    ta, tb = tuple(pa), tuple(pb)
+    r1, _ = run(s1, cfg, {"e": ta}, {"g1": tb})
+    r2, _ = run(s2, cfg, {"e": tb}, {"g1": ta})
 
     def body(e):
         return e.pos, e.status, e.stance, e.pinned, e.stunned

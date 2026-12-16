@@ -6,12 +6,10 @@ from collections import deque
 from functools import lru_cache
 
 from ..engine.grid import DIRS8, Pos, add
-from ..engine.state import GameState
+from ..engine.state import GameState, StaticMap
 
 
-def bfs(
-    s: GameState, start: Pos, blockers: frozenset[Pos] | set[Pos] = frozenset(), limit: int = 999
-) -> dict[Pos, Pos | None]:
+def bfs(s: GameState, start: Pos, blockers: frozenset[Pos] | set[Pos] = frozenset(), limit: int = 999) -> dict[Pos, Pos | None]:
     """Breadth-first search from start over squares a walker can enter. Returns parents."""
     parent: dict[Pos, Pos | None] = {start: None}
     depth = {start: 0}
@@ -42,7 +40,7 @@ def path_to(parent: dict[Pos, Pos | None], goal: Pos) -> list[Pos]:
     return out
 
 
-def find_path(s: GameState, start: Pos, goal: Pos, blockers=frozenset(), near: bool = False) -> list[Pos]:
+def find_path(s: GameState, start: Pos, goal: Pos, blockers: frozenset[Pos] | set[Pos] = frozenset(), near: bool = False) -> list[Pos]:
     """Shortest walking path from start to goal (or to a square next to it if `near`)."""
     parent = bfs(s, start, blockers)
     if not near:
@@ -61,7 +59,7 @@ def find_path(s: GameState, start: Pos, goal: Pos, blockers=frozenset(), near: b
 
 @lru_cache(maxsize=256)
 def _field(
-    smap,
+    smap: StaticMap,
     doors: tuple[bool, ...],
     targets: tuple[Pos, ...],
     holes: frozenset[Pos] = frozenset(),
@@ -100,7 +98,7 @@ def goal_squares(s: GameState) -> tuple[Pos, ...]:
 
 
 @lru_cache(maxsize=64)
-def _dock_inside(smap, holes: tuple[Pos, ...]) -> tuple[Pos, ...]:
+def _dock_inside(smap: StaticMap, holes: tuple[Pos, ...]) -> tuple[Pos, ...]:
     """The dock squares not next to any way in (door or hole), or the whole dock if none.
     Crew who stop just inside a door block a team-mate in the doorway, whose only step
     into the room may be the occupied square, so the goal is a step further in."""
@@ -115,8 +113,6 @@ def side_squares(s: GameState, uid: str) -> tuple[Pos, ...]:
     has taken, or next to the transmitter point if the job is theirs and not yet done."""
     out: list[Pos] = []
     for c in s.map.consoles.values():
-        if (c.kind == "cache" and c.id not in s.loot) or (
-            c.kind == "transmitter" and s.transmitter is None and s.transmitter_job == uid
-        ):
+        if (c.kind == "cache" and c.id not in s.loot) or (c.kind == "transmitter" and s.transmitter is None and s.transmitter_job == uid):
             out.extend(add(c.pos, d) for d in DIRS8 if s.map.char(add(c.pos, d)) == ".")
     return tuple(out)

@@ -240,9 +240,7 @@ def resolve_round(ctx: Ctx, manoeuvre: str, order: str, target: str = "hull") ->
     sp = cc.ships[bs.ship]
     em, eo, et = enemy_plan(s, bs, cc)
     pm, po, pt = (
-        ("hold", "vent", "hull")
-        if bs.scram
-        else ("hold" if order == "vent" else manoeuvre, order, target if order == "fire" else "hull")
+        ("hold", "vent", "hull") if bs.scram else ("hold" if order == "vent" else manoeuvre, order, target if order == "fire" else "hull")
     )
     bs.round += 1
     me_base, them_base = player_ratings(s, cc), enemy_ratings(sp)
@@ -281,7 +279,9 @@ def resolve_round(ctx: Ctx, manoeuvre: str, order: str, target: str = "hull") ->
     # B6: EW jamming breaks any existing lock before simultaneous shots resolve.
     if eo == "jam" and bs.locked:
         bs.locked = False
-        ctx.emit(CK.LOCK, "Their jamming breaks your target lock.", caused_by=cause, side="player", active=False, broken=True, spoofed=False)
+        ctx.emit(
+            CK.LOCK, "Their jamming breaks your target lock.", caused_by=cause, side="player", active=False, broken=True, spoofed=False
+        )
         bs.log.append("Their jamming breaks your lock.")
     if po == "jam" and bs.enemy_locked:
         bs.enemy_locked = False
@@ -350,9 +350,7 @@ def resolve_round(ctx: Ctx, manoeuvre: str, order: str, target: str = "hull") ->
     if eo == "fire" and in_range:
         e_locked = bs.enemy_locked
         bs.enemy_locked = False
-        p = hit_chance(
-            b, bs.range, them["guns"], po == "jam", me["sensors"], eco.evade(s, cc), po == "vent", locked=e_locked, target=et
-        )
+        p = hit_chance(b, bs.range, them["guns"], po == "jam", me["sensors"], eco.evade(s, cc), po == "vent", locked=e_locked, target=et)
         ok = roll(s.seed, "battle", bs.leg, bs.segment, bs.round, "enemy") < p
         d = damage(b, bs.range, po == "brace", locked=e_locked, target=et) if ok else 0
         ev = ctx.emit(
@@ -413,7 +411,9 @@ def resolve_round(ctx: Ctx, manoeuvre: str, order: str, target: str = "hull") ->
     if po == "lock":
         if eo == "jam":
             bs.locked = False
-            ctx.emit(CK.LOCK, "Their jamming spoofs your target lock.", caused_by=cause, side="player", active=False, broken=False, spoofed=True)
+            ctx.emit(
+                CK.LOCK, "Their jamming spoofs your target lock.", caused_by=cause, side="player", active=False, broken=False, spoofed=True
+            )
             bs.log.append("Their jamming spoofs your lock.")
         else:
             bs.locked = True
@@ -422,7 +422,9 @@ def resolve_round(ctx: Ctx, manoeuvre: str, order: str, target: str = "hull") ->
     if eo == "lock":
         if po == "jam":
             bs.enemy_locked = False
-            ctx.emit(CK.LOCK, "Your jamming spoofs their target lock.", caused_by=cause, side="enemy", active=False, broken=False, spoofed=True)
+            ctx.emit(
+                CK.LOCK, "Your jamming spoofs their target lock.", caused_by=cause, side="enemy", active=False, broken=False, spoofed=True
+            )
             bs.log.append("Your jamming spoofs their lock.")
         else:
             bs.enemy_locked = True

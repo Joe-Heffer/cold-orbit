@@ -116,7 +116,20 @@ def test_solar_system_has_all_planets_dwarfs_and_major_moons(cc):
     dwarfs = {bid for bid, b in cc.bodies.items() if b.kind == "dwarf"}
     assert {"ceres", "pluto", "haumea", "makemake", "eris"} <= dwarfs
     moons = {bid for bid, b in cc.bodies.items() if b.kind == "moon"}
-    assert {"luna", "phobos", "deimos", "io", "europa", "ganymede", "callisto", "enceladus", "titan", "titania", "triton", "charon"} <= moons
+    assert {
+        "luna",
+        "phobos",
+        "deimos",
+        "io",
+        "europa",
+        "ganymede",
+        "callisto",
+        "enceladus",
+        "titan",
+        "titania",
+        "triton",
+        "charon",
+    } <= moons
 
 
 def test_intercept_meets_the_target_on_arrival(cc):
@@ -183,7 +196,7 @@ def test_choice_resolves_encounter_and_flight_continues(cc):
         card = cc.encounters[s.encounter.card]
         i = next(i for i, c in enumerate(card.choices) if not c.success.board and not c.needs_credits)
         s2, evs = apply(s, Choose(i), cc)
-        assert s2.encounter is None or s2.encounter.leg == s.encounter.leg and s2.encounter.segment > s.encounter.segment
+        assert s2.encounter is None or (s2.encounter.leg == s.encounter.leg and s2.encounter.segment > s.encounter.segment)
         assert "choice_made" in kinds(evs)
         assert all(e.caused_by for e in evs if e.kind == CK.CHECK)
         return
@@ -339,7 +352,7 @@ def test_contract_mission_debrief_pays_and_moves_reputation(cc):
     crew[0]["status"] = "wounded"
     crew[1]["status"] = "dead"
     crew[2]["item"] = None
-    s3, evs = apply(s2, Debrief({"outcome": "crew_win", "reason": "won", "crew": crew}), cc)
+    s3, _evs = apply(s2, Debrief({"outcome": "crew_win", "reason": "won", "crew": crew}), cc)
     assert s3.arc_stage == 1 and s3.credits == s2.credits + cc.arc[0].pay
     assert s3.rep["inner"] == s2.rep["inner"] + cc.rules.contract_rep_gain
     assert s3.rep["belt"] == s2.rep["belt"] - cc.rules.contract_rep_loss
@@ -483,17 +496,41 @@ def test_withdraw_leaves_behind_crew_outside_the_dock():
     assert res.withdrawn and res.outcome == "guard_win"
 
 
+def test_terminal_choose_without_a_number_asks_again(cc):
+    """A bare `choose` is a typing slip: the terminal says so instead of crashing."""
+    from cold_orbit.config import default_config
+    from cold_orbit.ui.campaign_cli import CampaignCLI
+
+    cmds = iter(["choose", "quit"])
+    out: list[str] = []
+    CampaignCLI(cc, default_config(), 0, input_fn=lambda _p: next(cmds), output_fn=out.append, colour=False).run()
+    assert any("Did not understand that" in line for line in out)
+
+
 def test_terminal_campaign_flies_and_plays_a_bot_mission(cc, tmp_path):
     from cold_orbit.config import default_config
     from cold_orbit.ui.campaign_cli import CampaignCLI
 
-    cmds = iter(["map", "jobs", "take arc-0", "fuel", "go gateway", *["choose 2"] * 6, "launch arc-0", "status", f"save {tmp_path / 's.json'}", "quit"])
+    cmds = iter(
+        [
+            "map",
+            "jobs",
+            "take arc-0",
+            "fuel",
+            "go gateway",
+            *["choose 2"] * 6,
+            "launch arc-0",
+            "status",
+            f"save {tmp_path / 's.json'}",
+            "quit",
+        ]
+    )
     out: list[str] = []
     cli = CampaignCLI(cc, default_config(), 2, crew="advance", input_fn=lambda _p: next(cmds), output_fn=out.append, colour=False)
     s = cli.run()
     text = "\n".join(out)
     assert "Gateway Ring" in text and "Cold Ledger" in text
-    assert s.station == "gateway" and s.stats.get("missions", 0) == 1 or s.outcome
+    assert (s.station == "gateway" and s.stats.get("missions", 0) == 1) or s.outcome
     assert (tmp_path / "s.json").exists() or s.outcome
 
 

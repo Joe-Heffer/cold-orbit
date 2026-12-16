@@ -11,7 +11,12 @@ Styles:
 from __future__ import annotations
 
 import random
-from typing import Any
+from collections.abc import Sequence
+from typing import Any, ClassVar
+
+# The bot reads the JSON-shaped view the player sees: plain dicts and lists.
+JSON = dict[str, Any]
+Point = Sequence[float]
 
 STYLES = ("mercenary", "trader", "cautious", "prospector")
 
@@ -118,18 +123,18 @@ class CampaignBot:
             return a
         return self.travel(v, routes, here)
 
-    def _works(self, v) -> bool:
+    def _works(self, v: JSON) -> bool:
         """Takes ordinary contracts: every style but the cautious, which works only when
         short of its reserve (to pay for fuel or a gate toll on the way to the arc)."""
         return self.style != "cautious" or v["credits"] < self.reserve
 
-    def _goals(self, v) -> list[str]:
+    def _goals(self, v: JSON) -> list[str]:
         goals = [j["site"] for j in sorted(v["jobs"], key=lambda j: (not j["arc"], j["deadline"]))]
         if v["arc"] and not v["arc"]["held"]:
             goals.append(v["arc"]["offer"])
         return goals
 
-    def _cover(self, v, d, svc, routes) -> dict[str, Any] | None:
+    def _cover(self, v: JSON, d: JSON, svc: set[str], routes: list[JSON]) -> dict[str, Any] | None:
         """R3, R6: fit an upgrade that eases a strain on the way to the next goal."""
         if "shipyard" not in svc:
             return None
@@ -143,14 +148,14 @@ class CampaignBot:
                 return {"type": "Upgrade", "upgrade": u["id"]}
         return None
 
-    def _safe(self, r, v, one_way_ok: bool = False) -> bool:
+    def _safe(self, r: JSON, v: JSON, one_way_ok: bool = False) -> bool:
         """R5, M8: a leg the bot will fly: not fatal, leaving a margin of hull, and not one-way.
         `one_way_ok` skips the last test, for an offer whose pay the preview cannot count yet."""
         if r.get("strain_fatal") or r.get("strain_hull", 0) > v["ship"]["hull"] - 20:
             return False
         return one_way_ok or r.get("way_out", True)
 
-    def _prep_prospector(self, v, d, svc) -> dict[str, Any] | None:
+    def _prep_prospector(self, v: JSON, d: JSON, svc: set[str]) -> dict[str, Any] | None:
         ship = v["ship"]
         if "shipyard" in svc:
             for u in d.get("upgrades", []):
@@ -162,7 +167,7 @@ class CampaignBot:
             return {"type": "BuyLead"}
         return None
 
-    def _prospector_target(self, v, routes) -> dict[str, Any] | None:
+    def _prospector_target(self, v: JSON, routes: list[JSON]) -> dict[str, Any] | None:
         # Visit an active lead body if we have not yet visited too many orbits, else survey our current body.
         leads = v.get("leads", [])
         if leads:
@@ -177,7 +182,7 @@ class CampaignBot:
             return {"type": "Orbit", "body": here_body, "throttle": "cruise"}
         return None
 
-    def _harsh(self, v, pos) -> bool:
+    def _harsh(self, v: JSON, pos: Point) -> bool:
         """R1 to R3: would a stay at `pos` cost uncovered hull every day?"""
         cover = v["ship"].get("strain_cover", {})
         r = self._dist(pos, (0.0, 0.0))
@@ -194,7 +199,7 @@ class CampaignBot:
             return True
         return False
 
-    def _act_orbit(self, v, routes) -> dict[str, Any]:
+    def _act_orbit(self, v: JSON, routes: list[JSON]) -> dict[str, Any]:
         orb = v["orbit"]
         ship = v["ship"]
         if self._harsh(v, v["position"]) and ship["hull"] < 0.6 * ship["hull_max"]:
@@ -234,7 +239,7 @@ class CampaignBot:
             return {"type": "Travel", "dest": dest["dest"], "throttle": "cruise"}
         return {"type": "Survey", "mode": "drift"}
 
-    def _hire_stop(self, v, routes) -> dict[str, Any] | None:
+    def _hire_stop(self, v: JSON, routes: list[JSON]) -> dict[str, Any] | None:
         stops = [
             r
             for r in routes
@@ -249,11 +254,11 @@ class CampaignBot:
         r = min(stops, key=lambda r: r["days"])
         return {"type": "Travel", "dest": r["dest"], "throttle": "cruise"}
 
-    def _reachable(self, v, routes, o) -> bool:
+    def _reachable(self, v: JSON, routes: list[JSON], o: JSON) -> bool:
         r = [x for x in routes if x["dest"] == o["site"] and x["affordable"] and not x["refused"] and self._safe(x, v, one_way_ok=True)]
         return any(x["arrive"] <= o["deadline"] for x in r) or (o["site"] == v["station"])
 
-    def _engage_score(self, v, en) -> float:
+    def _engage_score(self, v: JSON, en: JSON) -> float:
         """Score a choice that starts a ship engagement from the visible enemy profile and our ship."""
         ship = v["ship"]
         mine = ship.get("ratings") or {}
@@ -267,9 +272,9 @@ class CampaignBot:
             edge -= ENGAGE_FUEL_PENALTY
         if hull_share < ENGAGE_HULL_FLOOR:
             edge -= ENGAGE_HULL_FLOOR_PENALTY
-        return ENGAGE_APPETITE[self.style] + edge
+        return float(ENGAGE_APPETITE[self.style] + edge)
 
-    def choose(self, v) -> int:
+    def choose(self, v: JSON) -> int:
         e = v["encounter"]
         fit = sum(1 for m in v["crew"] if m["status"] == "ok")
         best, best_score = 0, -1e9
@@ -289,7 +294,7 @@ class CampaignBot:
                 best, best_score = i, score
         return best
 
-    def fight(self, v) -> dict[str, Any]:
+    def fight(self, v: JSON) -> dict[str, Any]:
         """B3: one round of an engagement. Mercenaries close to board with a fit team;
         other crews manage range, acquire locks when shots are long, and jam enemy locks."""
         b = v["battle"]
@@ -360,7 +365,7 @@ class CampaignBot:
             order = self.rng.choice(["jam", "brace"])
         return {"type": "BattleOrder", "manoeuvre": man, "order": order, "target": target}
 
-    def trade(self, v, d) -> dict[str, Any] | None:
+    def trade(self, v: JSON, d: JSON) -> dict[str, Any] | None:
         goods = self.info["goods"]
         ship = v["ship"]
         for g, n in sorted(v["ship"]["cargo"].items()):
@@ -380,7 +385,7 @@ class CampaignBot:
                 return {"type": "Buy", "good": g, "qty": int(n)}
         return None
 
-    def outfit(self, v, d, svc) -> dict[str, Any] | None:
+    def outfit(self, v: JSON, d: JSON, svc: set[str]) -> dict[str, Any] | None:
         if "outfitter" not in svc or self.style == "cautious" or v["credits"] < 1500:
             return None
         size, cap = self.info["kit_size"], self.info["kit_capacity"]
@@ -398,10 +403,15 @@ class CampaignBot:
 
     # U5, U6: the chrome each role wants first. Bots never plan the extra reflex square
     # (U4), so they do not buy wired reflexes.
-    CHROME = {"engineer": ("air_tank", "mag_boots"), "scout": ("optic_link",), "gunner": ("mag_boots",), "leader": ("mag_boots",)}
+    CHROME: ClassVar[dict[str, tuple[str, ...]]] = {
+        "engineer": ("air_tank", "mag_boots"),
+        "scout": ("optic_link",),
+        "gunner": ("mag_boots",),
+        "leader": ("mag_boots",),
+    }
     DEBT_LIMIT = 1500  # the mercenary finances while it owes less than this
 
-    def chrome(self, v, d, svc) -> dict[str, Any] | None:
+    def chrome(self, v: JSON, d: JSON, svc: set[str]) -> dict[str, Any] | None:
         """Mercenaries finance chrome; traders pay cash with a margin; the cautious buy none."""
         if "clinic" not in svc or self.style == "cautious":
             return None
@@ -419,7 +429,7 @@ class CampaignBot:
                     return {"type": "Augment", "crew": m["id"], "augment": aug}
         return None
 
-    def travel(self, v, routes, here) -> dict[str, Any]:
+    def travel(self, v: JSON, routes: list[JSON], here: str) -> dict[str, Any]:
         ok = [r for r in routes if r["affordable"] and not r["refused"] and self._safe(r, v)]
         goals: list[str] = self._goals(v)
         if self.style == "trader":
@@ -452,7 +462,7 @@ class CampaignBot:
                 return {"type": "Travel", "dest": r["dest"], "throttle": "cruise"}
         return {"type": "Wait", "days": 5}
 
-    def _gate_route(self, v, routes, here, g, ok) -> dict[str, Any] | None:
+    def _gate_route(self, v: JSON, routes: list[JSON], here: str, g: str, ok: list[JSON]) -> dict[str, Any] | None:
         """G2: take an open gate, or fly to one, when that beats the cruise to `g` by a margin."""
         gates = self.info.get("gates", {})
         if not v.get("gates_open"):
@@ -484,7 +494,7 @@ class CampaignBot:
             return {"type": "Travel", "dest": x, "throttle": "cruise"}
         return None
 
-    def _trade_goal(self, v, routes) -> list[str]:
+    def _trade_goal(self, v: JSON, routes: list[JSON]) -> list[str]:
         cargo = v["ship"]["cargo"]
         if not cargo:
             return []
@@ -497,12 +507,13 @@ class CampaignBot:
         return [best[0][1]] if best else []
 
     @staticmethod
-    def _dist(a, b) -> float:
-        return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+    def _dist(a: Point, b: Point) -> float:
+        return float(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5)
 
     @staticmethod
-    def _pos(v, routes, dest):
+    def _pos(v: JSON, routes: list[JSON], dest: str) -> Point:
         for r in routes:
             if r["dest"] == dest:
-                return r["to"]
+                to: Point = r["to"]
+                return to
         return [0.0, 0.0]

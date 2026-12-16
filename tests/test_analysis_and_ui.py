@@ -237,8 +237,12 @@ def test_cli_subcommands_check_map_replay_report_compare_and_bad_crew(tmp_path, 
 
     cfg = default_config()
     map_text = (ROOT / "maps" / "hollow-vault.toml").read_text(encoding="utf-8")
-    batch_a = run_batch(cfg, map_text, tmp_path / "batch_a", crew="advance", guard="random", games=2, seed=0, jobs=1, save_replays=False, measure=False)
-    batch_b = run_batch(cfg, map_text, tmp_path / "batch_b", crew="random", guard="random", games=2, seed=0, jobs=1, save_replays=False, measure=False)
+    batch_a = run_batch(
+        cfg, map_text, tmp_path / "batch_a", crew="advance", guard="random", games=2, seed=0, jobs=1, save_replays=False, measure=False
+    )
+    batch_b = run_batch(
+        cfg, map_text, tmp_path / "batch_b", crew="random", guard="random", games=2, seed=0, jobs=1, save_replays=False, measure=False
+    )
     assert cli.main(["report", str(batch_a)]) == 0
     assert (batch_a / "report.md").is_file()
 

@@ -21,7 +21,8 @@ def run_hook(name: str, args: dict) -> dict:
         text=True,
         check=True,
     )
-    return json.loads(proc.stdout)
+    out: dict = json.loads(proc.stdout)
+    return out
 
 
 @pytest.mark.parametrize(

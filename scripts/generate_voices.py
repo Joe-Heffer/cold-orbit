@@ -107,11 +107,13 @@ def manifest() -> dict[str, dict[str, list[str]]]:
 
 def generate(name: str, speaker: str, text: str, key: str) -> bytes:
     voice_id, _, stability, style = VOICES[speaker]
-    body = json.dumps({
-        "text": text,
-        "model_id": MODEL,
-        "voice_settings": {"stability": stability, "similarity_boost": 0.75, "style": style},
-    })
+    body = json.dumps(
+        {
+            "text": text,
+            "model_id": MODEL,
+            "voice_settings": {"stability": stability, "similarity_boost": 0.75, "style": style},
+        }
+    )
     req = urllib.request.Request(
         f"{URL}/{voice_id}?output_format={OUTPUT_FORMAT}",
         data=body.encode(),
@@ -120,7 +122,8 @@ def generate(name: str, speaker: str, text: str, key: str) -> bytes:
     )
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
-            return resp.read()
+            audio: bytes = resp.read()
+            return audio
     except urllib.error.HTTPError as err:
         detail = err.read().decode(errors="replace")[:300]
         raise RuntimeError(f"{name}: HTTP {err.code}: {detail}") from err

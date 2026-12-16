@@ -14,7 +14,7 @@ def roll(seed: int, *keys: object) -> float:
     return int.from_bytes(h, "big") / 2**64
 
 
-def pick(seed: int, options: list, weights: list[float] | None, *keys: object):
+def pick[T](seed: int, options: list[T], weights: list[float] | None, *keys: object) -> T:
     """One of `options`, weighted, fixed by the seed and the keys."""
     if not options:
         raise ValueError("nothing to pick from")

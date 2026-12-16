@@ -77,7 +77,7 @@ def test_power_on_sparks_ice_dust_and_redundant_on_is_noop():
     assert "ignited" in kinds(evs1)
 
     # Switching power "on" again while already on emits nothing.
-    s2, evs2 = run(s1, cfg, crew={"e": (Interact("power:c1", "on"), None, None)})
+    _s2, evs2 = run(s1, cfg, crew={"e": (Interact("power:c1", "on"), None, None)})
     assert "power_changed" not in kinds(evs2)
 
 
@@ -205,27 +205,29 @@ def test_validate_plan_rejection_matrix():
     # Move rejections.
     assert any("empty path" in m for m in validate_plan(s, CREW, {"e": (Move(path=()), None, None)}, cfg))
     assert any("gait" in m for m in validate_plan(s, CREW, {"e": (Move(path=(e.pos,), gait="sprint"), None, None)}, cfg))
-    assert any(
-        "at most" in m
-        for m in validate_plan(s, CREW, {"e": (Move(path=((2, 1), (3, 1), (4, 1), (5, 1))), None, None)}, cfg)
-    )
-    assert any(
-        "not adjacent" in m
-        for m in validate_plan(s, CREW, {"e": (Move(path=((4, 1),)), None, None)}, cfg)
-    )
-    assert any(
-        "blocked" in m
-        for m in validate_plan(s, CREW, {"e": (Move(path=((1, 0),)), None, None)}, cfg)
-    )
+    assert any("at most" in m for m in validate_plan(s, CREW, {"e": (Move(path=((2, 1), (3, 1), (4, 1), (5, 1))), None, None)}, cfg))
+    assert any("not adjacent" in m for m in validate_plan(s, CREW, {"e": (Move(path=((4, 1),)), None, None)}, cfg))
+    assert any("blocked" in m for m in validate_plan(s, CREW, {"e": (Move(path=((1, 0),)), None, None)}, cfg))
 
-    cfg_no_stance = cfg.model_copy(update={"rules": cfg.rules.model_copy(update={"stance": False, "accuracy": False, "overwatch": False, "flashbang": False, "bond_sync": False})})
+    cfg_no_stance = cfg.model_copy(
+        update={
+            "rules": cfg.rules.model_copy(
+                update={"stance": False, "accuracy": False, "overwatch": False, "flashbang": False, "bond_sync": False}
+            )
+        }
+    )
     assert any("stances" in m for m in validate_plan(s, CREW, {"e": (Move(path=((1, 2),), gait="sneak"), None, None)}, cfg_no_stance))
     assert any("stances" in m for m in validate_plan(s, CREW, {"e": (Stance("crouch"), None, None)}, cfg_no_stance))
     assert any("stance must" in m for m in validate_plan(s, CREW, {"e": (Stance("hover"), None, None)}, cfg))
     assert any("aiming" in m for m in validate_plan(s, CREW, {"g": (Aim(), None, None)}, cfg_no_stance))
     assert any("overwatch" in m for m in validate_plan(s, CREW, {"g": (Overwatch(aim=g1.pos), None, None)}, cfg_no_stance))
-    assert any("flashbangs are switched off" in m for m in validate_plan(s, CREW, {"l": (Throw(aim=(3, 1), flash=True), None, None)}, cfg_no_stance))
-    assert any("heist cues are switched off" in m for m in validate_plan(s, CREW, {"l": (SyncOrder("pin_and_flank"), None, None)}, cfg_no_stance))
+    assert any(
+        "flashbangs are switched off" in m
+        for m in validate_plan(s, CREW, {"l": (Throw(aim=(3, 1), flash=True), None, None)}, cfg_no_stance)
+    )
+    assert any(
+        "heist cues are switched off" in m for m in validate_plan(s, CREW, {"l": (SyncOrder("pin_and_flank"), None, None)}, cfg_no_stance)
+    )
 
     # Combat & bank checks.
     assert any("own square" in m for m in validate_plan(s, CREW, {"g": (Shoot(aim=g.pos), None, None)}, cfg))
@@ -261,7 +263,9 @@ def test_validate_plan_rejection_matrix():
     assert any("throw range" in m for m in validate_plan(s, CREW, {"s": (UseItem(aim=(50, 1)), None, None)}, cfg))
     assert any("medical foam reaches" in m for m in validate_plan(s, CREW, {"l": (UseItem(aim=(7, 2)), None, None)}, cfg))
     assert any("not an ally" in m for m in validate_plan(s, CREW, {"l": (Command("g1", 2, 3, "enemy_seen"), None, None)}, cfg))
-    assert any("unknown room" in m for m in validate_plan(s, CREW, {"l": (Command("e", 2, 3, "noise_in_area", area="nowhere"), None, None)}, cfg))
+    assert any(
+        "unknown room" in m for m in validate_plan(s, CREW, {"l": (Command("e", 2, 3, "noise_in_area", area="nowhere"), None, None)}, cfg)
+    )
     assert any("must differ" in m for m in validate_plan(s, CREW, {"l": (Command("e", 2, 2, "enemy_seen"), None, None)}, cfg))
     assert any("unknown heist cue" in m for m in validate_plan(s, CREW, {"l": (SyncOrder("bad_cue"), None, None)}, cfg))
     # Verify non-empty valid unit slots didn't raise and check decoy/tag/use paths.

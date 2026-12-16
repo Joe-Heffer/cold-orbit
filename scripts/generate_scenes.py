@@ -34,6 +34,10 @@ import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PIL import Image  # the art dependency group; imported where it is used
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGUE = ROOT / "art" / "scenes" / "scenes.toml"
@@ -89,7 +93,7 @@ def key_rgba(data: bytes, lo: int = 40, hi: int = 110) -> bytes:
     span = hi - lo
     for i in range(0, len(out), 4):
         r, g, b, a = out[i], out[i + 1], out[i + 2], out[i + 3]
-        m = r if r > b else b
+        m = max(b, r)
         green = g - m
         if green <= lo:
             if green > 0:
@@ -134,7 +138,7 @@ def call(prompt: str, key: str, model: str, aspect: str, image: bytes | None = N
 
 
 # ---- images ----------------------------------------------------------------------------------------
-def fit(img, size: tuple[int, int]):
+def fit(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     """Scale to cover `size` and crop the middle."""
     from PIL import Image
 

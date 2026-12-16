@@ -151,9 +151,7 @@ def new_game(
     if tx is not None and cfg.transmitter_job and cfg.transmitter_job in ents:
         # O4: the job is offered only if the map has a transmitter point and its crew member came.
         state.transmitter_job = cfg.transmitter_job
-        events.append(
-            Event(state.next_event_id, 0, 0, "setup", EK.JOB_OFFERED, actor=cfg.transmitter_job, pos=tx.pos)
-        )
+        events.append(Event(state.next_event_id, 0, 0, "setup", EK.JOB_OFFERED, actor=cfg.transmitter_job, pos=tx.pos))
         state.next_event_id += 1
     return state, events
 
@@ -250,8 +248,17 @@ def debrief(state: GameState) -> MissionResult:
         status = u.status if u.status in ("ok", "wounded") else "dead"
         crew.append(
             CrewStart(
-                u.id, u.role or "", u.item, status, u.grenades, u.slow_grenades, u.decoys, u.charges, u.augments,
-                sealed=u.sealed, flashbangs=u.flashbangs,
+                u.id,
+                u.role or "",
+                u.item,
+                status,
+                u.grenades,
+                u.slow_grenades,
+                u.decoys,
+                u.charges,
+                u.augments,
+                sealed=u.sealed,
+                flashbangs=u.flashbangs,
             )
         )
     kills = sum(1 for u in state.units(GUARD, alive=False) if not u.alive)

@@ -6,6 +6,7 @@ import json
 import re
 import struct
 from pathlib import Path
+from typing import Any
 
 from cold_orbit import web_api
 from cold_orbit.config import DEFAULT_CONFIG_PATH
@@ -157,8 +158,10 @@ def test_gait_and_stance_round_trip_through_the_page_api():
     eng = next(u for u in s.view_dict()["units"] if u["id"] == "eng")
     assert eng["stance"] == "stand"
     step = next(p for p in s.reach(eng["pos"]) if max(abs(p[0] - eng["pos"][0]), abs(p[1] - eng["pos"][1])) == 1)
-    plan = {"eng": [{"type": "Move", "path": [step], "gait": "crawl"}, None, None],
-            "sco": [{"type": "Stance", "stance": "crouch"}, None, None]}
+    plan = {
+        "eng": [{"type": "Move", "path": [step], "gait": "crawl"}, None, None],
+        "sco": [{"type": "Stance", "stance": "crouch"}, None, None],
+    }
     assert s.validate(plan) == []
     s.resolve(plan)
     units = {u["id"]: u for u in s.view_dict()["units"]}
@@ -179,7 +182,7 @@ def test_breach_charge_options_and_hole_view():
     assert [5, 10] in inner["blast"] and [7, 10] in inner["blast"]
     hull = s.options(eng["id"], [1, 10])["charges"]
     assert any(c["hull"] and c["wall"] == [0, 10] for c in hull)
-    plan = {eng["id"]: [None, None, None]}
+    plan: dict[str, list[dict[str, Any] | None]] = {eng["id"]: [None, None, None]}
     plan[eng["id"]][0] = {"type": "Move", "path": [[2, 10], [3, 10], [4, 10]]}
     plan[eng["id"]][1] = {"type": "Move", "path": [[5, 10]]}
     assert s.validate(plan) == []
@@ -310,11 +313,11 @@ def test_sfx_files_are_wired_in_frontend():
     sfx_js = (ROOT / "web" / "js" / "sfx.js").read_text(encoding="utf-8")
     anim_js = (ROOT / "web" / "js" / "anim.js").read_text(encoding="utf-8")
 
-    clips_m = re.search(r"const CLIPS = \[(.*?)\];", sfx_js, re.S)
+    clips_m = re.search(r"const CLIPS = \[(.*?)\];", sfx_js, re.DOTALL)
     assert clips_m is not None
     clips = set(re.findall(r'"([a-z0-9_]+)"', clips_m.group(1)))
 
-    clip_of_m = re.search(r"const CLIP_OF = \{(.*?)\};", anim_js, re.S)
+    clip_of_m = re.search(r"const CLIP_OF = \{(.*?)\};", anim_js, re.DOTALL)
     assert clip_of_m is not None
     mapped = set(re.findall(r':\s*"([a-z0-9_]+)"', clip_of_m.group(1)))
 
@@ -345,7 +348,9 @@ def test_campaign_manual_orbital_flight_through_web_api():
     assert undocked["view"]["free_flight"] is not None
     assert undocked["routes"], "autopilot routes remain available from free space"
 
-    stepped = json.loads(web_api.campaign_act(json.dumps({"type": "FlyStep", "dt": 0.5, "thrust_x": 0.002, "thrust_y": 0.0, "heading": 0.0})))
+    stepped = json.loads(
+        web_api.campaign_act(json.dumps({"type": "FlyStep", "dt": 0.5, "thrust_x": 0.002, "thrust_y": 0.0, "heading": 0.0}))
+    )
     assert stepped["view"]["free_flight"]["day_frac"] == 0.5
 
     reloaded = json.loads(web_api.campaign_load(json.dumps(stepped["save"])))
@@ -407,7 +412,11 @@ def test_project_tracks_beats_detonations_drift_and_opened_sight():
 
     plan = {
         "eng": [{"type": "PlantCharge", "wall": list(wall)}, None, None],
-        "gun": [{"type": "Throw", "aim": [gun.pos[0], gun.pos[1]], "slow": True}, None, {"type": "Shoot", "aim": [wall[0] + dx, wall[1] + dy]}],
+        "gun": [
+            {"type": "Throw", "aim": [gun.pos[0], gun.pos[1]], "slow": True},
+            None,
+            {"type": "Shoot", "aim": [wall[0] + dx, wall[1] + dy]},
+        ],
         "lea": [{"type": "SyncOrder", "cue": "breach_and_clear"}, None, None],
     }
     proj = s.project(plan)
@@ -432,13 +441,16 @@ def test_project_tracks_beats_detonations_drift_and_opened_sight():
     s2.state.gravity = False
     u = s2.state.entities["sco"]
     # Pick an open neighbour to push off towards
-    nbr = next((u.pos[0] + d[0], u.pos[1] + d[1]) for d in ((1, 0), (-1, 0), (0, 1), (0, -1)) if s2.smap.char((u.pos[0] + d[0], u.pos[1] + d[1])) == ".")
+    nbr = next(
+        (u.pos[0] + d[0], u.pos[1] + d[1])
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
+        if s2.smap.char((u.pos[0] + d[0], u.pos[1] + d[1])) == "."
+    )
     proj2 = s2.project({"sco": [{"type": "Move", "path": [list(nbr)]}, None, None]})
     assert any(b["crew"]["sco"]["drift_path"] for b in proj2["beats"])
     # Module entry point works too
     web_api.start(MAP, CFG, 0)
     assert len(json.loads(web_api.project(json.dumps({})))["beats"]) == 3
-
 
 
 def test_hollow_vault_previews_lean_round_the_pipe_and_the_jamb():
@@ -464,12 +476,12 @@ def test_all_locations_have_soundtracks_and_ambience():
     music_js = (ROOT / "web" / "js" / "music.js").read_text(encoding="utf-8")
     ambience_js = (ROOT / "web" / "js" / "ambience.js").read_text(encoding="utf-8")
 
-    tracks_m = re.search(r"const TRACKS = \[(.*?)\];", music_js, re.S)
+    tracks_m = re.search(r"const TRACKS = \[(.*?)\];", music_js, re.DOTALL)
     assert tracks_m is not None
     tracks = re.findall(r'"([^"]+)"', tracks_m.group(1))
     assert tracks
 
-    scenes_m = re.search(r"const SCENES = \{(.*?)\n\};", music_js, re.S)
+    scenes_m = re.search(r"const SCENES = \{(.*?)\n\};", music_js, re.DOTALL)
     assert scenes_m is not None
     scenes: dict[str, list[str]] = {}
     for line in scenes_m.group(1).splitlines():
@@ -483,7 +495,7 @@ def test_all_locations_have_soundtracks_and_ambience():
             stems = [s.replace("${CAMPAIGN}", "audio/campaign/") for s in re.findall(r'["`]([^"`]+)["`]', expr)]
             scenes[key] = stems
 
-    places_m = re.search(r"const PLACES = \[(.*?)\];", ambience_js, re.S)
+    places_m = re.search(r"const PLACES = \[(.*?)\];", ambience_js, re.DOTALL)
     assert places_m is not None
     places = set(re.findall(r'"([^"]+)"', places_m.group(1)))
 
@@ -502,7 +514,7 @@ def test_all_locations_have_soundtracks_and_ambience():
 
     # Every station in system.toml resolves to a defined scene and room-tone place.
     for sid, st in cc.stations.items():
-        place = st.faction if st.faction else ("hulk" if sid == "hulk" else "ship")
+        place = st.faction or ("hulk" if sid == "hulk" else "ship")
         scene = f"station-{sid}" if f"station-{sid}" in scenes else ("hulk" if place == "hulk" else f"faction-{place}")
         assert scene in scenes, f"station {sid} ({st.name}) resolved to unknown music scene {scene!r}"
         assert place in places, f"station {sid} ({st.name}) has no ambience room tone ({place!r})"

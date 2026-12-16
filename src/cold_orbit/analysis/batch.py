@@ -16,6 +16,7 @@ from __future__ import annotations
 import csv
 import json
 import time
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from .. import replay
 from ..ai.policy import make_policy
 from ..config import Config, config_from_dict
 from ..engine.maploader import parse_map
+from ..engine.state import StaticMap
 from ..game import play_game
 from .experience import experience, feature_rows
 from .metrics import chain_rows, game_metrics, turn_rows, usage_rows
@@ -54,10 +56,10 @@ def _run_one(args: tuple) -> dict[str, Any]:
     }
 
 
-_MAPS: dict[str, Any] = {}
+_MAPS: dict[str, StaticMap] = {}
 
 
-def _map_cache(text: str):
+def _map_cache(text: str) -> StaticMap:
     m = _MAPS.get(text)
     if m is None:
         m = parse_map(text)
@@ -95,7 +97,7 @@ def run_batch(
     probe_every: int = 0,
     config_path: str | None = None,
     map_path: str | None = None,
-    progress=None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> Path:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)

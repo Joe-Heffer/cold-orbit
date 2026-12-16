@@ -16,10 +16,10 @@ ROLE_OF = {"E": "engineer", "G": "gunner", "S": "scout", "L": "leader"}
 
 def _rooms(rows: list[str]) -> dict[str, tuple[int, int]]:
     seen: set = set()
-    seeds = {}
+    seeds: dict[str, tuple[int, int]] = {}
     for y, row in enumerate(rows):
         for x, ch in enumerate(row):
-            if (x, y) in seen or not (ch in ".o*" or ch in CONSOLES or ch.isalnum()) or ch in "W":
+            if (x, y) in seen or not (ch in ".o*" or ch in CONSOLES or ch.isalnum()) or ch == "W":
                 continue
             if ch == "#" or ch == "+" or ch == "~":
                 continue
@@ -112,10 +112,7 @@ def scenario_with_source(
     # and units share symmetric 2-HP / neutral-aim baselines unless a test
     # passes an explicit cfg or overrides rules.
     if cfg is None:
-        data["roles"] = {
-            name: {**role, "hp": 2, "aim_offset": 0.0}
-            for name, role in data["roles"].items()
-        }
+        data["roles"] = {name: {**role, "hp": 2, "aim_offset": 0.0} for name, role in data["roles"].items()}
     data["rules"] = {**data["rules"], "accuracy": False, **(rules or {})}
     c = Config.model_validate(data)
     state, _ = new_game(smap, c, seed)

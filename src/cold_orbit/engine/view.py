@@ -136,9 +136,7 @@ def make_view(
     k = s.knowledge[side]
     tiles = visible_tiles(state, side, cfg.rules)
     enemy = other(side)
-    roster = tuple(
-        sorted(e.id for e in state.units(enemy, alive=False) if e.id not in k.known_dead)
-    )
+    roster = tuple(sorted(e.id for e in state.units(enemy, alive=False) if e.id not in k.known_dead))
     telegraphs = extract_telegraphs(state, enemy_plan, side, cfg)
     for eid in list(s.entities):
         e = s.entities[eid]

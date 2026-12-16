@@ -103,7 +103,13 @@ def determinise(view: SideView, rng: random.Random) -> GameState:
         role = spawn_roles.get(eid, default_role)
         kit = cfg.roles.get(role, cfg.roles[default_role])
         s.entities[eid] = Entity(
-            eid, UNIT, pos, side=enemy_side, role=role, grenades=kit.grenades, slow_grenades=kit.slow_grenades,
+            eid,
+            UNIT,
+            pos,
+            side=enemy_side,
+            role=role,
+            grenades=kit.grenades,
+            slow_grenades=kit.slow_grenades,
             flashbangs=kit.flashbangs,
         )
     k_enemy = Knowledge()

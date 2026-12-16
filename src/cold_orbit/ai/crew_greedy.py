@@ -95,7 +95,7 @@ class _Evaluator:
         lookahead: int = 0,
         discount: float = 0.6,
         final_progress: bool = False,
-    ):
+    ) -> None:
         self.cfg = cfg
         self.final = final_progress
         self.w = weights or W
@@ -188,9 +188,7 @@ def storm_candidates(view: SideView, uid: str, current: tuple | None = None) -> 
     return out
 
 
-def unit_candidates(
-    view: SideView, uid: str, rng: random.Random, k: int, plan: Plan, side_jobs: bool = False
-) -> list[tuple]:
+def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: Plan, side_jobs: bool = False) -> list[tuple]:
     s = view.state
     cfg = view.cfg
     beats = cfg.rules.beats
@@ -202,7 +200,7 @@ def unit_candidates(
     out: list[tuple] = []
     seen = set()
 
-    def add(slots):
+    def add(slots: list) -> None:
         key = repr(slots)
         if key not in seen:
             seen.add(key)
@@ -269,7 +267,7 @@ class GreedyCrew:
         lookahead: int = 0,
         errands: int = 0,
         final_progress: bool = False,
-    ):
+    ) -> None:
         self.rng = random.Random(seed)
         self.cfg = cfg
         self.k = candidates
@@ -304,7 +302,13 @@ class GreedyCrew:
         if self.k <= 0:
             return plan
         ev = _Evaluator(
-            view, self.rng, self.worlds, self.cfg, self.weights, self.trick, self.lookahead,
+            view,
+            self.rng,
+            self.worlds,
+            self.cfg,
+            self.weights,
+            self.trick,
+            self.lookahead,
             final_progress=self.final_progress,
         )
         assigned: dict[str, Errand] = {}

@@ -88,9 +88,7 @@ def refresh_offers(ctx: Ctx, station: str, force_arc: bool = False) -> None:
         )
 
 
-def make_contract(
-    s: CampaignState, cc: CampaignConfig, station: str, sites: list[str], cid: str, key: tuple
-) -> Contract:
+def make_contract(s: CampaignState, cc: CampaignConfig, station: str, sites: list[str], cid: str, key: tuple) -> Contract:
     r = cc.rules
     st = cc.stations[station]
     site = pick(s.seed, sites, None, "site", *key)
@@ -99,7 +97,7 @@ def make_contract(
     alert = roll(s.seed, "alert", *key) < r.alert_share
     au = dist(position(cc, st.body, s.day), position(cc, sx.body, s.day))
     pay = (r.contract_pay + au * r.contract_pay_per_au) * (r.alert_pay if alert else 1.0)
-    pay = int(round(pay / 10.0)) * 10
+    pay = round(pay / 10.0) * 10
     days = math.ceil(au / r.throttles["cruise"].speed)
     client = st.faction
     target = sx.faction

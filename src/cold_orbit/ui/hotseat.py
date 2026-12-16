@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from .. import replay
 from ..ai.paths import find_path
 from ..ai.policy import Policy, make_policy
 from ..config import Config
 from ..engine.actions import (
+    Action,
     Aim,
     Bank,
     Command,
@@ -32,6 +33,7 @@ from ..engine.actions import (
     gait_range,
     validate_plan,
 )
+from ..engine.events import Event
 from ..engine.grid import DIRECTIONS, Pos, add
 from ..engine.mission import new_game
 from ..engine.resolve import iter_turn
@@ -99,7 +101,20 @@ USAGE = {
     "charge": "charge x,y (engineer: wall square straight next to you)",
     "command": "command <ally> <from beat> <to beat> <condition> [room]",
 }
-MIN_ARGS = {"move": 1, "stance": 1, "shoot": 1, "watch": 1, "bank": 2, "throw": 1, "set": 2, "shove": 1, "tag": 1, "decoy": 1, "charge": 1, "command": 4}
+MIN_ARGS = {
+    "move": 1,
+    "stance": 1,
+    "shoot": 1,
+    "watch": 1,
+    "bank": 2,
+    "throw": 1,
+    "set": 2,
+    "shove": 1,
+    "tag": 1,
+    "decoy": 1,
+    "charge": 1,
+    "command": 4,
+}
 
 
 class HotSeat:
@@ -118,7 +133,7 @@ class HotSeat:
         clear: bool = True,
         pause: bool = True,
         crew_start: list | None = None,
-    ):
+    ) -> None:
         self.crew_start = crew_start  # C1: a campaign roster
         self.smap = smap
         self.cfg = cfg
@@ -188,9 +203,10 @@ class HotSeat:
         rec.outcome = state.outcome
         rec.outcome_reason = state.outcome_reason
         if self.replay_dir:
-            os.makedirs(self.replay_dir, exist_ok=True)
+            replay_dir = Path(self.replay_dir)
+            replay_dir.mkdir(parents=True, exist_ok=True)
             stamp = time.strftime("%Y%m%d-%H%M%S")
-            path = str(replay.save(rec, os.path.join(self.replay_dir, f"{stamp}-{self.smap.name.lower()}-{self.seed}.json")))
+            path = str(replay.save(rec, replay_dir / f"{stamp}-{self.smap.name.lower()}-{self.seed}.json"))
             self.out(f"Replay saved to {path}")
         if state.outcome:
             self.out(f"Result: {state.outcome} ({state.outcome_reason}) after {len(rec.turns)} turns.")
@@ -217,8 +233,7 @@ class HotSeat:
             self.out(
                 "In sight or tagged: "
                 + ", ".join(
-                    f"{e.id}{f' [{e.role}]' if e.role else ''} at {e.pos} ({e.status})"
-                    for e in sorted(enemies, key=lambda e: e.id)
+                    f"{e.id}{f' [{e.role}]' if e.role else ''} at {e.pos} ({e.status})" for e in sorted(enemies, key=lambda e: e.id)
                 )
             )
         if view.telegraphs:
@@ -232,9 +247,15 @@ class HotSeat:
         if lkp:
             self.out("Last known: " + ", ".join(f"{eid} at {p} (turn {t})" for eid, (p, t, _b) in lkp))
         if k.markers:
-            self.out("Heard last turn: " + ", ".join(
-                f"{m.noise} near ({m.area[0]},{m.area[1]})" + (f"–({m.area[2]},{m.area[3]})" if m.area[:2] != m.area[2:] else "") + f" beat {m.beat}"
-                for m in k.markers))
+            self.out(
+                "Heard last turn: "
+                + ", ".join(
+                    f"{m.noise} near ({m.area[0]},{m.area[1]})"
+                    + (f"–({m.area[2]},{m.area[3]})" if m.area[:2] != m.area[2:] else "")
+                    + f" beat {m.beat}"
+                    for m in k.markers
+                )
+            )
         self.out(f"Enemies not known dead: {len(view.enemy_roster)}")
         self.out(self.plan_text(view, plan))
 
@@ -336,7 +357,7 @@ class HotSeat:
                 at = a.path[-1]
         return at
 
-    def parse_action(self, view: SideView, plan: Plan, cmd: list[str]):
+    def parse_action(self, view: SideView, plan: Plan, cmd: list[str]) -> tuple[str, int, Action | None]:
         s = view.state
         uid = self.unit_id(view, cmd[0])
         if uid is None:
@@ -439,7 +460,7 @@ class HotSeat:
         return ", ".join(parts)
 
     # ----- playback --------------------------------------------------------------------
-    def playback(self, turn: int, snapshots) -> None:
+    def playback(self, turn: int, snapshots: list[tuple[int, GameState, list[Event]]]) -> None:
         viewers: list[str | None]
         viewers = [None] if self.reveal or not self.humans() else list(self.humans())
         for viewer in viewers:
@@ -468,7 +489,7 @@ class HotSeat:
                 self.wait()
 
 
-def _short(a) -> str:
+def _short(a: Action | None) -> str:
     if a is None:
         return "-"
     n = type(a).__name__

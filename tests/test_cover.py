@@ -114,7 +114,8 @@ def test_k3_overwatch_on_a_mover_ending_behind_cover_pins_and_stops_it():
         #########
     """)
     s2, ev = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 2)), None, None)},
         guard={"g1": (Move(((4, 3), (4, 2), (4, 1))), None, None)},
     )
@@ -130,7 +131,7 @@ def test_k4_pin_costs_ap_next_turn_only():
     g1 = s2.entities["g1"]
     assert unit_ap(g1, cfg) == cfg.rules.ap - 1
     # The pinned turn: two moves are planned, only the first is kept.
-    s3, ev = run(s2, cfg, guard={"g1": (Move(((4, 4),)), Move(((5, 4),)), None)})
+    s3, _ev = run(s2, cfg, guard={"g1": (Move(((4, 4),)), Move(((5, 4),)), None)})
     assert s3.entities["g1"].pos == (4, 4)
     assert not s3.entities["g1"].pinned
     assert unit_ap(s3.entities["g1"], cfg) == cfg.rules.ap
@@ -169,11 +170,14 @@ def test_k4_grenade_ignores_cover():
 
 
 def test_cover_switch_off_restores_wounds():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         #########
         #G..._1.#
         #########
-    """, rules={"cover": False})
+    """,
+        rules={"cover": False},
+    )
     s2, ev = run(s, cfg, crew={"g": (Shoot((6, 1)), None, None)})
     assert s2.entities["g1"].status == "wounded"
     assert "pinned" not in kinds(ev)

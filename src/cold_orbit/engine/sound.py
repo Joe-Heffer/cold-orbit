@@ -43,10 +43,7 @@ def sound_distances(ctx: Ctx, origin: Pos, limit: int, *, all_pressurised: bool 
     if pressure.get(origin, 0.0) <= 0.0:
         return {}
     if all_pressurised is None:
-        all_pressurised = (
-            all(v > 0.0 for v in pressure.values())
-            and (not s.map.low_walls or s.map.low_walls <= pressure.keys())
-        )
+        all_pressurised = all(v > 0.0 for v in pressure.values()) and (not s.map.low_walls or s.map.low_walls <= pressure.keys())
     if all_pressurised:
         return _sound_bfs_cached(s.map, s.doors_key(), s.holes_key(), origin, limit)
     graph = s.air_graph()
@@ -72,16 +69,10 @@ def deliver_noises(ctx: Ctx) -> None:
         return
     s, r = ctx.s, ctx.r
     pressure = s.pressure
-    all_pressurised = (
-        all(v > 0.0 for v in pressure.values())
-        and (not s.map.low_walls or s.map.low_walls <= pressure.keys())
-    )
+    all_pressurised = all(v > 0.0 for v in pressure.values()) and (not s.map.low_walls or s.map.low_walls <= pressure.keys())
     units_by_side = {side: [u for u in s.units(side) if not u.stunned] for side in SIDES}  # F5: stunned units are deaf
     listening = ctx.listening
-    has_listener = {
-        side: bool(listening) and any(u.id in listening for u in units_by_side[side])
-        for side in SIDES
-    }
+    has_listener = {side: bool(listening) and any(u.id in listening for u in units_by_side[side]) for side in SIDES}
     for pos, kind, src_side, cause, loud in ctx.noises:
         radius = r.noise.get(kind, 5) if loud is None else loud
         nid = ctx.emit(EK.NOISE, pos=pos, caused_by=(cause,), noise=kind, side=src_side)

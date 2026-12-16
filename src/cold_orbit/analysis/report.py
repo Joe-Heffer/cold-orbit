@@ -6,15 +6,18 @@ import csv
 import json
 import math
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 from statistics import mean, median
 from typing import Any
+
+from ..config import Config
 
 DOMINANT_SHARE = 0.75  # share of wins using a trick
 DOMINANT_WIN_RATE = 0.8  # win rate when the trick is used
 
 
-def _f(v) -> float | None:
+def _f(v: Any) -> float | None:
     if v in (None, ""):
         return None
     try:
@@ -40,7 +43,7 @@ def entropy(counts: Counter) -> float:
     return -sum((c / n) * math.log2(c / n) for c in counts.values() if c)
 
 
-def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: list[dict], cfg=None) -> dict[str, Any]:
+def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: list[dict], cfg: Config | None = None) -> dict[str, Any]:
     n = len(games)
     wins = [g for g in games if int(g["crew_win"]) == 1]
     k = len(wins)
@@ -72,7 +75,9 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
     }
 
     # ----- usage and dominance ---------------------------------------------------
-    by_kind: dict[tuple[str, str], dict[str, Any]] = defaultdict(lambda: {"uses": 0, "contributed": 0, "contributed_crew": 0, "games": set()})
+    by_kind: dict[tuple[str, str], dict[str, Any]] = defaultdict(
+        lambda: {"uses": 0, "contributed": 0, "contributed_crew": 0, "games": set()}
+    )
     for u in usage:
         d = by_kind[(u["kind"], u["actor_side"])]
         d["uses"] += int(u["uses"])
@@ -131,11 +136,9 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
         "distinct_crew": len(sig_crew),
         "distinct_unplanned": sum(1 for x in sig if not designed[x]),
         "top": [{"signature": x, "count": c, "designed": bool(designed[x])} for x, c in sig.most_common(15)],
-        "unplanned": [
-            {"signature": x, "count": c, "favours_crew": sig_crew.get(x, 0)}
-            for x, c in sig.most_common()
-            if not designed[x]
-        ][:20],
+        "unplanned": [{"signature": x, "count": c, "favours_crew": sig_crew.get(x, 0)} for x, c in sig.most_common() if not designed[x]][
+            :20
+        ],
     }
 
     # ----- diversity among wins ------------------------------------------------
@@ -182,7 +185,7 @@ def summarise(games: list[dict], usage: list[dict], chains: list[dict], turns: l
     return s
 
 
-def _pct(x) -> str:
+def _pct(x: float | None) -> str:
     return "n/a" if x is None else f"{100 * x:.1f}%"
 
 
@@ -207,7 +210,9 @@ def write_report(out: Path, meta: dict, s: dict) -> Path:
     L.append(f"| Objective reached | {_pct(s['objective_rate'])} |")
     L.append(f"| Crew killed per game | {s['crew_dead_mean']} |")
     L.append(f"| Guards killed per game | {s['guards_dead_mean']} |")
-    L.append(f"| Near misses | {s['near_misses']['losses_after_objective']} losses after the objective, {s['near_misses']['wins_with_losses']} wins with casualties |")
+    L.append(
+        f"| Near misses | {s['near_misses']['losses_after_objective']} losses after the objective, {s['near_misses']['wins_with_losses']} wins with casualties |"
+    )
     sj = s.get("side_jobs") or {}
     if any(sj.values()):
         L.append(
@@ -224,33 +229,45 @@ def write_report(out: Path, meta: dict, s: dict) -> Path:
     L.append("## No single trick wins every time")
     L.append("")
     if s["dominant_tricks"]:
-        L.append(f"**Warning: dominant trick(s): {', '.join(s['dominant_tricks'])}.** Each appears in at least "
-                 f"{int(DOMINANT_SHARE * 100)}% of wins with a win rate of at least {int(DOMINANT_WIN_RATE * 100)}% when used.")
+        L.append(
+            f"**Warning: dominant trick(s): {', '.join(s['dominant_tricks'])}.** Each appears in at least "
+            f"{int(DOMINANT_SHARE * 100)}% of wins with a win rate of at least {int(DOMINANT_WIN_RATE * 100)}% when used."
+        )
     else:
-        L.append("No trick meets the dominance threshold "
-                 f"(in at least {int(DOMINANT_SHARE * 100)}% of wins and winning at least {int(DOMINANT_WIN_RATE * 100)}% of the games it is used in).")
+        L.append(
+            "No trick meets the dominance threshold "
+            f"(in at least {int(DOMINANT_SHARE * 100)}% of wins and winning at least {int(DOMINANT_WIN_RATE * 100)}% of the games it is used in)."
+        )
     L.append("")
-    L.append("A trick counts as used in a game when it lay on a causal path to a wound, kill, ejection or the objective in the crew’s favour.")
+    L.append(
+        "A trick counts as used in a game when it lay on a causal path to a wound, kill, ejection or the objective in the crew’s favour."
+    )
     L.append("")
     L.append("| Trick | Games it helped | Share of wins | Win rate when used | Win rate without |")
     L.append("|---|---|---|---|---|")
     for d in s["tricks"][:20]:
-        L.append(f"| {d['kind']}{' ⚠' if d['dominant'] else ''} | {d['games_helped_crew']} | {_pct(d['share_of_wins'])} | {_pct(d['win_rate_when_used'])} | {_pct(d['win_rate_without'])} |")
+        L.append(
+            f"| {d['kind']}{' ⚠' if d['dominant'] else ''} | {d['games_helped_crew']} | {_pct(d['share_of_wins'])} | {_pct(d['win_rate_when_used'])} | {_pct(d['win_rate_without'])} |"
+        )
     L.append("")
     L.append("### Environment and ability use")
     L.append("")
     L.append("| Kind | Actor | Uses | Per game | Games | Contributed to an outcome | Helped the crew |")
     L.append("|---|---|---|---|---|---|---|")
     for u in s["usage"][:30]:
-        L.append(f"| {u['kind']} | {u['actor_side']} | {u['uses']} | {u['uses_per_game']} | {u['games_used']} | {_pct(u['contribution_rate'])} | {_pct(u['crew_contribution_rate'])} |")
+        L.append(
+            f"| {u['kind']} | {u['actor_side']} | {u['uses']} | {u['uses_per_game']} | {u['games_used']} | {_pct(u['contribution_rate'])} | {_pct(u['crew_contribution_rate'])} |"
+        )
     L.append("")
 
     c = s["chains"]
     L.append("## Players invent combinations we did not plan")
     L.append("")
-    L.append(f"{c['total']} combination chains ({c['per_game']} a game, in {c['games_with_chain']} games); "
-             f"{c['distinct']} distinct signatures, {c['distinct_crew']} favouring the crew, "
-             f"**{c['distinct_unplanned']} not in the designed list**.")
+    L.append(
+        f"{c['total']} combination chains ({c['per_game']} a game, in {c['games_with_chain']} games); "
+        f"{c['distinct']} distinct signatures, {c['distinct_crew']} favouring the crew, "
+        f"**{c['distinct_unplanned']} not in the designed list**."
+    )
     L.append("")
     L.append("| Chain | Count | Designed |")
     L.append("|---|---|---|")
@@ -267,24 +284,32 @@ def write_report(out: Path, meta: dict, s: dict) -> Path:
     d = s["diversity"]
     L.append("## A success feels earned: diversity of winning plans")
     L.append("")
-    L.append(f"{d['winning_games']} wins used {d['distinct_approaches']} distinct approaches "
-             f"(entropy {d['approach_entropy_bits']} bits, normalised {d['approach_entropy_normalised']}). "
-             "An approach is the set of environment changes and abilities that helped the crew in a game.")
+    L.append(
+        f"{d['winning_games']} wins used {d['distinct_approaches']} distinct approaches "
+        f"(entropy {d['approach_entropy_bits']} bits, normalised {d['approach_entropy_normalised']}). "
+        "An approach is the set of environment changes and abilities that helped the crew in a game."
+    )
     L.append("")
     for a in d["top_approaches"]:
         L.append(f"* {a['approach'] or '(plain shooting and moving)'}: {a['wins']} wins")
     L.append("")
-    L.append(f"Action mix in winning games (entropy {d['action_mix_entropy_bits']} bits): "
-             + ", ".join(f"{k} {v}" for k, v in d["action_mix_wins"].items()))
+    L.append(
+        f"Action mix in winning games (entropy {d['action_mix_entropy_bits']} bits): "
+        + ", ".join(f"{k} {v}" for k, v in d["action_mix_wins"].items())
+    )
     L.append("")
     o = s["outcomes_via_chain"]
-    L.append(f"Outcomes reached through a combination chain: {o['crew_favoured']} in the crew’s favour, {o['guard_favoured']} in the guards’.")
+    L.append(
+        f"Outcomes reached through a combination chain: {o['crew_favoured']} in the crew’s favour, {o['guard_favoured']} in the guards’."
+    )
     L.append("")
 
     L.append("## Planning a turn takes under two minutes")
     L.append("")
     bf = s["branching_log10"]
-    L.append(f"Branching factor per crew turn (log10 of legal plans, moves counted by destination): mean {bf['mean']}, median {bf['median']}, max {bf['max']}.")
+    L.append(
+        f"Branching factor per crew turn (log10 of legal plans, moves counted by destination): mean {bf['mean']}, median {bf['median']}, max {bf['max']}."
+    )
     if s.get("crew_plan_seconds_mean") is not None:
         L.append(f"Mean crew planning time per turn: {s['crew_plan_seconds_mean']} s (bot time unless these are human replays).")
     L.append("")
@@ -292,8 +317,10 @@ def write_report(out: Path, meta: dict, s: dict) -> Path:
     p = s["predictability"]
     L.append("## A failure can be explained: how readable are the clues?")
     L.append("")
-    L.append(f"Belief model probability on hidden guards’ true squares: {p['p_true_mean']} against a uniform guess of "
-             f"{p['uniform_baseline']} (lift {p['lift']}×). True square in the top five: {_pct(p['top5_rate'])}.")
+    L.append(
+        f"Belief model probability on hidden guards’ true squares: {p['p_true_mean']} against a uniform guess of "
+        f"{p['uniform_baseline']} (lift {p['lift']}×). True square in the top five: {_pct(p['top5_rate'])}."
+    )
     L.append("High lift means clues (noise markers, last known positions) point at guards; lift near 1 means hidden guards are unreadable.")
     L.append("")
     L.append("## Players want another go")
@@ -345,7 +372,7 @@ KEYS = [
 ]
 
 
-def _get(s: dict, key):
+def _get(s: dict, key: str | Sequence[str]) -> Any:
     if isinstance(key, tuple):
         v: Any = s
         for k in key:

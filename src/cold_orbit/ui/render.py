@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 from ..engine.grid import Pos
-from ..engine.state import CANISTER, CONSOLES, CRATE, CREW, DECOY, GRENADE, UNIT, GameState
+from ..engine.state import CANISTER, CONSOLES, CRATE, CREW, DECOY, GRENADE, UNIT, Entity, GameState
 
 RESET = "\x1b[0m"
 DIM = "\x1b[2m"
 BOLD = "\x1b[1m"
-FG = {"red": "\x1b[31m", "green": "\x1b[32m", "yellow": "\x1b[33m", "blue": "\x1b[34m", "magenta": "\x1b[35m", "cyan": "\x1b[36m", "white": "\x1b[37m", "grey": "\x1b[90m"}
+FG = {
+    "red": "\x1b[31m",
+    "green": "\x1b[32m",
+    "yellow": "\x1b[33m",
+    "blue": "\x1b[34m",
+    "magenta": "\x1b[35m",
+    "cyan": "\x1b[36m",
+    "white": "\x1b[37m",
+    "grey": "\x1b[90m",
+}
 BG = {"yellow": "\x1b[43m", "blue": "\x1b[44m", "red": "\x1b[41m", "grey": "\x1b[100m"}
 
 LEGEND = (
@@ -20,7 +29,7 @@ LEGEND = (
 )
 
 
-def unit_glyph(e) -> str:
+def unit_glyph(e: Entity) -> str:
     if e.side == CREW:
         g = e.id[0].upper()
     else:
@@ -28,7 +37,7 @@ def unit_glyph(e) -> str:
         g = digits[-1:] or e.id[0]
     if e.status == "wounded":
         g = g.lower() if g.isalpha() else g
-    return g
+    return str(g)
 
 
 def tile_glyph(s: GameState, p: Pos) -> str:
@@ -156,9 +165,7 @@ def status_lines(s: GameState, side: str) -> list[str]:
             kit.insert(0, f"stunned {u.stunned}")  # F4: beats of stun left
         if u.stance != "stand" and u.alive:
             kit.insert(0, {"crouch": "crouching", "prone": "prone"}.get(u.stance, u.stance))
-        out.append(
-            f"  {unit_glyph(u)} {u.id:<4} {u.role or '':<10} {u.status:<8} at {u.pos}  " + ", ".join(kit)
-        )
+        out.append(f"  {unit_glyph(u)} {u.id:<4} {u.role or '':<10} {u.status:<8} at {u.pos}  " + ", ".join(kit))
     return out
 
 
@@ -166,9 +173,11 @@ def env_line(s: GameState, turn: int | None = None) -> str:
     doors = " ".join(f"{d}:{'open' if o else 'closed'}" for d, o in sorted(s.doors.items()))
     wins = " ".join(f"{w}:{st}" for w, st in sorted(s.windows.items()))
     power = " ".join(f"{c}:{'on' if on else 'off'}" for c, on in sorted(s.power.items()))
-    return f"Turn {turn if turn is not None else s.turn}  gravity {'on' if s.gravity else 'OFF'}  power {power}  doors {doors}  windows {wins}" + (
-        "  objective DONE" if s.objective_done else ""
-    ) + side_jobs_text(s)
+    return (
+        f"Turn {turn if turn is not None else s.turn}  gravity {'on' if s.gravity else 'OFF'}  power {power}  doors {doors}  windows {wins}"
+        + ("  objective DONE" if s.objective_done else "")
+        + side_jobs_text(s)
+    )
 
 
 def side_jobs_text(s: GameState) -> str:

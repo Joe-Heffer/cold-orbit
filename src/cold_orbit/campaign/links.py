@@ -105,13 +105,7 @@ def _check_gates(cc: CampaignConfig) -> None:
 
 def _encounter_outcomes(cc: CampaignConfig) -> list[tuple[str, Outcome]]:
     """Every success and failure outcome of every encounter choice, with its encounter id."""
-    return [
-        (eid, o)
-        for eid, e in cc.encounters.items()
-        for c in e.choices
-        for o in (c.success, c.failure)
-        if o is not None
-    ]
+    return [(eid, o) for eid, e in cc.encounters.items() for c in e.choices for o in (c.success, c.failure) if o is not None]
 
 
 def _check_encounters(cc: CampaignConfig) -> None:

@@ -33,7 +33,7 @@ from .gates import far_end, is_open, toll
 from .loadout import take_outfit
 from .names import KITS
 from .rng import roll
-from .state import CampaignState, Mission
+from .state import CampaignState, CrewMember, Mission
 from .travel import apply_outcome, fly, plot
 
 
@@ -187,7 +187,7 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
             ctx.emit(CK.LAUNCHED, f"Mission: {job.title}.", contract=job.id, map=job.map, guards=job.guards)
 
 
-def _sync_kit(m, c: dict) -> None:
+def _sync_kit(m: CrewMember, c: dict) -> None:
     m.item = c.get("item")
     for k in KITS:
         if c.get(k) is not None:
@@ -208,9 +208,7 @@ def _pay_side_jobs(ctx: Ctx, res: dict, sent: set[str], cause: int | None) -> No
     if res.get("transmitter") in back and r.transmitter_pay:
         credits(ctx, r.transmitter_pay, cause, "side")
         name = ctx.s.member(res["transmitter"]).name
-        ctx.emit(
-            CK.SIDE_PAID, f"{name}'s transmitter job paid {r.transmitter_pay} cr.", caused_by=cause, job="transmitter"
-        )
+        ctx.emit(CK.SIDE_PAID, f"{name}'s transmitter job paid {r.transmitter_pay} cr.", caused_by=cause, job="transmitter")
         ctx.stat("transmitters")
 
 
@@ -228,9 +226,7 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
         map=mis.map,
     )
     sent = {c.id for c in mis.crew}
-    survivors = not res.get("withdrawn") and any(
-        c.get("status") in ("ok", "wounded") for c in back.values() if c.get("id") in sent
-    )
+    survivors = not res.get("withdrawn") and any(c.get("status") in ("ok", "wounded") for c in back.values() if c.get("id") in sent)
     for m in s.crew:
         if m.id not in sent:
             continue
@@ -243,17 +239,10 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
         status = c.get("status", "ok")
         if before == "dead" or status not in ("ok", "wounded", "dead"):
             status = "dead" if before == "dead" else before
-        if (
-            status == "dead"
-            and before != "dead"
-            and survivors
-            and roll(s.seed, "recover", mis.seed, m.id) < r.recover_chance
-        ):
+        if status == "dead" and before != "dead" and survivors and roll(s.seed, "recover", mis.seed, m.id) < r.recover_chance:
             # C7: if anyone sent comes back, they carry their fallen out; some live.
             ctx.stat("recovered")
-            ctx.emit(
-                CK.WOUNDED, f"{m.name} was carried out alive, badly hurt.", caused_by=cause, crew=m.id, recovered=True
-            )
+            ctx.emit(CK.WOUNDED, f"{m.name} was carried out alive, badly hurt.", caused_by=cause, crew=m.id, recovered=True)
             m.status, m.heal_day = "wounded", s.day + r.heal_days * 2
             _sync_kit(m, c)
             if before_missions < r.veteran_missions <= m.missions:
@@ -316,9 +305,7 @@ def apply_debrief(ctx: Ctx, a: Debrief) -> None:
     elif win and mis.reward:
         if mis.explore_body is not None and mis.explore_slot is not None:
             set_site_state(s, mis.explore_body, mis.explore_slot, "cleared")
-            s.leads = [
-                ld for ld in s.leads if not (ld["body"] == mis.explore_body and ld["slot"] == mis.explore_slot)
-            ]
+            s.leads = [ld for ld in s.leads if not (ld["body"] == mis.explore_body and ld["slot"] == mis.explore_slot)]
             ctx.stat("explore_drops_won")
             _maybe_record_chart(ctx, mis.explore_body, cause)
         apply_outcome(ctx, Outcome.model_validate(mis.reward), None, cause, source="explore" if mis.explore_body else "boarding")

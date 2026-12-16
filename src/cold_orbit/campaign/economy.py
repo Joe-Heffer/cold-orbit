@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import math
 
-from .config import CampaignConfig
-from .orbits import strains_at
+from .config import CampaignConfig, Upgrade
+from .orbits import Vec, strains_at
 from .rng import roll
 from .state import CampaignState
 
@@ -57,7 +57,7 @@ def scaled(s: CampaignState, cc: CampaignConfig, station: str, price: int) -> in
     return math.ceil(price * rep_factor(s, cc, cc.stations[station].faction) - 1e-9)
 
 
-def _upgrades(s: CampaignState, cc: CampaignConfig):
+def _upgrades(s: CampaignState, cc: CampaignConfig) -> list[Upgrade]:
     return [cc.rules.upgrades[u] for u in s.ship.upgrades]
 
 
@@ -161,18 +161,14 @@ def covered(s: CampaignState, cc: CampaignConfig) -> dict[str, float]:
 NO_STRAIN = {"strain_hull": 0, "strain_fuel": 0, "strains": [], "strain_fatal": False, "strain_dry": False}
 
 
-def strain_preview(s: CampaignState, cc: CampaignConfig, start, target, days: int, fuel: int) -> dict:
+def strain_preview(s: CampaignState, cc: CampaignConfig, start: Vec, target: Vec, days: int, fuel: int) -> dict:
     """R5: hull and fuel a straight leg of `days` days (costing `fuel` to start) would lose
     to strains, sampled day by day as the leg flies; flags a leg that would break the hull
     or end with an empty tank."""
     strains = cc.rules.strains
     if not strains or days <= 0:
         return dict(NO_STRAIN)
-    rates = {
-        sid: (st.hull_per_day * m, st.fuel_per_day * m)
-        for sid, st in strains.items()
-        for m in (strain_mult(s, cc, sid),)
-    }
+    rates = {sid: (st.hull_per_day * m, st.fuel_per_day * m) for sid, st in strains.items() for m in (strain_mult(s, cc, sid),)}
     hull = drain = 0
     seen: list[str] = []
     seen_set: set[str] = set()

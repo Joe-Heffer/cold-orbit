@@ -12,7 +12,8 @@ SCRIPT = ROOT / "web" / "audio" / "narration" / "script.json"
 
 
 def lines() -> list[dict]:
-    return json.loads(SCRIPT.read_text())["lines"]
+    out: list[dict] = json.loads(SCRIPT.read_text())["lines"]
+    return out
 
 
 def test_clips_are_numbered_in_order():
@@ -34,6 +35,9 @@ def test_intro_music_is_encoded_and_played():
 def test_generator_lists_without_a_key():
     out = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "generate_narration.py"), "--list"],
-        capture_output=True, text=True, check=True, env={"PATH": ""},
+        capture_output=True,
+        text=True,
+        check=True,
+        env={"PATH": ""},
     ).stdout
     assert "intro_01" in out and "intro_10" in out

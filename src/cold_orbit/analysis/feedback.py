@@ -37,8 +37,9 @@ def gh_api(path: str) -> Any:
 
 def download(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "cold-orbit-feedback"})
-    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 (GitHub attachment links only)
-        return r.read()
+    with urllib.request.urlopen(req, timeout=30) as r:
+        body: bytes = r.read()  # GitHub attachment links only
+        return body
 
 
 def _issues(repo: str, api: Callable[[str], Any]) -> Iterable[dict]:
@@ -95,7 +96,7 @@ def pull(
                 data = json.loads(fetch(url))
                 from_file = fb.clean(data)
                 break
-            except Exception as e:  # noqa: BLE001 (a bad attachment must not stop the pull)
+            except Exception as e:  # a bad attachment must not stop the pull
                 log(f"issue {n}: could not read {url}: {e}")
         if from_file is None:
             counts["without replay"] += 1
@@ -129,8 +130,10 @@ def load_bundles(paths: Iterable[Path], log: Callable[[str], None] = print) -> l
         # copy with a replay, then the issue (it may have been edited).
         key = b["id"] or str(f)
         old = seen.get(key)
-        if old is None or (b.get("replay") and not old.get("replay")) or (
-            bool(b.get("replay")) == bool(old.get("replay")) and b.get("source") and not old.get("source")
+        if (
+            old is None
+            or (b.get("replay") and not old.get("replay"))
+            or (bool(b.get("replay")) == bool(old.get("replay")) and b.get("source") and not old.get("source"))
         ):
             seen[key] = b
     return sorted(seen.values(), key=lambda b: b.get("created") or "")
@@ -206,8 +209,10 @@ def write_report(bundles: list[dict[str, Any]], out: Path, title: str = "Player 
         path.write_text("\n".join(L), encoding="utf-8")
         return path
     first, last = bundles[0].get("created", "")[:10], bundles[-1].get("created", "")[:10]
-    L.append(f"{s['responses']} responses from {s['players']} players, {first} to {last}. "
-             f"Builds: {', '.join(f'{k} ({v})' for k, v in s['builds'].items())}.")
+    L.append(
+        f"{s['responses']} responses from {s['players']} players, {first} to {last}. "
+        f"Builds: {', '.join(f'{k} ({v})' for k, v in s['builds'].items())}."
+    )
     L.append("")
     L += ["## Numbers", "", "| Measure | Value |", "|---|---|"]
     if s["enjoyment_mean"] is not None:
@@ -216,8 +221,7 @@ def write_report(bundles: list[dict[str, Any]], out: Path, title: str = "Player 
     if sum(s["again"].values()):
         L.append(f"| Play again straight away | {' · '.join(f'{k} {v}' for k, v in s['again'].items())} |")
     if s["plan_median"] is not None:
-        L.append(f"| Planning time per turn | median {s['plan_median']} s, 90th percentile {s['plan_p90']} s "
-                 f"({s['plan_turns']} turns) |")
+        L.append(f"| Planning time per turn | median {s['plan_median']} s, 90th percentile {s['plan_p90']} s ({s['plan_turns']} turns) |")
         L.append(f"| Turns planned in over {PLAN_TARGET_SECONDS} s | {s['plan_over_target']:.0%} |")
     if s["crew_win_rate"] is not None:
         L.append(f"| Crew win rate (finished games with a replay) | {s['crew_win_rate']:.0%} of {s['finished_games']} |")
@@ -226,8 +230,10 @@ def write_report(bundles: list[dict[str, Any]], out: Path, title: str = "Player 
         L.append(f"| Responses by map | {', '.join(f'{k} {v}' for k, v in s['by_map'].items())} |")
     L.append("")
     if s["plan_median"] is not None:
-        L.append("Planning time is measured by the page from the start of planning to End turn, "
-                 "leaving out replays of the last turn, the feedback form and time with the tab hidden.")
+        L.append(
+            "Planning time is measured by the page from the start of planning to End turn, "
+            "leaving out replays of the last turn, the feedback form and time with the tab hidden."
+        )
         L.append("")
 
     # Answers, grouped by the claim each question informs.
@@ -241,27 +247,39 @@ def write_report(bundles: list[dict[str, Any]], out: Path, title: str = "Player 
             continue
         L += [f"### {fb.CLAIMS[claim]}", ""]
         for q, b in rows:
-            L.append(f"**{q.label}**, {_ref(b)}, {_where(b)}"
-                     + (f", enjoyment {b['ratings']['enjoyment']}/5" if b["ratings"].get("enjoyment") else ""))
+            L.append(
+                f"**{q.label}**, {_ref(b)}, {_where(b)}"
+                + (f", enjoyment {b['ratings']['enjoyment']}/5" if b["ratings"].get("enjoyment") else "")
+            )
             L.append("")
             L.append(_quote(b["answers"][q.key]))
             L.append("")
 
-    L += ["## Responses", "", "| Ref | When | Player | Where | Enjoyment | Again | Turns | Median plan (s) | Replay |",
-          "|---|---|---|---|---|---|---|---|---|"]
+    L += [
+        "## Responses",
+        "",
+        "| Ref | When | Player | Where | Enjoyment | Again | Turns | Median plan (s) | Replay |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
     for i, b in enumerate(bundles):
         secs = fb.plan_seconds(b.get("replay"))
         turns = len(b["replay"]["turns"]) if b.get("replay") else ""
         who = b["player"] or (b.get("source") or {}).get("author", "")
-        L.append(f"| {_ref(b)} | {b.get('created', '')[:10]} | {who} | {_where(b)} | "
-                 f"{b['ratings'].get('enjoyment') or ''} | {b['ratings'].get('again') or ''} | {turns} | "
-                 f"{round(median(secs)) if secs else ''} | {('`' + replay_names[i] + '`') if i in replay_names else ''} |")
+        L.append(
+            f"| {_ref(b)} | {b.get('created', '')[:10]} | {who} | {_where(b)} | "
+            f"{b['ratings'].get('enjoyment') or ''} | {b['ratings'].get('again') or ''} | {turns} | "
+            f"{round(median(secs)) if secs else ''} | {('`' + replay_names[i] + '`') if i in replay_names else ''} |"
+        )
     L.append("")
     if replay_names:
-        L += ["## Next steps", "",
-              f"* Watch a replay: `uv run cold-orbit replay view {out}/{next(iter(replay_names.values()))} --side crew`",
-              f"* Measure the human games like a bot batch: `uv run cold-orbit report {replay_dir}`",
-              "* Turn a theme into a round: docs/feedback-loop.md", ""]
+        L += [
+            "## Next steps",
+            "",
+            f"* Watch a replay: `uv run cold-orbit replay view {out}/{next(iter(replay_names.values()))} --side crew`",
+            f"* Measure the human games like a bot batch: `uv run cold-orbit report {replay_dir}`",
+            "* Turn a theme into a round: docs/feedback-loop.md",
+            "",
+        ]
     path = out / "feedback.md"
     path.write_text("\n".join(L), encoding="utf-8")
     return path

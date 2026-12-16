@@ -42,13 +42,13 @@ def test_x3_charge_blows_next_beat_and_opens_the_wall():
 def test_x5_walk_through_the_hole():
     s, cfg = scenario(TWO_ROOMS.replace("1", "."))
     s2, _ = run(s, cfg, crew={"e": (PlantCharge((4, 2)), Move(((2, 2), (1, 2))), None)})
-    s3, ev = run(s2, cfg, crew={"e": (Move(((2, 2), (3, 2), (4, 2))), Move(((5, 2),)), None)})
+    s3, _ = run(s2, cfg, crew={"e": (Move(((2, 2), (3, 2), (4, 2))), Move(((5, 2),)), None)})
     assert s3.entities["e"].pos == (5, 2)
 
 
 def test_x4_blast_hits_both_sides_and_pins_prone():
     s, cfg = scenario(TWO_ROOMS)
-    s2, ev = run(s, cfg, crew={"e": (PlantCharge((4, 2)), None, None)}, guard={"g1": (Stance("prone"), None, None)})
+    s2, _ = run(s, cfg, crew={"e": (PlantCharge((4, 2)), None, None)}, guard={"g1": (Stance("prone"), None, None)})
     assert s2.entities["e"].status == "wounded"  # stayed beside its own charge
     assert s2.entities["g1"].status == "ok" and s2.entities["g1"].pinned  # B7
 
@@ -130,7 +130,7 @@ def test_x1_cannot_charge_a_hole_or_a_charged_wall():
 
 def test_x2_charge_cannot_be_shoved():
     s, cfg = scenario(TWO_ROOMS.replace("..E#", ".GE#"))
-    s2, ev = run(s, cfg, crew={"e": (PlantCharge((4, 2)), None, None), "g": (None, Move(((2, 3), (3, 3))), Shove((1, -1)))})
+    s2, _ = run(s, cfg, crew={"e": (PlantCharge((4, 2)), None, None), "g": (None, Move(((2, 3), (3, 3))), Shove((1, -1)))})
     charge = next(e for e in s2.entities.values() if e.kind == "charge")
     assert charge.pos == (4, 2)
 
@@ -138,7 +138,7 @@ def test_x2_charge_cannot_be_shoved():
 def test_x4_grenade_sets_charge_off_early():
     s, cfg = scenario(TWO_ROOMS.replace("#...#...#\n#..E", "#.G.#...#\n#..E"))
     s.entities["g"].grenades = 1
-    s2, ev = run(s, cfg, crew={"e": (PlantCharge((4, 2)), None, None), "g": (Throw((3, 1)), None, None)})
+    _, ev = run(s, cfg, crew={"e": (PlantCharge((4, 2)), None, None), "g": (Throw((3, 1)), None, None)})
     breached = _ev(ev, "wall_breached")
     assert breached and breached[0].beat == 1
     det = _ev(ev, "detonated")[0]

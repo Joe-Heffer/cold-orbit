@@ -70,7 +70,9 @@ def test_complexity_counts_branches_as_ruff_does():
 
 def test_parameters_leave_out_self_and_star_args():
     tree = ast.parse("class C:\n    def m(self, a, b, *args, c, **kw): pass\ndef f(a, /, b, *, c): pass")
-    method = tree.body[0].body[0]
+    cls = tree.body[0]
+    assert isinstance(cls, ast.ClassDef)
+    method = cls.body[0]
     assert ca.parameters(method, is_method=True) == 3
     assert ca.parameters(tree.body[1], is_method=False) == 3
 

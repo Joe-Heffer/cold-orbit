@@ -3,20 +3,21 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 from functools import lru_cache
 from statistics import mean
 from typing import Any
 
 from ..engine.actions import costs_ap
-from ..engine.events import COMBO_KINDS, EK, dodged_shot_ids
+from ..engine.events import COMBO_KINDS, EK, Event, dodged_shot_ids
 from ..engine.maploader import parse_map
-from ..engine.state import CREW
+from ..engine.state import CREW, StaticMap
 from ..game import GameRecord
 from .chains import contributions, find_chains, is_designed
 
 
 @lru_cache(maxsize=16)
-def _cached_map(source: str):
+def _cached_map(source: str) -> StaticMap:
     return parse_map(source)
 
 
@@ -59,7 +60,7 @@ def _room_entry_stats(rec: GameRecord, crew_ids: set[str]) -> tuple[int, int]:
     return len(entries), flashed
 
 
-def actor_side(ev, record: GameRecord, crew_ids: set[str]) -> str | None:
+def actor_side(ev: Event, record: GameRecord, crew_ids: set[str]) -> str | None:
     a = ev.actor or ""
     for prefix in ("grenade.", "decoy."):
         if a.startswith(prefix):
@@ -71,14 +72,12 @@ def actor_side(ev, record: GameRecord, crew_ids: set[str]) -> str | None:
 SHOT_KINDS = (EK.SHOT, EK.BANK_SHOT, EK.OVERWATCH_FIRED)
 
 
-def doorway_shots(events) -> dict[str, int]:
+def doorway_shots(events: list[Event]) -> dict[str, int]:
     """Y4: shots that reached a unit, split by whether the shooter or the first unit
     reached stood in a doorway (next to a door frame), and whether door-frame heavy
     cover applied. A shot counts as a hit when a HIT event it caused names that unit."""
     hits = {(c, e.target) for e in events if e.kind == EK.HIT for c in e.caused_by}
-    out = dict.fromkeys(
-        ("shots", "shot_hits", "door_shots", "door_hits", "door_from", "door_at", "heavy_shots", "heavy_hits"), 0
-    )
+    out = dict.fromkeys(("shots", "shot_hits", "door_shots", "door_hits", "door_from", "door_at", "heavy_shots", "heavy_hits"), 0)
     for e in events:
         if e.kind not in SHOT_KINDS or "first" not in e.data:
             continue
@@ -97,7 +96,7 @@ def doorway_shots(events) -> dict[str, int]:
     return out
 
 
-def dodged_shots(events, side_of: dict[str, str]) -> dict[str, int]:
+def dodged_shots(events: list[Event], side_of: dict[str, str]) -> dict[str, int]:
     """S2 and W1 to W5: how often a plain or banked shot was aimed at a square that an
     enemy of the shooter walked off in the same beat (a dodge), split by the shooter's
     side, against how often overwatch fired at a mover and hit."""
@@ -138,9 +137,7 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
                 if costs_ap(a):
                     action_mix[type(a).__name__] += 1
     # The kinds that helped the crew's good outcomes: "how they played".
-    approach = sorted(
-        {e.kind.value for e in events if e.kind in COMBO_KINDS and "crew" in contrib.get(e.id, set())}
-    )
+    approach = sorted({e.kind.value for e in events if e.kind in COMBO_KINDS and "crew" in contrib.get(e.id, set())})
     # O3 to O5: side jobs, and whether whoever did them got out alive.
     lost = {e.target for e in events if e.kind in (EK.KILLED, EK.EJECTED) and e.target in crew_ids}
     loot = [e for e in events if e.kind == EK.LOOT_TAKEN]
@@ -208,7 +205,7 @@ def usage_rows(rec: GameRecord, crew_ids: set[str]) -> list[dict[str, Any]]:
     ]
 
 
-def chain_rows(rec: GameRecord, crew_ids: set[str], designed) -> list[dict[str, Any]]:
+def chain_rows(rec: GameRecord, crew_ids: set[str], designed: Iterable[Iterable[str]]) -> list[dict[str, Any]]:
     return [
         {
             "seed": rec.seed,

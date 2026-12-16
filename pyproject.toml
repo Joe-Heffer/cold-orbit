@@ -38,16 +38,28 @@ packages = ["src/cold_orbit"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q --strict-markers --strict-config"
+xfail_strict = true
+# A warning is a bug waiting to happen: fail on it, and allow a known one by name if needed.
+filterwarnings = ["error"]
 
 [tool.ruff]
-line-length = 100
+line-length = 140
 target-version = "py312"
 
+[tool.ruff.format]
+docstring-code-format = true
+
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "PIE", "PERF", "RET", "T20"]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "PIE", "PERF", "RET", "T20", "RUF", "FURB", "PTH", "A", "ISC"]
 # PERF401 would turn line-by-line report builders into harder-to-read extend calls.
-ignore = ["E501", "PERF401"]
+# RUF001-RUF003 would flag the typographic ×, −, – and curly quotes the house style uses on purpose.
+# ISC004 only asks for parentheses round implicit concatenations in lists; ISC001 and ISC002 catch the missing commas.
+ignore = ["E501", "PERF401", "RUF001", "RUF002", "RUF003", "ISC004"]
+
+[tool.ruff.lint.flake8-builtins]
+# `credits` is the game's currency; the builtin of that name exists only in interactive shells.
+builtins-ignorelist = ["credits"]
 
 [tool.ruff.lint.per-file-ignores]
 # The command line and the maintenance scripts talk to the terminal.
@@ -61,6 +73,14 @@ ignore_missing_imports = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 no_implicit_optional = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_return_any = true
+strict_equality = true
+
+# Tests are checked with --allow-untyped-defs --allow-incomplete-defs (see ci.yml): their
+# bodies are type-checked, but test functions need not carry annotations.
 
 # Import contracts (docs/architecture.md). Run with: uv run lint-imports
 [tool.importlinter]

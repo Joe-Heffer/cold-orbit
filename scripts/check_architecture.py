@@ -97,9 +97,7 @@ def module_name(path: Path, src: Path = SRC) -> str:
 
 def _is_type_checking(node: ast.If) -> bool:
     t = node.test
-    return (isinstance(t, ast.Name) and t.id == "TYPE_CHECKING") or (
-        isinstance(t, ast.Attribute) and t.attr == "TYPE_CHECKING"
-    )
+    return (isinstance(t, ast.Name) and t.id == "TYPE_CHECKING") or (isinstance(t, ast.Attribute) and t.attr == "TYPE_CHECKING")
 
 
 def _resolve(node: ast.ImportFrom, name: str, is_package: bool) -> str:
@@ -231,7 +229,9 @@ def nondeterminism(name: str, tree: ast.Module) -> list[str]:
         if isinstance(node, ast.ImportFrom) and node.module == "random" and not node.level:
             for a in node.names:
                 if a.name not in RANDOM_ALLOWED:
-                    problems.append(f"{name}:{node.lineno}: `from random import {a.name}` uses the global generator; take a seeded random.Random")
+                    problems.append(
+                        f"{name}:{node.lineno}: `from random import {a.name}` uses the global generator; take a seeded random.Random"
+                    )
         if not isinstance(node, ast.Call):
             continue
         f = node.func

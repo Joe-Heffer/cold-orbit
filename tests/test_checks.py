@@ -8,9 +8,10 @@ from cold_orbit.analysis.checks import (
     check_harm,
     check_planning,
     load_thresholds,
-    pacing_stats,
 )
+from cold_orbit.analysis.choices import unclassified_kinds
 from cold_orbit.analysis.experience import experience
+from cold_orbit.analysis.traces import pacing_stats
 from cold_orbit.config import default_config
 from cold_orbit.engine.events import EK, Event
 from cold_orbit.game import GameRecord, TurnRecord
@@ -52,8 +53,11 @@ def test_quiet_turns_are_dead_time_and_early_wounds_are_counted():
 
 
 def _cell(crew: str, wins: list[int], **cols) -> Cell:
-    games = [{"seed": str(i), "crew_win": str(w), "turns": "10", "crew_dead": "0", **{k: str(v) for k, v in cols.items()}} for i, w in enumerate(wins)]
-    return Cell(crew, Path("."), "m", crew, "ai", False, games, [], [], {})
+    games = [
+        {"seed": str(i), "crew_win": str(w), "turns": "10", "crew_dead": "0", **{k: str(v) for k, v in cols.items()}}
+        for i, w in enumerate(wins)
+    ]
+    return Cell(crew, Path(), "m", crew, "ai", False, games, [], [], {})
 
 
 def test_difficulty_and_skill_gap():
@@ -75,8 +79,18 @@ def test_settled_games_count_turns_after_decided():
     feats = []
     for seed in range(30):
         for t in range(1, 11):
-            feats.append({"seed": str(seed), "turn": str(t), "crew_alive": "4" if seed < 15 else "1", "crew_wounded": "0",
-                          "guards_alive": "3", "objective": "0", "goal_dist": "5", "crew_win": "1" if seed < 15 else "0"})
+            feats.append(
+                {
+                    "seed": str(seed),
+                    "turn": str(t),
+                    "crew_alive": "4" if seed < 15 else "1",
+                    "crew_wounded": "0",
+                    "guards_alive": "3",
+                    "objective": "0",
+                    "goal_dist": "5",
+                    "crew_win": "1" if seed < 15 else "0",
+                }
+            )
     c = _cell("greedy", [1] * 15 + [0] * 15)
     c.features = feats
     st = pacing_stats(c, th)
@@ -85,7 +99,6 @@ def test_settled_games_count_turns_after_decided():
 
 # ----- confidence, new measures and new checks --------------------------------------------
 
-from cold_orbit.analysis import checks as ck  # noqa: E402
 from cold_orbit.analysis.checks import (  # noqa: E402
     check_ambush,
     check_exploits,
@@ -188,15 +201,23 @@ def test_degenerate_play_ignores_walking():
 
 def test_a_role_that_never_contributes_is_flagged():
     th = load_thresholds()
-    cols = {"crew_contrib_eng": 5, "crew_contrib_gun": 5, "crew_contrib_sco": 5, "crew_contrib_lea": 0,
-            "crew_acts_eng": 9, "crew_acts_gun": 9, "crew_acts_sco": 9, "crew_acts_lea": 9}
+    cols = {
+        "crew_contrib_eng": 5,
+        "crew_contrib_gun": 5,
+        "crew_contrib_sco": 5,
+        "crew_contrib_lea": 0,
+        "crew_acts_eng": 9,
+        "crew_acts_gun": 9,
+        "crew_acts_sco": 9,
+        "crew_acts_lea": 9,
+    }
     assert [f.id for f in check_roles([_cell("greedy", [1] * 30, **cols)], th)] == ["role:lea"]
     cols["crew_contrib_lea"] = 5
     assert check_roles([_cell("greedy", [1] * 30, **cols)], th) == []
 
 
 def test_every_combo_kind_is_judged_or_exempt():
-    assert ck.unclassified_kinds() == []
+    assert unclassified_kinds() == []
 
 
 def test_rounds_from_before_the_new_columns_still_check():

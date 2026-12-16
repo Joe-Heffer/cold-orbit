@@ -33,8 +33,17 @@ def course(s, cc, dest, throttle="cruise"):
 
 def hulk_job(cc, pay=1000):
     return Contract(
-        id="arc-2", title="The Long Patience", offer="titan", site="hulk", map=cc.stations["hulk"].maps[0],
-        guards="ai", pay=pay, deadline=10**6, client="ring", target=None, arc_stage=2,
+        id="arc-2",
+        title="The Long Patience",
+        offer="titan",
+        site="hulk",
+        map=cc.stations["hulk"].maps[0],
+        guards="ai",
+        pay=pay,
+        deadline=10**6,
+        client="ring",
+        target=None,
+        arc_stage=2,
     )
 
 

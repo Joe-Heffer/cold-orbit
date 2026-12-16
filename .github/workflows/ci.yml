@@ -22,13 +22,18 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run ruff check src tests scripts
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      # Every hook in .pre-commit-config.yaml: file hygiene, ruff check and format,
+      # import contracts and architecture budgets (docs/architecture.md).
+      - name: Run pre-commit hooks
+        run: uv run pre-commit run --all-files --show-diff-on-failure
       - run: uv run mypy src scripts
-      - name: Check import contracts
-        run: uv run lint-imports
-      - name: Check architecture budgets
-        run: uv run python scripts/check_architecture.py
-      - run: uv run pytest --cov=cold_orbit --cov-report=term-missing:skip-covered --cov-fail-under=84
+      # Test bodies are type-checked; test functions need not carry annotations.
+      - run: uv run mypy tests --allow-untyped-defs --allow-incomplete-defs
+      - run: uv run pytest --cov=cold_orbit --cov-report=term-missing:skip-covered --cov-fail-under=92
       - name: Check browser JS syntax
         run: |
           for f in web/worker.js web/js/*.js; do

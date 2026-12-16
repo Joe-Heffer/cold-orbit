@@ -43,11 +43,15 @@ def test_a3_miss_carries_on_and_breaks_the_window_behind():
 def test_a3_miss_can_hit_the_unit_behind():
     # A 50% chance; find a seed where the first roll misses and the second hits.
     for seed in range(200):
-        s, cfg = scenario("""
+        s, cfg = scenario(
+            """
             #########
             #G..1.2.#
             #########
-        """, rules={**ON, "aim_max": 0.5, "aim_min": 0.5}, seed=seed)
+        """,
+            rules={**ON, "aim_max": 0.5, "aim_min": 0.5},
+            seed=seed,
+        )
         s2, ev = run(s, cfg, crew={"g": (Shoot((7, 1)), None, None)})
         missed = [e.target for e in ev if e.kind.value == "shot_missed"]
         if missed == ["g1"]:
@@ -128,7 +132,8 @@ CROSSING = """
 def test_a6_overwatch_miss_lets_the_mover_walk_on():
     s, cfg = scenario(CROSSING, rules=NEVER)
     s2, ev = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 2)), None, None)},
         guard={"g1": (Move(((4, 3), (4, 2), (4, 1))), None, None)},
     )
@@ -141,7 +146,8 @@ def test_a6_overwatch_miss_lets_the_mover_walk_on():
 def test_a6_overwatch_hit_still_stops_the_mover():
     s, cfg = scenario(CROSSING, rules=ALWAYS)
     s2, _ = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 2)), None, None)},
         guard={"g1": (Move(((4, 3), (4, 2), (4, 1))), None, None)},
     )

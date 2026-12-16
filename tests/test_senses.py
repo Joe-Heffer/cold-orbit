@@ -62,16 +62,19 @@ def test_power_cut_reduces_sight():
 
 
 def test_noise_marker_is_coarse_and_listen_sharpens_it():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         ##############
         #S.......#...#
         #........+.1.#
         #........#...#
         ##############
-    """, rules={"noise_cell": 3})
+    """,
+        rules={"noise_cell": 3},
+    )
     # guard runs; the scout is 8+ squares away and only hears when listening
     run_plan = {"g1": (Move(((12, 2), (12, 3), (11, 3))), None, None)}
-    s2, ev = run(s, cfg, guard=run_plan)
+    _s2, ev = run(s, cfg, guard=run_plan)
     assert not any(e.kind.value == "heard" for e in ev)
     s3, ev = run(s, cfg, crew={"s": (Listen(), None, None)}, guard=run_plan)
     heard = [e for e in ev if e.kind.value == "heard"]
@@ -98,7 +101,7 @@ def test_power_cut_plus_decoy_scenario():
     from cold_orbit.engine.vision import refresh_knowledge
 
     refresh_knowledge(s, cfg.rules)
-    s2, ev = run(
+    s2, _ev = run(
         s,
         cfg,
         crew={"e": (Interact("power:main", "off"), None, None), "s": (None, PlantDecoy((6, 1)), None)},

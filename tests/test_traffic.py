@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 
 import pytest
@@ -85,11 +86,11 @@ def test_board_agrees_with_the_flights(cc):
 
 def test_each_craft_flies_voyage_after_voyage_from_where_it_docked(cc):
     t = cc.traffic
-    names = {}
+    names: dict[str, int] = {}
     for cls, h in T._fleets(cc):
         vs = T._voyages(cc, 6, cls, h, 200)["list"]
         assert vs and vs[-1]["depart"] > 200
-        for a, b in zip(vs, vs[1:], strict=False):
+        for a, b in itertools.pairwise(vs):
             assert b["origin"] == a["dest"]
             assert t.layover_min <= b["depart"] - a["arrive"] <= t.layover_max
         names[vs[0]["name"]] = names.get(vs[0]["name"], 0) + 1
@@ -116,7 +117,7 @@ def test_visiting_crews_are_in_port_on_the_day(cc):
 
 
 def test_a_crew_member_stays_with_their_craft(cc):
-    who = {}
+    who: dict[str, str] = {}
     for day in range(120):
         for st in ("tycho", "gateway", "phobos"):
             for p in T.docked_crew(cc, 13, st, day):

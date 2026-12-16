@@ -89,7 +89,7 @@ def test_u2_air_tank_adds_beats_of_air():
     assert [e.data["remaining"] for e in ev if e.kind.value == "suit_air" and e.target == "e"] == [3, 2, 1]
     assert s2.entities["e"].status == "ok"
     assert s2.entities["g1"].status == "wounded"  # suit air alone runs out on beat 3
-    s3, ev = run(s2, cfg)
+    _s3, ev = run(s2, cfg)
     assert [e.beat for e in ev if e.kind.value == "vacuum" and e.target == "e"] == [2, 3]
 
 

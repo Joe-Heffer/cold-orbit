@@ -47,7 +47,7 @@ def cmd_play(a: argparse.Namespace) -> int:
 
 def _run_dir(a: argparse.Namespace, prefix: str) -> str:
     if a.out:
-        return a.out
+        return str(a.out)
     cfg_name = Path(a.config).stem
     return str(ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{prefix}-{cfg_name}-{a.crew}")
 
@@ -205,7 +205,7 @@ def cmd_playtest(a: argparse.Namespace) -> int:
             progress=lambda msg: print(msg, file=sys.stderr, flush=True),
             replays=not a.no_replays,
         )
-    findings, path = check_round(out, a.title or "")
+    _findings, path = check_round(out, a.title or "")
     print(path.read_text(encoding="utf-8"))
     if a.compare:
         v = judge(Path(a.compare), out, a.target)
@@ -263,12 +263,12 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="cold-orbit", description="Cold Orbit mechanics sandbox")
     sub = p.add_subparsers(dest="command", required=True)
 
-    def common(sp, crew_default: str):
+    def common(sp: argparse.ArgumentParser, crew_default: str) -> None:
         sp.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="rules config (TOML)")
         sp.add_argument("--map", default=str(DEFAULT_MAP), help="mission map (TOML)")
         sp.add_argument("--seed", type=int, default=0)
         sp.add_argument("--crew", default=crew_default)
-        sp.add_argument("--guards", default="ai", choices=GUARD_POLICIES + ("human",))
+        sp.add_argument("--guards", default="ai", choices=(*GUARD_POLICIES, "human"))
 
     sp = sub.add_parser("play", help="play a mission in the terminal (hot-seat)")
     common(sp, "human")
@@ -372,8 +372,8 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     bot_crew = getattr(a, "crew", None) not in (None, "human") and a.command in ("play", "simulate", "search")
     if bot_crew and a.crew.partition(":")[0] not in CREW_POLICIES:
-        p.error(f"--crew must be one of {CREW_POLICIES + ('human',)}")
-    return a.func(a)
+        p.error(f"--crew must be one of {(*CREW_POLICIES, 'human')}")
+    return int(a.func(a))
 
 
 if __name__ == "__main__":

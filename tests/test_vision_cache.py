@@ -72,10 +72,7 @@ def _ref_unit_sees_unit(state, viewer, target, rules):
         return False
     if rules.stance and target.stance == PRONE and dist > rules.prone_sight_range:
         return False
-    for lp in state.lean_squares(viewer.pos):
-        if not state.opaque(lp) and _ref_sees_from(state, viewer, lp, target, rules):
-            return True
-    return False
+    return any(not state.opaque(lp) and _ref_sees_from(state, viewer, lp, target, rules) for lp in state.lean_squares(viewer.pos))
 
 
 def _ref_visible_enemies(state, side, rules):
@@ -87,9 +84,7 @@ def _ref_visible_enemies(state, side, rules):
 def _shuffle(state: GameState, rng: random.Random, haze: bool) -> None:
     """Scatter the units over open squares and vary doors, power, holes, haze, stance and augments."""
     m = state.map
-    floor = [
-        (x, y) for y in range(m.height) for x in range(m.width) if state.char((x, y)) in (".", "_") and not m.is_hull((x, y))
-    ]
+    floor = [(x, y) for y in range(m.height) for x in range(m.width) if state.char((x, y)) in (".", "_") and not m.is_hull((x, y))]
     rng.shuffle(floor)
     for e, p in zip(state.units(), floor, strict=False):
         e.pos = p

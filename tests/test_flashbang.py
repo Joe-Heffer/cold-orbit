@@ -32,7 +32,7 @@ ROOM = """
 
 
 def test_f1_leader_carries_two_flashbangs():
-    s, cfg = scenario(ROOM)
+    s, _cfg = scenario(ROOM)
     assert s.entities["l"].flashbangs == 2
     assert s.entities["g"].flashbangs == 0
 
@@ -106,7 +106,7 @@ def test_f5_a_stunned_unit_sees_and_hears_nothing():
 
 def test_f5_a_unit_that_comes_round_at_turn_end_sees_before_planning():
     s, cfg = scenario(ROOM.replace("2", "."))
-    s2, ev = run(s, cfg, crew={"l": (Throw((4, 2), flash=True), None, None)})
+    s2, _ = run(s, cfg, crew={"l": (Throw((4, 2), flash=True), None, None)})
     assert s2.entities["g1"].stunned == 0
     assert "l" in s2.knowledge["guard"].visible
     assert (1, 1) in make_view(s2, "guard", cfg).visible
@@ -212,7 +212,7 @@ def test_storm_through_a_door():
 
 
 def test_storm_without_a_flash_walks_into_overwatch():
-    s2, ev = _storm(flash=False)
+    _s2, ev = _storm(flash=False)
     assert "overwatch_fired" in kinds(ev)
 
 

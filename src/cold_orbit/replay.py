@@ -72,7 +72,8 @@ def load(path: str | Path) -> dict[str, Any]:
     data = json.loads(raw)
     if data.get("format") != FORMAT:
         raise ValueError(f"unsupported replay format {data.get('format')}")
-    return data
+    out: dict[str, Any] = data
+    return out
 
 
 def record_from_dict(data: dict[str, Any]) -> GameRecord:

@@ -15,6 +15,7 @@ import csv
 import json
 import time
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from statistics import mean, median
@@ -27,6 +28,7 @@ from .bots import CampaignBot
 from .config import CAMPAIGN_DIR, CampaignConfig, load_campaign
 from .events import CK
 from .missions import play_mission
+from .state import CampaignState
 from .view import bodies_at, make_view, routes, static_info
 
 MAX_STEPS = 3000
@@ -50,14 +52,12 @@ def station_zones(cc: CampaignConfig) -> dict[str, str]:
     return out
 
 
-def zone_covered(cc: CampaignConfig, s, zone: str) -> bool:
+def zone_covered(cc: CampaignConfig, s: CampaignState, zone: str) -> bool:
     """True when a fitted upgrade eases the strain this region is met with."""
     return any(ZONE_TRAIT[zone] in cc.rules.upgrades[u].traits for u in s.ship.upgrades)
 
 
-def run_campaign(
-    cc: CampaignConfig, cfg: Config, seed: int, style: str = "mercenary", crew_policy: str = "advance"
-) -> dict[str, Any]:
+def run_campaign(cc: CampaignConfig, cfg: Config, seed: int, style: str = "mercenary", crew_policy: str = "advance") -> dict[str, Any]:
     """One campaign from start to finish. Returns rows for the CSVs."""
     t0 = time.perf_counter()
     s, _ = new_campaign(cc, seed)
@@ -74,7 +74,7 @@ def run_campaign(
             break
         if s.mission is not None:
             m = s.mission
-            res, rec = play_mission(m, cfg, crew_policy)
+            res, _rec = play_mission(m, cfg, crew_policy)
             missions.append(
                 {
                     "seed": seed,
@@ -197,7 +197,7 @@ def run_batch(
     jobs: int = 1,
     cc_dir: str | Path | None = None,
     cfg: Config | None = None,
-    progress=None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
     cfg = cfg or default_config()
     cc_dir = str(cc_dir or CAMPAIGN_DIR)
@@ -222,7 +222,14 @@ def run_batch(
     for name, data in (("campaigns", rows), ("missions", mrows), ("encounters", erows)):
         _csv(out / f"{name}.csv", data)
     summary = summarise(rows, mrows, erows)
-    meta = {"campaigns": campaigns, "style": style, "crew_policy": crew_policy, "seed0": seed0, "campaign_dir": cc_dir, "config_hash": cfg.hash()}
+    meta = {
+        "campaigns": campaigns,
+        "style": style,
+        "crew_policy": crew_policy,
+        "seed0": seed0,
+        "campaign_dir": cc_dir,
+        "config_hash": cfg.hash(),
+    }
     (out / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
     (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
     (out / "report.md").write_text(report(summary, meta))
@@ -238,7 +245,7 @@ def _csv(path: Path, rows: list[dict[str, Any]]) -> None:
         w.writerows(rows)
 
 
-def _zones(rows) -> dict[str, Any]:
+def _zones(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """R7: per region, how many campaigns docked there, when first, with the strain covered,
     and how many docked in the order belt, Jupiter, Saturn."""
     n = len(rows) or 1
@@ -258,7 +265,7 @@ def _zones(rows) -> dict[str, Any]:
     return out
 
 
-def summarise(rows, mrows, erows) -> dict[str, Any]:
+def summarise(rows: list[dict[str, Any]], mrows: list[dict[str, Any]], erows: list[dict[str, Any]]) -> dict[str, Any]:
     n = len(rows) or 1
     outcomes = Counter(r["outcome"] for r in rows)
     reasons = Counter(r["reason"] for r in rows if r["outcome"] == "campaign_loss")
@@ -324,7 +331,7 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
     }
 
 
-def _battles(rows) -> dict[str, Any]:
+def _battles(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """B1 to B12: how engagements ended, how long they ran and what they cost."""
     n = sum(r.get("battles", 0) for r in rows)
     ends = {k: sum(r.get(f"battle_{k}", 0) for r in rows) for k in ("win", "escape", "board", "standoff", "surrender", "lost")}
@@ -367,9 +374,7 @@ def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
         f"| Median final credits | {s['final_credits_median']} |",
         f"| Wages per campaign | {s['wages_mean']} |",
         f"| Income share | {', '.join(f'{k} {v:.0%}' for k, v in s['income_share'].items())} |",
-        "| Chrome per campaign (U5 to U9) | "
-        + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in s.get("chrome", {}).items())
-        + " |",
+        "| Chrome per campaign (U5 to U9) | " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in s.get("chrome", {}).items()) + " |",
         "",
         "## Missions by map",
         "",
@@ -378,8 +383,7 @@ def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
     ]
     for k, v in s["missions_by_map"].items():
         lines.append(
-            f"| {k} | {v['played']} | {v['win_rate']:.0%} | {v['dead_per_mission']} "
-            f"| {v['caches_taken']} | {v['transmitter_rate']:.0%} |"
+            f"| {k} | {v['played']} | {v['win_rate']:.0%} | {v['dead_per_mission']} | {v['caches_taken']} | {v['transmitter_rate']:.0%} |"
         )
     lines += ["", "## Encounters", "", "| Card | Seen | Choices | Checks passed |", "|---|---|---|---|"]
     for k, v in s["encounters_by_card"].items():

@@ -49,10 +49,19 @@ def test_hotseat_scripted_game_saves_replay(tmp_path):
     lines = iter(["help", "eng 1 move 3,8", "gun 2 shoot 5,5", "plan", "done"] + ["auto", "done"] * 40)
     out: list[str] = []
     hs = HotSeat(
-        smap, cfg, crew="human", guard="ai", seed=2, replay_dir=str(tmp_path), colour=False,
-        input_fn=lambda _p: next(lines), output_fn=out.append, clear=False, pause=False,
+        smap,
+        cfg,
+        crew="human",
+        guard="ai",
+        seed=2,
+        replay_dir=str(tmp_path),
+        colour=False,
+        input_fn=lambda _p: next(lines),
+        output_fn=out.append,
+        clear=False,
+        pause=False,
     )
-    state, rec, path = hs.run()
+    _state, rec, path = hs.run()
     assert path and replay.verify(replay.load(path))[0]
     assert rec.turns[0].plans["crew"]["eng"][0].path[-1] == (3, 8)
     text = "\n".join(out)

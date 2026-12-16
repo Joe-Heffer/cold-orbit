@@ -21,7 +21,7 @@ from .actions import (
 from .combat import _spread, apply_hits
 from .context import Ctx
 from .events import EK
-from .grid import cheb
+from .grid import Pos, cheb
 from .physics import aimed_throw
 from .state import AIR_TANK, CHARGE, DECOY, GRENADE, Entity
 
@@ -61,9 +61,7 @@ def phase_interact(ctx: Ctx) -> None:
                     land = path[-1]
                     did = f"decoy.{uid}.{e.decoys}"
                     ev = ctx.emit(EK.DECOY_PLACED, actor=uid, pos=land, caused_by=causes)
-                    s.entities[did] = Entity(
-                        did, DECOY, land, owner=uid, side=None, emit=r.decoy_beats, motion_cause=ev
-                    )
+                    s.entities[did] = Entity(did, DECOY, land, owner=uid, side=None, emit=r.decoy_beats, motion_cause=ev)
                     s.causes[f"decoy:{did}"] = ev
             case Throw():
                 throws.append((uid, act, causes))  # after this phase's doors and switches (G1)
@@ -78,14 +76,13 @@ def phase_interact(ctx: Ctx) -> None:
     for feature in sorted(settings):
         lst = settings[feature]
         values = {v for v, _ in lst}
-        actor = sorted(u for _, u in lst)[0]
+        actor = min(u for _, u in lst)
         if len(values) > 1:
             ctx.emit(EK.CONTESTED, actor=actor, target=feature, values=sorted(values))
             continue
         _apply_setting(ctx, feature, values.pop(), actor)
     for uid, act, causes in throws:
         _throw(ctx, uid, act, causes)
-
 
 
 def _throw(ctx: Ctx, uid: str, act: Throw, causes: tuple) -> None:
@@ -122,9 +119,7 @@ def _throw(ctx: Ctx, uid: str, act: Throw, causes: tuple) -> None:
         extra["lean"] = lean
     ev = ctx.emit(EK.THROWN, actor=uid, pos=e.pos, caused_by=causes, aim=aim, slow=slow, grenade=gid, **extra)
     fuse = ctx.abs_beat + (1 if slow else 0)
-    s.entities[gid] = Entity(
-        gid, GRENADE, path[0], owner=uid, fuse=fuse, flight=aim, motion_cause=ev, flash=flash
-    )
+    s.entities[gid] = Entity(gid, GRENADE, path[0], owner=uid, fuse=fuse, flight=aim, motion_cause=ev, flash=flash)
     s.causes[f"grenade:{gid}"] = ev
 
 
@@ -144,9 +139,7 @@ def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
                 ctx.noise(pos, "jam", None, ev)
                 return
         s.doors[feature] = want_open
-        ev = ctx.emit(
-            EK.DOOR_CHANGED, actor=actor, target=feature, pos=pos, caused_by=causes, state="open" if want_open else "closed"
-        )
+        ev = ctx.emit(EK.DOOR_CHANGED, actor=actor, target=feature, pos=pos, caused_by=causes, state="open" if want_open else "closed")
         s.causes[f"door:{feature}"] = ev
         ctx.noise(pos, "door", e.side, ev)
     elif feature == "gravity":
@@ -203,7 +196,7 @@ def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
         ctx.noise(pos, "cache", e.side, ev)
 
 
-def _plant_charge(ctx: Ctx, e: Entity, wall, causes) -> None:
+def _plant_charge(ctx: Ctx, e: Entity, wall: Pos, causes: tuple[int | None, ...]) -> None:
     """X1, X2: stick a fused charge on the wall; it blows in phase 6 (X3)."""
     s = ctx.s
     err = None if has_ability(e, "breach_charge", ctx.cfg) and e.charges > 0 else "no breach charges left"
@@ -219,14 +212,14 @@ def _plant_charge(ctx: Ctx, e: Entity, wall, causes) -> None:
     s.causes[f"charge:{cid}"] = ev
 
 
-def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
+def _use_item(ctx: Ctx, e: Entity, aim: Pos | None, causes: tuple[int | None, ...]) -> None:
     s, r = ctx.s, ctx.r
     item = e.item
     if item is None:
         return
     if item == "breach_seal":
         wid = s.map.window_at.get(aim) if aim else None
-        if wid is None or cheb(e.pos, aim) > 1 or s.windows[wid] != "broken":
+        if wid is None or aim is None or cheb(e.pos, aim) > 1 or s.windows[wid] != "broken":
             ctx.emit(EK.INTERACT_FAILED, actor=e.id, target=wid or "window", pos=e.pos, reason="no broken window to seal")
             return  # V5: nothing happens; the seal is kept
         s.windows[wid] = "sealed"
@@ -261,7 +254,7 @@ def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
     e.item = None
 
 
-def _set_command(ctx: Ctx, e: Entity, act: Command, causes) -> None:
+def _set_command(ctx: Ctx, e: Entity, act: Command, causes: tuple[int | None, ...]) -> None:
     if not has_ability(e, "command", ctx.cfg):
         return
     ev = ctx.emit(
@@ -290,7 +283,7 @@ def _set_command(ctx: Ctx, e: Entity, act: Command, causes) -> None:
     )
 
 
-def _set_sync_order(ctx: Ctx, e: Entity, act: SyncOrder, causes) -> None:
+def _set_sync_order(ctx: Ctx, e: Entity, act: SyncOrder, causes: tuple[int | None, ...]) -> None:
     if not ctx.r.bond_sync or not has_ability(e, "command", ctx.cfg):
         return
     bond = BOND_ABILITIES.get(act.cue)
