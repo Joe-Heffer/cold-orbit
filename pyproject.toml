@@ -38,7 +38,10 @@ packages = ["src/cold_orbit"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q --strict-markers --strict-config"
+xfail_strict = true
+# A warning is a bug waiting to happen: fail on it, and allow a known one by name if needed.
+filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 140
