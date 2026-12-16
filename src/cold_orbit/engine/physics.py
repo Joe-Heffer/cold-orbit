@@ -209,9 +209,7 @@ def phase_physics(ctx: Ctx) -> None:
                 ev = _motion_event(ctx, eid, origin[eid], vent_field, vent_cause, drift)
                 origin.pop(eid, None)
                 key = s.breach_cause_key(s.breach_id(e.pos))
-                eev = ctx.emit(
-                    EK.EJECTED, target=eid, pos=e.pos, caused_by=(ev, ctx.env_cause(key))
-                )
+                eev = ctx.emit(EK.EJECTED, target=eid, pos=e.pos, caused_by=(ev, ctx.env_cause(key)))
                 kill_ejected(ctx, e, eev)
     for eid in sorted(origin):
         e = s.entities[eid]

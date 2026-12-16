@@ -321,8 +321,13 @@ def _trace(
         if x < chance:
             break
         ctx.emit(
-            EK.SHOT_MISSED, actor=shooter, target=tid, pos=squares[-1], caused_by=(cause,),
-            chance=round(chance, 4), roll=round(x, 4),
+            EK.SHOT_MISSED,
+            actor=shooter,
+            target=tid,
+            pos=squares[-1],
+            caused_by=(cause,),
+            chance=round(chance, 4),
+            roll=round(x, 4),
         )
         skip.add(tid)
     for p in squares:
@@ -382,9 +387,7 @@ def overwatch_set(ctx: Ctx) -> dict[str, tuple[Pos, int, bool]]:
     for uid, act in ctx.acting(Overwatch):
         e = ctx.s.entities[uid]
         aim_ev = take_aim(ctx, uid)
-        ev = ctx.emit(
-            EK.OVERWATCH_SET, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid) + (aim_ev,), aim=act.aim
-        )
+        ev = ctx.emit(EK.OVERWATCH_SET, actor=uid, pos=e.pos, caused_by=ctx.act_causes(uid) + (aim_ev,), aim=act.aim)
         out[uid] = (act.aim, ev, aim_ev is not None)
     return out
 
@@ -424,8 +427,17 @@ def overwatch_check(ctx: Ctx, entered: set[str], fired: set[str], effects: list)
             extra["from_doorway"] = True
         if lean is not None:
             extra["lean"] = lean
-        ctx.emit(EK.OVERWATCH_FIRED, actor=uid, target=target.id, pos=end, caused_by=(set_ev, bond_ev), event_id=ev,
-                 aim=aim, **{"from": origin, "end": end}, **extra)
+        ctx.emit(
+            EK.OVERWATCH_FIRED,
+            actor=uid,
+            target=target.id,
+            pos=end,
+            caused_by=(set_ev, bond_ev),
+            event_id=ev,
+            aim=aim,
+            **{"from": origin, "end": end},
+            **extra,
+        )
         ctx.noise(w.pos, "shot", w.side, ev, gun_of(w, ctx.cfg).noise)
         if target.id in hit:
             stopped.add(target.id)
@@ -500,8 +512,16 @@ def phase_shoot(ctx: Ctx) -> None:
             ctx.emit(EK.SHOT, actor=uid, pos=e.pos, caused_by=causes, event_id=ev, aim=act.aim, end=end, weapon=g.id, **extra)
         else:
             ctx.emit(
-                EK.BANK_SHOT, actor=uid, pos=e.pos, caused_by=causes, event_id=ev,
-                aim=act.aim, bounce=act.bounce, end=end, weapon=g.id, **extra,
+                EK.BANK_SHOT,
+                actor=uid,
+                pos=e.pos,
+                caused_by=causes,
+                event_id=ev,
+                aim=act.aim,
+                bounce=act.bounce,
+                end=end,
+                weapon=g.id,
+                **extra,
             )
         ctx.noise(e.pos, "shot", e.side, ev, g.noise)
     _apply_effects(ctx, effects)
@@ -554,11 +574,7 @@ def phase_detonate(ctx: Ctx) -> None:
     s, r = ctx.s, ctx.r
     queue = deque(
         sorted(
-            (
-                e.id
-                for e in s.entities.values()
-                if e.kind in (GRENADE, CHARGE) and e.present and e.fuse == ctx.abs_beat
-            ),
+            (e.id for e in s.entities.values() if e.kind in (GRENADE, CHARGE) and e.present and e.fuse == ctx.abs_beat),
         )
     )
     effects: list = []

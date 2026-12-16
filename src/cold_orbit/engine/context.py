@@ -87,9 +87,7 @@ class Ctx:
             causes = (c0,) if c0 is not None else ()
         else:
             causes = tuple(sorted({c for c in caused_by if c is not None}))
-        self.events.append(
-            Event(eid, self.turn, self.beat, self.phase, kind, actor, target, pos, causes, data)
-        )
+        self.events.append(Event(eid, self.turn, self.beat, self.phase, kind, actor, target, pos, causes, data))
         return eid
 
     def beat_events(self) -> list[Event]:

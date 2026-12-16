@@ -21,6 +21,12 @@ repos:
         language: system
         types: [python]
         files: ^(src|tests|scripts)/
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format --check
+        language: system
+        types: [python]
+        files: ^(src|tests|scripts)/
       # Architecture checks (docs/architecture.md).
       - id: import-linter
         name: import contracts

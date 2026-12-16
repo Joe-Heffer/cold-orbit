@@ -74,6 +74,7 @@ KIT_EXEMPT = frozenset(
 def unclassified_kinds() -> list[str]:
     return sorted(k.value for k in COMBO_KINDS if k.value not in CREW_CHOICES and k.value not in KIT_EXEMPT)
 
+
 # Actions that are not a decision about what to do (walking, waiting, posture).
 PLAIN_ACTIONS = frozenset({"Move", "Wait", "Stance"})
 
@@ -343,7 +344,10 @@ def check_planning(cells: list[Cell], th: dict) -> list[Finding]:
             )
         # `lookahead` searches fewer plans than `greedy` to stay affordable, so it is a
         # different style rather than a higher rung.
-        ladder = sorted((c for c in group if not c.style and c.family in th["difficulty"] and c.family != "lookahead"), key=lambda c: list(th["difficulty"]).index(c.family))
+        ladder = sorted(
+            (c for c in group if not c.style and c.family in th["difficulty"] and c.family != "lookahead"),
+            key=lambda c: list(th["difficulty"]).index(c.family),
+        )
         for a, b in zip(ladder, ladder[1:], strict=False):
             if b.family in ("lookahead", "beam", "greedy") and a.win_rate - b.win_rate > 0.1:
                 out.append(
@@ -394,10 +398,7 @@ def check_tricks(cells: list[Cell], th: dict) -> list[Finding]:
                         "tricks",
                         f"`{tr['kind']}` decides games for `{c.crew}` on {c.map}",
                         _sev(min(tr["share_of_wins"] - t["share_of_wins"], lift - t["lift"]) + 0.05, 0.3),
-                        [
-                            f"Helps in {tr['share_of_wins']:.0%} of wins; win rate {tr['win_rate_when_used']:.0%} with it, "
-                            f"{wo:.0%} without."
-                        ],
+                        [f"Helps in {tr['share_of_wins']:.0%} of wins; win rate {tr['win_rate_when_used']:.0%} with it, {wo:.0%} without."],
                         {"share": tr["share_of_wins"], "lift": lift},
                         [c.name],
                     )
@@ -648,7 +649,9 @@ def check_confusion(cells: list[Cell], th: dict) -> list[Finding]:
         per = mean(_i(g.get("confusion_total")) for g in c.games)
         if per > lim:
             parts = {k: mean(_i(g.get(k)) for g in c.games) for k in c.games[0] if k.startswith("confusion_") and k != "confusion_total"}
-            top = ", ".join(f"{k.removeprefix('confusion_').replace('_', ' ')} {v:.1f}" for k, v in sorted(parts.items(), key=lambda kv: -kv[1]) if v)
+            top = ", ".join(
+                f"{k.removeprefix('confusion_').replace('_', ' ')} {v:.1f}" for k, v in sorted(parts.items(), key=lambda kv: -kv[1]) if v
+            )
             out.append(
                 Finding(
                     f"confusing:{c.name}",
@@ -831,7 +834,13 @@ def check_roles(cells: list[Cell], th: dict) -> list[Finding]:
     squad, whatever their kit looks like on paper."""
     out: list[Finding] = []
     r = th["roles"]
-    judged = [c for c in cells if c.n >= th["min_games"] and c.family not in ("random", "advance", "hunter") and any(k.startswith("crew_contrib_") for k in c.games[0])]
+    judged = [
+        c
+        for c in cells
+        if c.n >= th["min_games"]
+        and c.family not in ("random", "advance", "hunter")
+        and any(k.startswith("crew_contrib_") for k in c.games[0])
+    ]
     if not judged:
         return out
     ids = sorted({k.removeprefix("crew_contrib_") for c in judged for k in c.games[0] if k.startswith("crew_contrib_")})

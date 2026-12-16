@@ -110,9 +110,7 @@ def _clean_look(look: Any) -> dict[str, int]:
     return {str(k)[:16]: int(v) for k, v in list(look.items())[:16] if isinstance(v, int) and not isinstance(v, bool)}
 
 
-def new_campaign(
-    cc: CampaignConfig, seed: int = 0, identity: dict[str, Any] | None = None
-) -> tuple[CampaignState, list[CampaignEvent]]:
+def new_campaign(cc: CampaignConfig, seed: int = 0, identity: dict[str, Any] | None = None) -> tuple[CampaignState, list[CampaignEvent]]:
     """C1, M1: the founding crew with their role kit, at the start station.
 
     `identity` is what the player chose on the crew manifest: `{"ship": name, "crew":
@@ -180,9 +178,7 @@ def _validate_crew_selection(s: CampaignState, crew: tuple[str, ...] | None) -> 
     return []
 
 
-def _validate_travel(
-    s: CampaignState, a: Travel, cc: CampaignConfig, *, docked_at: str | None = None
-) -> list[str]:
+def _validate_travel(s: CampaignState, a: Travel, cc: CampaignConfig, *, docked_at: str | None = None) -> list[str]:
     if a.dest not in cc.stations:
         return [f"unknown destination {a.dest!r}"]
     if docked_at is not None and a.dest == docked_at:

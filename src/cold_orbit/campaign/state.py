@@ -325,11 +325,8 @@ class CampaignState:
                 "encounter": None if d.get("encounter") is None else PendingEncounter(**d["encounter"]),
                 "battle": None if d.get("battle") is None else BattleState(**d["battle"]),
                 "loans": {
-                    f: Loan(**{**ln, "financed": [Financed(**x) for x in ln.get("financed", [])]})
-                    for f, ln in d.get("loans", {}).items()
+                    f: Loan(**{**ln, "financed": [Financed(**x) for x in ln.get("financed", [])]}) for f, ln in d.get("loans", {}).items()
                 },
-                "mission": None
-                if m is None
-                else Mission(**{**m, "crew": [CrewStart.from_dict(c) for c in m.get("crew", [])]}),
+                "mission": None if m is None else Mission(**{**m, "crew": [CrewStart.from_dict(c) for c in m.get("crew", [])]}),
             }
         )

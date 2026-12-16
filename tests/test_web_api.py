@@ -157,8 +157,10 @@ def test_gait_and_stance_round_trip_through_the_page_api():
     eng = next(u for u in s.view_dict()["units"] if u["id"] == "eng")
     assert eng["stance"] == "stand"
     step = next(p for p in s.reach(eng["pos"]) if max(abs(p[0] - eng["pos"][0]), abs(p[1] - eng["pos"][1])) == 1)
-    plan = {"eng": [{"type": "Move", "path": [step], "gait": "crawl"}, None, None],
-            "sco": [{"type": "Stance", "stance": "crouch"}, None, None]}
+    plan = {
+        "eng": [{"type": "Move", "path": [step], "gait": "crawl"}, None, None],
+        "sco": [{"type": "Stance", "stance": "crouch"}, None, None],
+    }
     assert s.validate(plan) == []
     s.resolve(plan)
     units = {u["id"]: u for u in s.view_dict()["units"]}
@@ -345,7 +347,9 @@ def test_campaign_manual_orbital_flight_through_web_api():
     assert undocked["view"]["free_flight"] is not None
     assert undocked["routes"], "autopilot routes remain available from free space"
 
-    stepped = json.loads(web_api.campaign_act(json.dumps({"type": "FlyStep", "dt": 0.5, "thrust_x": 0.002, "thrust_y": 0.0, "heading": 0.0})))
+    stepped = json.loads(
+        web_api.campaign_act(json.dumps({"type": "FlyStep", "dt": 0.5, "thrust_x": 0.002, "thrust_y": 0.0, "heading": 0.0}))
+    )
     assert stepped["view"]["free_flight"]["day_frac"] == 0.5
 
     reloaded = json.loads(web_api.campaign_load(json.dumps(stepped["save"])))
@@ -407,7 +411,11 @@ def test_project_tracks_beats_detonations_drift_and_opened_sight():
 
     plan = {
         "eng": [{"type": "PlantCharge", "wall": list(wall)}, None, None],
-        "gun": [{"type": "Throw", "aim": [gun.pos[0], gun.pos[1]], "slow": True}, None, {"type": "Shoot", "aim": [wall[0] + dx, wall[1] + dy]}],
+        "gun": [
+            {"type": "Throw", "aim": [gun.pos[0], gun.pos[1]], "slow": True},
+            None,
+            {"type": "Shoot", "aim": [wall[0] + dx, wall[1] + dy]},
+        ],
         "lea": [{"type": "SyncOrder", "cue": "breach_and_clear"}, None, None],
     }
     proj = s.project(plan)
@@ -432,13 +440,16 @@ def test_project_tracks_beats_detonations_drift_and_opened_sight():
     s2.state.gravity = False
     u = s2.state.entities["sco"]
     # Pick an open neighbour to push off towards
-    nbr = next((u.pos[0] + d[0], u.pos[1] + d[1]) for d in ((1, 0), (-1, 0), (0, 1), (0, -1)) if s2.smap.char((u.pos[0] + d[0], u.pos[1] + d[1])) == ".")
+    nbr = next(
+        (u.pos[0] + d[0], u.pos[1] + d[1])
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
+        if s2.smap.char((u.pos[0] + d[0], u.pos[1] + d[1])) == "."
+    )
     proj2 = s2.project({"sco": [{"type": "Move", "path": [list(nbr)]}, None, None]})
     assert any(b["crew"]["sco"]["drift_path"] for b in proj2["beats"])
     # Module entry point works too
     web_api.start(MAP, CFG, 0)
     assert len(json.loads(web_api.project(json.dumps({})))["beats"]) == 3
-
 
 
 def test_hollow_vault_previews_lean_round_the_pipe_and_the_jamb():

@@ -437,8 +437,10 @@ def choose(ctx: Ctx, a: Choose) -> None:
     outcome = c.success
     chance = choice_chance(s, c, cc)
     if chance is not None:
-        ok = roll(s.seed, "check", enc.leg, enc.segment, enc.stage, a.choice) < chance if enc.delve else (
-            roll(s.seed, "check", enc.leg, enc.segment, a.choice) < chance
+        ok = (
+            roll(s.seed, "check", enc.leg, enc.segment, enc.stage, a.choice) < chance
+            if enc.delve
+            else (roll(s.seed, "check", enc.leg, enc.segment, a.choice) < chance)
         )
         cause = ctx.emit(CK.CHECK, "Success." if ok else "Failure.", caused_by=cause, chance=round(chance, 3), success=ok)
         if not ok and c.failure is not None:
@@ -457,9 +459,7 @@ def choose(ctx: Ctx, a: Choose) -> None:
         fly(ctx)
 
 
-def apply_outcome(
-    ctx: Ctx, o: Outcome, fac: str | None, cause: int, source: str = "", enc: PendingEncounter | None = None
-) -> None:
+def apply_outcome(ctx: Ctx, o: Outcome, fac: str | None, cause: int, source: str = "", enc: PendingEncounter | None = None) -> None:
     """E6: an outcome's effects, each its own event."""
     s, cc = ctx.s, ctx.cc
     cause = ctx.emit(CK.CHOICE, o.text, caused_by=cause, outcome=True) if o.text else cause

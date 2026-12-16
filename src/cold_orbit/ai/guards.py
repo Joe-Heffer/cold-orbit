@@ -207,9 +207,7 @@ class GuardAI:
             if step:
                 slots[0] = Move(tuple(step))
 
-    def _plan_breacher(
-        self, view: SideView, g, ap: int, in_sight: list, crew: list, guards: list, slots: list, claimed: set[Pos]
-    ) -> None:
+    def _plan_breacher(self, view: SideView, g, ap: int, in_sight: list, crew: list, guards: list, slots: list, claimed: set[Pos]) -> None:
         """Breacher: rushes aggressively when alerted and flushes cover with a grenade."""
         s, r = view.state, self.cfg.rules
         can_throw = g.grenades > 0
@@ -471,10 +469,7 @@ def containment_doors(s: GameState, rooms: set[str]) -> list[str]:
 
 
 def _venting(s: GameState, p: Pos) -> bool:
-    for zone, breaches in s.air_zones():
-        if breaches and p in zone and s.pressure.get(p, 0) > 0:
-            return True
-    return False
+    return any(breaches and p in zone and s.pressure.get(p, 0) > 0 for zone, breaches in s.air_zones())
 
 
 def _flee(view: SideView, at: Pos, claimed: set[Pos]) -> list[Pos]:

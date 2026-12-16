@@ -53,9 +53,7 @@ def reachable(view: SideView, at: Pos) -> dict[Pos, Pos | None]:
     return bfs(s, at, frozenset(blockers), limit=view.cfg.rules.move_range)
 
 
-def unit_options(
-    view: SideView, uid: str, at: Pos, rng: random.Random, max_moves: int = 6, side_jobs: bool = False
-) -> list:
+def unit_options(view: SideView, uid: str, at: Pos, rng: random.Random, max_moves: int = 6, side_jobs: bool = False) -> list:
     """Candidate actions for one unit. Side jobs (O3, O4) are offered only with `side_jobs`:
     a bot that does not value them plays better without the extra candidates."""
     s = view.state
@@ -106,9 +104,7 @@ def unit_options(
         if cheb(at, t) <= reach:
             opts.append(Shoot(t))  # B5: a unit keeping low shoots over its low wall
     for p in list(s.map.windows.values()) + list(s.map.pipes.values()):
-        intact = (p in s.map.window_at and s.window_state_at(p) == "intact") or (
-            p in s.map.pipe_at and not s.pipes[s.map.pipe_at[p]]
-        )
+        intact = (p in s.map.window_at and s.window_state_at(p) == "intact") or (p in s.map.pipe_at and not s.pipes[s.map.pipe_at[p]])
         if intact and cheb(at, p) <= reach and _line_clear(s, at, p):
             opts.append(Shoot(p))
     for c in s.entities.values():

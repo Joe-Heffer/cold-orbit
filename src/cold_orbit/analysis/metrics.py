@@ -76,9 +76,7 @@ def doorway_shots(events) -> dict[str, int]:
     reached stood in a doorway (next to a door frame), and whether door-frame heavy
     cover applied. A shot counts as a hit when a HIT event it caused names that unit."""
     hits = {(c, e.target) for e in events if e.kind == EK.HIT for c in e.caused_by}
-    out = dict.fromkeys(
-        ("shots", "shot_hits", "door_shots", "door_hits", "door_from", "door_at", "heavy_shots", "heavy_hits"), 0
-    )
+    out = dict.fromkeys(("shots", "shot_hits", "door_shots", "door_hits", "door_from", "door_at", "heavy_shots", "heavy_hits"), 0)
     for e in events:
         if e.kind not in SHOT_KINDS or "first" not in e.data:
             continue
@@ -138,9 +136,7 @@ def game_metrics(rec: GameRecord, crew_ids: set[str]) -> dict[str, Any]:
                 if costs_ap(a):
                     action_mix[type(a).__name__] += 1
     # The kinds that helped the crew's good outcomes: "how they played".
-    approach = sorted(
-        {e.kind.value for e in events if e.kind in COMBO_KINDS and "crew" in contrib.get(e.id, set())}
-    )
+    approach = sorted({e.kind.value for e in events if e.kind in COMBO_KINDS and "crew" in contrib.get(e.id, set())})
     # O3 to O5: side jobs, and whether whoever did them got out alive.
     lost = {e.target for e in events if e.kind in (EK.KILLED, EK.EJECTED) and e.target in crew_ids}
     loot = [e for e in events if e.kind == EK.LOOT_TAKEN]

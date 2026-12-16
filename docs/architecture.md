@@ -65,6 +65,8 @@ Code that broke a budget or held a function-level import before the checks exist
 
 So the baseline only ever gets shorter and its numbers only ever fall. Never edit it by hand to raise a number, and never raise a limit in `pyproject.toml` to get a change through: split the function instead. When a refactor touches a listed function, leaving it below its baseline number is enough; it does not need to reach the limit in one go.
 
+The one exception so far: adopting `ruff format` (140 columns) changed how physical lines are counted, because the formatter wraps some long expressions. The baseline was re-measured once in that commit, which moved a few `function_lines` and `module_lines` entries by a handful of lines and added three functions that the wrapping took just past 80. No limit was raised. A formatter change is the only reason to re-measure; it goes in its own commit with nothing else.
+
 ## Splitting a function
 
 The refactors that brought `describe`, `parse_map` and the campaign config's link checks within budget show the usual moves:

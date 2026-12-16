@@ -124,7 +124,8 @@ def test_w2_guard_walking_across_covered_line_is_hit_mid_path():
     s, cfg = scenario(CROSSING)
     # The guard walks north through (4, 2), on the gunner's covered row, towards (4, 1).
     s2, ev = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 2)), None, None)},
         guard={"g1": (Move(((4, 3), (4, 2), (4, 1))), None, None)},
     )
@@ -140,7 +141,8 @@ def test_w2_guard_walking_across_covered_line_is_hit_mid_path():
 def test_s2_still_applies_to_a_plain_shot_on_the_same_walk():
     s, cfg = scenario(CROSSING)
     s2, _ = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Shoot((7, 2)), None, None)},
         guard={"g1": (Move(((4, 3), (4, 2), (4, 1))), None, None)},
     )
@@ -169,7 +171,8 @@ def test_w2_closed_door_before_the_crossing_blocks_overwatch():
     """)
     s.doors["D1"] = False
     s2, ev = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 1)), None, None)},
         guard={"g1": (Move(((5, 2), (5, 1))), None, None)},
     )
@@ -187,7 +190,8 @@ def test_w4_two_watchers_both_fire_on_one_crossing_and_kill():
         #########
     """)
     s2, ev = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 1)), None, None), "l": (Overwatch((7, 4)), None, None)},
         guard={"g1": (Move(((4, 2), (4, 1))), None, None)},
     )
@@ -196,7 +200,8 @@ def test_w4_two_watchers_both_fire_on_one_crossing_and_kill():
     assert s2.entities["g1"].pos == (4, 1)
 
     s3, ev3 = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 1)), None, None), "l": (Overwatch((4, 1)), None, None)},
         guard={"g1": (Move(((4, 2), (4, 1))), None, None)},
     )
@@ -214,7 +219,8 @@ def test_w2_enemy_behind_a_friend_does_not_trigger():
         #########
     """)
     s2, ev = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 1)), None, None)},
         guard={"g1": (Move(((6, 2), (6, 1))), None, None)},
     )
@@ -231,7 +237,8 @@ def test_w4_one_shot_per_watcher_per_beat():
         #########
     """)
     s2, ev = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 1)), None, None)},
         guard={"g1": (Move(((4, 2), (4, 1))), None, None), "g2": (Move(((6, 2), (6, 1))), None, None)},
     )
@@ -283,11 +290,13 @@ def test_y2_no_lean_without_a_wall_beside_the_shooter():
 
 
 def test_y3_lean_square_must_be_open():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         ######
         #G#.1#
         #_...#
         ######
-    """.replace("_", "#"))
+    """.replace("_", "#")
+    )
     s2, _ = run(s, cfg, crew={"g": (Shoot((4, 1)), None, None)})
     assert s2.entities["g1"].status == "ok"

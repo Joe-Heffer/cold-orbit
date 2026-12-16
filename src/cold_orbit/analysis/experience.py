@@ -74,10 +74,7 @@ def _foreseeable(guard: str, meta: dict, radius: int) -> bool:
     for lx, ly, t in meta.get("known_lkp", ()):
         if turn - t <= 3 and max(abs(lx - x), abs(ly - y)) <= radius:
             return True
-    for x0, y0, x1, y1 in meta.get("known_markers", ()):
-        if x0 - radius <= x <= x1 + radius and y0 - radius <= y <= y1 + radius:
-            return True
-    return False
+    return any(x0 - radius <= x <= x1 + radius and y0 - radius <= y <= y1 + radius for x0, y0, x1, y1 in meta.get("known_markers", ()))
 
 
 def stall_measures(rec: GameRecord, crew_ids: set[str]) -> dict[str, int]:

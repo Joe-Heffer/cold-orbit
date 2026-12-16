@@ -360,8 +360,7 @@ def dock_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
         return d
     if "market" in st.services:
         d["market"] = {
-            g: {"buy": eco.buy_price(s, cc, here, g), "sell": eco.sell_price(s, cc, here, g), "name": cc.goods[g].name}
-            for g in st.goods
+            g: {"buy": eco.buy_price(s, cc, here, g), "sell": eco.sell_price(s, cc, here, g), "name": cc.goods[g].name} for g in st.goods
         }
     if "fuel" in st.services:
         d["fuel_price"] = round(eco.fuel_price(s, cc, here), 2)

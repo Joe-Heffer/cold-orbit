@@ -179,9 +179,7 @@ def phase_move(ctx: Ctx) -> None:
         ally_stop: dict[str, tuple[str, str | None]] = {}
         if r.ally_pass:
             _pass_allies(s, walkers, intents, hops, via, ally_stop)
-        moved, blocked = resolve_steps(
-            s, intents, breach_ok=set(slide_from) & set(intents), via=via, ally_swap=r.ally_pass
-        )
+        moved, blocked = resolve_steps(s, intents, breach_ok=set(slide_from) & set(intents), via=via, ally_swap=r.ally_pass)
         blocked.update(ally_stop)
         for u in sorted(moved):
             e = s.entities[u]

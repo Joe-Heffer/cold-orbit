@@ -97,9 +97,7 @@ def _parse_map(map_text: str) -> StaticMap:
 
 
 @lru_cache(maxsize=16)
-def _parse_campaign(
-    cfg_text: str, campaign_items: tuple[tuple[str, str], ...]
-) -> tuple[Config, CampaignConfig]:
+def _parse_campaign(cfg_text: str, campaign_items: tuple[tuple[str, str], ...]) -> tuple[Config, CampaignConfig]:
     from .campaign.config import campaign_from_texts
 
     cfg = _parse_config(cfg_text)
@@ -133,9 +131,7 @@ class Session:
         self.guard = make_policy(guard_policy, GUARD, seed + GUARD_SEED_OFFSET, self.cfg)
         self.auto = make_policy("greedy", CREW, seed, self.cfg)
         self.state, setup = new_game(self.smap, self.cfg, seed, crew_start, env=env)
-        self.rec = GameRecord(
-            self.smap.name, self.smap.source, self.cfg, {CREW: "human", GUARD: self.guard.name}, seed, setup
-        )
+        self.rec = GameRecord(self.smap.name, self.smap.source, self.cfg, {CREW: "human", GUARD: self.guard.name}, seed, setup)
         self.rec.crew_start = crew_start
         self.rec.unit_sides = {u.id: u.side for u in self.state.units(alive=False) if u.side is not None}
         self._guard_plan: Plan | None = None
@@ -253,7 +249,9 @@ class Session:
                 "kind": e.kind,
                 "pos": _pos(e.pos),
                 "side": e.side,
-                "glyph": unit_glyph(e) if e.kind == UNIT else {CRATE: "o", CANISTER: "*", GRENADE: "!", DECOY: "d", CHARGE: "c"}.get(e.kind, "?"),
+                "glyph": unit_glyph(e)
+                if e.kind == UNIT
+                else {CRATE: "o", CANISTER: "*", GRENADE: "!", DECOY: "d", CHARGE: "c"}.get(e.kind, "?"),
                 "status": e.status,
                 "pinned": e.pinned,
                 "stance": e.stance,
@@ -339,9 +337,7 @@ class Session:
                 "helm_taken": s.helm_taken,
                 # O3, O4: side jobs
                 "caches": [
-                    {"id": c.id, "pos": _pos(c.pos), "taken_by": s.loot.get(c.id)}
-                    for c in m.consoles.values()
-                    if c.kind == "cache"
+                    {"id": c.id, "pos": _pos(c.pos), "taken_by": s.loot.get(c.id)} for c in m.consoles.values() if c.kind == "cache"
                 ],
                 "transmitter": (
                     {"pos": _pos(m.consoles["transmitter"].pos), "job": s.transmitter_job, "planted_by": s.transmitter}
@@ -361,24 +357,26 @@ class Session:
         parent = reachable(v, here)
         moves = {f"{p[0]},{p[1]}": [_pos(q) for q in path_to(parent, p)] for p in parent if p != here}
         reach = shot_range(e, self.cfg)  # E3
-        banks = [
-            _pos(p)
-            for p in s.map.all_positions()
-            if cheb(here, p) <= reach and s.blocks_effect(p) and s.map.char(p) != "+"
-        ]
+        banks = [_pos(p) for p in s.map.all_positions() if cheb(here, p) <= reach and s.blocks_effect(p) and s.map.char(p) != "+"]
         interacts: list[dict[str, Any]] = []
         blocked: list[dict[str, Any]] = []
-        feats = [*s.map.doors, *(["gravity"] if "gravity" in s.map.consoles else []),
-                 *(c for c in s.map.consoles if c.startswith("power:")),
-                 *(["drill"] if "drill" in s.map.consoles else []),
-                 *(c for c, k in s.map.consoles.items() if k.kind in ("cache", "transmitter"))]
+        feats = [
+            *s.map.doors,
+            *(["gravity"] if "gravity" in s.map.consoles else []),
+            *(c for c in s.map.consoles if c.startswith("power:")),
+            *(["drill"] if "drill" in s.map.consoles else []),
+            *(c for c, k in s.map.consoles.items() if k.kind in ("cache", "transmitter")),
+        ]
         side_vals = {"cache": ("take",), "transmitter": ("plant",)}
         for f in feats:
             con = s.map.consoles.get(f)
             vals = (
-                ("open", "closed") if f in s.map.doors
-                else ("start",) if f == "drill"
-                else side_vals[con.kind] if con is not None and con.kind in side_vals
+                ("open", "closed")
+                if f in s.map.doors
+                else ("start",)
+                if f == "drill"
+                else side_vals[con.kind]
+                if con is not None and con.kind in side_vals
                 else ("on", "off")
             )
             for val in vals:
@@ -463,12 +461,20 @@ class Session:
             "pinned_down": wounds_through,  # ...unless it is already pinned down: then it is wounded
             "flanked": flanked,
             # A2, A5: hit chance at the first unit on the line, plain and after Aim (A4).
-            "chance": hit_chance(r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset, gun=g)
+            "chance": hit_chance(
+                r, len(squares), covered=cover is not None, heavy=heavy_cover(s, r, cover), flanked=flanked, role_offset=offset, gun=g
+            )
             if reached
             else None,
             "aimed_chance": hit_chance(
-                r, len(squares), aimed=True, covered=cover is not None, heavy=heavy_cover(s, r, cover),
-                flanked=flanked, role_offset=offset, gun=g
+                r,
+                len(squares),
+                aimed=True,
+                covered=cover is not None,
+                heavy=heavy_cover(s, r, cover),
+                flanked=flanked,
+                role_offset=offset,
+                gun=g,
             )
             if reached
             else None,
@@ -589,9 +595,7 @@ class Session:
         base_holes = set(v.state.holes)
         base_doors = dict(v.state.doors)
         prev_pos = {u.id: u.pos for u in v.state.units(CREW, alive=False)}
-        pending_slow: set[str] = {
-            e.id for e in v.state.entities.values() if e.kind == GRENADE and e.present and not e.flash
-        }
+        pending_slow: set[str] = {e.id for e in v.state.entities.values() if e.kind == GRENADE and e.present and not e.flash}
         start = v.state
         all_squares = list(start.map.all_positions())
         base_air = {p for p in all_squares if start.has_air(p)}
@@ -730,9 +734,7 @@ class Session:
             alerts += [f"{'Vent pulls' if m['cause'] == 'vent' else 'Moves'} {m['name']} {len(m['path'])}" for m in movers]
             if venting_now - prev_venting:
                 alerts.append(f"Venting ({len(venting_now - prev_venting)} squares)")
-            alerts += [
-                f"Power {c} {'on' if on else 'off'}" for c, on in sorted(s.power.items()) if prev_power.get(c) != on
-            ]
+            alerts += [f"Power {c} {'on' if on else 'off'}" for c, on in sorted(s.power.items()) if prev_power.get(c) != on]
             prev_venting, prev_power = venting_now, dict(s.power)
             summary = alerts + summary
 
@@ -742,9 +744,7 @@ class Session:
                     pending_slow.add(e.id)
 
             new_holes = [_pos(h) for h in sorted(s.holes - base_holes)]
-            changed_doors = {
-                d: s.doors[d] for d in s.map.doors if d in s.doors and s.doors[d] != base_doors.get(d)
-            }
+            changed_doors = {d: s.doors[d] for d in s.map.doors if d in s.doors and s.doors[d] != base_doors.get(d)}
             beats_out.append(
                 {
                     "beat": beat,
@@ -793,8 +793,15 @@ class Session:
                 continue
             m = out.setdefault(
                 eid,
-                {"id": eid, "kind": e.kind, "side": e.side, "name": self._name(e),
-                 "from": _pos(last_pos.get(eid, ev.pos)), "path": [], "cause": _MOTION_CAUSE[ev.kind]},
+                {
+                    "id": eid,
+                    "kind": e.kind,
+                    "side": e.side,
+                    "name": self._name(e),
+                    "from": _pos(last_pos.get(eid, ev.pos)),
+                    "path": [],
+                    "cause": _MOTION_CAUSE[ev.kind],
+                },
             )
             if ev.kind == EK.VENT_PULLED:
                 m["cause"] = "vent"
@@ -819,8 +826,13 @@ class Session:
             e = s.entities.get(ev.target)
             if e is None:
                 continue
-            h: dict[str, Any] = {"id": e.id, "kind": ev.kind.value, "side": e.side, "name": self._name(e),
-                                 "pos": _pos(ev.pos) if ev.pos is not None else _pos(e.pos)}
+            h: dict[str, Any] = {
+                "id": e.id,
+                "kind": ev.kind.value,
+                "side": e.side,
+                "name": self._name(e),
+                "pos": _pos(ev.pos) if ev.pos is not None else _pos(e.pos),
+            }
             if ev.kind == EK.EJECTED:
                 h["text"] = "spaced"
             elif ev.kind == EK.VACUUM:
@@ -852,11 +864,7 @@ class Session:
             # S2: a crew shot at a square a guard walked off this beat. Flagged only when
             # the crew could see that square at the start of the beat, so nothing leaks.
             dodged = {i for i, side in dodged_shot_ids(evs, self.rec.unit_sides).items() if side == CREW}
-            shown = [
-                {**e.to_dict(), "text": side_text(e, CREW)}
-                for e in evs
-                if visible_to(e, CREW, snap, view.visible)
-            ]
+            shown = [{**e.to_dict(), "text": side_text(e, CREW)} for e in evs if visible_to(e, CREW, snap, view.visible)]
             for d in shown:
                 if d["id"] in dodged and tuple(d["data"]["aim"]) in seen_before:
                     d["data"]["dodged"] = True
@@ -916,13 +924,15 @@ def loadout_options(cfg_text: str) -> str:
         }
         for m in cfg.crew
     ]
-    return _dumps({
-        "crew": crew,
-        "weapons": weapon_catalogue(cfg),
-        "items": list(ITEMS),
-        "kit_size": cfg.rules.kit_size.model_dump(),
-        "kit_capacity": cfg.rules.kit_capacity,
-    })
+    return _dumps(
+        {
+            "crew": crew,
+            "weapons": weapon_catalogue(cfg),
+            "items": list(ITEMS),
+            "kit_size": cfg.rules.kit_size.model_dump(),
+            "kit_capacity": cfg.rules.kit_capacity,
+        }
+    )
 
 
 def skirmish_crew(cfg: Config, picks: list[dict[str, Any]]) -> list[CrewStart]:
@@ -1103,9 +1113,7 @@ class CampaignSession:
         m = self.state.mission
         if m is None:
             return {"error": "no mission waiting"}
-        self.mission = Session(
-            self.data["maps"][m.map], self.data["config"], m.seed, m.guards, list(m.crew), env=m.env or None
-        )
+        self.mission = Session(self.data["maps"][m.map], self.data["config"], m.seed, m.guards, list(m.crew), env=m.env or None)
         _session = self.mission
         crew = {c.id: {"name": c.name, "look": dict(c.look), "bio": c.bio} for c in self.state.crew}
         return {"info": self.mission.info(), "view": self.mission.view_dict(), "title": m.title, "crew": crew}

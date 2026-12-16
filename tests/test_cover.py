@@ -114,7 +114,8 @@ def test_k3_overwatch_on_a_mover_ending_behind_cover_pins_and_stops_it():
         #########
     """)
     s2, ev = run(
-        s, cfg,
+        s,
+        cfg,
         crew={"g": (Overwatch((7, 2)), None, None)},
         guard={"g1": (Move(((4, 3), (4, 2), (4, 1))), None, None)},
     )
@@ -169,11 +170,14 @@ def test_k4_grenade_ignores_cover():
 
 
 def test_cover_switch_off_restores_wounds():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         #########
         #G..._1.#
         #########
-    """, rules={"cover": False})
+    """,
+        rules={"cover": False},
+    )
     s2, ev = run(s, cfg, crew={"g": (Shoot((6, 1)), None, None)})
     assert s2.entities["g1"].status == "wounded"
     assert "pinned" not in kinds(ev)

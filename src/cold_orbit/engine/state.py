@@ -102,12 +102,8 @@ class StaticMap:
     air_seeds: tuple[Pos, ...] = ()
     door_ids: tuple[str, ...] = ()
     window_ids: tuple[str, ...] = ()
-    _doors_getter: Callable[[dict[str, bool]], tuple[bool, ...]] | None = field(
-        default=None, repr=False, compare=False
-    )
-    lean_candidates_static: dict[Pos, tuple[Pos, ...]] = field(
-        default_factory=dict, repr=False, compare=False
-    )
+    _doors_getter: Callable[[dict[str, bool]], tuple[bool, ...]] | None = field(default=None, repr=False, compare=False)
+    lean_candidates_static: dict[Pos, tuple[Pos, ...]] = field(default_factory=dict, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         door_at = {p: k for k, p in self.doors.items()}
@@ -386,9 +382,7 @@ def _air_zones_cached(
     holes_key: frozenset[Pos],
 ) -> tuple[tuple[frozenset[Pos], tuple[str, ...]], ...]:
     open_doors = {smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open}
-    broken_windows = {
-        smap.windows[wid]: wid for wid, broken in zip(smap.window_ids, broken_windows_key, strict=True) if broken
-    }
+    broken_windows = {smap.windows[wid]: wid for wid, broken in zip(smap.window_ids, broken_windows_key, strict=True) if broken}
     interior_holes = {p for p in holes_key if not smap.is_hull(p)}
     hull_holes = holes_key - interior_holes
     tiles = smap.tiles

@@ -199,12 +199,15 @@ def test_breach_seal_stops_venting():
 
 def test_shove_into_breach_ejects():
     """Combination: window broken + shove."""
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         #####
         #.E.#
         #.1.#
         ##W##
-    """, rules={"vent_pull": 0})
+    """,
+        rules={"vent_pull": 0},
+    )
     s.windows["W1"] = "broken"
     s2, ev = run(s, cfg, crew={"e": (Shove((0, 1)), None, None)})
     assert s2.entities["g1"].status == "gone"
@@ -215,12 +218,15 @@ def test_shove_into_breach_ejects():
 def test_c1_pipe_fog_and_ice_slide():
     """Combination: pipe broken (by a shot) + movement. The guard walks onto
     the ice and slides past the planned square."""
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         ###~######
         #..G.....#
         #....1...#
         ##########
-    """, rules={"ice_radius": 2})
+    """,
+        rules={"ice_radius": 2},
+    )
     s2, ev = run(s, cfg, crew={"g": (Shoot((3, 0)), None, None)})
     assert s2.pipes["pipe1"] is True
     assert s2.ice
@@ -279,11 +285,14 @@ def test_c2_dust_ignites_with_air_and_not_in_vacuum():
 
 def test_grenade_ignites_dust_cloud():
     """Combination: ice dust + grenade."""
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         ###########
         #G..*..1..#
         ###########
-    """, rules={"dust_radius": 3, "blast_radius": 1})
+    """,
+        rules={"dust_radius": 3, "blast_radius": 1},
+    )
     s2, ev = run(s, cfg, crew={"g": (Shoot((4, 1)), Throw((4, 1)), None)})
     assert "ignited" in kinds(ev)
     ign = _ev(ev, "ignited")[0]
@@ -293,13 +302,16 @@ def test_grenade_ignites_dust_cloud():
 
 # ----- leader --------------------------------------------------------------
 def test_l1_command_fires_when_enemy_seen():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         ##########
         #L.G.#####
         #....#.1.#
         #........#
         ##########
-    """, rules={"sight_range": 3})
+    """,
+        rules={"sight_range": 3},
+    )
     assert not s.knowledge["crew"].visible
     plan = {
         "l": (Command("g", from_beat=3, to_beat=2, condition="ally_wounded"), None, None),
@@ -311,12 +323,15 @@ def test_l1_command_fires_when_enemy_seen():
 
 
 def test_l3_command_moves_action_when_condition_met():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         ##########
         #L.G.....#
         #......1.#
         ##########
-    """, rules={"sight_range": 2})
+    """,
+        rules={"sight_range": 2},
+    )
     # g1 walks into view on beat 1; leader's trigger pulls the gunner's shot from beat 3 to beat 2
     plan = {
         "l": (Command("g", from_beat=3, to_beat=2, condition="enemy_seen"), None, None),

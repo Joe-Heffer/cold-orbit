@@ -53,8 +53,13 @@ QUESTIONS: tuple[Question, ...] = (
     Question("invented", "Something we did not plan for", "Did you use the station in a way that surprised you?", "combinations"),
     Question("trick", "One trick every time", "Is there a move you would use every game?", "dominance"),
     Question("side_job", "Side jobs", "Did you go for a salvage cache or transmitter? Was it worth the risk?", "dominance"),
-    Question("engagement", "Ship fights", "In a ship engagement, could you read what the enemy would do? Did your orders feel like choices?", "explained",
-             CAMPAIGN_MODES),
+    Question(
+        "engagement",
+        "Ship fights",
+        "In a ship engagement, could you read what the enemy would do? Did your orders feel like choices?",
+        "explained",
+        CAMPAIGN_MODES,
+    ),
     Question("next", "Next time", "What would you try next time?", "replay"),
     Question("bug", "Bugs", "Anything broken, stuck or wrong on screen?", "bugs"),
     Question("other", "Anything else", "", "other"),
@@ -196,8 +201,16 @@ def _body(b: dict[str, Any], cap: int | None, filename: str) -> str:
         "ratings": b["ratings"],
         "plan_seconds": secs,
     }
-    L += ["<details><summary>Data for the feedback tools (please leave as it is)</summary>", "", "```json",
-          json.dumps(meta, separators=(",", ":")), "```", "", "</details>", ""]
+    L += [
+        "<details><summary>Data for the feedback tools (please leave as it is)</summary>",
+        "",
+        "```json",
+        json.dumps(meta, separators=(",", ":")),
+        "```",
+        "",
+        "</details>",
+        "",
+    ]
     return "\n".join(L)
 
 
@@ -245,22 +258,24 @@ def parse_issue(body: str) -> dict[str, Any]:
         if not key:
             continue
         end = heads[i + 1].start() if i + 1 < len(heads) else len(body)
-        text = body[h.end():end]
+        text = body[h.end() : end]
         # Stop at the attachment note or the data block.
         text = re.split(r"\n\*\*Please attach|\n<details>", text)[0].strip()
         if text:
             answers[key] = text
-    return clean({
-        "format": FORMAT,
-        "version": VERSION,
-        "id": meta.get("id", ""),
-        "created": meta.get("created", ""),
-        "build": meta.get("build", ""),
-        "player": meta.get("player", ""),
-        "context": meta.get("context", {}),
-        "ratings": meta.get("ratings", {}),
-        "answers": answers,
-    })
+    return clean(
+        {
+            "format": FORMAT,
+            "version": VERSION,
+            "id": meta.get("id", ""),
+            "created": meta.get("created", ""),
+            "build": meta.get("build", ""),
+            "player": meta.get("player", ""),
+            "context": meta.get("context", {}),
+            "ratings": meta.get("ratings", {}),
+            "answers": answers,
+        }
+    )
 
 
 def merge(from_issue: dict[str, Any], from_file: dict[str, Any] | None) -> dict[str, Any]:

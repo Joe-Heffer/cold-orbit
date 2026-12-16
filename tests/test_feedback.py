@@ -115,8 +115,15 @@ def test_pull_saves_issues_with_attached_replays(tmp_path: Path):
     url = "https://github.com/user-attachments/files/123/cold-orbit-feedback-fb-test-1.json"
     gh = FakeGitHub(
         [
-            {"number": 7, "body": body, "comments": 1, "html_url": "https://github.com/o/r/issues/7",
-             "user": {"login": "pat"}, "updated_at": "u1", "labels": []},
+            {
+                "number": 7,
+                "body": body,
+                "comments": 1,
+                "html_url": "https://github.com/o/r/issues/7",
+                "user": {"login": "pat"},
+                "updated_at": "u1",
+                "labels": [],
+            },
             {"number": 8, "body": "An unrelated bug report", "comments": 0},
             {"number": 9, "body": fb.MARKER, "pull_request": {}},
         ],
@@ -215,4 +222,3 @@ def test_build_web_reports_version_and_build():
     spec.loader.exec_module(mod)
     assert mod.version_id() == __version__
     assert mod.build_id()
-

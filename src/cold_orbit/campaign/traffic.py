@@ -104,11 +104,7 @@ def _hulls(cc: CampaignConfig) -> list[tuple[str, str]]:
     t = _need_traffic(cc)
     out = [(cls, f"{cls}-{h}") for cls, c in t.classes.items() if c.kind == "lane" for h in range(c.fleet)]
     out += [
-        (cls, f"{cls}-{sid}-{i}")
-        for sid in _ports(cc)
-        for cls, c in t.classes.items()
-        if c.kind == "local"
-        for i in range(c.per_station)
+        (cls, f"{cls}-{sid}-{i}") for sid in _ports(cc) for cls, c in t.classes.items() if c.kind == "local" for i in range(c.per_station)
     ]
     return out
 
@@ -308,10 +304,14 @@ def station_board(cc: CampaignConfig, seed: int, station: str, day: int) -> dict
             row = {"id": f["id"], "name": f["name"], "cls": f["cls"], "class_name": c.name, "faction": f["faction"], "cargo": f["cargo"]}
             if f["dest"] == station and lo <= f["arrive"] <= hi:
                 status = "Arrived" if f["arrive"] < day else "Docking" if f["arrive"] == day else "Due"
-                arrivals.append({**row, "day": f["arrive"], "other": f["origin"], "other_name": cc.stations[f["origin"]].name, "status": status})
+                arrivals.append(
+                    {**row, "day": f["arrive"], "other": f["origin"], "other_name": cc.stations[f["origin"]].name, "status": status}
+                )
             if f["origin"] == station and lo <= f["depart"] <= hi:
                 status = "Departed" if f["depart"] < day else "Boarding" if f["depart"] == day else "Scheduled"
-                departures.append({**row, "day": f["depart"], "other": f["dest"], "other_name": cc.stations[f["dest"]].name, "status": status})
+                departures.append(
+                    {**row, "day": f["depart"], "other": f["dest"], "other_name": cc.stations[f["dest"]].name, "status": status}
+                )
         arrivals.sort(key=lambda r: (r["day"], r["id"]))
         departures.sort(key=lambda r: (r["day"], r["id"]))
         return {"arrivals": arrivals, "departures": departures}
@@ -376,9 +376,13 @@ def news(s: CampaignState, cc: CampaignConfig) -> list[dict[str, Any]]:
     for f in flights_between(cc, seed, d0, day):
         c = t.classes[f["cls"]]
         if c.news_arrive and d0 <= f["arrive"] <= day:
-            items.append((f["arrive"], 1, {"day": f["arrive"], "kind": "arrival", "faction": f["faction"], "text": _fmt(cc, c.news_arrive, f)}))
+            items.append(
+                (f["arrive"], 1, {"day": f["arrive"], "kind": "arrival", "faction": f["faction"], "text": _fmt(cc, c.news_arrive, f)})
+            )
         if c.news_depart and d0 <= f["depart"] <= day:
-            items.append((f["depart"], 0, {"day": f["depart"], "kind": "departure", "faction": f["faction"], "text": _fmt(cc, c.news_depart, f)}))
+            items.append(
+                (f["depart"], 0, {"day": f["depart"], "kind": "departure", "faction": f["faction"], "text": _fmt(cc, c.news_depart, f)})
+            )
     # W6: the biggest price move at each market when prices change (M3)
     period = cc.rules.price_period
     if t.market_up and t.market_down:
@@ -423,7 +427,9 @@ def class_info(cc: CampaignConfig) -> dict[str, Any]:
     if t is None:
         return {"classes": {}, "independent": "Independent", "independent_colour": "#9aa3b2"}
     return {
-        "classes": {k: {"name": c.name, "kind": c.kind, "glyph": c.glyph, "size": c.size, "colour": c.colour} for k, c in t.classes.items()},
+        "classes": {
+            k: {"name": c.name, "kind": c.kind, "glyph": c.glyph, "size": c.size, "colour": c.colour} for k, c in t.classes.items()
+        },
         "independent": t.independent,
         "independent_colour": t.independent_colour,
     }

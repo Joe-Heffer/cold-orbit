@@ -188,9 +188,7 @@ def storm_candidates(view: SideView, uid: str, current: tuple | None = None) -> 
     return out
 
 
-def unit_candidates(
-    view: SideView, uid: str, rng: random.Random, k: int, plan: Plan, side_jobs: bool = False
-) -> list[tuple]:
+def unit_candidates(view: SideView, uid: str, rng: random.Random, k: int, plan: Plan, side_jobs: bool = False) -> list[tuple]:
     s = view.state
     cfg = view.cfg
     beats = cfg.rules.beats
@@ -304,7 +302,13 @@ class GreedyCrew:
         if self.k <= 0:
             return plan
         ev = _Evaluator(
-            view, self.rng, self.worlds, self.cfg, self.weights, self.trick, self.lookahead,
+            view,
+            self.rng,
+            self.worlds,
+            self.cfg,
+            self.weights,
+            self.trick,
+            self.lookahead,
             final_progress=self.final_progress,
         )
         assigned: dict[str, Errand] = {}

@@ -107,11 +107,13 @@ def manifest() -> dict[str, dict[str, list[str]]]:
 
 def generate(name: str, speaker: str, text: str, key: str) -> bytes:
     voice_id, _, stability, style = VOICES[speaker]
-    body = json.dumps({
-        "text": text,
-        "model_id": MODEL,
-        "voice_settings": {"stability": stability, "similarity_boost": 0.75, "style": style},
-    })
+    body = json.dumps(
+        {
+            "text": text,
+            "model_id": MODEL,
+            "voice_settings": {"stability": stability, "similarity_boost": 0.75, "style": style},
+        }
+    )
     req = urllib.request.Request(
         f"{URL}/{voice_id}?output_format={OUTPUT_FORMAT}",
         data=body.encode(),

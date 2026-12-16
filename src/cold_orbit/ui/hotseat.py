@@ -99,7 +99,20 @@ USAGE = {
     "charge": "charge x,y (engineer: wall square straight next to you)",
     "command": "command <ally> <from beat> <to beat> <condition> [room]",
 }
-MIN_ARGS = {"move": 1, "stance": 1, "shoot": 1, "watch": 1, "bank": 2, "throw": 1, "set": 2, "shove": 1, "tag": 1, "decoy": 1, "charge": 1, "command": 4}
+MIN_ARGS = {
+    "move": 1,
+    "stance": 1,
+    "shoot": 1,
+    "watch": 1,
+    "bank": 2,
+    "throw": 1,
+    "set": 2,
+    "shove": 1,
+    "tag": 1,
+    "decoy": 1,
+    "charge": 1,
+    "command": 4,
+}
 
 
 class HotSeat:
@@ -217,8 +230,7 @@ class HotSeat:
             self.out(
                 "In sight or tagged: "
                 + ", ".join(
-                    f"{e.id}{f' [{e.role}]' if e.role else ''} at {e.pos} ({e.status})"
-                    for e in sorted(enemies, key=lambda e: e.id)
+                    f"{e.id}{f' [{e.role}]' if e.role else ''} at {e.pos} ({e.status})" for e in sorted(enemies, key=lambda e: e.id)
                 )
             )
         if view.telegraphs:
@@ -232,9 +244,15 @@ class HotSeat:
         if lkp:
             self.out("Last known: " + ", ".join(f"{eid} at {p} (turn {t})" for eid, (p, t, _b) in lkp))
         if k.markers:
-            self.out("Heard last turn: " + ", ".join(
-                f"{m.noise} near ({m.area[0]},{m.area[1]})" + (f"–({m.area[2]},{m.area[3]})" if m.area[:2] != m.area[2:] else "") + f" beat {m.beat}"
-                for m in k.markers))
+            self.out(
+                "Heard last turn: "
+                + ", ".join(
+                    f"{m.noise} near ({m.area[0]},{m.area[1]})"
+                    + (f"–({m.area[2]},{m.area[3]})" if m.area[:2] != m.area[2:] else "")
+                    + f" beat {m.beat}"
+                    for m in k.markers
+                )
+            )
         self.out(f"Enemies not known dead: {len(view.enemy_roster)}")
         self.out(self.plan_text(view, plan))
 

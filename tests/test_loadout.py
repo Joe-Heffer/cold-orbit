@@ -106,7 +106,11 @@ def test_e3_the_carbine_is_the_rules_gun():
     cfg = default_config()
     g, r = gun(cfg, "carbine"), cfg.rules
     assert (g.shot_range, g.aim_base, g.aim_short_range, g.aim_falloff, g.noise) == (
-        r.shot_range, r.aim_base, r.aim_short_range, r.aim_falloff, r.noise["shot"],
+        r.shot_range,
+        r.aim_base,
+        r.aim_short_range,
+        r.aim_falloff,
+        r.noise["shot"],
     )
     s, _ = scenario(HALL)
     assert {gun_of(u, cfg).id for u in s.units(CREW) + s.units(GUARD)} == {"carbine"}

@@ -10,8 +10,19 @@ from cold_orbit.engine.maploader import load_map
 from cold_orbit.engine.mission import new_game
 from cold_orbit.engine.view import make_view
 
-PLAYERS = ["random", "advance", "novice", "greedy", "greedy:cautious", "greedy:aggressive", "greedy:saboteur",
-           "greedy:rusher", "lookahead", "planner", "hunter:window_broken"]
+PLAYERS = [
+    "random",
+    "advance",
+    "novice",
+    "greedy",
+    "greedy:cautious",
+    "greedy:aggressive",
+    "greedy:saboteur",
+    "greedy:rusher",
+    "lookahead",
+    "planner",
+    "hunter:window_broken",
+]
 
 
 def test_every_crew_player_makes_a_legal_plan_from_its_view():

@@ -238,7 +238,9 @@ def collect_loans(ctx: Ctx, cause: int | None) -> None:
         ctx.stat("loan_missed")
         ev = ctx.emit(
             CK.LOAN_MISSED,
-            f"Missed a {short} instalment: {fee} cr added, {loan.balance} cr owed." if fee else f"Missed a {short} instalment: {loan.balance} cr owed.",
+            f"Missed a {short} instalment: {fee} cr added, {loan.balance} cr owed."
+            if fee
+            else f"Missed a {short} instalment: {loan.balance} cr owed.",
             caused_by=cause,
             faction=fac,
             fee=fee,

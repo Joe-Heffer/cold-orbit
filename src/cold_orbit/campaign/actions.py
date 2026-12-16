@@ -225,6 +225,8 @@ class SellCharts:
 @dataclass(frozen=True)
 class BuyLead:
     """S8: purchase an exploration lead at a station with contracts or a market."""
+
+
 ACTIONS = {
     c.__name__: c
     for c in (

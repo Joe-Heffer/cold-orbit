@@ -92,11 +92,7 @@ def side_value(state: GameState, w: dict[str, float] = W, crew=None) -> float:
     if state.transmitter in alive:
         v += w["transmitter"]
     if w["side_distance"]:
-        ds = [
-            distance_field(state, sq).get(u.pos, 40)
-            for u in crew
-            if (sq := side_squares(state, u.id))
-        ]
+        ds = [distance_field(state, sq).get(u.pos, 40) for u in crew if (sq := side_squares(state, u.id))]
         if ds:
             v += w["side_distance"] * min(ds)
     return v
@@ -149,10 +145,7 @@ def score(
             v += w["venting_zone"]
     for c in crew:
         cx, cy = c.pos
-        seen_by = [
-            g for g in guards
-            if abs(g.pos[0] - cx) + abs(g.pos[1] - cy) <= 12 and unit_sees_unit(after, g, c, rules)
-        ]
+        seen_by = [g for g in guards if abs(g.pos[0] - cx) + abs(g.pos[1] - cy) <= 12 and unit_sees_unit(after, g, c, rules)]
         if seen_by:
             safe = rules.cover and all(covered(after, g.pos, c.pos) is not None for g in seen_by)
             v += w["exposed"] * (0.5 if safe else 1.0)

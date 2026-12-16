@@ -105,9 +105,15 @@ def test_terminal_outfit_to_locker_equip_and_loadout(cc):
     from cold_orbit.ui.campaign_cli import CampaignCLI, equip_action
 
     assert equip_action("sco", ["weapon:shotgun", "item:none", "grenades=2"]) == {
-        "type": "Equip", "crew": "sco", "weapon": "shotgun", "item": "", "kit": {"grenades": 2},
+        "type": "Equip",
+        "crew": "sco",
+        "weapon": "shotgun",
+        "item": "",
+        "kit": {"grenades": 2},
     }
-    cmds = iter(["outfit locker weapon:shotgun", "outfit locker grenades 2", "equip sco weapon:shotgun grenades=2 decoys=0", "loadout", "quit"])
+    cmds = iter(
+        ["outfit locker weapon:shotgun", "outfit locker grenades 2", "equip sco weapon:shotgun grenades=2 decoys=0", "loadout", "quit"]
+    )
     out: list[str] = []
     cli = CampaignCLI(cc, default_config(), 0, input_fn=lambda _p: next(cmds), output_fn=out.append, colour=False)
     s = cli.run()
@@ -123,10 +129,15 @@ def test_c10_equip_all_lets_two_crew_swap_weapons_with_an_empty_locker(cc):
     s, _ = apply(start(cc), Outfit("gun", "weapon:marksman"), cc)
     s, _ = apply(s, Equip("eng", weapon="carbine"), cc)  # nothing changes: the engineer has one
     s.locker = {}
-    swap = action_from_dict({"type": "EquipAll", "loadouts": [
-        {"crew": "gun", "weapon": "carbine", "kit": {"grenades": 0}},
-        {"crew": "sco", "weapon": "marksman", "kit": {"grenades": 1}},
-    ]})
+    swap = action_from_dict(
+        {
+            "type": "EquipAll",
+            "loadouts": [
+                {"crew": "gun", "weapon": "carbine", "kit": {"grenades": 0}},
+                {"crew": "sco", "weapon": "marksman", "kit": {"grenades": 1}},
+            ],
+        }
+    )
     assert validate(s, Equip("gun", weapon="carbine"), cc), "one at a time, the locker is empty"
     s2, evs = apply(s, swap, cc)
     assert (s2.member("gun").weapon, s2.member("sco").weapon) == ("carbine", "marksman")

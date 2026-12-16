@@ -88,9 +88,7 @@ def refresh_offers(ctx: Ctx, station: str, force_arc: bool = False) -> None:
         )
 
 
-def make_contract(
-    s: CampaignState, cc: CampaignConfig, station: str, sites: list[str], cid: str, key: tuple
-) -> Contract:
+def make_contract(s: CampaignState, cc: CampaignConfig, station: str, sites: list[str], cid: str, key: tuple) -> Contract:
     r = cc.rules
     st = cc.stations[station]
     site = pick(s.seed, sites, None, "site", *key)

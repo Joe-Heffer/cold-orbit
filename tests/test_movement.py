@@ -87,11 +87,14 @@ def test_m5_rotation_of_three():
 
 
 def test_m6_blocked_by_hidden_stationary_unit():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         #######
         #E..1.#
         #######
-    """, rules={"sight_range": 1})
+    """,
+        rules={"sight_range": 1},
+    )
     s2, ev = run(s, cfg, crew={"e": (Move(((2, 1), (3, 1), (4, 1))), None, None)})
     assert s2.entities["e"].pos == (3, 1)
     assert any(e.kind.value == "blocked" and e.target == "g1" for e in ev)
@@ -131,11 +134,14 @@ def test_m7_close_then_move_through_blocked():
 
 
 def test_run_makes_noise_walk_does_not():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         ############
         #E......1..#
         ############
-    """, rules={"sight_range": 2})
+    """,
+        rules={"sight_range": 2},
+    )
     _, ev = run(s, cfg, crew={"e": (Move(((2, 1),)), None, None)})
     assert not any(e.kind.value == "heard" for e in ev)
     _, ev = run(s, cfg, crew={"e": (Move(((2, 1), (3, 1), (4, 1))), None, None)})
@@ -157,11 +163,14 @@ def test_m3_allies_swap_squares():
 
 
 def test_m3_allies_swap_blocked_with_ally_pass_off():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         #####
         #EG.#
         #####
-    """, rules={"ally_pass": False})
+    """,
+        rules={"ally_pass": False},
+    )
     plan = {"e": (Move(((2, 1),)), None, None), "g": (Move(((1, 1),)), None, None)}
     s2, _ = run(s, cfg, crew=plan)
     assert s2.entities["e"].pos == (1, 1)

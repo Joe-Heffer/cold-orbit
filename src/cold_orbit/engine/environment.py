@@ -61,9 +61,7 @@ def phase_interact(ctx: Ctx) -> None:
                     land = path[-1]
                     did = f"decoy.{uid}.{e.decoys}"
                     ev = ctx.emit(EK.DECOY_PLACED, actor=uid, pos=land, caused_by=causes)
-                    s.entities[did] = Entity(
-                        did, DECOY, land, owner=uid, side=None, emit=r.decoy_beats, motion_cause=ev
-                    )
+                    s.entities[did] = Entity(did, DECOY, land, owner=uid, side=None, emit=r.decoy_beats, motion_cause=ev)
                     s.causes[f"decoy:{did}"] = ev
             case Throw():
                 throws.append((uid, act, causes))  # after this phase's doors and switches (G1)
@@ -85,7 +83,6 @@ def phase_interact(ctx: Ctx) -> None:
         _apply_setting(ctx, feature, values.pop(), actor)
     for uid, act, causes in throws:
         _throw(ctx, uid, act, causes)
-
 
 
 def _throw(ctx: Ctx, uid: str, act: Throw, causes: tuple) -> None:
@@ -122,9 +119,7 @@ def _throw(ctx: Ctx, uid: str, act: Throw, causes: tuple) -> None:
         extra["lean"] = lean
     ev = ctx.emit(EK.THROWN, actor=uid, pos=e.pos, caused_by=causes, aim=aim, slow=slow, grenade=gid, **extra)
     fuse = ctx.abs_beat + (1 if slow else 0)
-    s.entities[gid] = Entity(
-        gid, GRENADE, path[0], owner=uid, fuse=fuse, flight=aim, motion_cause=ev, flash=flash
-    )
+    s.entities[gid] = Entity(gid, GRENADE, path[0], owner=uid, fuse=fuse, flight=aim, motion_cause=ev, flash=flash)
     s.causes[f"grenade:{gid}"] = ev
 
 
@@ -144,9 +139,7 @@ def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
                 ctx.noise(pos, "jam", None, ev)
                 return
         s.doors[feature] = want_open
-        ev = ctx.emit(
-            EK.DOOR_CHANGED, actor=actor, target=feature, pos=pos, caused_by=causes, state="open" if want_open else "closed"
-        )
+        ev = ctx.emit(EK.DOOR_CHANGED, actor=actor, target=feature, pos=pos, caused_by=causes, state="open" if want_open else "closed")
         s.causes[f"door:{feature}"] = ev
         ctx.noise(pos, "door", e.side, ev)
     elif feature == "gravity":

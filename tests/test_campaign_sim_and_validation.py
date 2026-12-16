@@ -331,10 +331,7 @@ def test_validate_docked_service_rejections(cc):
     assert validate(s, Take("not-an-offer"), cc) == ["no such offer here"]
     s_full_jobs = s.clone()
     sample_offer = s.offers[s.station][0]
-    s_full_jobs.jobs = [
-        Contract(f"j{i}", "J", s.station, s.station, "repossession", "ai", 100, 99)
-        for i in range(cc.rules.max_jobs)
-    ]
+    s_full_jobs.jobs = [Contract(f"j{i}", "J", s.station, s.station, "repossession", "ai", 100, 99) for i in range(cc.rules.max_jobs)]
     assert any("already hold" in m for m in validate(s_full_jobs, Take(sample_offer.id), cc))
 
     assert validate(s, Launch("missing"), cc) == ["no such contract"]

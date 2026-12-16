@@ -116,7 +116,20 @@ def test_solar_system_has_all_planets_dwarfs_and_major_moons(cc):
     dwarfs = {bid for bid, b in cc.bodies.items() if b.kind == "dwarf"}
     assert {"ceres", "pluto", "haumea", "makemake", "eris"} <= dwarfs
     moons = {bid for bid, b in cc.bodies.items() if b.kind == "moon"}
-    assert {"luna", "phobos", "deimos", "io", "europa", "ganymede", "callisto", "enceladus", "titan", "titania", "triton", "charon"} <= moons
+    assert {
+        "luna",
+        "phobos",
+        "deimos",
+        "io",
+        "europa",
+        "ganymede",
+        "callisto",
+        "enceladus",
+        "titan",
+        "titania",
+        "triton",
+        "charon",
+    } <= moons
 
 
 def test_intercept_meets_the_target_on_arrival(cc):
@@ -487,7 +500,20 @@ def test_terminal_campaign_flies_and_plays_a_bot_mission(cc, tmp_path):
     from cold_orbit.config import default_config
     from cold_orbit.ui.campaign_cli import CampaignCLI
 
-    cmds = iter(["map", "jobs", "take arc-0", "fuel", "go gateway", *["choose 2"] * 6, "launch arc-0", "status", f"save {tmp_path / 's.json'}", "quit"])
+    cmds = iter(
+        [
+            "map",
+            "jobs",
+            "take arc-0",
+            "fuel",
+            "go gateway",
+            *["choose 2"] * 6,
+            "launch arc-0",
+            "status",
+            f"save {tmp_path / 's.json'}",
+            "quit",
+        ]
+    )
     out: list[str] = []
     cli = CampaignCLI(cc, default_config(), 2, crew="advance", input_fn=lambda _p: next(cmds), output_fn=out.append, colour=False)
     s = cli.run()

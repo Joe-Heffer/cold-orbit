@@ -40,9 +40,7 @@ class Errand:
 
 def errand_done(s: GameState, er: Errand) -> bool:
     if er.wall is not None:
-        return er.wall in s.holes or any(
-            x.kind == CHARGE and x.present and x.pos == er.wall for x in s.entities.values()
-        )
+        return er.wall in s.holes or any(x.kind == CHARGE and x.present and x.pos == er.wall for x in s.entities.values())
     if er.feature == "gravity":
         return s.gravity == (er.value == "on")
     circ = er.feature.split(":", 1)[1]
@@ -64,13 +62,11 @@ def _stands(view: SideView, uid: str, er: Errand, radius: int) -> tuple[Pos, ...
     """Floor squares from which the unit could do the errand."""
     s = view.state
     if er.wall is not None:
-        return tuple(add(er.wall, d) for d in DIRS4 if s.air_tile(add(er.wall, d)) and charge_requirement(s, er.wall, add(er.wall, d)) is None)
+        return tuple(
+            add(er.wall, d) for d in DIRS4 if s.air_tile(add(er.wall, d)) and charge_requirement(s, er.wall, add(er.wall, d)) is None
+        )
     con = s.map.consoles[er.feature].pos
-    return tuple(
-        p
-        for p in s.map.floor_positions()
-        if cheb(p, con) <= radius and _can_do(view, uid, er, p)
-    )
+    return tuple(p for p in s.map.floor_positions() if cheb(p, con) <= radius and _can_do(view, uid, er, p))
 
 
 def unit_errands(view: SideView, uid: str, limit: int) -> list[Errand]:

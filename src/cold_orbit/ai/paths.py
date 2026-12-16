@@ -9,9 +9,7 @@ from ..engine.grid import DIRS8, Pos, add
 from ..engine.state import GameState
 
 
-def bfs(
-    s: GameState, start: Pos, blockers: frozenset[Pos] | set[Pos] = frozenset(), limit: int = 999
-) -> dict[Pos, Pos | None]:
+def bfs(s: GameState, start: Pos, blockers: frozenset[Pos] | set[Pos] = frozenset(), limit: int = 999) -> dict[Pos, Pos | None]:
     """Breadth-first search from start over squares a walker can enter. Returns parents."""
     parent: dict[Pos, Pos | None] = {start: None}
     depth = {start: 0}
@@ -115,8 +113,6 @@ def side_squares(s: GameState, uid: str) -> tuple[Pos, ...]:
     has taken, or next to the transmitter point if the job is theirs and not yet done."""
     out: list[Pos] = []
     for c in s.map.consoles.values():
-        if (c.kind == "cache" and c.id not in s.loot) or (
-            c.kind == "transmitter" and s.transmitter is None and s.transmitter_job == uid
-        ):
+        if (c.kind == "cache" and c.id not in s.loot) or (c.kind == "transmitter" and s.transmitter is None and s.transmitter_job == uid):
             out.extend(add(c.pos, d) for d in DIRS8 if s.map.char(add(c.pos, d)) == ".")
     return tuple(out)

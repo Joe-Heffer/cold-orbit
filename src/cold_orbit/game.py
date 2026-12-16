@@ -55,6 +55,7 @@ class GameRecord:
 
 BOT_STALL_TURNS = 200  # simulation safety stop only; not a rule
 
+
 def measure_turn(state: GameState, crew_view: SideView) -> dict[str, Any]:
     """Branching factor and predictability of hidden guards for this turn."""
     log_b = 0.0

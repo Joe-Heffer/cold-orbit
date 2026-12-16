@@ -62,13 +62,16 @@ def test_power_cut_reduces_sight():
 
 
 def test_noise_marker_is_coarse_and_listen_sharpens_it():
-    s, cfg = scenario("""
+    s, cfg = scenario(
+        """
         ##############
         #S.......#...#
         #........+.1.#
         #........#...#
         ##############
-    """, rules={"noise_cell": 3})
+    """,
+        rules={"noise_cell": 3},
+    )
     # guard runs; the scout is 8+ squares away and only hears when listening
     run_plan = {"g1": (Move(((12, 2), (12, 3), (11, 3))), None, None)}
     s2, ev = run(s, cfg, guard=run_plan)

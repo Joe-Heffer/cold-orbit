@@ -76,27 +76,30 @@
     "cold_orbit.web_api:Session.project": 26
   },
   "function_lines": {
-    "cold_orbit.ai.options:unit_options": 130,
+    "cold_orbit.ai.options:unit_options": 126,
     "cold_orbit.analysis.experience:experience": 107,
+    "cold_orbit.analysis.feedback:write_report": 95,
+    "cold_orbit.analysis.panel:decide": 89,
     "cold_orbit.analysis.report:summarise": 140,
-    "cold_orbit.analysis.report:write_report": 117,
+    "cold_orbit.analysis.report:write_report": 141,
     "cold_orbit.campaign.battle:battle_view": 93,
-    "cold_orbit.campaign.battle:resolve_round": 227,
-    "cold_orbit.campaign.sim:run_campaign": 124,
-    "cold_orbit.campaign.station:apply_debrief": 116,
+    "cold_orbit.campaign.battle:resolve_round": 229,
+    "cold_orbit.campaign.explore:survey": 83,
+    "cold_orbit.campaign.sim:run_campaign": 122,
+    "cold_orbit.campaign.station:apply_debrief": 105,
     "cold_orbit.campaign.station:apply_docked": 117,
-    "cold_orbit.campaign.travel:apply_outcome": 98,
+    "cold_orbit.campaign.travel:apply_outcome": 96,
     "cold_orbit.campaign.view:make_view": 155,
     "cold_orbit.campaign.view:static_info": 85,
     "cold_orbit.cli:main": 115,
-    "cold_orbit.engine.combat:_trace": 89,
+    "cold_orbit.engine.combat:_trace": 94,
     "cold_orbit.engine.environment:phase_environment": 81,
-    "cold_orbit.engine.mission:new_game": 112,
-    "cold_orbit.engine.movement:phase_move": 107,
-    "cold_orbit.engine.physics:phase_physics": 95,
-    "cold_orbit.ui.campaign_cli:CampaignCLI.command": 86,
+    "cold_orbit.engine.mission:new_game": 110,
+    "cold_orbit.engine.movement:phase_move": 105,
+    "cold_orbit.engine.physics:phase_physics": 93,
+    "cold_orbit.ui.campaign_cli:CampaignCLI.command": 88,
     "cold_orbit.web_api:Session._view_dict_from": 118,
-    "cold_orbit.web_api:Session.project": 189
+    "cold_orbit.web_api:Session.project": 183
   },
   "parameters": {
     "cold_orbit.ai.crew_greedy:GreedyCrew.__init__": 11,
@@ -112,8 +115,8 @@
     "cold_orbit.ui.hotseat:HotSeat.__init__": 13
   },
   "module_lines": {
-    "cold_orbit.analysis.checks": 904,
-    "cold_orbit.web_api": 1208
+    "cold_orbit.analysis.checks": 913,
+    "cold_orbit.web_api": 1216
   },
   "lazy_imports": [
     "cold_orbit.campaign.bases -> cold_orbit.campaign.economy",

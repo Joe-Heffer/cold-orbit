@@ -41,13 +41,10 @@ class _OrbitalIndex:
         )
         mu_sun = cc.rules.solar_mu
         self.massive_bodies: tuple[tuple[str, bool, float], ...] = tuple(
-            (bid, b.orbit == 0 and b.parent is None, mu_sun * b.mass_solar)
-            for bid, b in cc.bodies.items()
-            if b.mass_solar > 0.0
+            (bid, b.orbit == 0 and b.parent is None, mu_sun * b.mass_solar) for bid, b in cc.bodies.items() if b.mass_solar > 0.0
         )
         self.strain_items: tuple[tuple[str, float | None, float | None, str | None, float], ...] = tuple(
-            (sid, st.inside_au, st.outside_au, st.near_body, st.radius_au * st.radius_au)
-            for sid, st in cc.rules.strains.items()
+            (sid, st.inside_au, st.outside_au, st.near_body, st.radius_au * st.radius_au) for sid, st in cc.rules.strains.items()
         )
         self.pos_cache: dict[tuple[str, float], Vec] = {}
 
@@ -106,10 +103,7 @@ def position(cc: CampaignConfig, body_id: str, day: float) -> Vec:
         ecc = solve_kepler(m, e)
         x_orb = orbit * (math.cos(ecc) - e)
         y_orb = semi_minor * math.sin(ecc)
-        if has_peri:
-            pos = (px + x_orb * cw - y_orb * sw, py + x_orb * sw + y_orb * cw)
-        else:
-            pos = (px + x_orb, py + y_orb)
+        pos = (px + x_orb * cw - y_orb * sw, py + x_orb * sw + y_orb * cw) if has_peri else (px + x_orb, py + y_orb)
     if len(cache) >= _POS_CACHE_MAX:
         cache.clear()
     cache[key] = pos
@@ -246,7 +240,7 @@ def station_velocity(cc: CampaignConfig, station_id: str, day: float) -> Vec:
 def gravity_accel(cc: CampaignConfig, pos: Vec, day: float) -> Vec:
     """T7: Newtonian gravitational acceleration (AU/day^2) from the Sun and massive bodies."""
     idx = _index(cc)
-    eps2 = cc.rules.gravity_softening ** 2
+    eps2 = cc.rules.gravity_softening**2
     ax, ay = 0.0, 0.0
     px, py = pos
     for bid, is_origin, mu in idx.massive_bodies:
@@ -354,7 +348,7 @@ def orbital_elements(pos: Vec, vel: Vec, mu: float) -> dict[str, Any]:
         a = -mu / (2.0 * energy)
         perihelion = a * (1.0 - e) if not escaped else abs(a) * (e - 1.0)
         aphelion = a * (1.0 + e) if not escaped else None
-        period = math.tau * math.sqrt((a ** 3) / mu) if not escaped and a > 0.0 else None
+        period = math.tau * math.sqrt((a**3) / mu) if not escaped and a > 0.0 else None
     return {
         "r": r,
         "speed": speed,

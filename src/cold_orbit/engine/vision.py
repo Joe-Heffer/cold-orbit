@@ -62,9 +62,7 @@ def _open_and_holes(
     doors_key: tuple[bool, ...],
     holes_key: frozenset[Pos],
 ) -> tuple[frozenset[Pos], frozenset[Pos]]:
-    open_doors = frozenset(
-        smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open
-    )
+    open_doors = frozenset(smap.doors[did] for did, is_open in zip(smap.door_ids, doors_key, strict=True) if is_open)
     interior_holes = frozenset(p for p in holes_key if not smap.is_hull(p)) if holes_key else frozenset()
     return open_doors, interior_holes
 
@@ -182,9 +180,7 @@ def _fov_static(
     return tuple(out)
 
 
-def can_see(
-    state: GameState, a: Pos, b: Pos, rules: Rules, haze: bool = True, keys: SightKeys | None = None
-) -> bool:
+def can_see(state: GameState, a: Pos, b: Pos, rules: Rules, haze: bool = True, keys: SightKeys | None = None) -> bool:
     """Symmetric line of sight: can_see(a, b) == can_see(b, a).
 
     `haze=False` ignores fog, smoke and dust (U3: an optic link sees through them).
@@ -226,9 +222,7 @@ def unit_can_see(
 ) -> bool:
     """I1, U3: what one unit sees. An optic link sees through fog, smoke and dust, so
     sight is no longer symmetric: a unit with one in smoke sees out, nobody sees in."""
-    return can_see(
-        state, viewer.pos if origin is None else origin, p, rules, haze=OPTIC_LINK not in viewer.augments, keys=keys
-    )
+    return can_see(state, viewer.pos if origin is None else origin, p, rules, haze=OPTIC_LINK not in viewer.augments, keys=keys)
 
 
 def lean_origins(state: GameState, pos: Pos) -> tuple[Pos, ...]:
@@ -269,9 +263,7 @@ def _in_light_range(lit: Callable[[Pos], bool] | None, lit_a: bool, b: Pos, d: i
     return d <= rules.dark_sight_range
 
 
-def _unit_tiles_clear(
-    state: GameState, pos: Pos, lean_pts: tuple[Pos, ...], rules: Rules, keys: SightKeys, out: set[Pos]
-) -> None:
+def _unit_tiles_clear(state: GameState, pos: Pos, lean_pts: tuple[Pos, ...], rules: Rules, keys: SightKeys, out: set[Pos]) -> None:
     """`visible_tiles` for one unit whose sight no haze blocks (none on the map, or an
     optic link): read from the cached static field of view, then apply light and range."""
     r = max(rules.sight_range, rules.dark_sight_range)
@@ -297,9 +289,7 @@ def _unit_tiles_clear(
                 out.add(p)
 
 
-def _unit_tiles_hazy(
-    state: GameState, u: Entity, lean_pts: tuple[Pos, ...], rules: Rules, keys: SightKeys, out: set[Pos]
-) -> None:
+def _unit_tiles_hazy(state: GameState, u: Entity, lean_pts: tuple[Pos, ...], rules: Rules, keys: SightKeys, out: set[Pos]) -> None:
     """`visible_tiles` for one unit whose sight fog, smoke or dust may block: square by
     square. Haze only ever blocks more, so only squares in the static field of view of
     the unit (or of a square it leans into) need the full test."""
@@ -322,9 +312,7 @@ def _unit_tiles_hazy(
                 out.add(p)
 
 
-def first_seer(
-    state: GameState, side: str, pos: Pos, rules: Rules, keys: SightKeys | None = None
-) -> Entity | None:
+def first_seer(state: GameState, side: str, pos: Pos, rules: Rules, keys: SightKeys | None = None) -> Entity | None:
     """The first unit of `side` (in id order) that can see `pos`, peeking included (Y3)."""
     if keys is None:
         keys = sight_keys(state)
@@ -417,9 +405,7 @@ def _sees_from(
     return screen_square(state, target, origin) is None
 
 
-def unit_sees_unit(
-    state: GameState, viewer: Entity, target: Entity, rules: Rules, keys=None, leans: dict | None = None
-) -> bool:
+def unit_sees_unit(state: GameState, viewer: Entity, target: Entity, rules: Rules, keys=None, leans: dict | None = None) -> bool:
     """Line of sight between two units: I1 plus screening (B5), prone (B6), peeking round corners (Y3) and optic links (U3).
 
     `keys` (from `sight_keys`) and `leans` (a dict filled with `lean_origins`

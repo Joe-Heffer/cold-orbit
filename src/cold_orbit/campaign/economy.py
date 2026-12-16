@@ -168,11 +168,7 @@ def strain_preview(s: CampaignState, cc: CampaignConfig, start, target, days: in
     strains = cc.rules.strains
     if not strains or days <= 0:
         return dict(NO_STRAIN)
-    rates = {
-        sid: (st.hull_per_day * m, st.fuel_per_day * m)
-        for sid, st in strains.items()
-        for m in (strain_mult(s, cc, sid),)
-    }
+    rates = {sid: (st.hull_per_day * m, st.fuel_per_day * m) for sid, st in strains.items() for m in (strain_mult(s, cc, sid),)}
     hull = drain = 0
     seen: list[str] = []
     seen_set: set[str] = set()

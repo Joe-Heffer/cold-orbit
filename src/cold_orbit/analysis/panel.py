@@ -66,9 +66,7 @@ def cell_specs(panel: dict, heldout: bool = True, quick: float = 1.0) -> list[Ce
                 continue
             if allowed and held and p["crew"].startswith("beam"):
                 continue
-            out.append(
-                CellSpec(p["crew"], p.get("guard", "ai"), m, max(4, int(p["games"] * quick)), bool(p.get("probe")), held)
-            )
+            out.append(CellSpec(p["crew"], p.get("guard", "ai"), m, max(4, int(p["games"] * quick)), bool(p.get("probe")), held))
     return out
 
 
@@ -86,7 +84,9 @@ def run_panel(
     specs = cell_specs(panel, heldout, quick)
     out.mkdir(parents=True, exist_ok=True)
     (out / "panel.json").write_text(
-        json.dumps({"panel": str(panel_path), "config": cfg.name, "config_hash": cfg.hash(), "cells": [s.__dict__ for s in specs]}, indent=2),
+        json.dumps(
+            {"panel": str(panel_path), "config": cfg.name, "config_hash": cfg.hash(), "cells": [s.__dict__ for s in specs]}, indent=2
+        ),
         encoding="utf-8",
     )
     cells = []
@@ -201,7 +201,9 @@ def panel_measures(cells: list[Cell]) -> list[str]:
     L = ["## Panel-wide measures", "", f"Pooled over {len(games)} games by planning players on the tuning maps.", ""]
     tried, mattered = tot("timing_tried"), tot("timing_mattered")
     if tried:
-        L.append(f"* Timing: moving an action to another free beat changed the result for {mattered / tried:.0%} of {tried} probed actions.")
+        L.append(
+            f"* Timing: moving an action to another free beat changed the result for {mattered / tried:.0%} of {tried} probed actions."
+        )
     harm = tot("crew_harm")
     if harm:
         L.append(
@@ -212,7 +214,9 @@ def panel_measures(cells: list[Cell]) -> list[str]:
     if hit:
         wr_hit = mean(int(g["crew_win"]) for g in hit)
         wr_all = mean(int(g["crew_win"]) for g in games)
-        L.append(f"* Early setbacks in {len(hit)} games ({len(hit) / len(games):.0%}); win rate after one {wr_hit:.0%} against {wr_all:.0%} overall.")
+        L.append(
+            f"* Early setbacks in {len(hit)} games ({len(hit) / len(games):.0%}); win rate after one {wr_hit:.0%} against {wr_all:.0%} overall."
+        )
     shots, door = tot("shots"), tot("door_shots")
     if shots:
         hits, door_hits = tot("shot_hits"), tot("door_hits")
@@ -235,8 +239,14 @@ def panel_measures(cells: list[Cell]) -> list[str]:
             f"walked off that beat (crew shooters {tot('dodges_crew')}, guard shooters {tot('dodges_guard')}). "
             f"Overwatch fired {ow} times{ow_rate}."
         )
-    conf = {k.removeprefix("confusion_").replace("_", " "): tot(k) / len(games) for k in games[0] if k.startswith("confusion_") and k != "confusion_total"}
-    L.append("* Confusing no-op outcomes a game: " + ", ".join(f"{k} {v:.2f}" for k, v in sorted(conf.items(), key=lambda kv: -kv[1])) + ".")
+    conf = {
+        k.removeprefix("confusion_").replace("_", " "): tot(k) / len(games)
+        for k in games[0]
+        if k.startswith("confusion_") and k != "confusion_total"
+    }
+    L.append(
+        "* Confusing no-op outcomes a game: " + ", ".join(f"{k} {v:.2f}" for k, v in sorted(conf.items(), key=lambda kv: -kv[1])) + "."
+    )
     uses: dict[str, float] = {}
     contrib: dict[str, float] = {}
     for c in pool:
@@ -275,7 +285,12 @@ def write_round(out: Path, cells: list[Cell], findings: list[Finding], title: st
         for e in f.evidence:
             L.append(f"* {e}")
         if f.replays:
-            L.append("* Replays to watch: " + ", ".join(f"`{Path(r).relative_to(ROOT) if Path(r).is_absolute() and str(r).startswith(str(ROOT)) else r}`" for r in f.replays[:3]))
+            L.append(
+                "* Replays to watch: "
+                + ", ".join(
+                    f"`{Path(r).relative_to(ROOT) if Path(r).is_absolute() and str(r).startswith(str(ROOT)) else r}`" for r in f.replays[:3]
+                )
+            )
         L.append("")
     if len(findings) > 12:
         L.append(f"{len(findings) - 12} smaller findings are in `findings.json`.")
@@ -321,7 +336,12 @@ def decide(
     aims_to_lower_wins = target is not None and target.split(":")[0] in ("too-easy",)
 
     new = [(k, f["rank"]) for k, f in cf.items() if k not in pf and f["rank"] > v["max_new_rank"]]
-    hard.append((not new, "no new finding above rank " + f"{v['max_new_rank']:.2f}" + (": " + ", ".join(f"`{k}` {r:.2f}" for k, r in new) if new else "")))
+    hard.append(
+        (
+            not new,
+            "no new finding above rank " + f"{v['max_new_rank']:.2f}" + (": " + ", ".join(f"`{k}` {r:.2f}" for k, r in new) if new else ""),
+        )
+    )
 
     # `advance` only walks to the goal: it is the floor a skill gap is measured from,
     # so its losses are reported but never block KEEP.
@@ -337,7 +357,13 @@ def decide(
     if aims_to_lower_wins:
         hard.append((True, "tuning-cell win-rate losses are the aim of a `too-easy` target (not gated)"))
     else:
-        hard.append((not drops, f"no tuning cell loses {v['max_win_drop']:.0%} or more with its interval below zero" + (": " + ", ".join(drops) if drops else "")))
+        hard.append(
+            (
+                not drops,
+                f"no tuning cell loses {v['max_win_drop']:.0%} or more with its interval below zero"
+                + (": " + ", ".join(drops) if drops else ""),
+            )
+        )
     if floor_drops:
         hard.append((True, "walking-floor (`advance`) losses are not gated: " + ", ".join(floor_drops)))
 
@@ -345,7 +371,12 @@ def decide(
     held_cur = [c.win_rate for c in cur_cells if c.heldout and c.name in prev_by]
     if held_prev:
         change = mean(held_cur) - mean(held_prev)
-        hard.append((change > -v["max_heldout_drop"], f"held-out map win rate {mean(held_prev):.0%} → {mean(held_cur):.0%} (limit −{v['max_heldout_drop']:.0%})"))
+        hard.append(
+            (
+                change > -v["max_heldout_drop"],
+                f"held-out map win rate {mean(held_prev):.0%} → {mean(held_cur):.0%} (limit −{v['max_heldout_drop']:.0%})",
+            )
+        )
     else:
         hard.append((True, "held-out map not run (not gated)"))
 
@@ -369,7 +400,9 @@ def decide(
     else:
         before, after = sum(f["rank"] for f in pf.values()), sum(f["rank"] for f in cf.values())
         improved = before - after >= v["min_target_drop"]
-        gates.insert(0, (improved, f"total finding rank {before:.2f} → {after:.2f} (no target given; needs a fall of {v['min_target_drop']:.2f})"))
+        gates.insert(
+            0, (improved, f"total finding rank {before:.2f} → {after:.2f} (no target given; needs a fall of {v['min_target_drop']:.2f})")
+        )
     if regressed:
         return "REVERT", gates
     return ("KEEP" if improved else "INCONCLUSIVE"), gates

@@ -55,9 +55,7 @@ def zone_covered(cc: CampaignConfig, s, zone: str) -> bool:
     return any(ZONE_TRAIT[zone] in cc.rules.upgrades[u].traits for u in s.ship.upgrades)
 
 
-def run_campaign(
-    cc: CampaignConfig, cfg: Config, seed: int, style: str = "mercenary", crew_policy: str = "advance"
-) -> dict[str, Any]:
+def run_campaign(cc: CampaignConfig, cfg: Config, seed: int, style: str = "mercenary", crew_policy: str = "advance") -> dict[str, Any]:
     """One campaign from start to finish. Returns rows for the CSVs."""
     t0 = time.perf_counter()
     s, _ = new_campaign(cc, seed)
@@ -222,7 +220,14 @@ def run_batch(
     for name, data in (("campaigns", rows), ("missions", mrows), ("encounters", erows)):
         _csv(out / f"{name}.csv", data)
     summary = summarise(rows, mrows, erows)
-    meta = {"campaigns": campaigns, "style": style, "crew_policy": crew_policy, "seed0": seed0, "campaign_dir": cc_dir, "config_hash": cfg.hash()}
+    meta = {
+        "campaigns": campaigns,
+        "style": style,
+        "crew_policy": crew_policy,
+        "seed0": seed0,
+        "campaign_dir": cc_dir,
+        "config_hash": cfg.hash(),
+    }
     (out / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
     (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
     (out / "report.md").write_text(report(summary, meta))
@@ -367,9 +372,7 @@ def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
         f"| Median final credits | {s['final_credits_median']} |",
         f"| Wages per campaign | {s['wages_mean']} |",
         f"| Income share | {', '.join(f'{k} {v:.0%}' for k, v in s['income_share'].items())} |",
-        "| Chrome per campaign (U5 to U9) | "
-        + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in s.get("chrome", {}).items())
-        + " |",
+        "| Chrome per campaign (U5 to U9) | " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in s.get("chrome", {}).items()) + " |",
         "",
         "## Missions by map",
         "",
@@ -378,8 +381,7 @@ def report(s: dict[str, Any], meta: dict[str, Any]) -> str:
     ]
     for k, v in s["missions_by_map"].items():
         lines.append(
-            f"| {k} | {v['played']} | {v['win_rate']:.0%} | {v['dead_per_mission']} "
-            f"| {v['caches_taken']} | {v['transmitter_rate']:.0%} |"
+            f"| {k} | {v['played']} | {v['win_rate']:.0%} | {v['dead_per_mission']} | {v['caches_taken']} | {v['transmitter_rate']:.0%} |"
         )
     lines += ["", "## Encounters", "", "| Card | Seen | Choices | Checks passed |", "|---|---|---|---|"]
     for k, v in s["encounters_by_card"].items():

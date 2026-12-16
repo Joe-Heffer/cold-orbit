@@ -333,9 +333,7 @@ def interact_requirement(state: GameState, e: Any, feature: str, value: str, at:
     return _interact_mission_console(state, e, feature, value, at)
 
 
-def _validate_move(
-    state: GameState, e: Any, a: Move, at: Pos, beat: int, tag: str, cfg: Config, errs: list[str]
-) -> Pos:
+def _validate_move(state: GameState, e: Any, a: Move, at: Pos, beat: int, tag: str, cfg: Config, errs: list[str]) -> Pos:
     r = cfg.rules
     path, gait = a.path, a.gait
     if not path:
@@ -367,7 +365,12 @@ def _validate_move(
 
 
 def _validate_combat_action(
-    state: GameState, a: Shoot | Aim | Overwatch | Bank, at: Pos, tag: str, cfg: Config, errs: list[str],
+    state: GameState,
+    a: Shoot | Aim | Overwatch | Bank,
+    at: Pos,
+    tag: str,
+    cfg: Config,
+    errs: list[str],
     reach: int | None = None,
 ) -> None:
     """`reach` is the shooter's weapon range (E3); None takes `rules.shot_range`."""
@@ -396,9 +399,7 @@ def _validate_combat_action(
                 errs.append(f"{tag}: banked shot longer than {reach}")
 
 
-def _validate_throw(
-    a: Throw, at: Pos, tag: str, cfg: Config, stock: dict[str, int], errs: list[str]
-) -> None:
+def _validate_throw(a: Throw, at: Pos, tag: str, cfg: Config, stock: dict[str, int], errs: list[str]) -> None:
     r = cfg.rules
     if a.flash:
         stock["flashbangs"] -= 1

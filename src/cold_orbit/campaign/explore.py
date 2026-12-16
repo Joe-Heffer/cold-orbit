@@ -148,9 +148,7 @@ def _maybe_record_chart(ctx: Ctx, body_id: str, cause: int) -> None:
 def plot_body(s: CampaignState, body_id: str, throttle: str, cc: CampaignConfig) -> dict[str, Any]:
     """S1: plot an intercept course to enter local orbit around `body_id`."""
     start = ship_position(s, cc)
-    same_body = (s.station is not None and cc.stations[s.station].body == body_id) or (
-        s.orbit is not None and s.orbit.body == body_id
-    )
+    same_body = (s.station is not None and cc.stations[s.station].body == body_id) or (s.orbit is not None and s.orbit.body == body_id)
     if same_body:
         return {
             "dest_body": body_id,
@@ -234,7 +232,9 @@ def enter_orbit(ctx: Ctx, body_id: str, watch: int = 0, manual: bool = False) ->
         for st in world_sites(s.seed, body_id, cc):
             if st.sector in vis and site_state(s, body_id, st.slot) == "hidden":
                 set_site_state(s, body_id, st.slot, "narrowed")
-                ctx.emit(CK.SURVEYED, f"Deep-space array isolated a signal in sector {st.sector}.", caused_by=ev, body=body_id, sector=st.sector)
+                ctx.emit(
+                    CK.SURVEYED, f"Deep-space array isolated a signal in sector {st.sector}.", caused_by=ev, body=body_id, sector=st.sector
+                )
 
 
 def depart_orbit(ctx: Ctx, a: Orbit, fly_fn) -> None:
@@ -346,14 +346,27 @@ def survey(ctx: Ctx, a: Survey, tick_fn) -> None:
                 ctx.emit(CK.SURVEYED, f"Isolated telemetry signature in sector {st.sector}.", caused_by=ev, body=bid, sector=st.sector)
             elif cur == "narrowed" and s.has_fit("scout"):
                 # A fit Scout can confirm whether the signature is natural or artificial.
-                ctx.emit(CK.SURVEYED, f"Scout confirmed {st.title.lower()} signature in sector {st.sector}.", caused_by=ev, body=bid, sector=st.sector)
+                ctx.emit(
+                    CK.SURVEYED,
+                    f"Scout confirmed {st.title.lower()} signature in sector {st.sector}.",
+                    caused_by=ev,
+                    body=bid,
+                    sector=st.sector,
+                )
         if not found:
             ctx.emit(CK.SURVEYED, "Passive sweep complete; hazard arc rotated.", caused_by=ev, body=bid, sector=orb.sector)
     elif a.mode == "skim":
         sec = orb.sector if a.sector is None else a.sector
         s.ship.fuel -= r.skim_scan_fuel
         ctx.stat("fuel_burned", r.skim_scan_fuel)
-        ev = ctx.emit(CK.SURVEYED, f"Skimmed low orbit over {cc.bodies[bid].name} sector {sec}.", body=bid, mode="skim", sector=sec, fuel=-r.skim_scan_fuel)
+        ev = ctx.emit(
+            CK.SURVEYED,
+            f"Skimmed low orbit over {cc.bodies[bid].name} sector {sec}.",
+            body=bid,
+            mode="skim",
+            sector=sec,
+            fuel=-r.skim_scan_fuel,
+        )
         hit = _apply_orbital_hazard(ctx, bid, sec, ev)
         if s.outcome:
             return
@@ -365,7 +378,15 @@ def survey(ctx: Ctx, a: Survey, tick_fn) -> None:
             if site_state(s, bid, st.slot) != "cleared":
                 set_site_state(s, bid, st.slot, "pinpointed")
                 orb.clean_skim[str(st.slot)] = not hit
-                ctx.emit(CK.SITE_FOUND, f"Pinpointed {st.name} ({st.title}) in sector {sec}.", caused_by=ev, body=bid, slot=st.slot, sector=sec, clean=not hit)
+                ctx.emit(
+                    CK.SITE_FOUND,
+                    f"Pinpointed {st.name} ({st.title}) in sector {sec}.",
+                    caused_by=ev,
+                    body=bid,
+                    slot=st.slot,
+                    sector=sec,
+                    clean=not hit,
+                )
         _maybe_record_chart(ctx, bid, ev)
     elif a.mode == "probe":
         sec = orb.sector if a.sector is None else a.sector
@@ -375,7 +396,15 @@ def survey(ctx: Ctx, a: Survey, tick_fn) -> None:
             if st.sector == sec and site_state(s, bid, st.slot) != "cleared":
                 set_site_state(s, bid, st.slot, "pinpointed")
                 orb.clean_skim[str(st.slot)] = True
-                ctx.emit(CK.SITE_FOUND, f"Probe pinpointed {st.name} ({st.title}) in sector {sec}.", caused_by=ev, body=bid, slot=st.slot, sector=sec, clean=True)
+                ctx.emit(
+                    CK.SITE_FOUND,
+                    f"Probe pinpointed {st.name} ({st.title}) in sector {sec}.",
+                    caused_by=ev,
+                    body=bid,
+                    slot=st.slot,
+                    sector=sec,
+                    clean=True,
+                )
         _maybe_record_chart(ctx, bid, ev)
 
 
@@ -477,7 +506,13 @@ def discover_lead(ctx: Ctx, cause: int) -> dict[str, Any] | None:
     weights = [2.5 if st.mode == "tactical" else 1.0 for st in candidates]
     chosen = pick(s.seed, candidates, weights, "lead", len(s.leads), s.next_event_id)
     set_site_state(s, chosen.body, chosen.slot, "narrowed")
-    lead = {"body": chosen.body, "body_name": cc.bodies[chosen.body].name, "slot": chosen.slot, "sector": chosen.sector, "title": chosen.title}
+    lead = {
+        "body": chosen.body,
+        "body_name": cc.bodies[chosen.body].name,
+        "slot": chosen.slot,
+        "sector": chosen.sector,
+        "title": chosen.title,
+    }
     s.leads.append(lead)
     ctx.stat("leads_found")
     ctx.emit(
@@ -501,7 +536,9 @@ def grant_bionic(ctx: Ctx, bionic: str, cause: int) -> None:
         return
     target.sealed = True
     ctx.stat("bionics_found")
-    ctx.emit(CK.BIONIC, f"{target.name} fitted with a pre-Singularity Sealed Vacuum Chassis.", caused_by=cause, crew=target.id, bionic=bionic)
+    ctx.emit(
+        CK.BIONIC, f"{target.name} fitted with a pre-Singularity Sealed Vacuum Chassis.", caused_by=cause, crew=target.id, bionic=bionic
+    )
 
 
 def chart_pay(cc: CampaignConfig, body_id: str) -> int:
@@ -518,7 +555,9 @@ def sell_charts(ctx: Ctx) -> None:
     sold = list(s.charts)
     s.charts_sold.extend(sold)
     s.charts.clear()
-    ev = ctx.emit(CK.CHARTS_SOLD, f"Sold {len(sold)} orbital survey chart(s) for {total_cr} cr.", bodies=sold, credits=total_cr, rep=total_rep)
+    ev = ctx.emit(
+        CK.CHARTS_SOLD, f"Sold {len(sold)} orbital survey chart(s) for {total_cr} cr.", bodies=sold, credits=total_cr, rep=total_rep
+    )
     credits(ctx, total_cr, ev, "charts")
     rep(ctx, st.faction, total_rep, ev)
 
@@ -561,9 +600,7 @@ def orbit_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any] | None:
                 }
             )
     can_skim_fuel = b.skim_fuel > 0 and (eco.has_scoop(s, cc) or s.has_fit("engineer"))
-    skim_yield = (
-        b.skim_fuel if eco.has_scoop(s, cc) else max(1, int(b.skim_fuel * r.engineer_skim_ratio))
-    ) if can_skim_fuel else 0
+    skim_yield = (b.skim_fuel if eco.has_scoop(s, cc) else max(1, int(b.skim_fuel * r.engineer_skim_ratio))) if can_skim_fuel else 0
     return {
         "body": bid,
         "name": b.name,

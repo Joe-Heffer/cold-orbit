@@ -226,9 +226,7 @@ def test_u8_missed_fees_stop_at_the_cap(cc):
     s4 = s.clone()
     s4.loans["inner"] = Loan(r.loan_missed_cap + 500, s.day + 1)
     s5, _ = apply(s4, Wait(1), cc)
-    assert s5.loans["inner"].balance == r.loan_missed_cap + 500, (
-        "no fee above the cap, and nothing taken off"
-    )
+    assert s5.loans["inner"].balance == r.loan_missed_cap + 500, "no fee above the cap, and nothing taken off"
 
 
 def test_u10_misses_on_creditor_debt_cost_reputation_but_not_the_campaign(cc):
@@ -270,9 +268,7 @@ def test_u11_skip_wipes_the_creditor_debt_and_its_goodwill(cc):
     assert s3.credits == 0, "cash debt is cleared too"
     assert next(e for e in evs3 if e.kind.value == "debt_skipped").data["cash"] == 900
     assert kinds(evs)[:2] == ["debt_skipped", "rep_changed"]
-    assert any("refuse" in e for e in validate(s2, Travel("tycho"), cc)), (
-        "Compact stations close (F2)"
-    )
+    assert any("refuse" in e for e in validate(s2, Travel("tycho"), cc)), "Compact stations close (F2)"
     assert validate(s2, Skip(), cc), "once per campaign"
 
 
@@ -283,9 +279,7 @@ def test_u11_skip_needs_a_free_port_a_debt_and_a_reachable_story(cc):
     del s.loans[r.debt_creditor]
     assert validate(s, Skip(), cc), "nothing owed"
     s = in_debt_at(cc, arc_stage=0)
-    assert any("story" in e for e in validate(s, Skip(), cc)), (
-        "the first story job is offered at Tycho"
-    )
+    assert any("story" in e for e in validate(s, Skip(), cc)), "the first story job is offered at Tycho"
     s.jobs.append(
         Contract(
             id="arc-0",

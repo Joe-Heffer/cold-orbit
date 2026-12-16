@@ -127,6 +127,7 @@ def test_crew_guard_symmetry(data, gravity):
     pb = data.draw(plans(s1, "guard"))["g1"]
     r1, _ = run(s1, cfg, {"e": pa}, {"g1": pb})
     r2, _ = run(s2, cfg, {"e": pb}, {"g1": pa})
+
     def body(e):
         return e.pos, e.status, e.stance, e.pinned
 
@@ -184,8 +185,7 @@ def _flash_cfg():
     data = default_config().model_dump()
     for name in ("engineer", "guard"):
         role = data["roles"][name]
-        data["roles"][name] = {**role, "hp": 2, "aim_offset": 0.0, "flashbangs": 1,
-                               "abilities": [*role["abilities"], "flashbang"]}
+        data["roles"][name] = {**role, "hp": 2, "aim_offset": 0.0, "flashbangs": 1, "abilities": [*role["abilities"], "flashbang"]}
     data["rules"] = {**data["rules"], "accuracy": False}
     return Config.model_validate(data)
 
