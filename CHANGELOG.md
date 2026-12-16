@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0](https://github.com/Joe-Heffer/cold-orbit/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+
+### Features
+
+* **art:** enhance player character models with low-poly gabogrid sculpts ([#176](https://github.com/Joe-Heffer/cold-orbit/issues/176)) ([4166a7e](https://github.com/Joe-Heffer/cold-orbit/commit/4166a7e20a594e521266b89a769470e1cd86d506))
+* let any crew member carry any kit within a kit capacity ([#177](https://github.com/Joe-Heffer/cold-orbit/issues/177)) ([05c300a](https://github.com/Joe-Heffer/cold-orbit/commit/05c300a89f442e1b8e7a75579c6b32687f6cddd7))
+* **web:** lit worlds, decluttered labels and a phosphor HUD for the campaign screen ([#178](https://github.com/Joe-Heffer/cold-orbit/issues/178)) ([e3a6d0f](https://github.com/Joe-Heffer/cold-orbit/commit/e3a6d0f549e4f763de20258f833e7962f7f53d25))
+
 ## [0.4.0](https://github.com/Joe-Heffer/cold-orbit/compare/v0.3.0...v0.4.0) (2026-12-14)
 
 
