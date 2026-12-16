@@ -12,6 +12,11 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=1024]
+  # Lints GitHub Actions workflows (syntax, expressions, shell via shellcheck if present).
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
   - repo: local
     hooks:
       # Uses the project's locked ruff so local and CI results agree.
