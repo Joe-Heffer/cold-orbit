@@ -12,6 +12,7 @@ Docs: `docs/design-brief.md` (overview), `docs/resolution-rules.md` (tactical ru
 * **Entity symmetry:** crew, guards and loose objects share `Entity`; physics and sight inspect entity state, never side (`tests/test_properties.py`). Read tiles via `GameState.char` (accounts for `holes`), not `map.char`.
 * **Events only:** every effect emits an `Event` (`engine/events.py`) with `caused_by` links. Metrics, chains, replays and UIs read only events; add new environment or ability kinds to `COMBO_KINDS`.
 * **Layers and budgets:** packages import only from the layers below them, with no import cycles and no new function-level imports (`docs/architecture.md`). Functions and modules stay within the budgets in `pyproject.toml`; `scripts/architecture_baseline.json` lists older debt and may only shrink. Split code rather than raise a limit or a baseline number.
+* **Types and style:** annotate every function in `src` and `scripts` (mypy runs with `disallow_untyped_defs`); prefer precise types to `Any`. Code is laid out by `ruff format` at 140 columns. Pytest treats warnings as errors and CI keeps line coverage at 92% or more (`docs/architecture.md`, Other CI checks).
 * **Evidence-led rule changes:** one change per round. Update `docs/resolution-rules.md` or `docs/campaign-rules.md`, add a scenario test, compare on fixed seeds (`playtest --compare`), and log kept or reverted results in `docs/tuning-log.md`. Never inspect the held-out map (`salvage`) when choosing a change.
 * **Git & secrets:** make small commits with Conventional Commit messages (`feat:`, `fix:`, `tune:`, `docs:`; release-please reads them, see `docs/releases.md`). Never hand-edit `CHANGELOG.md` or version numbers. Never read, edit, print or inspect `.env` or `.env.*` files (except `.env.example`).
 
@@ -22,8 +23,9 @@ Full CLI reference in `docs/cli-and-tooling.md`.
 ```bash
 uv sync
 uv run pytest
-uv run ruff check src tests scripts
-uv run lint-imports
+uv run pre-commit run --all-files             # hygiene, ruff check and format, actionlint, architecture
+uv run mypy src scripts                       # every def annotated
+uv run mypy tests --allow-untyped-defs --allow-incomplete-defs
 uv run python scripts/check_architecture.py   # --update after shrinking listed debt
 uv run cold-orbit playtest --quick 0.25 --no-heldout --no-replays --out runs/scratch
 uv run python scripts/build_web.py

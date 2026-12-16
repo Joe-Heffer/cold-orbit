@@ -19,12 +19,12 @@ You need Python 3.12 or later and [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
 uv run pytest
-uv run ruff check src tests scripts
-uv run lint-imports
-uv run python scripts/check_architecture.py
+uv run pre-commit run --all-files
+uv run mypy src scripts
+uv run mypy tests --allow-untyped-defs --allow-incomplete-defs
 ```
 
-The last two check how the package is layered and keep functions and modules to a size budget; [`docs/architecture.md`](docs/architecture.md) explains what they check and what to do when one fails. Optionally install the lightweight pre-commit hooks (whitespace, file hygiene, `ruff` and the architecture checks) with `uv run pre-commit install`. CI runs the same checks.
+The pre-commit hooks cover file hygiene, `ruff check`, `ruff format`, `actionlint` and the architecture checks, which keep the package layered and functions and modules to a size budget. [`docs/architecture.md`](docs/architecture.md) explains every CI check and what to do when one fails. Run `uv run pre-commit install` to have the hooks run on each commit. CI runs the same checks.
 
 The tests take about ten seconds. `uv run cold-orbit play` starts a hot-seat skirmish in the terminal, and `uv run cold-orbit campaign` starts the campaign. See [`docs/browser-build.md`](docs/browser-build.md) to build and serve the browser client locally, and [`docs/cli-and-tooling.md`](docs/cli-and-tooling.md) for simulation and playtest commands.
 
@@ -54,7 +54,7 @@ Do not read the held-out map (`salvage`) when choosing a change.
 
 * Keep them small and focused. One idea per pull request is easier to review and easier to revert.
 * Say what changed and why, and link the issue or feedback it came from.
-* Make sure `pytest`, `ruff` and the architecture checks pass.
+* Make sure `pytest`, the pre-commit hooks and `mypy` pass.
 * If you are unsure whether something fits, open an issue or a draft pull request and ask. Early questions are welcome.
 
 Contributions are released under the [MIT licence](LICENSE).
