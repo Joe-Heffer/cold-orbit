@@ -91,7 +91,8 @@ def _active_sync_order(ctx: Any, side: str, cue: str) -> int | None:
         if order["side"] == side and order["cue"] == cue:
             leader = ctx.s.entities.get(order["leader"])
             if leader is not None and leader.alive:
-                return order["event"]
+                ev: int | None = order["event"]
+                return ev
     return None
 
 

@@ -390,7 +390,7 @@ def _sees_from(
     origin: Pos,
     target: Entity,
     rules: Rules,
-    keys=None,
+    keys: SightKeys | None = None,
     clear: bool | None = None,
 ) -> bool:
     """`clear` is the line-of-sight result from `origin`, when the caller already has it."""
@@ -405,7 +405,9 @@ def _sees_from(
     return screen_square(state, target, origin) is None
 
 
-def unit_sees_unit(state: GameState, viewer: Entity, target: Entity, rules: Rules, keys=None, leans: dict | None = None) -> bool:
+def unit_sees_unit(
+    state: GameState, viewer: Entity, target: Entity, rules: Rules, keys: SightKeys | None = None, leans: dict | None = None
+) -> bool:
     """Line of sight between two units: I1 plus screening (B5), prone (B6), peeking round corners (Y3) and optic links (U3).
 
     `keys` (from `sight_keys`) and `leans` (a dict filled with `lean_origins`
@@ -446,7 +448,7 @@ def compute_visible_enemies(state: GameState, side: str, rules: Rules, keys: Sig
     return out
 
 
-def refresh_knowledge(state: GameState, rules: Rules, emit=None, beat: int = 0) -> None:
+def refresh_knowledge(state: GameState, rules: Rules, emit: Callable[[EK, str, Pos, str], object] | None = None, beat: int = 0) -> None:
     """Update each side's visible set and last known positions.
 
     `emit(kind, target, pos, side)` is called for sightings when given. F5: stunned

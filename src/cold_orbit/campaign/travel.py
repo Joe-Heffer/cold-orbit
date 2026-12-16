@@ -9,7 +9,7 @@ from . import economy as eco
 from .actions import Choose, Dock, FlyStep, Travel
 from .battle import start_battle
 from .chrome import collect_loans, take_over_debt
-from .config import CampaignConfig, Outcome
+from .config import CampaignConfig, Choice, Outcome
 from .context import Ctx, credits, mission_seed, over, rep, wound
 from .contracts import refresh_offers
 from .events import CK
@@ -77,7 +77,7 @@ def encounter_text(text: str, faction: str | None, cc: CampaignConfig) -> str:
     return text.replace("{faction}", name)
 
 
-def choice_blocked(s: CampaignState, c, cc: CampaignConfig) -> str | None:
+def choice_blocked(s: CampaignState, c: Choice, cc: CampaignConfig) -> str | None:
     """E3: why a choice cannot be taken, or None."""
     if c.needs_credits and s.credits < c.needs_credits:
         return f"needs {c.needs_credits} credits"
@@ -90,7 +90,7 @@ def choice_blocked(s: CampaignState, c, cc: CampaignConfig) -> str | None:
     return None
 
 
-def choice_chance(s: CampaignState, c, cc: CampaignConfig) -> float | None:
+def choice_chance(s: CampaignState, c: Choice, cc: CampaignConfig) -> float | None:
     """E4, C9: chance a checked choice succeeds."""
     if c.check is None:
         return None
@@ -103,7 +103,7 @@ def choice_chance(s: CampaignState, c, cc: CampaignConfig) -> float | None:
             p += r.veteran_check_bonus
     if k.evade:
         p += eco.evade(s, cc)
-    return min(1.0, max(0.0, p))
+    return float(min(1.0, max(0.0, p)))
 
 
 def check_choose(s: CampaignState, a: Choose, cc: CampaignConfig) -> list[str]:

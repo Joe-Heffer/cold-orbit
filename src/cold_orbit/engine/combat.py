@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
 
+from ..config import Config, Rules
 from .actions import Aim, Bank, Overwatch, Shoot, costs_ap
 from .context import Ctx
 from .cover import covered
 from .dice import roll
 from .events import EK
 from .grid import DIRS4, DIRS8, Pos, add, cheb, line
-from .state import CANISTER, CHARGE, CRATE, GRENADE, PRONE, UNIT, Entity
+from .state import CANISTER, CHARGE, CRATE, GRENADE, PRONE, UNIT, Entity, GameState
 from .vision import screen_square
-from .weapons import gun_of, shot_range
+from .weapons import Gun, gun_of, shot_range
 
 
 # ----- harm ------------------------------------------------------------
@@ -65,7 +67,7 @@ def shot_source(segments: list[tuple[Pos, Pos]], n: int) -> Pos:
     return segments[-1][0]
 
 
-def cover_for(s, rules, segments: list[tuple[Pos, Pos]], squares: list[Pos]) -> Pos | None:
+def cover_for(s: GameState, rules: Rules, segments: list[tuple[Pos, Pos]], squares: list[Pos]) -> Pos | None:
     """K1 to K3: the cover square protecting the unit a traced shot stops on, if any.
     F6: a stunned unit has no cover."""
     if not rules.cover or not squares:
@@ -75,7 +77,7 @@ def cover_for(s, rules, segments: list[tuple[Pos, Pos]], squares: list[Pos]) -> 
     return covered(s, shot_source(segments, len(squares)), squares[-1])
 
 
-def heavy_cover(s, rules, cov: Pos | None) -> bool:
+def heavy_cover(s: GameState, rules: Rules, cov: Pos | None) -> bool:
     """Y4: the cover square found by `cover_for` is a door frame."""
     return cov is not None and rules.doorway_cover and s.door_frame(cov)
 
@@ -100,7 +102,7 @@ def break_window(ctx: Ctx, wid: str, cause: int | None) -> None:
     ctx.noise(pos, "window", None, ev)
 
 
-def _spread(s, origin: Pos, radius: int, ok) -> list[Pos]:
+def _spread(s: GameState, origin: Pos, radius: int, ok: Callable[[Pos], bool]) -> list[Pos]:
     """Squares within `radius` steps of origin through squares where ok(p)."""
     out = []
     seen = {origin}
@@ -151,7 +153,7 @@ def release_dust(ctx: Ctx, can: Entity, cause: int | None) -> None:
 
 # ----- shots -------------------------------------------------------------
 def trace_line(
-    s,
+    s: GameState,
     shooter: str | None,
     segments: list[tuple[Pos, Pos]],
     shot_range: int,
@@ -188,26 +190,26 @@ def trace_line(
                 if p in pipe_at:
                     return squares, ("pipe", pipe_at[p])
                 return squares, ("wall", p)
-            e = solids.get(p)
-            if e is None:
+            hit = solids.get(p)
+            if hit is None:
                 continue
-            if e.kind == UNIT:
-                wall = screen_square(s, e, a) if screens else None
+            if hit.kind == UNIT:
+                wall = screen_square(s, hit, a) if screens else None
                 if wall is not None:
                     if wall in squares:
                         squares = squares[: squares.index(wall) + 1]
                     else:
                         squares[-1] = wall
-                    return squares, ("screen", e.id, wall)
-                return squares, ("unit", e.id)
-            if e.kind == CANISTER:
-                return squares, ("canister", e.id)
-            return squares, ("object", e.id)
+                    return squares, ("screen", hit.id, wall)
+                return squares, ("unit", hit.id)
+            if hit.kind == CANISTER:
+                return squares, ("canister", hit.id)
+            return squares, ("object", hit.id)
     return squares, None
 
 
 def hit_chance(
-    rules,
+    rules: Rules,
     travelled: int,
     aimed: bool = False,
     reaction: bool = False,
@@ -217,7 +219,7 @@ def hit_chance(
     flanked: bool = False,
     role_offset: float = 0.0,
     bond_bonus: float = 0.0,
-    gun=None,
+    gun: Gun | None = None,
 ) -> float:
     """A2, A5, L6: the chance that a shot hits a unit it reaches after `travelled` squares.
     E3: `gun` (a `weapons.Gun`) replaces the `[rules]` accuracy curve."""
@@ -233,17 +235,17 @@ def hit_chance(
             c -= rules.heavy_cover_penalty
     if flanked:
         c += rules.flank_bonus
-    return min(rules.aim_max, max(rules.aim_min, c))
+    return float(min(rules.aim_max, max(rules.aim_min, c)))
 
 
-def role_aim_offset(cfg, unit: Entity | None) -> float:
+def role_aim_offset(cfg: Config, unit: Entity | None) -> float:
     if unit is None or not unit.role:
         return 0.0
     role = cfg.roles.get(unit.role)
     return role.aim_offset if role is not None else 0.0
 
 
-def _bond_applies(s, shooter_id: str, target_id: str, bond: dict | None) -> bool:
+def _bond_applies(s: GameState, shooter_id: str, target_id: str, bond: dict | None) -> bool:
     if bond is None:
         return False
     if not bond.get("tagged_only"):
@@ -251,7 +253,7 @@ def _bond_applies(s, shooter_id: str, target_id: str, bond: dict | None) -> bool
     shooter = s.entities.get(shooter_id)
     if shooter is None:
         return False
-    k = s.knowledge.get(shooter.side)
+    k = s.knowledge.get(shooter.side or "")
     return k is not None and target_id in k.tags
 
 
@@ -451,7 +453,7 @@ def finish_overwatch(ctx: Ctx, effects: list) -> None:
     apply_hits(ctx)
 
 
-def bank_segments(s, origin: Pos, bounce: Pos, aim: Pos) -> list[tuple[Pos, Pos]] | None:
+def bank_segments(s: GameState, origin: Pos, bounce: Pos, aim: Pos) -> list[tuple[Pos, Pos]] | None:
     """S6: the shot travels to the square before the bounce wall, then on to the aim."""
     pts = s.fire_line(origin, bounce)
     prev = origin
@@ -469,7 +471,7 @@ def _walled_short(squares: list[Pos], stop: tuple | None, aim: Pos) -> bool:
     return stop is not None and stop[0] in ("wall", "pipe", "window") and bool(squares) and squares[-1] != aim
 
 
-def lean_origin(s, e: Entity, aim: Pos, shot_range: int, screens: bool) -> Pos | None:
+def lean_origin(s: GameState, e: Entity, aim: Pos, shot_range: int, screens: bool) -> Pos | None:
     """Y1 to Y3: the square a unit leans out to when its direct shot at `aim` is stopped
     by a wall, pipe or window short of the aim, or None. The unit needs one of those
     orthogonally beside it (a door frame, a corner). The lean square is an open square
@@ -556,7 +558,7 @@ def _apply_effects(ctx: Ctx, effects: list) -> None:
 
 
 # ----- grenades and ignition --------------------------------------------
-def blast_squares(s, centre: Pos, radius: int) -> list[Pos]:
+def blast_squares(s: GameState, centre: Pos, radius: int) -> list[Pos]:
     out = []
     cx, cy = centre
     for y in range(cy - radius, cy + radius + 1):
@@ -647,7 +649,7 @@ def _flash(ctx: Ctx, g: Entity, set_off: int | None) -> None:
             ctx.emit(EK.STUNNED, target=e.id, pos=p, caused_by=(ev,), beats=r.flash_beats)
 
 
-def _heard_from(s, p: Pos) -> Pos:
+def _heard_from(s: GameState, p: Pos) -> Pos:
     """A blast on a hull wall is heard from the air square beside it."""
     if s.has_air(p):
         return p

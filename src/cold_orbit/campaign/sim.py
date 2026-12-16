@@ -15,6 +15,7 @@ import csv
 import json
 import time
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from statistics import mean, median
@@ -27,6 +28,7 @@ from .bots import CampaignBot
 from .config import CAMPAIGN_DIR, CampaignConfig, load_campaign
 from .events import CK
 from .missions import play_mission
+from .state import CampaignState
 from .view import bodies_at, make_view, routes, static_info
 
 MAX_STEPS = 3000
@@ -50,7 +52,7 @@ def station_zones(cc: CampaignConfig) -> dict[str, str]:
     return out
 
 
-def zone_covered(cc: CampaignConfig, s, zone: str) -> bool:
+def zone_covered(cc: CampaignConfig, s: CampaignState, zone: str) -> bool:
     """True when a fitted upgrade eases the strain this region is met with."""
     return any(ZONE_TRAIT[zone] in cc.rules.upgrades[u].traits for u in s.ship.upgrades)
 
@@ -195,7 +197,7 @@ def run_batch(
     jobs: int = 1,
     cc_dir: str | Path | None = None,
     cfg: Config | None = None,
-    progress=None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
     cfg = cfg or default_config()
     cc_dir = str(cc_dir or CAMPAIGN_DIR)
@@ -243,7 +245,7 @@ def _csv(path: Path, rows: list[dict[str, Any]]) -> None:
         w.writerows(rows)
 
 
-def _zones(rows) -> dict[str, Any]:
+def _zones(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """R7: per region, how many campaigns docked there, when first, with the strain covered,
     and how many docked in the order belt, Jupiter, Saturn."""
     n = len(rows) or 1
@@ -263,7 +265,7 @@ def _zones(rows) -> dict[str, Any]:
     return out
 
 
-def summarise(rows, mrows, erows) -> dict[str, Any]:
+def summarise(rows: list[dict[str, Any]], mrows: list[dict[str, Any]], erows: list[dict[str, Any]]) -> dict[str, Any]:
     n = len(rows) or 1
     outcomes = Counter(r["outcome"] for r in rows)
     reasons = Counter(r["reason"] for r in rows if r["outcome"] == "campaign_loss")
@@ -329,7 +331,7 @@ def summarise(rows, mrows, erows) -> dict[str, Any]:
     }
 
 
-def _battles(rows) -> dict[str, Any]:
+def _battles(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """B1 to B12: how engagements ended, how long they ran and what they cost."""
     n = sum(r.get("battles", 0) for r in rows)
     ends = {k: sum(r.get(f"battle_{k}", 0) for r in rows) for k in ("win", "escape", "board", "standoff", "surrender", "lost")}

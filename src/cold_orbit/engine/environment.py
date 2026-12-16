@@ -21,7 +21,7 @@ from .actions import (
 from .combat import _spread, apply_hits
 from .context import Ctx
 from .events import EK
-from .grid import cheb
+from .grid import Pos, cheb
 from .physics import aimed_throw
 from .state import AIR_TANK, CHARGE, DECOY, GRENADE, Entity
 
@@ -196,7 +196,7 @@ def _apply_setting(ctx: Ctx, feature: str, value: str, actor: str) -> None:
         ctx.noise(pos, "cache", e.side, ev)
 
 
-def _plant_charge(ctx: Ctx, e: Entity, wall, causes) -> None:
+def _plant_charge(ctx: Ctx, e: Entity, wall: Pos, causes: tuple[int | None, ...]) -> None:
     """X1, X2: stick a fused charge on the wall; it blows in phase 6 (X3)."""
     s = ctx.s
     err = None if has_ability(e, "breach_charge", ctx.cfg) and e.charges > 0 else "no breach charges left"
@@ -212,14 +212,14 @@ def _plant_charge(ctx: Ctx, e: Entity, wall, causes) -> None:
     s.causes[f"charge:{cid}"] = ev
 
 
-def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
+def _use_item(ctx: Ctx, e: Entity, aim: Pos | None, causes: tuple[int | None, ...]) -> None:
     s, r = ctx.s, ctx.r
     item = e.item
     if item is None:
         return
     if item == "breach_seal":
         wid = s.map.window_at.get(aim) if aim else None
-        if wid is None or cheb(e.pos, aim) > 1 or s.windows[wid] != "broken":
+        if wid is None or aim is None or cheb(e.pos, aim) > 1 or s.windows[wid] != "broken":
             ctx.emit(EK.INTERACT_FAILED, actor=e.id, target=wid or "window", pos=e.pos, reason="no broken window to seal")
             return  # V5: nothing happens; the seal is kept
         s.windows[wid] = "sealed"
@@ -254,7 +254,7 @@ def _use_item(ctx: Ctx, e: Entity, aim, causes) -> None:
     e.item = None
 
 
-def _set_command(ctx: Ctx, e: Entity, act: Command, causes) -> None:
+def _set_command(ctx: Ctx, e: Entity, act: Command, causes: tuple[int | None, ...]) -> None:
     if not has_ability(e, "command", ctx.cfg):
         return
     ev = ctx.emit(
@@ -283,7 +283,7 @@ def _set_command(ctx: Ctx, e: Entity, act: Command, causes) -> None:
     )
 
 
-def _set_sync_order(ctx: Ctx, e: Entity, act: SyncOrder, causes) -> None:
+def _set_sync_order(ctx: Ctx, e: Entity, act: SyncOrder, causes: tuple[int | None, ...]) -> None:
     if not ctx.r.bond_sync or not has_ability(e, "command", ctx.cfg):
         return
     bond = BOND_ABILITIES.get(act.cue)

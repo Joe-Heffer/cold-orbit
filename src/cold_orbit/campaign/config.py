@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -17,6 +17,9 @@ from ..engine.weapons import weapon_catalogue
 from .bases import check_base
 from .links import check_links
 from .names import KITS, LORE_SECTIONS, SERVICES
+
+if TYPE_CHECKING:
+    from .state import CrewMember
 
 CAMPAIGN_DIR = Path(__file__).resolve().parents[3] / "config" / "campaign"
 FILES = ("rules", "system", "factions", "goods", "encounters", "arc", "exploration", "battle", "bases", "lore", "traffic")
@@ -612,7 +615,7 @@ class CampaignConfig(Strict):
         return self
 
 
-def member_weapon(cc: CampaignConfig, m) -> str:
+def member_weapon(cc: CampaignConfig, m: CrewMember) -> str:
     """E3: the weapon a roster member carries (an old save may name none: the role's)."""
     return m.weapon or cc.role_weapon.get(m.role, "carbine")
 

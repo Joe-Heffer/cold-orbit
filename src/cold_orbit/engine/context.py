@@ -36,7 +36,7 @@ class Ctx:
         "watchers",
     )
 
-    def __init__(self, state: GameState, cfg: Config, slots: dict[str, list[Any]]):
+    def __init__(self, state: GameState, cfg: Config, slots: dict[str, list[Any]]) -> None:
         self.s = state
         self.cfg = cfg
         self.r = cfg.rules
@@ -134,7 +134,7 @@ class Ctx:
         """Queue a noise; `radius` (E3: a weapon's shot) replaces `rules.noise[kind]`."""
         self.noises.append((pos, kind, side, cause, radius))
 
-    def hit(self, target: str, causes: tuple[int | None, ...], pos: Pos, **data) -> None:
+    def hit(self, target: str, causes: tuple[int | None, ...], pos: Pos, **data: Any) -> None:
         e = self.s.entities[target]
         mc = e.motion_cause
         hit_id = self.emit(EK.HIT, target=target, pos=pos, caused_by=(*causes, mc), **data)

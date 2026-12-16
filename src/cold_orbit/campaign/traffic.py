@@ -12,7 +12,8 @@ from __future__ import annotations
 import bisect
 import math
 import re
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from .config import CampaignConfig, Traffic, TrafficClass
 from .economy import drift_in
@@ -24,6 +25,7 @@ from .state import CampaignState
 # Lanes, names and each craft's voyages are cached per config and seed: the page asks for the
 # same days again and again as the clock runs, and a craft's voyages are only ever extended.
 # Each entry keeps its config alive, so `id(cc)` stays unique.
+T = TypeVar("T")
 _CACHE: dict[tuple, tuple[CampaignConfig, Any]] = {}
 _CACHE_MAX = 4096
 
@@ -34,11 +36,11 @@ def _need_traffic(cc: CampaignConfig) -> Traffic:
     return cc.traffic
 
 
-def _cached(cc: CampaignConfig, key: tuple, make):
+def _cached(cc: CampaignConfig, key: tuple, make: Callable[[], T]) -> T:
     k = (id(cc), *key)
     hit = _CACHE.get(k)
     if hit is not None and hit[0] is cc:
-        return hit[1]
+        return hit[1]  # type: ignore[no-any-return]  # stored by the same key with the same type
     if len(_CACHE) >= _CACHE_MAX:
         _CACHE.clear()
     val = make()
@@ -66,7 +68,7 @@ def _ports(cc: CampaignConfig) -> list[str]:
 def lanes(cc: CampaignConfig, cls: str) -> tuple[list[tuple[str, str]], list[float]]:
     """W1: every ordered pair of ports this class flies between, with its weight."""
 
-    def make():
+    def make() -> tuple[list[tuple[str, str]], list[float]]:
         t = _need_traffic(cc)
         c = t.classes[cls]
         ports = [p for p in _ports(cc) if not c.needs or set(c.needs) & set(cc.stations[p].services)]
@@ -112,7 +114,7 @@ def _hulls(cc: CampaignConfig) -> list[tuple[str, str]]:
 def _names(cc: CampaignConfig, seed: int) -> dict[str, str]:
     """W2: a different name for every craft, while the word lists last."""
 
-    def make():
+    def make() -> dict[str, str]:
         t = _need_traffic(cc)
         words = sorted(((a, b) for a in t.hull_first for b in t.hull_second), key=lambda w: roll(seed, "traffic-name", *w))
         return {
@@ -126,7 +128,7 @@ def _names(cc: CampaignConfig, seed: int) -> dict[str, str]:
 def _routes(cc: CampaignConfig, cls: str) -> dict[str, tuple[list[str], list[float]]]:
     """W1: the lanes out of each port for a class."""
 
-    def make():
+    def make() -> dict[str, tuple[list[str], list[float]]]:
         out: dict[str, tuple[list[str], list[float]]] = {}
         for (a, b), w in zip(*lanes(cc, cls), strict=True):
             dests, ws = out.setdefault(a, ([], []))
@@ -148,7 +150,7 @@ def _voyages(cc: CampaignConfig, seed: int, cls: str, h: int, until: float) -> d
     hid = f"{cls}-{h}"
     routes = _routes(cc, cls)
 
-    def make():
+    def make() -> dict[str, Any]:
         homes = sorted(routes)
         if not homes:
             return {"list": [], "arrives": [], "home": None, "port": None, "free": 0, "done": True}
@@ -245,7 +247,7 @@ def locals_for(cc: CampaignConfig, seed: int) -> list[dict[str, Any]]:
     if t is None:
         return []
 
-    def make():
+    def make() -> list[dict[str, Any]]:
         out = []
         for sid in _ports(cc):
             st = cc.stations[sid]

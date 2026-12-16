@@ -24,7 +24,7 @@ def weapon_id(entity: Any, cfg: Config) -> str | None:
     """The weapon a unit carries: its own, else its role's. None for a non-unit."""
     w = getattr(entity, "weapon", None)
     if w:
-        return w
+        return str(w)
     role = cfg.roles.get(getattr(entity, "role", None) or "")
     return role.weapon if role is not None else None
 
@@ -34,7 +34,7 @@ def gun(cfg: Config, weapon: str | None) -> Gun:
     r = cfg.rules
     w = cfg.weapons.get(weapon or "")
 
-    def pick(field: str, default):
+    def pick(field: str, default: Any) -> Any:
         v = getattr(w, field) if w is not None else None
         return default if v is None else v
 

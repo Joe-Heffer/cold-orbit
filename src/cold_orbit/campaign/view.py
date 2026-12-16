@@ -13,7 +13,7 @@ from . import economy as eco
 from .apply import choice_blocked, choice_chance, encounter_text, plot
 from .battle import battle_view, player_ratings
 from .chrome import augment_price, finance_amount, finance_blocked, skip_blocked
-from .config import CampaignConfig, member_weapon
+from .config import CampaignConfig, Choice, member_weapon
 from .explore import chart_pay, orbit_view, orbitable_bodies, plot_body, ship_position
 from .gates import dock_gates, gate_info, is_open
 from .names import KITS
@@ -318,7 +318,7 @@ def make_view(s: CampaignState, cc: CampaignConfig) -> dict[str, Any]:
     return v
 
 
-def _engagement(c, cc: CampaignConfig) -> dict[str, Any] | None:
+def _engagement(c: Choice, cc: CampaignConfig) -> dict[str, Any] | None:
     """B12: the enemy profile a choice that starts an engagement shows (what a scanner would read)."""
     sp = cc.ships.get(c.success.battle) if c.success.battle else None
     if sp is None:

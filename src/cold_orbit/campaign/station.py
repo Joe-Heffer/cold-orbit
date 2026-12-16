@@ -33,7 +33,7 @@ from .gates import far_end, is_open, toll
 from .loadout import take_outfit
 from .names import KITS
 from .rng import roll
-from .state import CampaignState, Mission
+from .state import CampaignState, CrewMember, Mission
 from .travel import apply_outcome, fly, plot
 
 
@@ -187,7 +187,7 @@ def apply_docked(ctx: Ctx, a: Action) -> None:
             ctx.emit(CK.LAUNCHED, f"Mission: {job.title}.", contract=job.id, map=job.map, guards=job.guards)
 
 
-def _sync_kit(m, c: dict) -> None:
+def _sync_kit(m: CrewMember, c: dict) -> None:
     m.item = c.get("item")
     for k in KITS:
         if c.get(k) is not None:

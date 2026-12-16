@@ -8,6 +8,7 @@ fixed for the entire campaign.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +20,9 @@ from .events import CK
 from .orbits import body_velocity, dist, intercept_body, position, region_of, station_position
 from .rng import pick
 from .state import CampaignState, LocalOrbit, Mission, PendingEncounter, Transit
+
+# Advances the campaign one watch; passed in by apply.py so this module need not import it.
+TickFn = Callable[[Ctx, int | None], None]
 
 SIGNATURES = ("thm", "em", "mas")
 
@@ -237,7 +241,7 @@ def enter_orbit(ctx: Ctx, body_id: str, watch: int = 0, manual: bool = False) ->
                 )
 
 
-def depart_orbit(ctx: Ctx, a: Orbit, fly_fn) -> None:
+def depart_orbit(ctx: Ctx, a: Orbit, fly_fn: Callable[[Ctx], None]) -> None:
     """S1: burn on autopilot to `a.body` (or undock straight into orbit around the current body)."""
     s, cc = ctx.s, ctx.cc
     if s.free_flight is not None:
@@ -282,7 +286,7 @@ def depart_orbit(ctx: Ctx, a: Orbit, fly_fn) -> None:
     fly_fn(ctx)
 
 
-def advance_watches(ctx: Ctx, watches: int, cause: int | None, tick_fn) -> None:
+def advance_watches(ctx: Ctx, watches: int, cause: int | None, tick_fn: TickFn) -> None:
     """S3: advance the 6-hour orbital watch clock, rotating sectors and firing T5 every 4th watch."""
     s, r = ctx.s, ctx.cc.rules
     orb = s.orbit
@@ -323,7 +327,7 @@ def _apply_orbital_hazard(ctx: Ctx, body_id: str, sector: int, cause: int) -> bo
     return True
 
 
-def survey(ctx: Ctx, a: Survey, tick_fn) -> None:
+def survey(ctx: Ctx, a: Survey, tick_fn: TickFn) -> None:
     """S4, S5: Drift & Integrate, Low-Orbit Skim, or Survey Probe."""
     s, cc, r = ctx.s, ctx.cc, ctx.cc.rules
     orb = s.orbit_now
@@ -408,7 +412,7 @@ def survey(ctx: Ctx, a: Survey, tick_fn) -> None:
         _maybe_record_chart(ctx, bid, ev)
 
 
-def skim_fuel(ctx: Ctx, a: SkimFuel, tick_fn) -> None:
+def skim_fuel(ctx: Ctx, a: SkimFuel, tick_fn: TickFn) -> None:
     """S6: harvest reaction mass from volatile-rich moons, rings or comets."""
     s, cc, r = ctx.s, ctx.cc, ctx.cc.rules
     orb = s.orbit_now
@@ -430,7 +434,7 @@ def skim_fuel(ctx: Ctx, a: SkimFuel, tick_fn) -> None:
     ctx.emit(CK.FUEL, f"Harvested +{gained} fuel from {b.name}.", caused_by=ev, delta=gained)
 
 
-def explore_site(ctx: Ctx, a: ExploreSite, tick_fn) -> None:
+def explore_site(ctx: Ctx, a: ExploreSite, tick_fn: TickFn) -> None:
     """S7: drop the skiff onto a pinpointed site (Delve chain or Tactical Drop)."""
     s, cc, r = ctx.s, ctx.cc, ctx.cc.rules
     orb = s.orbit_now

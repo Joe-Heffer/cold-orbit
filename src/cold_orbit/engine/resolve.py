@@ -16,6 +16,7 @@ from .combat import aim_step, apply_hits, overwatch_set, phase_detonate, phase_s
 from .context import Ctx
 from .environment import phase_environment, phase_interact
 from .events import EK, Event
+from .grid import Pos
 from .mission import check_beat_end, check_turn_end
 from .movement import phase_move
 from .physics import phase_physics, phase_shove
@@ -165,12 +166,12 @@ def _spend_stun(s: GameState) -> bool:
 def _refresh_senses(ctx: Ctx) -> None:
     ctx.phase = "senses"
 
-    def emit(kind, target, pos, side):
+    def emit(kind: EK, target: str, pos: Pos, side: str) -> None:
         ctx.emit(kind, target=target, pos=pos, side=side)
 
     refresh_knowledge(ctx.s, ctx.r, emit, ctx.beat)
 
-    def noticed(actor, target, pos, side, cause):
+    def noticed(actor: str, target: str, pos: Pos, side: str, cause: int | None) -> int:
         return ctx.emit(EK.CACHE_NOTICED, actor=actor, target=target, pos=pos, caused_by=(cause,), side=side)
 
     notice_caches(ctx.s, ctx.r, ctx.beat, noticed)

@@ -11,10 +11,10 @@ from .context import Ctx
 from .events import EK
 from .grid import DIR_NAMES, Pos, add, sub, unit_dir
 from .stance import set_stance
-from .state import GAIT_STANCE, MAG_BOOTS, GameState
+from .state import GAIT_STANCE, MAG_BOOTS, Entity, GameState
 
 
-def _allies(a, b) -> bool:
+def _allies(a: Entity, b: Entity) -> bool:
     return a.side is not None and a.side == b.side
 
 
@@ -83,7 +83,7 @@ def resolve_steps(
     return moved, blocked
 
 
-def _still_ally(s: GameState, occ: dict[Pos, str], intents: dict[str, Pos], e, p: Pos) -> str | None:
+def _still_ally(s: GameState, occ: dict[Pos, str], intents: dict[str, Pos], e: Entity, p: Pos) -> str | None:
     """The ally of `e` standing on `p` and not stepping this sub-step, if any."""
     o = occ.get(p)
     if o is None or o == e.id or o in intents:
