@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/Joe-Heffer/cold-orbit/compare/v0.5.0...v0.5.1) (2026-12-22)
+
+
+### Dependencies
+
+* bump the python-minor-and-patch group with 4 updates ([#182](https://github.com/Joe-Heffer/cold-orbit/issues/182)) ([d1fddeb](https://github.com/Joe-Heffer/cold-orbit/commit/d1fddeb59c3c88503379c4591c65df1300643f96))
+
 ## [0.5.0](https://github.com/Joe-Heffer/cold-orbit/compare/v0.4.0...v0.5.0) (2026-12-16)
 
 
