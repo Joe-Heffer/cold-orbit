@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.2](https://github.com/Joe-Heffer/cold-orbit/compare/v0.5.1...v0.5.2) (2026-12-29)
+
+
+### Dependencies
+
+* bump hypothesis ([#184](https://github.com/Joe-Heffer/cold-orbit/issues/184)) ([3d8ef75](https://github.com/Joe-Heffer/cold-orbit/commit/3d8ef7503412b0cc2b1df3a12ce1b1f9de8d4416))
+* bump pyarrow from 26.0.1 to 27.0.0 ([#185](https://github.com/Joe-Heffer/cold-orbit/issues/185)) ([57f3d72](https://github.com/Joe-Heffer/cold-orbit/commit/57f3d72e1cad8c982a5be4e5a1c94e9b42eae61c))
+
 ## [0.5.1](https://github.com/Joe-Heffer/cold-orbit/compare/v0.5.0...v0.5.1) (2026-12-22)
 
 
